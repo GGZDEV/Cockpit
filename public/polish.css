@@ -50,6 +50,8 @@
 [data-theme="home"][data-design="home"] .pj-root.is-chat>.pj-side{padding:18px 14px}
 [data-theme="home"][data-design="home"] .pj-side-new{min-height:42px;justify-content:center;border:0;border-radius:21px;background:var(--accent);color:#fff;font-size:15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px var(--accent-glow)}
 [data-theme="home"][data-design="home"] .pj-side-new.is-active{background:var(--accent)}
+/* L'icône « + » (couleur d'accent sur fond d'accent) était invisible mais décalait le texte vers la droite. */
+[data-theme="home"][data-design="home"] .pj-side-new .icon{display:none}
 [data-theme="home"][data-design="home"] .pj-side-search{border-radius:19px;background:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.10);border:0}
 [data-theme="home"][data-design="home"] .pj-side-item{border-radius:16px;padding:10px 12px}
 [data-theme="home"][data-design="home"] .pj-side-item.is-active{background:var(--accent-soft);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px var(--accent-glow)}

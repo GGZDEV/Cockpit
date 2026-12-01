@@ -482,8 +482,25 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   // Zone de réponse d'une tâche : fichiers gardés par tâche, car la zone est redessinée à chaque rafraîchissement.
   const filesOf = form => form.dataset.pjForm === 'new-chat' ? st.newFiles : form.dataset.pjForm === 'chat' ? (st.chatFiles[form.dataset.id] ||= []) : (pending.get(form) || []);
+  // Captures en attente : miniature (comme dans Claude), clic pour agrandir, croix pour retirer.
+  const previews = new WeakMap(); // fichier -> URL locale de l'aperçu
+  const previewOf = f => { let url = previews.get(f); if (!url) previews.set(f, url = URL.createObjectURL(f)); return url; };
+  const forgetPreview = f => { const url = f && previews.get(f); if (url) { URL.revokeObjectURL(url); previews.delete(f); } };
+  const isImage = f => /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(f.type || '');
+  function showImage(src, name) {
+    let box = document.getElementById('pj-lightbox');
+    if (!box) {
+      box = document.createElement('dialog'); box.id = 'pj-lightbox'; box.className = 'pj-lightbox';
+      box.innerHTML = '<button type="button" class="pj-lightbox-close" aria-label="Fermer l’aperçu">×</button><img alt="">';
+      box.addEventListener('click', () => box.close());
+      box.addEventListener('close', () => { box.querySelector('img').removeAttribute('src'); });
+      document.body.append(box);
+    }
+    const img = box.querySelector('img'); img.src = src; img.alt = name || 'Aperçu';
+    box.showModal();
+  }
   function pendingHTML(list) {
-    return list.map((f, i) => `<li><span class="pj-att is-new">${G.clip}<span>${esc(f.name)}</span><small>${fmtSize(f.size)} · à envoyer</small></span><button type="button" class="icon-button" data-pj="drop-file" data-id="${i}" aria-label="Ne pas joindre ${esc(f.name)}">${G.trash}</button></li>`).join('');
+    return list.map((f, i) => isImage(f) ? `<li class="pj-thumb"><button type="button" class="pj-thumb-img" data-pj="view-file" data-id="${i}" title="${esc(f.name)} · ${fmtSize(f.size)} · cliquer pour agrandir"><img src="${previewOf(f)}" alt="${esc(f.name)}"></button><button type="button" class="pj-thumb-x" data-pj="drop-file" data-id="${i}" aria-label="Ne pas joindre ${esc(f.name)}">×</button></li>` : `<li><span class="pj-att is-new">${G.clip}<span>${esc(f.name)}</span><small>${fmtSize(f.size)} · à envoyer</small></span><button type="button" class="icon-button" data-pj="drop-file" data-id="${i}" aria-label="Ne pas joindre ${esc(f.name)}">${G.trash}</button></li>`).join('');
   }
   function addFiles(form, files) {
     const list = filesOf(form);
@@ -504,7 +521,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       const response = await sources.feedmeFetch('/api/projects/tasks/' + taskId + '/attachments?name=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, signal: timeoutSignal(180000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(file.name + ' : ' + (data.error || 'envoi impossible.'));
-      task = data.task; list.shift();
+      task = data.task; forgetPreview(list.shift());
       const box = form.querySelector('.pj-pending'); if (box) box.innerHTML = pendingHTML(list);
     }
     return task;
@@ -805,7 +822,8 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         }
         case 'open-attachment': await openAttachment(idv, el.dataset.att, el.dataset.name); break;
         case 'delete-attachment': { const t = st.tasks.find(t => t.id === idv), a = t?.attachments?.find(a => a.id === el.dataset.att); if (!a || !confirm(`Retirer « ${a.name} » de la tâche ?`)) break; const saved = await api('tasks/' + idv + '/attachments/' + a.id, 'DELETE'); upsert(saved); refreshAttachments(saved); break; }
-        case 'drop-file': { const form = el.closest('form'); filesOf(form).splice(Number(idv), 1); if (form.dataset.pjForm === 'new-chat') render(); else form.querySelector('.pj-pending').innerHTML = pendingHTML(filesOf(form)); break; }
+        case 'view-file': { const f = filesOf(el.closest('form'))[Number(idv)]; if (f) showImage(previewOf(f), f.name); break; }
+        case 'drop-file': { const form = el.closest('form'); filesOf(form).splice(Number(idv), 1).forEach(forgetPreview); if (form.dataset.pjForm === 'new-chat') render(); else form.querySelector('.pj-pending').innerHTML = pendingHTML(filesOf(form)); break; }
         case 'delete-task': { const t = st.tasks.find(t => t.id === idv); if (!t || !confirm(`Supprimer définitivement « ${t.title} » et son historique ?`)) break; await api('tasks/' + idv, 'DELETE'); st.tasks = st.tasks.filter(x => x.id !== idv); if (st.chat === idv) st.chat = null; modal.close(); render(); break; }
       }
     } catch (e) { toast(e.message); }

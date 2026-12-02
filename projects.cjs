@@ -327,9 +327,14 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
           if (!body.compose || !/^http:\/\/(127\.0\.0\.1|192\.168\.1\.236):\d{2,5}\//.test(body.healthUrl || '')) throw new Error('compose et healthUrl local obligatoires');
           const d = deploy.settingsOf(project), key = await claimSlug(project);
           const payload = require('./scripts/applicationctl.cjs').recipe(key, body, { repo: githubRepo(project.context.repository).owner + '/' + githubRepo(project.context.repository).name, branch: d.branch, auto: d.auto, public_url: d.url });
-          project.deployment = deploy.cleanSettings({ type: 'custom', config: payload.deploy, health: payload.health }, project.deployment);
+          // Nom public : celui de l'URL saisie, s'il est dans le domaine géré ; adresse interne donnée par la recette (ou tirée de healthUrl).
+          const host = d.url ? new URL(d.url).hostname : '', suffix = deploy.PUBLIC_SUFFIX();
+          const upstream = body.upstream || new URL(body.healthUrl).origin.replace('//127.0.0.1:', '//192.168.1.236:');
+          const pub = host.endsWith(suffix) && !d.publicDomain ? { publicDomain: host, publicUpstream: upstream } : {};
+          project.deployment = deploy.cleanSettings({ type: 'custom', config: payload.deploy, health: payload.health, ...pub }, project.deployment);
           const registered = await queueRegistration(project);
           if (registered?.status !== 'ok') throw new Error(registered?.error || 'enregistrement impossible');
+          if (deploy.settingsOf(project).auto) await goLive(project);
         } catch (error) { recipeError = 'Recette Applications : ' + text(error.message, 300); log(recipeError); }
       }
     }
@@ -725,6 +730,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       task.status = 'review'; task.updatedAt = now(); return save();
     }
     finalize(task, run, reply);
+    await closeSetup(task).catch(error => log('Mise en ligne automatique : ' + error.message));
   }
   // PNG produits pendant l'exécution (les plus récents, nombre et taille bornés) : pièces jointes de la tâche, déjà connues de la session.
   const MAX_CAPTURES = 8, MAX_CAPTURE_BYTES = 5 * 1024 * 1024;
@@ -828,7 +834,11 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if (!d.url && !d.type && !state.slug) { if (!Object.keys(state).length) delete project.deployState; return null; } // projet sans déploiement : rien à faire
     if (!d.type && deployer.configured && githubRepo(project.context?.repository)) await adoptRemoteRecipe(project);
     const lacking = deploy.missing(project);
-    if (lacking.length) { state.registered = { status: 'pending', at: now(), error: 'À compléter : ' + lacking.join(', ') + '.' }; save(); return state.registered; }
+    if (lacking.length) {
+      state.registered = { status: 'pending', at: now(), error: 'À compléter : ' + lacking.join(', ') + '.' }; save();
+      ensureSetup(project).catch(error => log('Mise en ligne automatique : ' + error.message));
+      return state.registered;
+    }
     if (!deployer.configured) { state.registered = { status: 'failed', retry: false, at: now(), error: deployer.reason }; save(); return state.registered; }
     const body = deploy.payload(project), hash = sha(JSON.stringify(body));
     if (!force && state.registered?.status === 'ok' && state.registered.hash === hash) return state.registered;
@@ -842,6 +852,75 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       state.registered = { status: 'failed', retry: ['unreachable', 'timeout'].includes(error.code), at: now(), error: text(error.message, 400) };
     }
     save(); return state.registered;
+  }
+  // Mise en ligne automatique : l'utilisateur ne renseigne que l'URL. S'il ne manque que la recette, Cockpit crée (une fois par URL)
+  // une tâche Claude qui la prépare et la teste ; son résultat est clos automatiquement, ce qui publie la recette sur la branche de
+  // production, l'enregistre, valide le nom public demandé (celui de l'URL) et lance le premier déploiement (voir publishNow).
+  const SETUP_NEED = /^la recette de déploiement/;
+  function setupWanted(project) {
+    const d = deploy.settingsOf(project), lacking = deploy.missing(project);
+    return process.env.COCKPIT_APPLICATIONS === '1' && directEnabled && engines.claude.enabled && !project.archived && !!d.url && d.auto
+      && project.workspace?.status === 'ready' && lacking.length === 1 && SETUP_NEED.test(lacking[0]);
+  }
+  function setupInstructions(project) {
+    const d = deploy.settingsOf(project), host = new URL(d.url).hostname, slugName = deployState(project).slug || '';
+    return [
+      `L’utilisateur a renseigné l’URL ${d.url} pour ce projet et demande sa mise en ligne de bout en bout, sans intervention manuelle. Le projet n’a pas encore de recette de déploiement : prépare-la et teste-la.`,
+      '',
+      '1. Lis /home/openclaw/services/cockpit/docs/APPLICATIONS.md et inspire-toi d’une recette existante (deploy/application.json, compose.yaml) si besoin.',
+      '2. Ajoute au dépôt ce qu’il faut pour construire et lancer l’application en production avec Docker : Dockerfile (si nécessaire), compose.yaml (port publié sur 192.168.1.236, restart, limite mémoire et journaux, volumes nommés pour toutes les données persistantes : base, fichiers envoyés…), .dockerignore.',
+      `3. Écris deploy/application.json : {"compose": "compose.yaml", "healthUrl": "http://192.168.1.236:<port>/", "expect": "<texte présent sur la page>", "upstream": "http://192.168.1.236:<port>"}. Choisis un port libre (vérifie avec ss -ltn et docker ps) et utilise-le partout.${slugName ? ` Identifiant Deployer du projet : ${slugName}.` : ''}`,
+      '4. Secrets (clé de session, PAYLOAD_SECRET, etc.) : jamais dans le dépôt. Génère-les au premier démarrage dans un volume (script d’entrée qui crée le fichier s’il manque) ou lis-les depuis un fichier hors dépôt ; documente le choix dans le README.',
+      '5. Teste réellement : construis l’image et démarre-la avec un nom de projet Compose temporaire contenant le code de cette tâche, sur un port libre ; vérifie la page d’accueil (et l’administration s’il y en a une) avec curl, puis arrête et supprime ces ressources temporaires (conteneurs, volumes de test).',
+      '6. Commite le tout dans la branche de cette tâche. Ne pousse pas, ne lance ni Deployer ni applicationctl, ne touche pas aux conteneurs en ligne : dès ton résultat, Cockpit publie la branche, enregistre la recette, publie ' + host + ' et lance le déploiement.',
+      '',
+      'Si l’application ne peut pas être hébergée ainsi (information ou accès manquant), explique précisément ce qui bloque.',
+    ].join('\n');
+  }
+  const setupStarting = new Set();
+  async function ensureSetup(project) {
+    if (!setupWanted(project) || setupStarting.has(project.id)) return;
+    const state = deployState(project), url = deploy.settingsOf(project).url;
+    let task = state.setup?.url === url ? store.tasks.find(t => t.id === state.setup.taskId) : null;
+    if (state.setup?.url === url && !task) return; // tâche supprimée par l'utilisateur : on ne la recrée pas pour la même URL
+    if (task && (task.runs.length || openRun(task))) return; // déjà lancée : la suite (échec, question) reste entre les mains de l'utilisateur
+    setupStarting.add(project.id);
+    try {
+      if (!task) {
+        task = createTask({ projectId: project.id, title: 'Mise en ligne automatique de ' + new URL(url).hostname, instructions: setupInstructions(project),
+          expected: 'Recette Docker testée et commitée dans la branche de la tâche (deploy/application.json, compose.yaml…).', engine: 'claude', priority: 2 });
+        task.setup = true; state.setup = { url, taskId: task.id, at: now() }; save();
+        log('Mise en ligne automatique : tâche ' + task.code + ' créée pour ' + url);
+      }
+      await launchDirect(task, project, 'claude', { launchKey: 'setup-' + task.id, kind: 'initial', note: '' });
+      delete state.setup.error; save();
+    } catch (error) { state.setup.error = text(error.message, 300); save(); } // nouvelle tentative au prochain passage (ex. trop d'exécutions en cours)
+    finally { setupStarting.delete(project.id); }
+  }
+  // Résultat de la tâche de mise en ligne : clos automatiquement (publication de la branche, puis enregistrement et déploiement).
+  // Ce que l'interface affiche à la place de « Pour déployer, renseignez… » pendant la préparation automatique.
+  function setupNote(project) {
+    const s = project.deployState?.setup, task = s && store.tasks.find(t => t.id === s.taskId);
+    if (!task || deploy.settingsOf(project).type || s.url !== deploy.settingsOf(project).url) return '';
+    return `Mise en ligne automatique en préparation par Claude : tâche ${task.code}.` + (s.error ? ' Lancement en attente : ' + s.error : '');
+  }
+  async function closeSetup(task) {
+    if (!task.setup || task.status !== 'review' || !task.direct?.cwd || !workspaces.git) return;
+    // Sans recette commitée, rien n'est clos : l'explication de Claude reste à lire (« À valider »).
+    if (!(await workspaces.git(['-C', task.direct.cwd, 'cat-file', '-e', 'HEAD:deploy/application.json']).then(() => true, () => false))) return;
+    await accept(task.id).catch(error => { task.deployError = { at: now(), message: 'Clôture automatique impossible : ' + text(error.message, 300) }; save(); });
+  }
+  // Après publication d'une recette sur un projet en mode automatique : nom public de l'URL validé (c'est celui que l'utilisateur
+  // a saisi) puis premier déploiement. Les échecs restent visibles sur le projet.
+  async function goLive(project) {
+    const d = deploy.settingsOf(project), state = deployState(project);
+    if (d.publicDomain) {
+      const sub = await deployer.getSubdomain(state.slug);
+      if (sub && sub.name === d.publicDomain && sub.name === new URL(d.url).hostname && sub.status === 'awaiting_validation') {
+        await deployer.approveSubdomain(state.slug); log('Nom public validé (URL saisie par l’utilisateur) : ' + d.publicDomain);
+      }
+    }
+    if (!deployActive(project)) await deployNow(project.id);
   }
   // Le type n'est plus demandé : si le service connaît déjà ce projet (même dépôt), sa recette est reprise. Une panne du service laisse le projet « à compléter ».
   async function adoptRemoteRecipe(project) {
@@ -1119,7 +1198,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   function snapshot() {
     const byId = new Map(store.projects.map(p => [p.id, p]));
     // engineByTask : moteur qui traitera chaque tâche (celui de la tâche, sinon celui du projet).
-    return { projects: store.projects, tasks: store.tasks, deployInfo: Object.fromEntries(store.projects.map(p => [p.id, { missing: deploy.missingText(p), active: deployActive(p) }])), engineByTask: Object.fromEntries(store.tasks.map(t => [t.id, engineOf(t, byId.get(t.projectId))])),
+    return { projects: store.projects, tasks: store.tasks, deployInfo: Object.fromEntries(store.projects.map(p => [p.id, { missing: setupNote(p) || deploy.missingText(p), active: deployActive(p) }])), engineByTask: Object.fromEntries(store.tasks.map(t => [t.id, engineOf(t, byId.get(t.projectId))])),
       capabilities: { ...CAPABILITIES, deploy: { ...deployer.describe(), types: deploy.TYPES, publicSuffix: deploy.PUBLIC_SUFFIX() }, direct: directEnabled, engines: { claude: engines.claude.enabled, codex: engines.codex.enabled, ...(!openclawEnabled ? { openclaw: false } : {}) }, directDefaults: harness.directSettings({}), claudeModels: engines.claude.modelCatalog?.() || null }, now: now() };
   }
 

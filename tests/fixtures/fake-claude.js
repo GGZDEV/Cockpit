@@ -72,6 +72,12 @@ function main() {
     execFileSync('git', ['-c', 'user.name=Fake', '-c', 'user.email=fake@example.com', 'commit', '-qm', 'Fonction ajoutée']);
     out({ type: 'assistant', message: { id: 'msg_2', model, content: [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'git commit -m x --token=ghp_abcdefghijklmnopqrstuvwxyz' } }], usage: usage(4, 100, 1000, 20) } });
   }
+  if (!plan && mode === 'recipe') {
+    fs.mkdirSync('deploy', { recursive: true });
+    fs.writeFileSync('deploy/application.json', JSON.stringify({ compose: 'compose.yaml', healthUrl: 'http://192.168.1.236:3210/', expect: 'Alpha' }));
+    execFileSync('git', ['add', 'deploy/application.json']);
+    execFileSync('git', ['-c', 'user.name=Fake', '-c', 'user.email=fake@example.com', 'commit', '-qm', 'Recette']);
+  }
   if (plan) out({ type: 'assistant', message: { id: 'msg_3', model, content: [{ type: 'tool_use', id: 't3', name: 'ExitPlanMode', input: { plan: '## Plan\n1. Ajouter feature.txt\n2. Lancer les tests' } }], usage: usage(2, 0, 1100, 40) } });
   const text = mode === 'blocked' ? 'Quelle branche de base ?\nSTATUT: BLOQUÉ' : mode === 'fail-marker' ? 'Impossible : dépendance absente.\nSTATUT: ÉCHEC'
     : plan ? 'Plan prêt : ajouter feature.txt puis lancer les tests.' : 'Fait : feature.txt ajouté et commité.';

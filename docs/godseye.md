@@ -46,6 +46,9 @@ Rollback: remove the Cockpit service drop-in and restart Cockpit; stop/disable
   `COCKPIT_OPENRADIO_HOST` is set, otherwise a redirect to the public
   `https://openradio.space/`. See `deploy/openradio/README.md`. Saved docks still
   pointing to `https://radio.garden/` are migrated.
+- Excalidraw opens via `/excalidraw.html` (CO-48): same framed, self-hosted pattern
+  (`COCKPIT_EXCALIDRAW_HOST`), otherwise a redirect to `https://excalidraw.com/`.
+  See `deploy/excalidraw/README.md`. Offered once in already saved docks.
 - Shell navigation exposes these alongside God's Eye. They run only on navigation;
   the main dashboard does not pre-load the map or start radio playback.
 - CT104 rootfs expanded online from 20 GiB to 40 GiB; config backup on Proxmox:

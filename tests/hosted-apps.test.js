@@ -67,3 +67,37 @@ test('OpenRadio is proxied on its own authenticated host and /openradio.html ope
  const down=await send('/',{...auth,host:'openradio.ggz.ovh'});
  assert.equal(down.status,502);assert.match(JSON.parse(down.body).error,/OpenRadio/);
 });
+
+// CO-48 : Excalidraw auto-hébergé, même isolation et même cadre qu’OpenRadio.
+test('Excalidraw is proxied on its own authenticated host and /excalidraw.html frames it',async t=>{
+ const backend=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end('<title>Excalidraw Whiteboard</title>'+JSON.stringify({url:req.url,auth:req.headers.authorization,cookie:req.headers.cookie||''}));});
+ await new Promise(r=>backend.listen(0,'127.0.0.1',r));
+ const keys=['COCKPIT_EXCALIDRAW_HOST','COCKPIT_EXCALIDRAW_UPSTREAM'],original=keys.map(k=>process.env[k]);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cockpit-ex-'));
+ const server=createServer({serverMode:true,allowedHosts:['excalidraw.ggz.ovh','cockpit.ggz.ovh','openradio.ggz.ovh'],webPassword:'test',stateDir:dir});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(()=>{server.closeAllConnections();server.close();backend.closeAllConnections();backend.close();fs.rmSync(dir,{recursive:true,force:true});keys.forEach((k,i)=>{if(original[i]===undefined)delete process.env[k];else process.env[k]=original[i];});});
+ const base='http://127.0.0.1:'+server.address().port;
+ const send=(p,headers)=>new Promise((resolve,reject)=>{const q=http.request(base+p,{headers},r=>{let body='';r.on('data',c=>body+=c);r.on('end',()=>resolve({status:r.statusCode,headers:r.headers,body}));});q.on('error',reject);q.end();});
+ const auth={authorization:'Basic '+Buffer.from('cockpit:test').toString('base64'),'x-forwarded-proto':'https'};
+ delete process.env.COCKPIT_EXCALIDRAW_HOST;
+ assert.equal((await send('/excalidraw.html',{...auth,host:'cockpit.ggz.ovh'})).headers.location,'https://excalidraw.com/');
+ assert.equal((await send('/excalidraw-frame',{...auth,host:'cockpit.ggz.ovh'})).headers.location,'https://excalidraw.com/');
+ process.env.COCKPIT_EXCALIDRAW_HOST='excalidraw.ggz.ovh';process.env.COCKPIT_EXCALIDRAW_UPSTREAM='http://127.0.0.1:'+backend.address().port;
+ const page=await send('/excalidraw.html',{...auth,host:'cockpit.ggz.ovh'});
+ assert.equal(page.status,200);assert.match(page.body,/<iframe[^>]+src="\/excalidraw-frame"/);
+ assert.equal((await send('/excalidraw-frame',{host:'cockpit.ggz.ovh'})).status,401);
+ const frame=new URL((await send('/excalidraw-frame',{...auth,host:'cockpit.ggz.ovh'})).headers.location);
+ assert.equal(frame.origin+frame.pathname,'https://excalidraw.ggz.ovh/__cockpit/handoff');
+ // Un jeton émis pour Excalidraw n’ouvre pas de session sur un autre hôte hébergé.
+ assert.equal((await send(frame.pathname+frame.search,{host:'openradio.ggz.ovh'})).status,401);
+ const handoff=await send(frame.pathname+frame.search,{host:'excalidraw.ggz.ovh','x-forwarded-proto':'https'});
+ assert.equal(handoff.status,303);
+ const cookie=handoff.headers['set-cookie'][0].split(';')[0];
+ const r=await send('/',{host:'excalidraw.ggz.ovh',cookie:cookie+'; excalidraw=1'});
+ assert.equal(r.status,200);assert.match(r.body,/Excalidraw Whiteboard/);
+ const data=JSON.parse(r.body.replace(/^<title>[^<]*<\/title>/,''));assert.equal(data.auth,undefined);assert.equal(data.cookie.trim(),'excalidraw=1');
+ const csp=r.headers['content-security-policy'];
+ assert.match(csp,/script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'/);assert.match(csp,/worker-src 'self' blob:/);assert.match(csp,/frame-ancestors 'self' https:\/\/cockpit.ggz.ovh/);
+ assert.equal((await send('/',{host:'excalidraw.ggz.ovh'})).status,401);
+});

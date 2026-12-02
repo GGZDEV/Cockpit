@@ -1,6 +1,6 @@
 # Applications : développer, installer et publier
 
-Le conteneur **CT113 application**, `192.168.1.236`, héberge Cockpit, Claude Code, Deployer, God's Eye, World Monitor et OpenRadio. OpenClaw est un client facultatif extérieur. CT114 n'est plus la cible par défaut.
+Le conteneur **CT113 application**, `192.168.1.236`, héberge Cockpit, Claude Code, Deployer, God's Eye, World Monitor, OpenRadio et Excalidraw. OpenClaw est un client facultatif extérieur. CT114 n'est plus la cible par défaut.
 
 ## Droits effectifs des tâches
 

@@ -5,8 +5,15 @@ const crypto = require('node:crypto');
 // Self-hosted full apps, each on its own hostname (see deploy/<app>/README.md).
 const APPS = [
   { name: 'World Monitor', host: 'COCKPIT_WORLDMONITOR_HOST', upstream: 'COCKPIT_WORLDMONITOR_UPSTREAM' },
-  { name: 'OpenRadio', host: 'COCKPIT_OPENRADIO_HOST', upstream: 'COCKPIT_OPENRADIO_UPSTREAM' },
+  { name: 'OpenRadio', host: 'COCKPIT_OPENRADIO_HOST', upstream: 'COCKPIT_OPENRADIO_UPSTREAM', page: '/openradio', fallback: 'https://openradio.space/' },
+  { name: 'Excalidraw', host: 'COCKPIT_EXCALIDRAW_HOST', upstream: 'COCKPIT_EXCALIDRAW_UPSTREAM', page: '/excalidraw', fallback: 'https://excalidraw.com/' },
 ];
+
+// Cockpit page `<page>.html` frames `<page>-frame`, which hands the session to the app's host.
+function framedPage(pathname) {
+  const app = APPS.find(a => a.page && (pathname === a.page + '.html' || pathname === a.page + '-frame'));
+  return app ? { host: app.host, fallback: app.fallback, page: pathname.endsWith('.html'), frame: pathname.endsWith('-frame') } : null;
+}
 
 function matches(req) {
   const hostname = new URL('http://' + req.headers.host).hostname;
@@ -56,7 +63,8 @@ function proxy(req, res, url, { name, upstream }) {
     const ancestors = "frame-ancestors 'self' https://cockpit.ggz.ovh";
     // Next.js bootstraps OpenRadio with inline scripts. Origins stay isolated;
     // do not relax Cockpit's own CSP or World Monitor's policy.
-    const scripts = name === 'OpenRadio' ? "'self' 'unsafe-inline'" : "'self' 'wasm-unsafe-eval'";
+    // Excalidraw's built index.html also has inline scripts, and subsets fonts with WebAssembly.
+    const scripts = name === 'OpenRadio' ? "'self' 'unsafe-inline'" : name === 'Excalidraw' ? "'self' 'unsafe-inline' 'wasm-unsafe-eval'" : "'self' 'wasm-unsafe-eval'";
     const csp = output['content-security-policy'] || `default-src 'self'; connect-src 'self' https: wss: blob:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src ${scripts}; worker-src 'self' blob:; media-src 'self' https: blob:;`;
     output['content-security-policy'] = /frame-ancestors\s+[^;]+/i.test(csp) ? csp.replace(/frame-ancestors\s+[^;]+/i, ancestors) : csp + '; ' + ancestors;
     if (output['set-cookie']) output['set-cookie'] = output['set-cookie'].filter(v => !/^cockpit_session=/i.test(v));
@@ -84,4 +92,4 @@ function proxy(req, res, url, { name, upstream }) {
   });
   res.on('close', () => request.destroy()); req.pipe(request);
 }
-module.exports = { matches, proxy, HANDOFF_PATH, issueHandoff, redeemHandoff };
+module.exports = { matches, proxy, framedPage, HANDOFF_PATH, issueHandoff, redeemHandoff };

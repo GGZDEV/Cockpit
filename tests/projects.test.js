@@ -181,3 +181,12 @@ test('closing a task from the chat: with or without a result, never while the ag
   assert.equal(done.status, 'done');
   assert.equal(done.runs.some(r => r.accepted), false, 'no result was validated by closing on a question');
 });
+
+test('answering a Claude permission request reaches the service instead of being refused by the route filter', async t => {
+  const { api } = await setup(t);
+  const project = (await api('projects', 'POST', { name: 'Reponse' })).body;
+  const task = (await api('tasks', 'POST', { projectId: project.id, title: 'Autorisation', instructions: 'Tester', agent })).body;
+  const answered = await api('tasks/' + task.id + '/respond', 'POST', { requestId: 'r1', behavior: 'allow' });
+  assert.notEqual(answered.status, 405);
+  assert.equal(answered.status, 409); assert.match(answered.body.error, /plus en attente/);
+});

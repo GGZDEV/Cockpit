@@ -152,10 +152,13 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
       if (!trusted(req, !url.pathname.startsWith('/api/'), { serverMode, allowedHosts })) return json(res, 403, { error: 'Hôte ou origine refusé.' });
       const hostedApp = serverMode && require('./hosted-apps.cjs').matches(req);
       if (hostedApp && !url.pathname.startsWith('/brand/') && url.pathname !== '/hosted-auth.js') return require('./hosted-apps.cjs').proxy(req, res, url, hostedApp);
-      // OpenRadio s’affiche dans Cockpit (cadre vers son hôte auto-hébergé) ; le site public tant qu’il n’est pas configuré.
-      const radioHost = serverMode && process.env.COCKPIT_OPENRADIO_HOST;
-      if (url.pathname === '/openradio.html' && !radioHost) { res.writeHead(302, { Location: 'https://openradio.space/', 'Cache-Control': 'no-store' }); return res.end(); }
-      if (url.pathname === '/openradio-frame') { res.writeHead(302, { Location: radioHost ? require('./hosted-apps.cjs').issueHandoff(radioHost) : 'https://openradio.space/', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); return res.end(); }
+      // OpenRadio et Excalidraw s’affichent dans Cockpit (cadre vers leur hôte auto-hébergé) ; le site public tant qu’il n’est pas configuré.
+      const framed = require('./hosted-apps.cjs').framedPage(url.pathname);
+      if (framed) {
+        const appHost = serverMode && process.env[framed.host];
+        if (framed.page && !appHost) { res.writeHead(302, { Location: framed.fallback, 'Cache-Control': 'no-store' }); return res.end(); }
+        if (framed.frame) { res.writeHead(302, { Location: appHost ? require('./hosted-apps.cjs').issueHandoff(appHost) : framed.fallback, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); return res.end(); }
+      }
       if (url.pathname === '/server-config.js') { res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end('globalThis.COCKPIT_SERVER_MODE=' + JSON.stringify(serverMode) + ';'); }
       if (url.pathname === '/api/status') return json(res, 200, { app: 'metaboard', serverMode, rss: true, feedme: serverMode ? false : !!await discoverFeedMe(), haSuggestedUrl: serverMode ? '' : 'http://192.168.1.251:8123' });
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);

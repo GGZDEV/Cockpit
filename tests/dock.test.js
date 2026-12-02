@@ -6,7 +6,7 @@ function dock() {
   const context = { esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), iconNames: ['home','grid','rss','chat','kanban','server','link','settings'], icon: name => `<svg data-icon="${name}"></svg>`, HD: { IC: { gear: 'M1 1h2' } } };
   context.globalThis = context;
   const source = fs.readFileSync(require.resolve('../public/dock.js'), 'utf8').replace(/^import .*;\r?\n/m, '').replace(/export /g, '');
-  vm.runInNewContext(source + '\nthis.api={sanitizeDock,defaultDock,visibleDock,moveDockItem,iconLibrary,dockIcon,validIcon,validHref,builtinLinks};', context);
+  vm.runInNewContext(source + '\nthis.api={sanitizeDock,defaultDock,visibleDock,moveDockItem,iconLibrary,dockIcon,validIcon,validHref,builtinLinks,offerNewLinks};', context);
   return context.api;
 }
 const pages = ['overview','home','news','agents','projects'];
@@ -15,7 +15,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 test('the default dock lists the pages, plus the server links only in server mode', () => {
   const api = dock();
   assert.deepEqual(plain(api.defaultDock(pages)).map(i => i.id), [...pages, 'sep-settings', 'settings']);
-  assert.deepEqual(plain(api.defaultDock(pages, true)).map(i => i.id), [...pages, 'godseye', 'worldmonitor', 'radio', 'sep-settings', 'settings']);
+  assert.deepEqual(plain(api.defaultDock(pages, true)).map(i => i.id), [...pages, 'godseye', 'worldmonitor', 'radio', 'excalidraw', 'sep-settings', 'settings']);
   assert.deepEqual(plain(api.sanitizeDock(null, pages, true)), plain(api.defaultDock(pages, true)));
 });
 
@@ -82,4 +82,20 @@ test('the icon library is large, every entry renders and unsafe references are r
   assert.match(api.dockIcon('nope'), /data-icon="grid"/);
   for (const href of ['https://a.b/', 'http://x', '/godseye.html']) assert.ok(api.validHref(href), href);
   for (const href of ['javascript:alert(1)', '//evil.example', 'https://', 'https://a b', '']) assert.equal(api.validHref(href), false, href);
+});
+
+// CO-48 : Excalidraw apparaît une seule fois dans un dock déjà enregistré, avant Paramètres.
+test('a new built-in link is offered once to saved docks and stays removed afterwards', () => {
+  const api = dock();
+  assert.equal(api.builtinLinks.excalidraw.href, '/excalidraw.html');
+  const saved = api.sanitizeDock([{ kind: 'page', id: 'home' }, { kind: 'link', id: 'radio', ...api.builtinLinks.radio }], pages, true);
+  const first = plain(api.offerNewLinks(saved, null, true));
+  assert.equal(first.changed, true);
+  assert.deepEqual(first.dock.map(i => i.id).slice(-3), ['excalidraw', 'sep-settings', 'settings']);
+  assert.equal(first.dock.findIndex(i => i.id === 'excalidraw') + 1, first.dock.findIndex(i => i.id === 'sep-settings'));
+  assert.ok(first.offered.includes('excalidraw'));
+  const removed = first.dock.filter(i => i.id !== 'excalidraw');
+  assert.equal(plain(api.offerNewLinks(removed, first.offered, true)).changed, false);
+  assert.equal(plain(api.offerNewLinks(saved, null, false)).changed, false);
+  assert.equal(plain(api.offerNewLinks(api.defaultDock(pages, true), null, true)).dock.filter(i => i.id === 'excalidraw').length, 1);
 });

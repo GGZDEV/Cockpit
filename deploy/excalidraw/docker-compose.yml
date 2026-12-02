@@ -1,0 +1,14 @@
+# Excalidraw: static build served by nginx. Drawings stay in the browser
+# (localStorage/IndexedDB) and in exported .excalidraw files; no server volume.
+services:
+  excalidraw:
+    image: ${APP_IMAGE:-excalidraw:local}
+    container_name: excalidraw
+    restart: unless-stopped
+    ports:
+      - "192.168.1.236:3400:80"
+    mem_limit: 128m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

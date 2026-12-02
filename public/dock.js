@@ -103,7 +103,19 @@ export const builtinLinks = {
   godseye: { label: 'God’s Eye View', href: '/godseye.html', icon: 'e:🌐', newTab: false },
   worldmonitor: { label: 'World Monitor', href: '/worldmonitor.html', icon: 'e:🛰️', newTab: false },
   radio: { label: 'OpenRadio', href: '/openradio.html', icon: 'e:📻', newTab: false },
+  excalidraw: { label: 'Excalidraw', href: '/excalidraw.html', icon: 'e:✏️', newTab: false },
 };
+// Liens d’origine déjà connus de tout dock enregistré ; les suivants y sont proposés une seule fois.
+const initialLinks = ['godseye', 'worldmonitor', 'radio'];
+export function offerNewLinks(items, offered, serverMode = false) {
+  const known = Array.isArray(offered) ? offered.filter(id => typeof id === 'string') : initialLinks;
+  const fresh = serverMode ? Object.keys(builtinLinks).filter(id => !known.includes(id)) : [];
+  if (!fresh.length) return { dock: items, offered: known, changed: false };
+  const out = [...items], at = out.findIndex(i => i.kind === 'sep' && i.id === 'sep-settings');
+  const add = fresh.filter(id => !out.some(i => i.id === id)).map(id => ({ kind: 'link', id, ...builtinLinks[id] }));
+  out.splice(at < 0 ? out.length : at, 0, ...add);
+  return { dock: out, offered: [...known, ...fresh], changed: true };
+}
 // Anciennes adresses d’un lien d’origine, remplacées dans les docks déjà enregistrés.
 const legacyLinks = { radio: 'https://radio.garden/' };
 export const validHref = href => typeof href === 'string' && href.length <= 500 && !/[\s<>"']/.test(href) && (/^https?:\/\/[^/]/i.test(href) || /^\/(?!\/)/.test(href));

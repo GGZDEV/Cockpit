@@ -12,7 +12,7 @@ import { shell } from './shell.js';
 import { createProjectsUI } from './projects.js';
 import { usesGrid, selectedTheme, visibleTabs, tabPreferences, setTabs, importTabs, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
 import { attachHomeEditor } from './home-editor.js';
-import { sanitizeDock, defaultDock, moveDockItem, iconLibrary, dockIcon, validIcon, validHref } from './dock.js';
+import { sanitizeDock, defaultDock, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref } from './dock.js';
 import { gridCols, gridRows, placeCells, placeModule, halfCells } from './home-grid.js';
 import { headerSettingsHTML, moduleSettingsHTML, colorSettingsHTML, updateSettingControl, commitEntityChoice } from './module-settings.js';
 import { homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen } from './home-display.js';
@@ -32,6 +32,10 @@ if (!profiles[profile]) profile = 'desktop';
 let selectedRoomId = read('mb.room', read('hd.room',null));
 let page = read('mb.page', 'overview'); if (!pages[page]) page = 'overview';
 let dock = sanitizeDock(read('mb.dock.v1', null), Object.keys(pages), serverMode), dockSelected = '', dockQuery = '';
+// Un nouveau lien d’origine (Excalidraw…) apparaît une fois dans un dock déjà enregistré ; s’il est retiré, il ne revient pas.
+{ const saved = read('mb.dock.v1', null) !== null, next = offerNewLinks(dock, read('mb.dock.links', saved ? null : Object.keys(builtinLinks)), serverMode);
+  if (next.changed) { dock = next.dock; if (saved) write('mb.dock.v1', dock); }
+  if (next.changed || read('mb.dock.links', null) === null) write('mb.dock.links', next.offered); }
 let layouts = cleanLayouts(read('mb.layouts.native.v1', {})), editing = false, query = '', dialogType = '', detailId, libraryCategory = 'Tous';
 let todos = read('mb.todos.v1', []);
 if (!Array.isArray(todos)) todos = [];

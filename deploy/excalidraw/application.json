@@ -1,0 +1,12 @@
+{
+  "repository": "GGZDEV/Cockpit",
+  "url": "https://excalidraw.ggz.ovh",
+  "recipe": "deploy/excalidraw/application.json",
+  "compose": "deploy/excalidraw/docker-compose.yml",
+  "dockerfile": "deploy/excalidraw/Dockerfile",
+  "source": { "repository": "https://github.com/excalidraw/excalidraw", "commit": "548eff0c3dedbee7a1839f66940098e65d9446a2" },
+  "healthUrl": "http://192.168.1.236:3400/",
+  "expect": "Excalidraw",
+  "domain": "excalidraw.ggz.ovh",
+  "upstream": "http://192.168.1.236:3888"
+}

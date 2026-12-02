@@ -22,6 +22,10 @@ node /home/openclaw/services/cockpit/scripts/applicationctl.cjs configure <id-pr
 
 `configure` enregistre une recette sans lancer de publication et conserve branche/mode automatique. Il utilise les identifiants serveur sans les afficher. Pour les compagnons (OpenRadio par exemple), `register-app <slug> <recette>`, `deploy-app <slug>`, `status <slug>` et `domain <slug> <nom-exact>` s'adressent au même Deployer. Ne jamais mettre une clé dans le JSON.
 
+## Mise en ligne automatique (l'utilisateur ne renseigne que l'URL)
+
+Un projet en mode **Automatique**, avec une URL, un dépôt GitHub et une copie locale prête, mais sans recette, reçoit une tâche Claude « Mise en ligne automatique de <nom> », créée et lancée par Cockpit (une seule fois par URL ; si elle est supprimée, elle n'est pas recréée pour la même URL). Claude prépare et teste `Dockerfile`, `compose.yaml` et `deploy/application.json` (avec `upstream`), puis commite dans sa branche sans publier. Dès son résultat, si la recette est commitée, Cockpit clôt la tâche (fusion et push sur la branche de production), adopte la recette, renseigne le nom public d'après l'URL (domaine `.ggz.ovh`) et son adresse interne, enregistre le projet, valide ce nom (c'est l'URL saisie par l'utilisateur) et lance le premier déploiement. Sans recette commitée, la tâche reste « À valider » avec l'explication de Claude. Les déploiements suivants suivent le mode automatique habituel. Un projet en mode manuel n'est jamais pris en charge ainsi.
+
 ## Recette Compose pour les projets futurs
 
 Ajouter au dépôt `deploy/application.json` :

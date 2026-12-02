@@ -1,5 +1,6 @@
 import { statesForWidget } from './rooms.js';
 import { esc, icon, num, safeUrl, spark } from './core.js';
+import { radioView } from './radio.js';
 const empty = (text, source = '') => `<div class="empty-state">${icon('link')}<strong>${esc(text)}</strong><span>${source ? esc(source) : 'Les données apparaîtront dès que la source sera disponible.'}</span><button class="text-button" data-action="settings">Configurer les connexions ${icon('arrow')}</button></div>`;
 const name = s => s.attributes.friendly_name || s.entity_id;
 const value = s => `${esc(s.state)} <small>${esc(s.attributes.unit_of_measurement || '')}</small>`;
@@ -67,6 +68,8 @@ export const modules = {
     const items = c.todos;
     return `<div class="todo-summary">${items.filter(t => !t.done).length} choses à faire<span>Aucune urgence.</span></div><div class="todo-list">${items.slice(0, c.detail ? 100 : 4).map(t => `<label class="todo-row ${t.done ? 'done' : ''}"><input type="checkbox" data-action="todo-check" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''}><span>${esc(t.title)}</span></label>`).join('')}</div><form data-form="todo" class="inline-add"><input name="title" aria-label="Nouvelle tâche" placeholder="Ajouter quelque chose…" maxlength="200" required><button aria-label="Ajouter la tâche">${icon('plus')}</button></form>`;
   }),
+  // CO-50 : lecteur radio adossé à l’OpenRadio auto-hébergé (CT113) ; jamais le site public.
+  radio: meta('Radio', 'Quotidien', 'local', 'music', 'Les radios du monde entier via votre OpenRadio : lecture, favoris, recherche et volume.', c => radioView(c.widget.id)),
   // CO-48 : Excalidraw auto-hébergé (CT113), affiché dans la tuile ; jamais excalidraw.com.
   excalidraw: meta('Excalidraw', 'Quotidien', 'local', 'edit', 'Votre tableau blanc Excalidraw, hébergé chez vous.', () => `<div class="excalidraw-mod"><iframe class="excalidraw-frame" title="Excalidraw" src="/excalidraw-frame" allow="clipboard-read; clipboard-write; fullscreen" loading="lazy"></iframe><a class="text-button" href="/excalidraw.html">Ouvrir en grand ↗</a></div>`, { size: 'wide' }),
   notes: meta('Un coin pour vos idées', 'Quotidien', 'local', 'note', 'Un mémo personnel, conservé dans ce navigateur.', c => `<textarea class="note-input" data-note="${esc(c.widget.id)}" aria-label="Votre note" placeholder="Une idée, une envie, quelque chose à ne pas oublier…" maxlength="20000">${esc(c.note)}</textarea><div class="note-foot">${icon('note')} Enregistré sur cet écran</div>`, { tone: 'butter' }),

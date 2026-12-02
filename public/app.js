@@ -166,7 +166,7 @@ function homeList() {
 }
 function render(force = false) {
   if (homeEditor?.busy()) { pendingRender = true; return; }
-  if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input')) { pendingRender = true; return; }
+  if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input, .radio-search input')) { pendingRender = true; return; }
   pendingRender = false;
   if (!visibleTabs(profile).includes(page)) { page = visibleTabs(profile)[0]; write('mb.page',page); }
   const active = document.activeElement, searchFocused = active?.id === 'global-search', caret = searchFocused ? active.selectionStart : 0;

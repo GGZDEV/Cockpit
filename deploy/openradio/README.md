@@ -21,3 +21,9 @@ Cockpit sert le nom dédié via `COCKPIT_OPENRADIO_HOST=openradio.ggz.ovh` et `C
 La santé HTTP ne suffit pas : vérifier aussi recherche, liste de stations et tentative de lecture. Certaines stations peuvent être indisponibles ou utiliser des flux HTTP bloqués depuis une page HTTPS ; ne pas confondre cela avec une panne du lecteur.
 
 Voir [le fonctionnement commun](../../docs/APPLICATIONS.md) pour les projets présents et futurs.
+
+## Module « Radio » du tableau de bord (CO-50)
+
+La bibliothèque de modules propose **Radio** (`public/modules.js` → `public/radio.js`), un lecteur présenté comme le module Spotify : station en cours et titre diffusé, lecture/arrêt, station précédente/suivante, volume, favoris (conservés sur l'appareil), recherche, et accès à l'interface complète (`/openradio.html`).
+
+Il interroge uniquement l'OpenRadio auto-hébergé, via `COCKPIT_OPENRADIO_UPSTREAM` (`openradio.cjs`, routes `GET /api/openradio/stations|now-playing/<id>|stream/<id>`) ; sans cette variable, le module l'indique et ne se rabat jamais sur le site public. Les flux HTTPS sont lus directement par le navigateur ; les flux HTTP, bloqués dans une page HTTPS, sont relayés par Cockpit : l'adresse est reprise de l'annuaire à partir de l'identifiant (jamais fournie par le client), et toute destination non publique (boucle locale, réseau privé, lien local…) est refusée, y compris après redirection.

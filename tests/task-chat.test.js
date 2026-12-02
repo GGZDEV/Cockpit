@@ -37,6 +37,18 @@ test('the task thread reads like a conversation: brief, agent replies and your m
   assert.equal(chatItems(task)[0].attachments[0].name, 'capture.png', 'attachments stay visible with the brief');
 });
 
+test('files added during the conversation appear with the message that sent them', () => {
+  const att = (id, at) => ({ id, name: id + '.png', size: 10, at });
+  const task = { id: 't', status: 'review', agent, instructions: 'X', createdAt: '2026-10-30T09:00:00Z',
+    attachments: [att('a', '2026-10-30T09:30:00Z'), att('b', '2026-10-30T10:30:00Z'), att('c', '2026-10-30T11:30:00Z'), att('d', '2026-10-30T12:30:00Z')], runs: [
+      run('initial', { createdAt: '2026-10-30T10:00:00Z' }),
+      run('reprise', { note: 'Voici la capture', createdAt: '2026-10-30T11:00:00Z' }),
+      run('retry', { createdAt: '2026-10-30T12:00:00Z' }),
+    ] };
+  const items = chatItems(task).filter(i => i.attachments?.length).map(i => [i.type, i.attachments.map(a => a.id).join(), !!i.waiting]);
+  assert.deepEqual(JSON.parse(JSON.stringify(items)), [['brief', 'a', false], ['reprise', 'b', false], ['files', 'c', false], ['files', 'd', true]]);
+});
+
 test('a running execution shows a live agent message, and a closed task ends the thread', () => {
   const live = chatItems({ status: 'doing', agent, instructions: 'X', runs: [run('initial', { status: 'started', outcome: undefined, liveText: 'Je regarde…' })] }).at(-1);
   assert.equal(live.type, 'live'); assert.equal(live.text, 'Je regarde…');
@@ -83,4 +95,18 @@ test('lists in agent replies keep their bullets even where the home design reset
   const css = fs.readFileSync(__dirname + '/../public/projects.css', 'utf8');
   assert.match(css, /\.pj-bubble ul\{list-style:disc\}/);
   assert.match(css, /\.pj-bubble ol\{list-style:decimal\}/);
+});
+
+test('direct engines (Claude Code, Codex): no agent to choose, optional plan with its own actions, plan and execution in the thread', () => {
+  const claude = { name: 'Claude Code' };
+  assert.equal(composerMode({ agent: null, runs: [] }).mode, 'manual', 'an OpenClaw task with no agent is still manual');
+  const first = composerMode({ agent: null, instructions: 'X', runs: [] }, { direct: true });
+  assert.deepEqual([first.mode, first.kind, first.needsText, first.label], ['send', 'initial', false, 'Lancer']);
+  const runPlan = (kind, extra) => ({ ...run(kind, { agent: claude, outcome: 'plan', result: '1. Faire' }), ...extra });
+  const planned = composerMode({ agent: null, status: 'review', instructions: 'X', runs: [runPlan('initial')] }, { direct: true });
+  assert.deepEqual([planned.kind, planned.label, planned.needsText, planned.alt.kind, planned.alt.label], ['execute', 'Exécuter le plan', false, 'reprise', 'Réviser le plan']);
+  const items = JSON.parse(JSON.stringify(chatItems({ id: 't', status: 'review', agent: null, instructions: 'X', createdAt: '2026-10-30T09:00:00Z', runs: [
+    runPlan('initial'), { ...run('execute', { agent: claude }), note: '' }] }).map(i => [i.role, i.type, i.text])));
+  assert.deepEqual(items, [['user', 'brief', 'X'], ['system', 'launch', 'Confiée à Claude Code'], ['agent', 'plan', '1. Faire'], ['user', 'execute', 'Plan accepté : exécute-le.'], ['agent', 'result', 'Fait']]);
+  assert.equal(composerMode({ agent: null, status: 'doing', runs: [run('initial', { status: 'started' })] }, { direct: true }).mode, 'busy');
 });

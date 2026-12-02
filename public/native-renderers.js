@@ -51,7 +51,8 @@ function homeWeather(c) {
     const nHours = strip ? (w === 2 ? 3 : w === 3 ? 6 : 9) : narrow ? 4 : big ? (w === 2 ? 5 : w === 3 ? 7 : 9) : 0;
     const nDays = tiny || strip ? 0 : h === 2 ? 3 : h === 3 ? 5 : 7;
     const upcoming = days.filter((f) => new Date(f.datetime).toDateString() === todayKey || new Date(f.datetime) > new Date());
-    const next = upcoming.slice(0, nDays);
+    // Every upcoming day is rendered: the card shows as many as fit (see .wh-days), nDays stays the guaranteed minimum.
+    const next = nDays ? upcoming : [];
     const hours = nHours && hourlyFc && hourlyFc.items ? hourlyFc.items.filter((x) => Date.parse(x.datetime) > Date.now() - 30 * 60000).slice(0, nHours) : [];
     const lowOf = (f) => (f.templow != null ? f.templow : f.temperature);
     const lo = Math.min(...next.map(lowOf)), hi = Math.max(...next.map((f) => f.temperature));
@@ -71,7 +72,7 @@ function homeWeather(c) {
     const daysHtml = next.length ? `<span class="wh-days${narrow ? ' is-narrow' : ''}">${next.map((f, i) => {
         const l = lowOf(f);
         const left = ((l - lo) / span) * 100, width = Math.max(4, ((f.temperature - l) / span) * 100);
-        return `<span class="wh-day"><span>${esc(W.dayLabel(f.datetime, i))}</span><span class="muted wh-num">${n0(l)}</span>
+        return `<span class="wh-day${i >= nDays ? ' is-extra' : ''}"><span>${esc(W.dayLabel(f.datetime, i))}</span><span class="muted wh-num">${n0(l)}</span>
           <span class="wh-track"><i style="left: ${left.toFixed(1)}%; width: ${Math.min(100 - left, width).toFixed(1)}%"></i></span><b class="wh-num">${n0(f.temperature)}</b></span>`;
       }).join('')}</span>` : '';
     const upd = st.last_updated ? ' · maj. ' + hhmm(new Date(st.last_updated)) : '';
@@ -104,15 +105,18 @@ function homeWeather(c) {
 function homeRooms(c) {
   const model=roomModel(c.sources), chosen=c.widget.options?.rooms;
   const rooms=model.rooms.filter(r=>(!Array.isArray(chosen) ? r.id !== '__autres' : chosen.includes(r.id)));
-  const on=[...model.index.visible].filter(id=>id.startsWith('light.') && model.states.get(id)?.state === 'on').length, temps=model.rooms.filter(r=>r.id !== '__autres').map(r=>r.temp).filter(t=>t!=null);
-  const average=temps.length ? 'Moy. '+num(temps.reduce((a,b)=>a+b,0)/temps.length,1)+'° · ' : '';
-  const w=c.widget.width || (c.widget.size === 'full' ? 4 : c.widget.size === 'wide' ? 2 : 1), narrow=w === 1;
+  const on=[...model.index.visible].filter(id=>id.startsWith('light.') && model.states.get(id)?.state === 'on').length, real=model.rooms.filter(r=>r.id !== '__autres');
+  const avg=k=>{const v=real.map(r=>r[k]).filter(t=>t!=null);return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null;}, t=avg('temp'), h=avg('hum');
+  const average=[t==null ? '' : num(t,1)+'°',h==null ? '' : Math.round(h)+' % hum.'].filter(Boolean).join(' · ');
   const bulb=r=>`<button class="bulb ${r.lights ? 'is-on' : ''}" data-action="room-lights" data-id="${esc(r.id)}" aria-label="${r.lights ? 'Éteindre' : 'Allumer'} ${esc(r.name)}" aria-pressed="${!!r.lights}" ${r.lightTotal ? '' : 'disabled'}>${icon('bulb')}</button>`;
-  const sub=r=>!r.lightTotal ? r.temp == null ? 'Aucun capteur' : 'Aucune lumière' : !r.lights ? 'Lumières éteintes' : `${r.lights}/${r.lightTotal} ${r.lights>1 ? 'allumées' : 'allumée'}`;
-  return head(c.widget.title || 'Pièces',average+on+' lumière'+(on>1?'s allumées':' allumée'))+(rooms.length ? `<div class="${narrow ? 'rooms-list' : 'rooms-grid is-rows'}" style="${!narrow ? 'grid-template-columns:repeat('+ (w<=2?2:3) +',minmax(0,1fr));--rt-temp:24px' : ''}">${rooms.map(r=>`<div class="rt ${narrow ? 'is-row' : ''}${r.lights ? ' is-on' : ''}">${narrow ? '' : '<div class="rt-top">'}<button class="rt-open" data-action="room" data-id="${esc(r.id)}" aria-label="Ouvrir ${esc(r.name)}"><span class="rt-name">${esc(r.name)}</span><span class="muted small ell">${esc(sub(r))}</span>${narrow ? '<span class="rt-temp">'+(r.temp==null?'—':num(r.temp,1)+'°')+'</span>' : ''}</button>${bulb(r)}${narrow ? '' : '</div><span class="rt-bottom"><span class="rt-temp'+(r.temp==null?' is-none':'')+'">'+(r.temp==null?'—':num(r.temp,1)+'°')+'</span></span>'}</div>`).join('')}<button class="ghost-btn rt-off" data-action="all-off" data-id="${esc(c.widget.id)}">${icon('power')} Tout éteindre</button></div>` : empty('Connectez Home Assistant pour retrouver vos pièces.'));
+  const sub=r=>!r.lightTotal ? r.temp == null ? 'Aucun capteur' : 'Aucune lumière' : !r.lights ? 'Éteint' : `${r.lights}/${r.lightTotal} ${r.lights>1 ? 'allumées' : 'allumée'}`;
+  // Une seule structure : les requêtes de conteneur (design/home.css) passent de la liste aux tuiles selon la largeur du module.
+  const header=`<div class="mod-head rm-head"><h2>${esc(c.widget.title || 'Pièces')}</h2>${average ? `<span class="rm-avg">Moy. ${average}</span>` : ''}<span class="rm-pill${on ? ' is-on' : ''}"><i></i>${on ? on+(on>1 ? ' allumées' : ' allumée') : 'Tout éteint'}</span></div>`;
+  return `<div class="rooms-mod">${header}${rooms.length ? `<div class="rm-grid">${rooms.map(r=>`<div class="rt${r.lights ? ' is-on' : ''}"><button class="rt-open" data-action="room" data-id="${esc(r.id)}" aria-label="Ouvrir ${esc(r.name)}"><span class="rt-name">${esc(r.name)}</span><span class="rt-sub">${esc(sub(r))}</span></button><span class="rt-vals"><span class="rt-temp${r.temp==null ? ' is-none' : ''}">${r.temp==null ? '—' : num(r.temp,1)+'°'}</span>${r.hum==null ? '' : `<span class="rt-hum">${icon('drop')}${Math.round(r.hum)} %</span>`}</span>${bulb(r)}</div>`).join('')}</div>` : empty('Connectez Home Assistant pour retrouver vos pièces.')}</div>`;
 }
+function clearDone(count, act, id = '') { return count ? `<button type="button" class="text-button todo-clear" data-action="${act}"${id ? ` data-id="${esc(id)}"` : ''}>${icon('trash')}Vider les articles cochés (${count})</button>` : ''; }
 function todo(c) {
-  return `<div class="native-todos"><div class="todo-list">${c.todos.map(t => `<label class="todo-row ${t.done ? 'done' : ''}"><input type="checkbox" data-action="todo-check" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''}><span>${esc(t.title)}</span></label>`).join('')}</div><form data-form="todo" class="inline-add"><input name="title" aria-label="Nouvelle tâche" placeholder="Ajouter un article…" maxlength="200" required><button class="button primary" aria-label="Ajouter la tâche">${icon('plus')}</button></form></div>`;
+  return `<div class="native-todos"><div class="todo-list">${c.todos.map(t => `<label class="todo-row ${t.done ? 'done' : ''}"><input type="checkbox" data-action="todo-check" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''}><span>${esc(t.title)}</span></label>`).join('')}</div>${clearDone(c.todos.filter(t => t.done).length,'todo-clear')}<form data-form="todo" class="inline-add"><input name="title" aria-label="Nouvelle tâche" placeholder="Ajouter un article…" maxlength="200" required><button class="button primary" aria-label="Ajouter la tâche">${icon('plus')}</button></form></div>`;
 }
 function music(c, home) {
   const d = c.sources.data.spotify || {}, t = d.track;
@@ -183,7 +187,7 @@ export function nativeContent(c, fallback) {
   const component=feedmeComponent(c); if (component) return component;
   if (type === 'ha-todos') {
     const state=selected(c,c.sources.states('todo'))[0]; if (!state) return head('Courses')+`<div class="mod-empty"><p>Choisissez une liste Home Assistant.</p><button class="btn-glass" data-act="mod-config">Choisir une liste</button></div>`;
-    const slot=c.sources.todoFor(state); return head(c.widget.title || 'Courses',esc(name(state)))+`<div class="native-todos"><div class="todo-list">${slot.items.map(it=>`<label class="todo-row ${it.status === 'completed' ? 'done' : ''}"><input type="checkbox" data-ha-todo="${esc(state.entity_id)}" data-item="${esc(it.uid)}" ${it.status === 'completed' ? 'checked' : ''}><span>${esc(it.summary)}</span></label>`).join('')}${slot.error ? `<p>${esc(slot.error)}</p>` : slot.loading ? '<p>Chargement…</p>' : !slot.items.length ? '<p>La liste est vide.</p>' : ''}</div><form data-form="ha-todo" data-entity="${esc(state.entity_id)}" class="inline-add"><input name="title" required maxlength="300" placeholder="Ajouter un article…" aria-label="Nouvel article"><button class="button primary" aria-label="Ajouter à la liste Home Assistant">${icon('plus')}</button></form></div>`;
+    const slot=c.sources.todoFor(state); return head(c.widget.title || 'Courses',esc(name(state)))+`<div class="native-todos"><div class="todo-list">${slot.items.map(it=>`<label class="todo-row ${it.status === 'completed' ? 'done' : ''}"><input type="checkbox" data-ha-todo="${esc(state.entity_id)}" data-item="${esc(it.uid)}" ${it.status === 'completed' ? 'checked' : ''}><span>${esc(it.summary)}</span></label>`).join('')}${slot.error ? `<p>${esc(slot.error)}</p>` : slot.loading ? '<p>Chargement…</p>' : !slot.items.length ? '<p>La liste est vide.</p>' : ''}</div>${clearDone(slot.items.filter(it=>it.status === 'completed').length,'ha-todo-clear',state.entity_id)}<form data-form="ha-todo" data-entity="${esc(state.entity_id)}" class="inline-add"><input name="title" required maxlength="300" placeholder="Ajouter un article…" aria-label="Nouvel article"><button class="button primary" aria-label="Ajouter à la liste Home Assistant">${icon('plus')}</button></form></div>`;
   }
   const originalType={sensors:'sensor','ha-media':'media',cameras:'camera',server:'pve-node',guests:'pve-guests'}[type] || type;
   if ((home || c.room || ['temperature','ha-media'].includes(type)) && ['temperature','climate','lights','devices','scenes','sensors','energy','automations','ha-media','notes','calendar','cameras','server','guests','updates','transit'].includes(type)) {

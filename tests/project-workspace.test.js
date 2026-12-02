@@ -4,6 +4,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const { createProjects } = require('../projects.cjs');
 const { createAgentAccess, loadClients } = require('../agent-access.cjs');
 const { createWorkspaces, githubRepo } = require('../workspace.cjs');
+const { RULES, agentSettings, configCommand } = require('../project-agent.cjs');
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const GH = name => 'https://github.com/ggzdev/' + name;
@@ -113,11 +114,17 @@ test('tasks take attachments: checked, downloadable, listed in the brief, remove
   assert.ok(att.localPath.startsWith(path.join(dir, 'attachments')), 'stored under data/attachments, never at the given path');
   assert.equal((await call('tasks/DO-1/attachments', 'POST', { name: 'virus.png', data: Buffer.from('MZ fake').toString('base64') })).status, 415);
   assert.equal((await call('tasks/DO-1/attachments', 'POST', { name: 'outil.exe', data: PNG.toString('base64') })).status, 415);
-  assert.equal((await call('tasks/DO-1/attachments', 'POST', { name: 'page.html', data: Buffer.from('<script>').toString('base64') })).status, 415);
 
   const file = await call(att.download);
   assert.equal(file.status, 200); assert.deepEqual(file.body, PNG);
   assert.equal(file.headers.get('x-content-type-options'), 'nosniff'); assert.match(file.headers.get('content-security-policy'), /sandbox/);
+
+  // Une page HTML est acceptée mais toujours téléchargée, dans un bac à sable : aucun script ne s'exécute.
+  const html = await ui('tasks/' + task.id + '/attachments?name=' + encodeURIComponent('page.html'), 'POST', null, Buffer.from('<script>alert(1)</script>'));
+  assert.equal(html.status, 200); assert.equal(html.body.attachment.type, 'text/html; charset=utf-8');
+  const page = await call('tasks/DO-1/attachments/' + html.body.attachment.id);
+  assert.equal(page.status, 200); assert.match(page.headers.get('content-disposition'), /^attachment;/); assert.match(page.headers.get('content-security-policy'), /sandbox/);
+  await ui('tasks/' + task.id + '/attachments/' + html.body.attachment.id, 'DELETE');
 
   // Depuis l'interface : envoi brut, puis suppression.
   const pdf = await ui('tasks/' + task.id + '/attachments?name=' + encodeURIComponent('cahier.pdf'), 'POST', null, Buffer.from('%PDF-1.4 test'));
@@ -205,6 +212,9 @@ test('the user can ask OpenClaw to create the project agent; Cockpit links it on
   assert.equal(saved.agentRequest.status, 'done');
   assert.match(messages[0], /Objectif : Vendre/); assert.match(messages[0], /Dépôt : https:\/\/github\.com\/ggzdev\/vitrine/); assert.match(messages[0], /ne crée pas de projet dans Cockpit/);
   assert.match(messages[0], /anthropic\/claude-opus-5-5/); assert.match(messages[0], /openai\/gpt-5\.6-sol/); assert.match(messages[0], /chaîne de secours/);
+  assert.ok(messages[0].includes(configCommand('site-vitrine', agentSettings({ repository: true }))), 'economical tools and skills for a code project');
+  assert.ok(messages[0].includes(RULES)); assert.match(messages[0], /remplace le modèle générique/);
+  assert.match(messages[0], /----- IDENTITY\.md -----\n# IDENTITY\.md\n\n- Name: site-vitrine/); assert.match(messages[0], /STATUT: TERMINÉ/);
   assert.equal((await ui('tasks', 'POST', { projectId: project.id, title: 'Accueil' })).body.agent.agentId, 'site-vitrine');
   assert.equal((await ui('projects/' + project.id + '/agent-request', 'POST', {})).status, 409, 'already has an agent');
 });

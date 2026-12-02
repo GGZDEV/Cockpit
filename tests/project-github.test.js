@@ -28,7 +28,7 @@ function fakeGithub(calls) {
 function setup(t, token = '') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-gh-')), calls = [];
   const workspaces = { target: repo => path.join(dir, repo.split('/').pop()), clone: async repo => ({ path: path.join(dir, repo.split('/').pop()), reused: false }) };
-  const projects = createProjects({ dataDir: dir, discover: async () => null, reconcileEvery: 3600000, workspaces, github: fakeGithub(calls), githubToken: async () => token });
+  const projects = createProjects({ dataDir: dir, discover: async () => null, reconcileEvery: 3600000, workspaces, githubFetch: fakeGithub(calls), githubToken: async () => token });
   t.after(() => { projects.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   return { projects, calls };
 }

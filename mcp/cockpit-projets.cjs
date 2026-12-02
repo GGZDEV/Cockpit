@@ -16,7 +16,7 @@ function token() {
   catch { throw Error('Clé introuvable pour « ' + CLIENT + ' » : démarrez Cockpit une fois sur ce PC (elle est créée dans data/agent-access.json).'); }
 }
 
-const STATUS_TASK = 'todo (À faire), doing (En cours, tâches manuelles seulement), blocked (Bloqué), review (À valider), done (Terminé). Les libellés français sont acceptés.';
+const STATUS_TASK = 'todo (À faire), doing (En cours, tâches manuelles seulement), blocked (Bloqué), review (À valider), done (Terminé) ; deployed (Déployé) est posé par Cockpit seul après un déploiement réussi. Les libellés français sont acceptés.';
 const PRIORITY = { description: '0 aucune, 1 basse, 2 moyenne, 3 haute, 4 urgent (ou le mot).', type: ['integer', 'string'] };
 const DATE = { type: 'string', description: 'Échéance AAAA-MM-JJ, ou chaîne vide pour l’effacer.' };
 const LINKS = { type: 'array', description: 'Liens http(s).', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { url: { type: 'string' }, label: { type: 'string' } }, required: ['url'] }] } };
@@ -24,14 +24,15 @@ const CONTEXT = { type: 'object', description: 'Contexte transmis aux agents Ope
   objective: { type: 'string' }, instructions: { type: 'string', description: 'Consignes générales du projet.' }, resources: { type: 'string' },
   repository: { type: 'string', description: 'Adresse GitHub https://github.com/<compte>/<dépôt> (obligatoire à la création). Cockpit la clone sur le PC de l’utilisateur.' }, environment: { type: 'string' }, links: LINKS,
   publishing: { type: 'string', description: 'Procédure de publication du projet (dépôt et branche où pousser, commande de déploiement, vérification). Seul l’utilisateur peut autoriser l’agent à publier automatiquement.' } } };
+const ENGINE = { type: 'string', enum: ['claude', 'codex', 'openclaw'], description: 'Moteur qui traitera les tâches : claude (Claude Code direct sur le PC, par défaut), codex, ou openclaw (agent OpenClaw, choisi d’office si un agent est donné).' };
 const AGENT = { type: ['string', 'null'], description: 'Agent OpenClaw (identifiant ou nom, voir projets_agents). null = aucun.' };
 const TASK_FIELDS = {
   title: { type: 'string' }, instructions: { type: 'string', description: 'Consignes précises pour la personne ou l’agent qui fera la tâche.' },
   expected: { type: 'string', description: 'Résultat attendu.' }, criteria: { type: 'string', description: 'Critères de réussite.' },
   resources: { type: 'string' }, links: LINKS, priority: PRIORITY, due: DATE,
   agent: { type: ['string', 'null'], description: 'Agent OpenClaw à qui confier la tâche (identifiant ou nom, voir projets_agents). Par défaut : l’agent du projet. null ou "manuelle" = tâche manuelle. Assigner ne lance rien.' },
-  status: { type: 'string', description: STATUS_TASK }, includeContext: { type: 'boolean', description: 'Joindre le contexte du projet au lancement (oui par défaut).' } };
-const PROJECT_FIELDS = { name: { type: 'string' }, description: { type: 'string' }, status: { type: 'string', description: 'prep (À préparer), active (Actif), paused (En pause), done (Terminé).' }, priority: PRIORITY, due: DATE, context: CONTEXT,
+  status: { type: 'string', description: STATUS_TASK }, engine: ENGINE, includeContext: { type: 'boolean', description: 'Joindre le contexte du projet au lancement (oui par défaut).' } };
+const PROJECT_FIELDS = { engine: ENGINE, name: { type: 'string' }, description: { type: 'string' }, status: { type: 'string', description: 'prep (À préparer), active (Actif), paused (En pause), done (Terminé).' }, priority: PRIORITY, due: DATE, context: CONTEXT,
   agent: { ...AGENT, description: 'Agent OpenClaw du projet : les nouvelles tâches lui sont confiées par défaut. ' + AGENT.description } };
 
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -69,7 +70,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { tache: { type: 'string', description: 'Code ou identifiant.' }, ...TASK_FIELDS }, required: ['tache'] },
     call: ({ tache, ...a }) => send('PATCH', 'tasks/' + encodeURIComponent(tache), a) },
   { name: 'projets_joindre_fichier', title: 'Joindre un fichier à une tâche', annotations: WRITE,
-    description: 'Joint un fichier de ce PC à une tâche : capture (png, jpg, gif, webp), PDF, zip ou texte (txt, md, csv, json, log), 10 Mo au maximum. Jamais de fichier contenant un secret.',
+    description: 'Joint un fichier de ce PC à une tâche : capture (png, jpg, gif, webp), PDF, zip ou texte (txt, md, csv, json, log, html), 10 Mo au maximum. Jamais de fichier contenant un secret.',
     inputSchema: { type: 'object', properties: { tache: { type: 'string', description: 'Code ou identifiant.' }, chemin: { type: 'string', description: 'Chemin du fichier sur ce PC.' }, nom: { type: 'string', description: 'Nom affiché (par défaut, celui du fichier).' } }, required: ['tache', 'chemin'] },
     call: ({ tache, chemin, nom }) => {
       const file = path.resolve(chemin), size = fs.statSync(file).size;

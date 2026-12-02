@@ -11,13 +11,13 @@ test('the settings offer a Téléphone layout next to Bureau, Tablette and Compa
   assert.match(app, /const profiles = \{ desktop: \['Bureau', 'monitor'\], tablet: \['Tablette', 'tablet'\], phone: \['Téléphone', 'phone'\], compact: \['Compact', 'panel'\] \};/);
   assert.match(app, /<select data-layout-profile[^`]*Object\.entries\(profiles\)/, 'le menu Disposition liste tous les profils');
   assert.match(app, /defaultProfile\(\{ phone: isPhoneScreen\(\)/, 'un téléphone ouvre la disposition Téléphone par défaut');
-  assert.ok(app.indexOf('<h3>Affichage sur cet appareil</h3>') > app.indexOf('<h3>Onglets visibles par écran</h3>'), 'la Disposition est insérée en dernier, donc affichée en tête des réglages');
+  assert.match(app, /settings-grid"><div class="settings-col">\$\{device\}/, 'la carte « Sur cet appareil » et sa Disposition ouvrent les réglages');
   assert.match(read('core.js'), /\n  phone: '<rect/);
 });
 
 test('on the phone every module is one column wide and only its height can be stretched', () => {
   const app = read('app.js');
-  assert.match(app, /widget: profile === 'phone' \? \{ \.\.\.widget, width: 1, size: 'normal' \} : widget/);
+  assert.match(app, /widget: profile === 'phone' \? \{ \.\.\.widget, width: 1, size: 'normal' \} : coarse\(widget\)/);
   assert.match(app, /const width = profile === 'phone' \? 1 : spanWidth\(widget\);/);
   assert.match(app, /profile === 'phone' \? \[\['s','Hauteur'\]\]/);
   assert.match(app, /profile === 'phone' && layouts\.tablet\?\.\[page\]\) layouts\[profile\]\[page\] = phoneWidgets\(layouts\.tablet\[page\]\)/);
@@ -72,10 +72,10 @@ test('the phone header is a fixed grid, so an empty centre zone can no longer pu
   assert.doesNotMatch(read('phone.css'), /hz-right\{flex:1 0 100%/, 'l’ancienne règle (passage à la ligne annulé par la marge négative) a disparu');
 });
 
-test('phone modules go up to eight rows high; the other layouts keep four', () => {
+test('phone modules go up to eight rows high, like the fine tablet grid; the other layouts keep four', () => {
   const c = { read: () => null, write: () => true, location: { pathname: '/' }, globalThis: {} };
   vm.createContext(c); vm.runInContext(source('preferences.js') + '\nthis.maxHeight = maxHeight;', c);
-  assert.equal(c.maxHeight('phone'), 8); assert.equal(c.maxHeight('tablet'), 4); assert.equal(c.maxHeight('desktop'), 4);
+  assert.equal(c.maxHeight('phone'), 8); assert.equal(c.maxHeight('tablet'), 8); assert.equal(c.maxHeight('desktop'), 4);
   const app = read('app.js');
   assert.match(app, /Number\(w\.height\) <= maxHeight\(p\) \? Number\(w\.height\) : 2/, 'une hauteur de 8 enregistrée sur le téléphone survit au rechargement');
   assert.match(app, /maxHeight: \(\) => maxHeight\(profile\)/, 'l’étirement suit la limite de la disposition');
@@ -86,22 +86,47 @@ test('phone modules go up to eight rows high; the other layouts keep four', () =
   const phone = m.moduleSettingsHTML({ height: 6 }, {}, [], true, '', null, [], { phone: true }), tablet = m.moduleSettingsHTML({ height: 2 }, {}, [], true, '');
   assert.equal((phone.match(/data-setting="height"/g) || []).length, 8); assert.match(phone, /data-value="6" class="is-on"/);
   assert.doesNotMatch(phone, /data-setting="width"/, 'une seule colonne : pas de largeur à choisir');
-  assert.equal((tablet.match(/data-setting="height"/g) || []).length, 4); assert.match(tablet, /data-setting="width"/);
+  assert.equal((tablet.match(/data-setting="height"/g) || []).length, 8); assert.equal((tablet.match(/data-setting="width"/g) || []).length, 8, 'huit colonnes fines');
 });
 
 test('on the phone the Kanban is a swipeable carousel of full columns and the project filters scroll on one line', () => {
   const css = rules(read('phone.css')), find = re => css.find(r => re.test(r)) || '';
   assert.match(find(/\.pj-board-scroll\{/), /scroll-snap-type:x mandatory/);
-  assert.match(find(/\.pj-board-scroll\{/), /margin:0 -14px;padding:0 14px/, 'les colonnes ne sont plus rognées par la double marge');
+  assert.match(find(/\.pj-board-scroll\{/), /margin:0 -10px;padding:0 10px/, 'les colonnes ne sont plus rognées par la double marge');
   assert.match(find(/\.pj-col\{/), /scroll-snap-align:start/);
-  assert.match(find(/\.pj-board\{/), /repeat\(5,calc\(min\(100vw,560px\) - 56px\)\)/, 'une colonne par écran, la suivante dépasse');
+  assert.match(find(/\.pj-board\{/), /repeat\(5,calc\(min\(100vw,560px\) - 48px\)\)/, 'une colonne par écran, la suivante dépasse');
   assert.match(find(/\.pj-filters,/), /flex-wrap:nowrap[^}]*overflow-x:auto/);
   assert.match(find(/\.pj-search input\{/), /font-size:16px/, 'pas de zoom automatique d’iOS sur le champ');
   assert.match(find(/\.pj-actions \.pj-cta\{/), /font-size:0/, '« Nouvelle tâche » devient un bouton + à côté de la recherche');
+});
+
+// CO-22 : marges latérales doublées par le thème Verre, Paramètres coupés en haut et en bas, flou qui bave sur les boutons.
+test('on the phone the side margin is 10 px, the status bar band is not blurred and the settings fill the screen below the status bar', () => {
+  const sheet = read('phone.css'), css = rules(sheet), find = re => css.find(r => re.test(r)) || '';
+  assert.match(find(/ #app\{/), /calc\(10px \+ env\(safe-area-inset-right\)\)/);
+  assert.match(find(/ \.panel\.native-home-panel\{/), /padding:0/, 'passe devant [data-theme="home"][data-design="home"] .panel de polish.css');
+  assert.match(read('polish.css'), /\[data-theme="home"\]\[data-design="home"\] \.panel\{padding:14px 16px 8px/);
+  assert.doesNotMatch(find(/\]::before\{/), /backdrop-filter/, 'pas de flou sous la barre d’état');
+  const dialog = find(/ dialog\.settings-dialog\[open\]\{/);
+  assert.match(dialog, /height:100dvh/); assert.match(dialog, /max-height:none/, 'la règle générale des dialogues ne la raccourcit plus');
+  const head = find(/ \.settings-dialog \.dialog-heading\{/);
+  assert.match(head, /position:sticky/); assert.match(head, /env\(safe-area-inset-top\)/, 'titre et bouton Fermer sous la barre d’état');
+  assert.match(find(/ \.settings-dialog \.dialog-body\{/), /env\(safe-area-inset-bottom\)/);
+  assert.match(find(/\.pj-root\.is-chat>\.pj-chat-main\{/), /border-radius:0[^}]*backdrop-filter:none/, 'chat plein écran sans carte vitrée qui bave en haut');
+  assert.match(find(/ \.settings-dialog \.dialog-heading\{/), /background:#08080b/, 'le texte qui défile ne transparaît plus sous le titre');
+  assert.doesNotMatch(sheet, /-14px/, 'plus de marge négative de l’ancienne largeur');
 });
 
 test('the Messages module fits a phone-width card: + instead of « Nouveau », no keyboard shortcut on touch screens', () => {
   const css = read('integrations/feedme/embedded.css');
   assert.match(css, /@media\(hover:none\) and \(pointer:coarse\)\{\.kbd,\.messenger-search kbd\{display:none\}\}/);
   assert.match(css, /@media\(max-width:420px\)\{[^\n]*\.messenger-top \.messenger-new\{[^}]*font-size:0/);
+});
+
+test('the weather card lists every upcoming day and clips the ones that do not fit', () => {
+  const js = read('native-renderers.js'), css = read('design/home.css');
+  assert.match(js, /const next = nDays \? upcoming : \[\];/);
+  assert.match(js, /wh-day\$\{i >= nDays \? ' is-extra' : ''\}/);
+  assert.match(css, /\.wh-days \{[^}]*flex-wrap: wrap;[^}]*overflow: hidden;/);
+  assert.match(css, /@media \(max-width: 860px\), \(max-height: 620px\) \{ \.wh-day\.is-extra \{ display: none; \} \}/, 'les cartes à hauteur naturelle gardent leur nombre de jours');
 });

@@ -1,5 +1,7 @@
 # Cockpit — prototype local
 
+> **Hébergement web permanent de Projets :** voir [docs/SERVER-WEB.md](docs/SERVER-WEB.md). Ce mode sert frontend et backend sur la même origine, sans dépendance au desktop.
+
 Cockpit rassemble la maison, la veille et les agents dans une seule application. Interface en français, bibliothèque de **23 modules**, cinq espaces et trois dispositions indépendantes : bureau, tablette et compact.
 
 Dans **Paramètres → Apparence de toute l’application**, choisir **Graphite** ou **Verre**. Le thème change uniquement les couleurs, les polices et le fond : tailles, positions, navigation et mode édition restent identiques. Le profil Tablette garde sa grille sous les deux thèmes ; Bureau et Compact gardent leur colonne sous les deux thèmes. Le choix est conservé dans chaque navigateur et inclus dans les exports de disposition. Les feuilles de style des deux projets sont copiées sans modification dans `public/design/`. Le prototype ne charge plus le premier habillage pastel.
@@ -48,7 +50,7 @@ Le chat utilise les **conversations existantes**. Un envoi réel transmet le mes
 
 ### Home Assistant sur le PC
 
-Dans **Connexions & réglages**, renseigner l’adresse HA et un jeton longue durée. L’adresse suggérée provient du script de déploiement du projet Cockpit. Le jeton saisi est conservé **uniquement en mémoire**, jusqu’au rechargement de la page. La connexion se fait directement du navigateur à HA, via le client WebSocket repris du projet initial.
+Dans **Connexions & réglages**, renseigner l’adresse HA et un jeton longue durée. L’adresse suggérée provient du script de déploiement du projet Cockpit. Avec **Se souvenir du jeton sur cet appareil** (coché par défaut), le jeton est gardé dans le navigateur (`mb.ha.token`) et la maison se reconnecte seule au démarrage, y compris après un déploiement. Il est aussi mémorisé par le serveur Cockpit (`~/.config/cockpit/ha-session.json` ou `COCKPIT_STATE_DIR`, hors du clone, lisible seulement par son propriétaire, servi derrière le mot de passe du site en mode serveur ; un ancien `data/ha-session.json` est repris) : un nouvel appareil ou une appli réinstallée se connecte sans redemander de jeton, et un jeton local refusé cède la place à celui du serveur. Décoché, il reste en mémoire jusqu’au rechargement. **Déconnecter** l’efface du navigateur et du serveur. La connexion se fait directement du navigateur à HA, via le client WebSocket repris du projet initial.
 
 Les commandes réelles d’éclairage, thermostat, scènes, prises, ventilateurs, automatisations et scripts partent seulement lorsque l’utilisateur appuie sur le contrôle correspondant, en données réelles. Les droits restent ceux du compte HA utilisé. Les registres des pièces peuvent nécessiter un compte administrateur.
 
@@ -80,7 +82,7 @@ L’application de l’écran d’accueil a son propre stockage, séparé de Saf
 
 Fichiers concernés : `public/manifest.json`, les balises iOS de `public/index.html`, `public/pwa.css` (zones sûres, uniquement en mode écran d’accueil) et les icônes opaques `public/brand/apple-touch-icon.png`, `icon-192.png`, `icon-512.png`. Après un changement de `public/brand/icon.png`, régénérer les icônes avec `node scripts/pwa-icons.js`. Pas de fonctionnement hors ligne : iOS n’autorise pas de service worker sur l’adresse HTTP de Home Assistant.
 
-Dans les réglages, **Utiliser ma session Home Assistant** réutilise la session du parent HA, une session propre au prototype ou celle du navigateur, suivant le mécanisme déjà utilisé dans Cockpit. Une connexion OAuth propre au prototype peut être conservée dans ce navigateur ; ses clés sont distinctes (`mb.oauth`) de celles de Cockpit. Le jeton longue durée saisi manuellement, lui, n’est pas enregistré.
+Dans les réglages, **Utiliser ma session Home Assistant** réutilise la session du parent HA, une session propre au prototype ou celle du navigateur, suivant le mécanisme déjà utilisé dans Cockpit. Une connexion OAuth propre au prototype peut être conservée dans ce navigateur ; ses clés sont distinctes (`mb.oauth`) de celles de Cockpit. Le jeton longue durée saisi manuellement n’est mémorisé que si la case « Se souvenir du jeton » est cochée.
 
 **Limite de cette étape :** la version servie par HA donne accès à la maison et aux modules locaux sans dépendre du PC. Les données RSS/agents/Spotify/métriques Cockpit restent disponibles sur le PC via le service local. Une passerelle authentifiée entre appareils n’est pas encore développée. Le serveur PC écoute volontairement sur la boucle locale : ce n’est pas une version de production accessible sur tout le réseau.
 
@@ -97,6 +99,10 @@ Le service tourne en arrière-plan : fermer la fenêtre bureau ne l’arrête pl
 La publication tablette est indépendante du service PC. Pour les données Cockpit réelles sur PC, Cockpit doit également être lancé.
 
 ## Projets et tâches confiées aux agents
+
+> **Création et déploiement.** Un projet peut être créé avec un nouveau dépôt GitHub, puis déployé par un service dédié (bouton « Déployer » ou mode automatique) : voir [docs/PROJETS-DEPLOIEMENT.md](docs/PROJETS-DEPLOIEMENT.md).
+
+> **Moteurs directs.** Une tâche peut partir directement vers **Claude Code** (par défaut pour les nouveaux projets) ou **Codex** sur ce PC, en une session par tâche, sans OpenClaw ; OpenClaw reste un moteur au choix. Voir [docs/DIRECT-ENGINES.md](docs/DIRECT-ENGINES.md) (architecture, activation, retour arrière, `COCKPIT_DIRECT=0`). Les paragraphes ci-dessous décrivent le moteur OpenClaw.
 
 L’onglet **Projets** (bureau et tablette) regroupe des projets personnels : grille de projets (statut, priorité, échéance, progression, tâches en cours / bloquées / à valider) et tableau Kanban **À faire · En cours · Bloqué · À valider · Terminé**. Chaque projet porte un contexte (objectif, instructions, ressources, liens, dépôt, environnement) transmis aux agents quand la tâche le demande.
 
@@ -122,7 +128,7 @@ Un agent peut créer et modifier des projets et des tâches, changer une tâche 
 - **Publication** : chaque projet peut décrire sa procédure de publication. L’agent la suit tout seul à la fin d’une tâche seulement si l’utilisateur a coché « L’agent publie lui-même » ; sinon il demande. Un agent peut décrire la procédure, jamais cocher cette autorisation.
 - **Pièces jointes** : captures (collées avec Ctrl+V), PDF, zip, textes ; 10 Mo par fichier, 20 par tâche, contenu vérifié. Stockées dans `data/attachments/` (hors dépôt), listées dans les consignes envoyées à l’agent avec leur chemin sur le PC. Un agent peut en ajouter, pas en retirer.
 - **Claude Code et Codex** : serveur MCP local `mcp/cockpit-projets.cjs --client claude|codex` (outils `projets_ici` — projet du dossier courant et ses tâches —, `projets_lister`, `projets_agents`, `projets_tache`, `projets_creer_projet`, `projets_modifier_projet`, `projets_creer_tache`, `projets_modifier_tache`, `projets_joindre_fichier`). Déjà inscrit dans la configuration utilisateur de Claude Code et dans `~/.codex/config.toml`.
-- **OpenClaw** (sur le VPS) : `npm run agents:openclaw-skill` génère `data/openclaw-skill/cockpit-projets/SKILL.md` (adresse Tailscale + clé OpenClaw). Copier ce dossier dans `~/.openclaw/skills/` sur le serveur OpenClaw (partagé par tous ses agents, fichier en `chmod 600`). Installé le 30/10/2026. La compétence décrit la création complète : dépôt GitHub (créé privé par OpenClaw avec ses propres accès), agent dédié avec son contexte dans `AGENTS.md`, projet Cockpit, copie locale.
+- **OpenClaw** (sur le VPS) : `npm run agents:openclaw-skill` génère `data/openclaw-skill/cockpit-projets/SKILL.md` (adresse Tailscale + clé OpenClaw). Copier ce dossier dans `~/.openclaw/skills/` sur le serveur OpenClaw (partagé par tous ses agents, fichier en `chmod 600`). Installé le 30/10/2026. La compétence décrit la création complète : dépôt GitHub (créé privé par OpenClaw avec ses propres accès), agent dédié avec son contexte dans `AGENTS.md`, projet Cockpit, copie locale. Les agents de projet sont créés économes en jetons (`project-agent.cjs`, partagé par le bouton « Créer l'agent OpenClaw » et la compétence) : Opus 5.5 avec GPT-5.6 Sol en secours, outils limités au développement (fichiers, commandes, git/GitHub, web, navigateur, captures), quelques compétences (`github`, `browser-automation`, `cockpit-projets`, `node-inspect-debugger`), un `AGENTS.md` réduit au contexte du projet et à des règles de sécurité et d'efficacité, des `USER.md`/`IDENTITY.md`/`SOUL.md` courts. Un projet sans dépôt garde le profil généraliste d'OpenClaw et toutes les compétences. Après une modification de ces réglages, régénérer et recopier la compétence.
 - **ChatGPT (web ou application)** : non pris en charge. Ses connecteurs exigent une adresse HTTPS publique, et Projets ne s’ouvre pas à Internet.
 
 ## Couverture et limites
@@ -153,6 +159,10 @@ public/modules.js     catalogue, rendus et dispositions initiales
 public/app.js         navigation, composition, réglages et chat
 public/projects.js    onglet Projets : grille, Kanban, panneau de tâche
 projects.cjs          projets, tâches et suivi des exécutions OpenClaw côté serveur
+deployer-client.cjs    client du service de déploiement (jeton COCKPIT_DEPLOYER_TOKEN, jamais affiché)
+project-deploy.cjs    réglages de déploiement d'un projet : validation et corps du PUT
+project-bootstrap.cjs squelette, premier commit et push d'un projet neuf
+github-repos.cjs      création de dépôt GitHub via le GitHub CLI
 workspace.cjs        clone des dépôts GitHub des projets sur ce PC
 attachments.cjs      pièces jointes des tâches (data/attachments/)
 public/styles.css     présentation et adaptations aux écrans
@@ -175,3 +185,7 @@ npm test
 ```
 
 Les tests contrôlent le service statique, les tentatives de lecture hors du dossier public, les requêtes venant d’une autre origine et la liste des opérations Cockpit autorisées. Les contrôles syntaxiques et les essais visuels couvrent également les modules, la bibliothèque, les interactions simulées et les trois profils. L’intégration HA réelle nécessite votre connexion ; aucune commande sur la maison n’a été effectuée lors de cette création.
+
+## Service agents autonome
+
+Les agents et quotas peuvent utiliser un service permanent via `agentsOrigin`, indépendamment du PC. Installation, authentification, association et activation : [guide serveur](docs/agents-server.md). Le service doit être installé avant d’activer cette adresse ; sans elle, la connexion locale existante est conservée.

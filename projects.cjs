@@ -261,6 +261,12 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if (run?.status === 'succeeded' && run.outcome === 'result' && !run.accepted) run.accepted = now();
     Object.assign(task, { status: task.status === 'deployed' && !published ? 'deployed' : 'done', acceptedAt: now(), question: '', updatedAt: now() });
     if (published) { task.published = published; if (published.recipeError) task.deployError = published.recipeError; else delete task.deployError; delete task.deployCheck; }
+    // Rien de neuf à publier (tâche rouverte par une « Suite » puis close) : si son commit publié figure déjà
+    // dans le dernier déploiement réussi, elle repasse tout de suite en « Déployé » au lieu d'attendre un nouveau déploiement.
+    else if (task.status === 'done' && task.published?.commit) {
+      const project = store.projects.find(p => p.id === task.projectId), last = project?.deployState?.last;
+      if (last?.status === 'succeeded') { delete task.deployCheck; await syncDeployed(project, last); }
+    }
     save(); return task;
   }
   // File d'attente par copie locale : plusieurs tâches closes coup sur coup sont publiées l'une après l'autre,

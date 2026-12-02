@@ -276,6 +276,10 @@ test('a closed and published task moves to « Déployé » after a successful de
   await s.ui('projects/' + p.id + '/deploy');
   v = await view(); assert.equal(v.status, 'deployed'); assert.ok(!v.deployError); assert.equal(v.deployment.commit, 'f00ba12');
   assert.equal((await s.ui('tasks/' + task.id, 'PATCH', { status: 'deployed' })).status, 200, 'unchanged status is accepted');
+  // Rouverte (« Suite ») puis close sans rien de neuf : son commit est déjà dans le dernier déploiement réussi → « Déployé » tout de suite.
+  assert.equal((await s.ui('tasks/' + task.id, 'PATCH', { status: 'todo' })).status, 200);
+  const closed = await s.ui('tasks/' + task.id + '/accept', 'POST', {});
+  assert.equal(closed.status, 200); assert.equal(closed.body.status, 'deployed');
   const other = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Autre' })).body;
   assert.equal((await s.ui('tasks/' + other.id, 'PATCH', { status: 'deployed' })).status, 400, 'only Cockpit fills « Déployé »');
 });

@@ -152,10 +152,11 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
       if (!trusted(req, !url.pathname.startsWith('/api/'), { serverMode, allowedHosts })) return json(res, 403, { error: 'Hôte ou origine refusé.' });
       const hostedApp = serverMode && require('./hosted-apps.cjs').matches(req);
       if (hostedApp && !url.pathname.startsWith('/brand/') && url.pathname !== '/hosted-auth.js') return require('./hosted-apps.cjs').proxy(req, res, url, hostedApp);
-      // OpenRadio et Excalidraw s’affichent dans Cockpit (cadre vers leur hôte auto-hébergé) ; le site public tant qu’il n’est pas configuré.
+      // OpenRadio et Excalidraw s’affichent dans Cockpit (cadre vers leur hôte auto-hébergé). Tant qu’il n’est pas configuré : site public pour OpenRadio, message pour Excalidraw.
       const framed = require('./hosted-apps.cjs').framedPage(url.pathname);
       if (framed) {
         const appHost = serverMode && process.env[framed.host];
+        if (!appHost && !framed.fallback) { res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end('<!doctype html><meta charset="utf-8"><title>Excalidraw</title><p style="font:14px system-ui;padding:16px">Excalidraw auto-hébergé n’est pas encore configuré sur ce Cockpit.</p>'); }
         if (framed.page && !appHost) { res.writeHead(302, { Location: framed.fallback, 'Cache-Control': 'no-store' }); return res.end(); }
         if (framed.frame) { res.writeHead(302, { Location: appHost ? require('./hosted-apps.cjs').issueHandoff(appHost) : framed.fallback, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); return res.end(); }
       }

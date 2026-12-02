@@ -81,8 +81,8 @@ test('Excalidraw is proxied on its own authenticated host and /excalidraw.html f
  const send=(p,headers)=>new Promise((resolve,reject)=>{const q=http.request(base+p,{headers},r=>{let body='';r.on('data',c=>body+=c);r.on('end',()=>resolve({status:r.statusCode,headers:r.headers,body}));});q.on('error',reject);q.end();});
  const auth={authorization:'Basic '+Buffer.from('cockpit:test').toString('base64'),'x-forwarded-proto':'https'};
  delete process.env.COCKPIT_EXCALIDRAW_HOST;
- assert.equal((await send('/excalidraw.html',{...auth,host:'cockpit.ggz.ovh'})).headers.location,'https://excalidraw.com/');
- assert.equal((await send('/excalidraw-frame',{...auth,host:'cockpit.ggz.ovh'})).headers.location,'https://excalidraw.com/');
+ // Jamais excalidraw.com : sans hôte local configuré, un message.
+ for(const p of ['/excalidraw.html','/excalidraw-frame']){const r=await send(p,{...auth,host:'cockpit.ggz.ovh'});assert.equal(r.status,503);assert.equal(r.headers.location,undefined);assert.doesNotMatch(r.body,/excalidraw\.com/);}
  process.env.COCKPIT_EXCALIDRAW_HOST='excalidraw.ggz.ovh';process.env.COCKPIT_EXCALIDRAW_UPSTREAM='http://127.0.0.1:'+backend.address().port;
  const page=await send('/excalidraw.html',{...auth,host:'cockpit.ggz.ovh'});
  assert.equal(page.status,200);assert.match(page.body,/<iframe[^>]+src="\/excalidraw-frame"/);

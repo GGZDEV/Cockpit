@@ -12,7 +12,12 @@ function githubRepo(value) {
   if (!m || /^\.+$/.test(m[2])) return null;
   return { owner: m[1], name: m[2], web: `https://github.com/${m[1]}/${m[2]}`, url: `https://github.com/${m[1]}/${m[2]}.git` };
 }
-const sameRepo = (a, b) => String(a || '').trim().toLowerCase().replace(/\.git$|\/$/g, '') === String(b || '').trim().toLowerCase().replace(/\.git$|\/$/g, '');
+// Adresse collée telle quelle : « compte/dépôt », « github.com/compte/dépôt », une page du dépôt (…/tree/main) ou git@github.com:…
+function githubRepoLoose(value) {
+  const m = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)?([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:[/?#].*)?$/i.exec(String(value || '').trim());
+  return m ? githubRepo(`https://github.com/${m[1]}/${m[2]}`) : null;
+}
+const sameRepo =(a, b) => String(a || '').trim().toLowerCase().replace(/\.git$|\/$/g, '') === String(b || '').trim().toLowerCase().replace(/\.git$|\/$/g, '');
 
 function gitRunner(args, options = {}) {
   return new Promise((resolve, reject) => {
@@ -57,4 +62,4 @@ function createWorkspaces({ root = process.env.COCKPIT_WORKSPACES || path.dirnam
   return { clone, target: repository => { const repo = githubRepo(repository); return repo ? target(repo) : ''; }, root };
 }
 
-module.exports = { createWorkspaces, githubRepo, sameRepo };
+module.exports = { createWorkspaces, githubRepo, githubRepoLoose, sameRepo };

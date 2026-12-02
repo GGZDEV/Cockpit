@@ -7,7 +7,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { createWorkspaces, githubRepo, sameRepo } = require('./workspace.cjs');
+const { execFile } = require('node:child_process');
+const { createWorkspaces, githubRepo, githubRepoLoose, sameRepo } = require('./workspace.cjs');
 const { createAttachments, AttachmentError } = require('./attachments.cjs');
 
 const PROJECT_STATUS = ['prep', 'active', 'paused', 'done'];
@@ -41,12 +42,30 @@ function urlsIn(value) {
   return cleanLinks([...new Set(found.map(u => u.replace(/[.,;:!?]+$/, '')))].map(url => ({ url })));
 }
 
+// Accès GitHub : jeton d'environnement, sinon celui de la CLI « gh » si elle est connectée (dépôts privés).
+let ghToken;
+function defaultGithubToken() {
+  if (process.env.GITHUB_TOKEN || process.env.GH_TOKEN) return Promise.resolve(process.env.GITHUB_TOKEN || process.env.GH_TOKEN);
+  return ghToken ||= new Promise(resolve => execFile('gh', ['auth', 'token'], { timeout: 5000, windowsHide: true }, (error, stdout) => resolve(error ? '' : String(stdout).trim())));
+}
+// Premier vrai paragraphe d'un README (sans titres, badges, images ni balises).
+function readmeSummary(markdown) {
+  const blocks = String(markdown || '').replace(/\r\n/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split(/\n\s*\n/);
+  for (const block of blocks) {
+    const plain = block.split('\n').filter(l => !/^\s*(#|!\[|\[!\[|<|>|```|[-*_]{3,}\s*$|\|)/.test(l)).join(' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+    if (plain.length >= 30) return plain.slice(0, 1200);
+  }
+  return '';
+}
+const repoTitle = name => { const t = String(name).replace(/[-_]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+
 function cleanAgent(a) {
   return a && typeof a === 'object' && /^[\w-]{1,100}$/.test(a.connectionId || '') && /^[a-zA-Z0-9_-]{1,100}$/.test(a.agentId || '')
     ? { connectionId: a.connectionId, agentId: a.agentId, name: text(a.name, 160) || a.agentId } : null;
 }
 
-function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetchImpl = fetch, reconcileEvery = 15000, log = () => {}, workspaces = createWorkspaces() } = {}) {
+function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetchImpl = fetch, reconcileEvery = 15000, log = () => {}, workspaces = createWorkspaces(), github = fetchImpl, githubToken = defaultGithubToken } = {}) {
   const file = path.join(dataDir, 'projects.json');
   const files = createAttachments({ dir: path.join(dataDir, 'attachments') });
   let store = { version: 1, projects: [], tasks: [] };
@@ -111,7 +130,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       for (const [k, max] of [['objective', 4000], ['instructions', 12000], ['resources', 12000], ['repository', 600], ['environment', 2000], ['publishing', 4000]]) if (k in body.context) c[k] = text(body.context[k], max);
       if ('autoPublish' in body.context) c.autoPublish = body.context.autoPublish === true;
       if ('links' in body.context) c.links = cleanLinks(body.context.links);
-      if (c.repository && githubRepo(c.repository)) c.repository = githubRepo(c.repository).web;
+      if (c.repository && githubRepoLoose(c.repository)) c.repository = githubRepoLoose(c.repository).web;
       out.context = c;
     }
     return out;
@@ -137,6 +156,37 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   function updateProject(pid, body) {
     const index = store.projects.findIndex(p => p.id === pid); if (index < 0) throw new HttpError(404, 'Projet introuvable.');
     store.projects[index] = { ...projectInput(body, store.projects[index]), updatedAt: now() }; syncWorkspace(store.projects[index]); save(); return store.projects[index];
+  }
+
+  // ----- Nouveau projet depuis un dépôt GitHub --------------------------------------------
+  // Lit le dépôt (description, site, README) et propose un projet prêt à créer ; rien n'est enregistré ici.
+  async function githubDraft(value) {
+    const repo = githubRepoLoose(value);
+    if (!repo) throw new HttpError(400, 'Collez l’adresse d’un dépôt GitHub : https://github.com/<compte>/<dépôt> ou <compte>/<dépôt>.');
+    const twin = store.projects.find(p => sameRepo(p.context?.repository, repo.web));
+    if (twin) throw new HttpError(409, 'Ce dépôt est déjà celui du projet ' + twin.key + ' · ' + twin.name + (twin.archived ? ' (archivé)' : '') + '.');
+    const token = await Promise.resolve(githubToken()).catch(() => '');
+    const call = (route, accept = 'application/vnd.github+json') => github('https://api.github.com/repos/' + repo.owner + '/' + repo.name + route,
+      { headers: { Accept: accept, 'User-Agent': 'Cockpit', 'X-GitHub-Api-Version': '2022-11-28', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, signal: AbortSignal.timeout(10000) });
+    const draft = { name: repoTitle(repo.name), description: '', context: { repository: repo.web, objective: '', instructions: '', links: [] }, warning: '' };
+    let info;
+    try {
+      const response = await call('');
+      if (response.status === 404) draft.warning = 'GitHub ne trouve pas ce dépôt' + (token ? '' : ' (s’il est privé, connectez la CLI gh ou définissez GITHUB_TOKEN)') + ' : seul le nom est proposé.';
+      else if (!response.ok) draft.warning = 'GitHub n’a pas répondu (' + response.status + ') : seul le nom est proposé.';
+      else info = await response.json();
+    } catch { draft.warning = 'GitHub est injoignable : seul le nom est proposé.'; }
+    if (!info) return draft;
+    const readme = await call('/readme', 'application/vnd.github.raw').then(r => r.ok ? r.text() : '').catch(() => '');
+    const summary = readmeSummary(readme);
+    draft.name = repoTitle(info.name || repo.name);
+    draft.description = text(info.description || summary.match(/^.+?[.!?](?=\s|$)/)?.[0] || summary, 600);
+    draft.context.repository = githubRepo(info.html_url)?.web || repo.web;
+    draft.context.objective = text(info.description && summary && !summary.startsWith(info.description) ? info.description + '\n\n' + summary : info.description || summary, 4000);
+    if (readme) draft.context.instructions = 'Le dépôt est documenté : commence par lire son README et la documentation qu’il référence, puis suis ses conventions.';
+    if (info.homepage && /^https?:\/\//.test(info.homepage)) draft.context.links.push({ label: 'Site', url: text(info.homepage, 2000) });
+    if (info.archived) draft.warning = 'Ce dépôt est archivé sur GitHub.';
+    return draft;
   }
 
   // ----- Dossier local (clone GitHub sur ce PC) ------------------------------------------
@@ -640,6 +690,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       switch (route) {
         case 'GET state': return json(res, 200, snapshot());
         case 'GET agents': return json(res, 200, { agents: await agents() });
+        case 'GET github': return json(res, 200, await githubDraft(url.searchParams.get('repo')));
         case 'POST projects': return json(res, 200, createProject(body));
         case 'PATCH projects/:id': return json(res, 200, updateProject(a, body));
         case 'POST projects/:id/clone': return json(res, 200, retryWorkspace(findProject(a)));
@@ -656,7 +707,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       return json(res, error.status || 500, { error: error instanceof HttpError ? error.message : 'Une erreur est survenue.' });
     }
   }
-  const allowedRoute = (method, pathname) => /^\/api\/projects\/(state|agents)$/.test(pathname) ? method === 'GET'
+  const allowedRoute = (method, pathname) => /^\/api\/projects\/(state|agents|github)$/.test(pathname) ? method === 'GET'
     : /^\/api\/projects\/(projects|tasks)$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/projects\/[\w-]+$/.test(pathname) ? method === 'PATCH'
     : /^\/api\/projects\/projects\/[\w-]+\/(clone|agent-request)$/.test(pathname) ? method === 'POST'
@@ -686,7 +737,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       return json(res, error.status || 500, { error: known ? error.message : 'Une erreur est survenue.' });
     }
   }
-  return { handle, agentHandle, allowedRoute, close, reconcile, checkAgentRequests, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
+  return { handle, agentHandle, allowedRoute, close, reconcile, checkAgentRequests, snapshot, brief, githubDraft, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
 }
 
 module.exports = { createProjects, projectKey, CAPABILITIES };

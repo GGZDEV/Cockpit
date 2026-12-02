@@ -6,10 +6,11 @@ const crypto = require('node:crypto');
 const APPS = [
   { name: 'World Monitor', host: 'COCKPIT_WORLDMONITOR_HOST', upstream: 'COCKPIT_WORLDMONITOR_UPSTREAM' },
   { name: 'OpenRadio', host: 'COCKPIT_OPENRADIO_HOST', upstream: 'COCKPIT_OPENRADIO_UPSTREAM', page: '/openradio', fallback: 'https://openradio.space/' },
-  { name: 'Excalidraw', host: 'COCKPIT_EXCALIDRAW_HOST', upstream: 'COCKPIT_EXCALIDRAW_UPSTREAM', page: '/excalidraw', fallback: 'https://excalidraw.com/' },
+  { name: 'Excalidraw', host: 'COCKPIT_EXCALIDRAW_HOST', upstream: 'COCKPIT_EXCALIDRAW_UPSTREAM', page: '/excalidraw', fallback: '' },
 ];
 
 // Cockpit page `<page>.html` frames `<page>-frame`, which hands the session to the app's host.
+// Without a fallback (Excalidraw), an unconfigured host is reported, never replaced by the public site.
 function framedPage(pathname) {
   const app = APPS.find(a => a.page && (pathname === a.page + '.html' || pathname === a.page + '-frame'));
   return app ? { host: app.host, fallback: app.fallback, page: pathname.endsWith('.html'), frame: pathname.endsWith('-frame') } : null;

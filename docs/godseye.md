@@ -47,7 +47,8 @@ Rollback: remove the Cockpit service drop-in and restart Cockpit; stop/disable
   `https://openradio.space/`. See `deploy/openradio/README.md`. Saved docks still
   pointing to `https://radio.garden/` are migrated.
 - Excalidraw opens via `/excalidraw.html` (CO-48): same framed, self-hosted pattern
-  (`COCKPIT_EXCALIDRAW_HOST`), otherwise a redirect to `https://excalidraw.com/`.
+  (`COCKPIT_EXCALIDRAW_HOST`), otherwise a message (never excalidraw.com).
+  Also available as a dashboard module (`excalidraw` in `public/modules.js`).
   See `deploy/excalidraw/README.md`. Offered once in already saved docks.
 - Shell navigation exposes these alongside God's Eye. They run only on navigation;
   the main dashboard does not pre-load the map or start radio playback.

@@ -74,3 +74,5 @@ body[data-design="home"]{--ui-text:var(--fg);--ui-muted:var(--fg-muted);--ui-bg:
 @media(max-width:640px){.native-feed-panel .workspace-tabs{display:flex;overflow-x:auto;scrollbar-width:none}.native-feed-panel .workspace-tabs::-webkit-scrollbar{display:none}.native-feed-panel .workspace-tabs button{flex:1 0 auto;padding:0 12px;white-space:nowrap}}
 /* Aucune barre de défilement visible dans l’interface : le défilement reste possible à la molette, au doigt et au clavier. */
 *{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}
+
+.excalidraw-mod{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;height:100%}.excalidraw-frame{flex:1;width:100%;min-height:320px;border:0;border-radius:14px;background:#fff}.excalidraw-mod>.text-button{align-self:flex-end}.is-editing .excalidraw-frame{pointer-events:none}

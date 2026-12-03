@@ -76,6 +76,19 @@ test('dashboard module: Radio widget is registered and uses only the local OpenR
   assert.match(src, /\/api\/openradio\//);
 });
 
+test('Radio widget: random button, and favourites stay listed during a search', async () => {
+  const { radioView, radioState } = await import('../public/radio.js');
+  const st = (id, name) => ({ id, name, stream: 'https://x/' + id, tags: [] });
+  assert.match(radioView('w'), /data-radio="random"/);
+  Object.assign(radioState, { favs: [st('a', 'Fav FM')], results: [st('b', 'Found FM')], query: 'found' });
+  const html = radioView('w');
+  assert.match(html, /Found FM/);
+  assert.match(html, /Vos favoris[\s\S]*Fav FM/);
+  Object.assign(radioState, { results: null, query: '', random: [st('c', 'Lucky FM')] });
+  assert.match(radioView('w'), /Au hasard[\s\S]*Lucky FM[\s\S]*Vos favoris/);
+  Object.assign(radioState, { favs: [], random: null });
+});
+
 test('server routes /api/openradio before other /api proxies', () => {
   const src = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
   assert.ok(src.indexOf("require('./openradio.cjs').handles") < src.indexOf("require('./godseye.cjs').handles"));

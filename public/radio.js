@@ -6,7 +6,7 @@ import { esc, icon, read, write } from './core.js';
 const FAVS = 'mb.radio.favs.v1', LAST = 'mb.radio.last.v1', VOLUME = 'mb.radio.volume';
 const state = {
   station: read(LAST, null), playing: false, loading: false, error: '', title: '',
-  favs: read(FAVS, []), results: null, query: '', searching: false, popular: null, unavailable: '',
+  favs: read(FAVS, []), results: null, query: '', searching: false, popular: null, unavailable: '', random: null, shuffling: false,
 };
 let audio = null, nowTimer = null;
 const hlsOk = () => typeof document !== 'undefined' && !!document.createElement('audio').canPlayType?.('application/vnd.apple.mpegurl');
@@ -67,13 +67,24 @@ async function search(text) {
   catch (e) { state.results = []; state.unavailable = e.message; }
   state.searching = false; update();
 }
+// Une station au hasard dans le monde entier (tri aléatoire de l’annuaire OpenRadio).
+async function randomStation() {
+  if (state.shuffling) return;
+  state.shuffling = true; state.error = ''; update();
+  try {
+    const list = (await api('stations?order=random&limit=10')).stations.filter(x => playable(x) && x.id !== state.station?.id);
+    state.shuffling = false;
+    if (list.length) { state.random = [list[0], ...(state.random || []).filter(x => x.id !== list[0].id)].slice(0, 5); play(list[0]); }
+    else { state.error = 'Aucune station trouvée, réessayez.'; update(); }
+  } catch (e) { state.shuffling = false; state.error = e.message; update(); }
+}
 async function loadPopular() {
   if (state.popular) return; state.popular = [];
   try { state.popular = (await api('stations?country=FR&limit=12')).stations; state.unavailable = ''; }
   catch (e) { state.unavailable = e.message; state.popular = null; setTimeout(() => { if (!state.popular) loadPopular(); }, 60000); }
   update();
 }
-const find = id => [state.station, ...state.favs, ...(state.results || []), ...(state.popular || [])].find(s => s?.id === id);
+const find = id => [state.station, ...state.favs, ...(state.results || []), ...(state.random || []), ...(state.popular || [])].find(s => s?.id === id);
 
 // Rendu : réutilise les classes du lecteur Spotify (.sp, .sp-top, .player-btn…).
 export function radioView(widgetId = '') {
@@ -85,11 +96,12 @@ export function radioView(widgetId = '') {
   const hasList = queue().filter(playable).length > 1;
   const row = x => `<li class="radio-row ${x.id === s?.id ? 'is-on' : ''}"><button class="radio-pick" data-radio="play" data-id="${esc(x.id)}" ${playable(x) ? '' : 'disabled title="Flux HLS non pris en charge ici"'}><span class="radio-ico">${x.favicon ? `<img src="${esc(x.favicon)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('music')}</span><span class="radio-name">${esc(x.name)}<small>${esc([x.country, x.codec && x.bitrate ? x.codec + ' ' + x.bitrate + ' k' : x.codec].filter(Boolean).join(' · '))}</small></span></button><button class="radio-star ${state.favs.some(f => f.id === x.id) ? 'is-on' : ''}" data-radio="fav" data-id="${esc(x.id)}" aria-label="${state.favs.some(f => f.id === x.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'} ${esc(x.name)}">${icon('star')}</button></li>`;
   const favIds = new Set(state.favs.map(f => f.id));
-  // Recherche en cours : ses résultats ; sinon les favoris puis les stations populaires.
-  const sections = state.results ? [[state.searching ? 'Recherche…' : `${state.results.length} résultat${state.results.length > 1 ? 's' : ''}`, state.results]]
-    : [['Vos favoris', state.favs], ['Populaires en France', (state.popular || []).filter(x => !favIds.has(x.id))]].filter(([, l]) => l.length);
+  // Les favoris restent toujours visibles : une étoile ajoutée depuis une recherche ou le hasard y apparaît aussitôt.
+  // Recherche en cours : ses résultats, puis les favoris ; sinon tirages au hasard, favoris, stations populaires.
+  const sections = (state.results ? [[state.searching ? 'Recherche…' : `${state.results.length} résultat${state.results.length > 1 ? 's' : ''}`, state.results], ['Vos favoris', state.favs]]
+    : [['Au hasard', (state.random || []).filter(x => !favIds.has(x.id))], ['Vos favoris', state.favs], ['Populaires en France', (state.popular || []).filter(x => !favIds.has(x.id))]]).filter(([, l]) => l.length);
   const body = state.searching && !state.results ? '<div class="radio-list-head">Recherche…</div>' : state.unavailable && !sections.some(([, l]) => l.length) ? `<p class="settings-help">${esc(state.unavailable)}</p>` : `<div class="radio-list">${sections.map(([h, l]) => `<div class="radio-list-head">${esc(h)}</div><ul>${l.map(row).join('')}</ul>`).join('')}</div>`;
-  return `<div class="sp radio-mod" data-radio-widget="${esc(widgetId)}"><div class="sp-top"><div class="sp-art">${art}</div><div class="sp-main"><div class="sp-title">${esc(s?.name || 'Radio')}</div><div class="sp-sub ${state.error ? 'radio-error' : ''}" aria-live="polite">${esc(sub)}</div></div><div class="sp-controls">${btn('fav-current', 'star', fav ? 'Retirer des favoris' : 'Ajouter aux favoris', !!s, `aria-pressed="${!!fav}"`)}${btn('prev', 'previous', 'Station précédente', hasList)}${btn('toggle', state.playing || state.loading ? 'pause' : 'play', state.playing || state.loading ? 'Arrêter' : 'Écouter', !!s)}${btn('next', 'next', 'Station suivante', hasList)}</div></div><div class="sp-row"><span class="sp-vol-icon">${icon('music')}</span><input class="player-volume" type="range" min="0" max="100" value="${Math.round((audio ? audio.volume : read(VOLUME, 0.8)) * 100)}" data-radio-volume aria-label="Volume de la radio"><a class="player-btn open" href="/openradio.html" aria-label="Ouvrir OpenRadio" title="Ouvrir OpenRadio">${icon('expand')}</a></div><form class="radio-search" data-radio-form><label class="sr-only" for="radio-q-${esc(widgetId)}">Chercher une station</label><input id="radio-q-${esc(widgetId)}" name="q" type="search" maxlength="100" placeholder="Chercher une station, un style…" value="${esc(state.query)}" autocomplete="off"><button class="player-btn" aria-label="Chercher">${icon('search')}</button>${state.results ? `<button type="button" class="player-btn" data-radio="clear" aria-label="Effacer la recherche">${icon('close')}</button>` : ''}</form>${body}</div>`;
+  return `<div class="sp radio-mod" data-radio-widget="${esc(widgetId)}"><div class="sp-top"><div class="sp-art">${art}</div><div class="sp-main"><div class="sp-title">${esc(s?.name || 'Radio')}</div><div class="sp-sub ${state.error ? 'radio-error' : ''}" aria-live="polite">${esc(sub)}</div></div><div class="sp-controls">${btn('fav-current', 'star', fav ? 'Retirer des favoris' : 'Ajouter aux favoris', !!s, `aria-pressed="${!!fav}"`)}${btn('prev', 'previous', 'Station précédente', hasList)}${btn('toggle', state.playing || state.loading ? 'pause' : 'play', state.playing || state.loading ? 'Arrêter' : 'Écouter', !!s)}${btn('next', 'next', 'Station suivante', hasList)}${btn('random', 'shuffle', state.shuffling ? 'Recherche d’une station…' : 'Une radio au hasard dans le monde', !state.shuffling, state.shuffling ? 'aria-busy="true"' : '')}</div></div><div class="sp-row"><span class="sp-vol-icon">${icon('music')}</span><input class="player-volume" type="range" min="0" max="100" value="${Math.round((audio ? audio.volume : read(VOLUME, 0.8)) * 100)}" data-radio-volume aria-label="Volume de la radio"><a class="player-btn open" href="/openradio.html" aria-label="Ouvrir OpenRadio" title="Ouvrir OpenRadio">${icon('expand')}</a></div><form class="radio-search" data-radio-form><label class="sr-only" for="radio-q-${esc(widgetId)}">Chercher une station</label><input id="radio-q-${esc(widgetId)}" name="q" type="search" maxlength="100" placeholder="Chercher une station, un style…" value="${esc(state.query)}" autocomplete="off"><button class="player-btn" aria-label="Chercher">${icon('search')}</button>${state.results ? `<button type="button" class="player-btn" data-radio="clear" aria-label="Effacer la recherche">${icon('close')}</button>` : ''}</form>${body}</div>`;
 }
 
 function update() {
@@ -112,6 +124,7 @@ if (typeof document !== 'undefined') {
     else if (act === 'prev' || act === 'next') step(act === 'next' ? 1 : -1);
     else if (act === 'fav') toggleFav(find(b.dataset.id));
     else if (act === 'fav-current') toggleFav(state.station);
+    else if (act === 'random') randomStation();
     else if (act === 'clear') { state.query = ''; state.results = null; update(); }
   }, true);
   document.addEventListener('submit', event => {

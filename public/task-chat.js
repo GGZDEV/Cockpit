@@ -13,6 +13,20 @@ export function chatItems(task) {
   const between = (from, to) => atts.filter(a => (!from || (a.at || '') >= from) && (!to || (a.at || '') < to));
   const items = [{ role: 'user', type: 'brief', at: task.createdAt, text: task.instructions || '', attachments: between(null, runs[0]?.createdAt) }];
   const agentName = run => run.agent?.name || task.agent?.name || 'l’agent';
+  // Repères de déploiement (« Déployer » sans clore) : placés après l'échange déployé ; le dernier signale ce qui a suivi sans être déployé.
+  const deploys = (task.deploys || []).filter(x => !x.rewound), live = runs.filter(r => !r.rewound);
+  const lastDeploy = deploys.filter(x => !x.undone).at(-1);
+  const deployItem = x => {
+    const short = (x.commit || '').slice(0, 7), after = live.findIndex(r => r.id === x.runId) < live.length - 1;
+    const text = x.undone ? `Déploiement ${short} annulé` : x.status === 'deployed' ? `Déployé pour essai · ${short}` : x.status === 'failed' ? `Déploiement échoué · ${x.message || short}` : `Envoyé sur GitHub · ${short} · déploiement en attente`;
+    const behind = x === lastDeploy && after;
+    return { role: 'system', type: 'deploy', at: x.deployedAt || x.at, text: text + (behind ? ' · la suite de la conversation n’est pas déployée' : ''), deploy: x, behind,
+      canRewind: !x.undone && !!x.head && !!task.published?.commit && (after || deploys.some(y => y.at > x.at && !y.undone)) };
+  };
+  const rewindsAfter = id => (task.rewinds || []).filter(w => w.afterRunId === id).map(w => {
+    const x = (task.deploys || []).find(y => y.id === w.deployId);
+    return { role: 'system', type: 'rewind', at: w.at, text: `Retour au déploiement ${(x?.commit || '').slice(0, 7)} : les échanges ci-dessus sont annulés (conversation, code${w.reverted?.length ? ' et production' : ''})` };
+  });
   runs.forEach((run, i) => {
     const files = i ? between(runs[i - 1].createdAt, run.createdAt) : [], start = items.length;
     if (run.kind === 'execute') items.push({ role: 'user', type: 'execute', at: run.createdAt, text: run.note || 'Plan accepté : exécute-le.', run });
@@ -34,7 +48,10 @@ export function chatItems(task) {
     else if (run.status === 'succeeded') items.push({ role: 'agent', type: 'result', at: run.endedAt, text: run.result || '', run });
     else items.push({ role: 'agent', type: 'error', at: run.endedAt, text: run.error || '', run });
     if (run.accepted) items.push({ role: 'system', type: 'accepted', at: run.accepted, text: 'Résultat accepté · tâche close' });
+    if (run.rewound) for (let k = start; k < items.length; k++) items[k].rewound = true;
+    items.push(...deploys.filter(x => x.runId === run.id).map(deployItem), ...rewindsAfter(run.id));
   });
+  if (task.rolledBack) items.push({ role: 'system', type: 'rollback', at: task.rolledBack.at, text: `Tâche annulée : son travail est retiré de ${task.rolledBack.branch} (${(task.rolledBack.commit || '').slice(0, 7)})` });
   const waiting = runs.length ? between(runs.at(-1).createdAt, null) : [];
   if (waiting.length) items.push({ role: 'user', type: 'files', waiting: true, at: waiting[0].at, text: '', attachments: waiting });
   if (['done', 'deployed'].includes(task.status) && !task.runs?.at(-1)?.accepted) items.push({ role: 'system', type: 'closed', at: task.acceptedAt || task.movedAt || task.updatedAt, text: 'Tâche close' });
@@ -47,7 +64,7 @@ export function chatItems(task) {
 // kind = type de lancement envoyé au serveur ; needsText = message obligatoire.
 // direct : la tâche est traitée par Claude Code ou Codex (aucun agent OpenClaw à choisir) ; alt : seconde action proposée.
 export function composerMode(task, { busy = false, direct = false } = {}) {
-  const runs = task.runs || [], last = runs.at(-1), done = ['done', 'deployed'].includes(task.status);
+  const runs = (task.runs || []).filter(r => !r.rewound), last = runs.at(-1), done = ['done', 'deployed'].includes(task.status);
   if (!task.agent && !direct) return { mode: 'manual' };
   if (busy || runs.some(r => OPEN.includes(r.status))) return { mode: 'busy' };
   if (!runs.length) return task.instructions

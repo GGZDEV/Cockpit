@@ -10,7 +10,7 @@ Ne pas modifier les conteneurs en ligne pour essayer une tâche : construire une
 
 ## Publication : conserver les règles du projet
 
-`Clore` ne publie pas. `Clore et déployer` fusionne/pousse selon le fonctionnement existant ; le mode automatique ou manuel reste inchangé. L'agent peut préparer une recette et tout vérifier sans publier. Un lancement explicite de Deployer ou une création de domaine par l'agent requiert que la demande utilisateur autorise cette opération ; ne pas remplacer la validation par un `git push` ou un `docker compose up` directement sur la production.
+`Clore` ne publie pas. `Déployer` (bouton de la tâche, sans la clore) fusionne/pousse selon le fonctionnement existant ; `Annuler` retire ensuite ce que la tâche a fusionné ; le mode automatique ou manuel reste inchangé. L'agent peut préparer une recette et tout vérifier sans publier. Un lancement explicite de Deployer ou une création de domaine par l'agent requiert que la demande utilisateur autorise cette opération ; ne pas remplacer la validation par un `git push` ou un `docker compose up` directement sur la production.
 
 Outil disponible sur le serveur :
 

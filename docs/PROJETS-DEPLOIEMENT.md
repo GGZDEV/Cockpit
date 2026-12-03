@@ -33,11 +33,24 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
 - **Formulaire de projet → « Déploiement »** : URL de déploiement (`https://…` obligatoire), case « Déploiement automatique » (décochée par défaut)
   et branche de production (`main`). Le type et ses réglages ne sont plus demandés : la recette est préparée une seule fois dans le service
   (même dépôt GitHub) et Cockpit la reprend telle quelle, contrôle de santé compris. Sans recette, le projet reste « à compléter ».
-- **« Clore la tâche »** : si la branche de la tâche (`cockpit/<code>-…`) a des commits, Cockpit (un programme, sans agent) la fusionne dans la
-  branche de production de la copie locale puis la pousse sur GitHub. Seuls les commits partent : une modification non committée du worktree
+- **« Déployer » (bouton de la tâche)** : si la branche de la tâche (`cockpit/<code>-…`) a des commits, Cockpit (un programme, sans agent) la fusionne dans la
+  branche de production de la copie locale puis la pousse sur GitHub, **sans clore la tâche** : on vérifie le résultat en production, puis on clique
+  **« Clore »** (qui ne publie rien de plus) ou **« Annuler »**. « Redéployer » envoie les commits ajoutés depuis. Seuls les commits partent : une modification non committée du worktree
   (souvent un fichier réécrit par les tests) est laissée de côté et signalée. Refusé sans rien toucher si la copie locale a des modifications
   non committées, si `main` a divergé de GitHub ou en cas de conflit. Le déploiement suit ensuite : automatique, ou bouton « Déployer ».
-- **Colonne « Déployé »** : une tâche close et publiée y passe seule dès qu'un déploiement réussi contient son commit. Si ce déploiement
+- **Repères dans la conversation** : chaque « Déployer » ajoute un repère après l'échange déployé (« Envoyé sur GitHub · abc1234 · déploiement
+  en attente », puis « Déployé pour essai » quand un déploiement réussi le contient, ou « Déploiement échoué »). Si la conversation continue
+  ensuite, le dernier repère l'indique (« la suite de la conversation n'est pas déployée ») et l'en-tête affiche « Modifiée depuis le dernier déploiement ».
+- **« Revenir ici »** (sur un repère suivi d'autres échanges ou déploiements) : la tâche revient à ce déploiement, partout.
+  Production : les fusions de la tâche postérieures sont retirées par un commit « Retour de CODE au déploiement du … », poussé sur GitHub,
+  puis redéployé. Code : la branche de la tâche revient au commit déployé (`git reset --hard` dans son worktree) ; l'état abandonné, modifications
+  non committées comprises, reste dans `refs/cockpit/retours/CODE-<horodatage>`. Conversation : les échanges suivants restent visibles, grisés,
+  et l'agent repart d'une **nouvelle session** prévenue du retour (il ne se souvient pas de ce qui a été abandonné).
+- **« Annuler » (rollback)** : visible dès que la tâche a été envoyée sur GitHub, close ou non. Cockpit retrouve les fusions `CODE · …` de la tâche
+  dans la branche de production, les annule par **un seul commit** « Annulation de CODE · … » (jamais de réécriture d'historique), le pousse, puis le
+  déploiement suit (automatique, ou lancé par l'interface en mode manuel). La tâche repasse « À faire » ; sa branche est conservée et la redéployer
+  annule l'annulation. Refusé sans rien toucher en cas de conflit (une tâche plus récente modifie les mêmes lignes).
+- **Colonne « Déployé »** : une tâche encore ouverte mais déployée garde sa colonne (« Déployée pour essai »). une tâche close et publiée y passe seule dès qu'un déploiement réussi contient son commit. Si ce déploiement
   échoue (ou revient en arrière), elle reste en « Terminé », bordée de rouge, avec le message du service ; un déploiement réussi suivant la range.
 - **Bloc « Déploiement » du projet** (tableau et fiche) : lien vers l'URL, mode, dernier déploiement (**en attente / en cours / réussi / échoué / revenu en arrière**),
   commit, étape, message, **journal court** (40 lignes), boutons **Déployer** (devient **Redéployer** en mode automatique) et **Actualiser**.

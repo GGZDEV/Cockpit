@@ -218,6 +218,10 @@ dialog.pj-drawer>.dialog-body{flex:1 0 auto;display:flex;flex-direction:column}
 .pj-msg-more .pj-events{color:var(--ui-text)}
 .pj-sys{align-self:center;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ui-muted);padding:3px 12px;border-radius:99px;background:var(--ui-hover)}
 .pj-sys time{opacity:.8}
+.pj-sys-deploy{border:1px solid var(--ui-border,rgba(127,127,127,.25))}.pj-sys-deploy .icon{width:12px;height:12px;vertical-align:-2px;margin-right:4px}
+.pj-sys-deploy.is-deployed{color:#34c77b;border-color:rgba(52,199,123,.4)}.pj-sys-deploy.is-failed{color:#ff8a8a;border-color:rgba(255,90,95,.4)}
+.pj-sys-deploy.is-behind{border-style:dashed}.pj-sys-deploy.is-undone{text-decoration:line-through;opacity:.7}.pj-sys-deploy .pj-chip{padding:1px 8px;font-size:11px}
+.is-rewound{opacity:.45}.pj-thread>.is-rewound{display:contents}.pj-thread>.is-rewound>*{opacity:.45}
 .pj-composer{position:sticky;bottom:0;z-index:2;background:var(--ui-modal);padding:12px 0 2px;border-top:1px solid var(--ui-line);display:flex;flex-direction:column;gap:8px}
 .pj-chatbox{display:flex;align-items:flex-end;gap:8px}
 .pj-chatbox textarea{flex:1;min-width:0;box-sizing:border-box;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-field);color:var(--ui-text);padding:11px 12px;font:inherit;font-size:14px;line-height:1.5;resize:vertical;min-height:46px;max-height:40dvh}

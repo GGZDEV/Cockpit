@@ -3,6 +3,7 @@ html,body{margin:0!important;padding:0!important;width:100%;min-width:0;height:a
 html{color-scheme:dark}
 .sp-device-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}.sp-device-error{color:var(--warn);font-size:12px;line-height:1.5;margin:8px 0}
 html[data-theme="feedme"]{background:#141415!important}
+html[data-theme="instrument"]{background:#131315!important}
 body>.feed-header,body>.workspace-tabs,.side-peek,.resize-handle{display:none!important}
 #dashboard{padding:0!important;margin:0!important;display:block;overflow:visible}
 #dashboard[hidden]{display:none!important}

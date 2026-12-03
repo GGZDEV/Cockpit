@@ -1,0 +1,131 @@
+/* DA 3.0 « Instrument » (maquette « audit DA », CO-52).
+   Noir mat à trame de points, cartes plates #131315 bordées d’un filet, rayons courts (8 / 6 px),
+   libellés Barlow en capitales espacées, chiffres en Barlow Condensed tabulaires, un seul accent (--accent, réglable).
+   Palette : themes.css. Ce fichier ne touche ni la grille, ni l’ordre, ni la navigation — seulement l’habillage,
+   plus la disposition du rail et de l’horloge sur les écrans en grille (comme polish.css pour Verre). */
+
+/* ---------- Fond, typo, sélection ---------- */
+body[data-theme="instrument"]{background:var(--dots),#0a0a0b;font-feature-settings:"tnum" 0}
+body[data-theme="instrument"] :is(button,input,select,textarea){font-family:inherit}
+body[data-theme="instrument"] ::selection{background:var(--accent-soft)}
+body[data-theme="instrument"] :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body[data-theme="instrument"] a{color:var(--text-strong);text-decoration-color:var(--accent);text-underline-offset:4px}
+body[data-theme="instrument"] .muted,body[data-theme="instrument"] .subtle{color:var(--text-dim)}
+body[data-theme="instrument"] *{scrollbar-color:#2c2c31 transparent;scrollbar-width:thin}
+
+/* Libellés « instrument » : petites capitales espacées, gris. */
+body[data-theme="instrument"] :is(.widget-name,.mod-head h2,.mod-head .h2,.eyebrow,.settings-card>h3,.section-title,.pj-eyebrow){font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+
+/* Chiffres : condensés et tabulaires. */
+body[data-theme="instrument"] :is(.home-clock,.native-home-clock,[data-clock],[data-system-clock],.temp,.hw-temp,.big-temp,.stat-value,.metric-value,.n,.num){font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:.01em}
+body[data-theme="instrument"] .clock-sep{color:var(--accent)}
+
+/* ---------- Surfaces ---------- */
+body[data-theme="instrument"] :is(.widget,.mod.card,.add-tile,.dashboard-empty,.settings-card,.glass){background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body[data-theme="instrument"] .mod.card.hov:hover,body[data-theme="instrument"] .widget:hover{background:var(--card-hover)}
+body[data-theme="instrument"] .mod.card{padding:18px 20px}
+body[data-theme="instrument"] .widget-head{border-bottom-color:var(--divider)}
+body[data-theme="instrument"] .add-tile{border-style:dashed;border-color:var(--border-strong);color:var(--text-dim)}
+body[data-theme="instrument"] .add-tile:hover{color:var(--text-strong);border-color:var(--accent)}
+/* Tuiles internes (pièces, prévisions, lignes) : un cran plus clair, sans filet. */
+body[data-theme="instrument"] :is(.tile,.room-tile,.native-room,.hourly-cell,.forecast-day,.todo-item,.hw-hour){border-radius:6px}
+
+/* ---------- Boutons ---------- */
+body[data-theme="instrument"] :is(.button,.icon-btn,.icon-button,.widget-btn,.round-btn,.btn-glass,.settings-pill){border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-2);color:#e4e4e7;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-weight:600}
+body[data-theme="instrument"] :is(.button,.icon-btn,.icon-button,.widget-btn,.round-btn,.btn-glass,.settings-pill):hover{background:var(--surface-3);border-color:#3a3a40;color:var(--text-strong)}
+body[data-theme="instrument"] .widget-btn{border-color:transparent;background:none;color:var(--text-dim)}
+body[data-theme="instrument"] .round-btn.card{background:var(--surface-2);box-shadow:none}
+/* Action principale : pavé clair (lecture, valider) ; accent réservé aux ajouts et à l’état actif. */
+body[data-theme="instrument"] :is(.button.primary,.btn-solid){background:var(--solid);color:var(--ink);border-color:transparent;box-shadow:none}
+body[data-theme="instrument"] :is(.button.primary,.btn-solid):hover{background:#fff;color:var(--ink)}
+body[data-theme="instrument"] :is(.button.danger,.button.is-danger){color:var(--danger);border-color:rgba(255,107,94,.35)}
+
+/* Pastilles et onglets : rectangles courts, état actif = fond relevé + barre d’accent. */
+body[data-theme="instrument"] :is(.chip,.hchip,.temp-pill,.source-chip,.pill){border-radius:6px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border-strong);-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--text-soft)}
+body[data-theme="instrument"] .pill.is-on{background:var(--surface-3);color:var(--text-strong);box-shadow:inset 0 0 0 1px var(--border-strong),inset 0 -3px 0 var(--accent)}
+body[data-theme="instrument"] .workspace-tabs{background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:none}
+body[data-theme="instrument"] .workspace-tabs button{border-radius:4px;font:600 12px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-dim)}
+body[data-theme="instrument"] .workspace-tabs button:hover{color:var(--text-strong)}
+body[data-theme="instrument"] .workspace-tabs button.active{background:var(--surface-3);color:var(--text-strong);box-shadow:inset 0 -3px 0 var(--accent)}
+
+/* ---------- Champs ---------- */
+/* Spécificité minimale : tout style de composant (champ de recherche intégré, ligne de réglage…) garde la main. */
+:where(body[data-theme="instrument"]) input:where(:not([type="checkbox"],[type="radio"],[type="range"],[type="color"])),:where(body[data-theme="instrument"]) select,:where(body[data-theme="instrument"]) textarea{background:var(--field);border:1px solid var(--border-strong);border-radius:6px;color:var(--text-strong)}
+body[data-theme="instrument"] :is(input,select,textarea):focus{border-color:var(--accent);outline:none}
+body[data-theme="instrument"] :is(input,textarea)::placeholder{color:var(--text-faint)}
+body[data-theme="instrument"] :is(input[type="range"],input[type="checkbox"],input[type="radio"],progress){accent-color:var(--accent)}
+
+/* ---------- Rail ---------- */
+body[data-theme="instrument"] .rail{background:var(--card);border-color:var(--border)}
+body[data-theme="instrument"] .rail-btn{border-radius:8px;color:var(--text-dim);background:none;box-shadow:none}
+body[data-theme="instrument"] .rail-btn:hover{background:var(--surface-2);color:var(--text-strong)}
+body[data-theme="instrument"] .rail-btn.is-on{background:var(--surface-3);color:var(--accent);box-shadow:none}
+body[data-theme="instrument"] .rail-sep,body[data-theme="instrument"] .rail>.rail-spacer{background:#26262b}
+
+/* Écrans en grille (tablette) : logo en haut à gauche, rail compact centré verticalement, réglages après un filet. */
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) #app{padding:18px 28px 28px;gap:28px;box-sizing:border-box}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail{position:relative;width:62px;height:auto;align-self:center;margin:0;padding:8px 0;gap:6px;border:1px solid var(--border);border-radius:10px;background:var(--card);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.cockpit-rail-brand{position:fixed;z-index:2;top:45px;left:28px;width:63px;height:60px;margin:0;color:var(--text-strong)}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.cockpit-rail-brand>svg{width:63px;height:60px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail-btn{width:44px;height:44px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.rail-spacer{display:block;order:1;flex:none;width:28px;height:1px;margin:0}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.rail-btn:last-child{order:2}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.native-rail-mode{order:3;display:flex;margin-top:4px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .native-rail-mode .source-mode{width:20px;height:20px;padding:0;gap:0;border:0;background:none;box-shadow:none;font-size:0;display:flex;align-items:center;justify-content:center}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .native-rail-mode .status-dot{display:block;width:6px;height:6px;margin:0;border-radius:50%;background:var(--text-faint)}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .native-rail-mode .status-dot.connected{background:var(--ok)}
+
+/* En-tête : date en libellé au-dessus, grande heure condensée, deux-points à l’accent. */
+[data-theme="instrument"][data-design="home"] .panel{gap:12px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .page-head.is-home{height:88px}
+[data-theme="instrument"][data-design="home"] .hz-center{flex-direction:column-reverse;gap:2px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .hz-center .home-clock{font-size:68px!important;line-height:68px}
+[data-theme="instrument"][data-design="home"] .hz-center .ht-h-date .home-date{font:600 13px/16px var(--font)!important;letter-spacing:.14em!important;text-transform:uppercase}
+[data-theme="instrument"][data-design="home"] .hz-center .ht-h-date:not(.has-color){color:var(--text-label)}
+[data-theme="instrument"][data-design="home"] .mods{gap:12px}
+[data-theme="instrument"][data-design="home"] .mod.card{border-radius:8px}
+[data-theme="instrument"][data-design="home"] .page-head .round-btn{width:44px;height:44px}
+[data-theme="instrument"][data-design="home"] .temp-pill{height:44px;border-radius:8px}
+
+/* Petits écrans : le rail passe en barre basse (home.css), le logo fixe s’efface. */
+@media (max-width:860px),(max-height:620px){
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) #app{padding:12px 12px 104px}
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail{width:auto;height:64px;align-self:auto;padding:0 10px}
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.cockpit-rail-brand{display:none}
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.rail-spacer{width:1px;height:28px;margin:0 4px}
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.native-rail-mode{margin:0 0 0 6px}
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .hz-center .home-clock{font-size:44px!important;line-height:44px}
+}
+
+/* ---------- Bureau (écran large) ---------- */
+body[data-theme="instrument"] .feed-header{background:transparent;border-color:var(--border)}
+body[data-theme="instrument"] .brand{font-family:var(--font);letter-spacing:.02em}
+body[data-theme="instrument"] .status.mono{font-family:var(--num);font-size:13px;letter-spacing:.08em;color:var(--text-dim)}
+
+/* ---------- Projets et tâches ---------- */
+body[data-theme="instrument"] .pj-root{--pj-chip:#1a1a1d;--pj-card:#1a1a1d;--pj-line:#2c2c31;--pj-soft:#232327;--pj-muted:#8f8f97;--pj-text:#f1f1ef;--pj-off:#24242a;font-family:var(--font)}
+body[data-theme="instrument"] .pj-root.is-chat>.pj-side,body[data-theme="instrument"] .pj-chat-main{background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body[data-theme="instrument"] .pj-side-new,body[data-theme="instrument"] .pj-side-search{border-radius:6px}
+body[data-theme="instrument"] .pj-side-search{background:var(--field);box-shadow:inset 0 0 0 1px var(--border-strong)}
+body[data-theme="instrument"] .pj-root.is-chat{gap:12px}
+body[data-theme="instrument"] .pj-side-item{border-radius:6px}
+body[data-theme="instrument"] .pj-side-item.is-active{background:var(--surface-3);box-shadow:inset 3px 0 0 var(--accent)}
+body[data-theme="instrument"] .pj-chat-thread .pj-msg.is-user .pj-bubble{background:var(--surface-3);color:var(--text-strong);border:1px solid var(--border-strong);border-radius:8px 8px 2px 8px}
+body[data-theme="instrument"] .pj-chatbox{border:1px solid var(--border-strong);border-radius:8px;background:var(--field);box-shadow:none}
+body[data-theme="instrument"] .pj-chatbox:focus-within{border-color:var(--accent)}
+body[data-theme="instrument"] .pj-send{border-radius:6px;background:var(--accent);color:var(--ink);box-shadow:none}
+
+/* ---------- Dialogues et réglages ---------- */
+body[data-theme="instrument"] dialog{background:var(--ui-modal);border:1px solid var(--border);border-radius:8px;color:var(--text);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+body[data-theme="instrument"] dialog::backdrop{background:rgba(5,5,6,.72)}
+body[data-theme="instrument"] #toast{font-family:var(--font)}
+body[data-theme="instrument"] .settings-switch{accent-color:var(--accent)}
+.theme-preview-instrument{background:radial-gradient(#26262b 1px,transparent 1px) 0 0/8px 8px,#0a0a0b}
+.theme-preview-instrument i{background:#131315;border:1px solid #232327;border-top:2px solid #ff4a3d;border-radius:3px}
+.accent-picks{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.accent-pick{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 8px;border-radius:6px;border:1px solid var(--border-strong,#2c2c31);background:var(--surface-2,#1a1a1d);color:var(--text-soft,#c9c9ce);font:500 14px var(--font,inherit);cursor:pointer}
+.accent-pick i{width:18px;height:18px;border-radius:4px}
+.accent-pick.selected{color:var(--text-strong,#fff);border-color:var(--text-dim,#8f8f97);background:var(--surface-3,#24242a)}
+/* Champs posés dans une ligne de réglage : sans cadre, la ligne fait office de champ. */
+body[data-theme="instrument"] :is(.settings-list,.settings-row,.settings-field) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select){background:transparent;border-color:transparent}
+body[data-theme="instrument"] :is(.settings-list,.settings-row,.settings-field) :is(input,select):focus{border-color:transparent;box-shadow:inset 0 -2px 0 var(--accent)}

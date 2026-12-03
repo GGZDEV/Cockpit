@@ -36,6 +36,8 @@ export function addHeader(type) { if (!headerTypes[type] || homeDisplay.header.l
 export const fonts = [['','Standard',''],['outfit','Moderne',"'Outfit',sans-serif"],['unbounded','Affirmée',"'Unbounded',sans-serif"],['syne','Design',"'Syne',sans-serif"],['fraunces','Élégante',"'Fraunces',Georgia,serif"],['dmserif','Magazine',"'DM Serif Display',Georgia,serif",400],['cormorant','Raffinée',"'Cormorant Garamond',Georgia,serif"],['comfortaa','Douce',"'Comfortaa',sans-serif"],['orbitron','Futuriste',"'Orbitron',sans-serif"],['righteous','Rétro',"'Righteous',sans-serif",400],['dancing','Manuscrite',"'Dancing Script',cursive"]];
 const grad = (a,b,c) => `linear-gradient(160deg,${a} 0%,${b} 48%,${c} 100%) fixed`;
 export const backgrounds = [['halo','Halos',haloCSS()],['chaud','Chaud','#3d3946 linear-gradient(160deg,#7d6553 0%,#5e5049 38%,#4a4351 72%,#3d3946 100%) no-repeat fixed'],['nuit','Nuit',grad('#2F4A7A','#1B2740','#10141F')],['ocean','Océan',grad('#2E7C8A','#1A4A57','#0E242C')],['foret','Forêt',grad('#4F6B4A','#2E4234','#1A231D')],['aurore','Aurore',grad('#8A5A8F','#4E3866','#241B33')],['ardoise','Ardoise',grad('#5B6270','#3A3F48','#22252B')],['noir','Noir','#000000']];
+// Heure « 08:55 » avec des séparateurs balisés (colorés par le thème Instrument).
+export const clockHTML = (now, seconds = false) => now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit',...(seconds ? {second:'2-digit'} : {})}).split(':').join('<span class="clock-sep">:</span>');
 export function applyDisplay(home) {
   if (!home) { document.body.style.removeProperty('background'); for (const p of ['--app-bg','--accent','--accent-soft','--accent-glow']) document.body.style.removeProperty(p); return; }
   const b = homeDisplay.bg;
@@ -82,7 +84,7 @@ export function homeHeader({ editing, sources, title, nativeTitle, phone = false
     let body;
     if (m.type === 'h-date') {
       body = `<h1 class="home-date">${esc(title || formatHeaderDate(now,o.fmt))}</h1>`;
-    } else if (m.type === 'h-clock') body = `<time class="home-clock" data-home-clock="${o.fmt === 's' ? 's' : ''}">${now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',...(o.fmt === 's' ? {second:'2-digit'} : {})})}</time>`;
+    } else if (m.type === 'h-clock') body = `<time class="home-clock" data-home-clock="${o.fmt === 's' ? 's' : ''}">${clockHTML(now, o.fmt === 's')}</time>`;
     else if (m.type === 'h-fullscreen') body = fullscreenSupported() ? `<button class="card hov round-btn" data-action="fullscreen" aria-label="${fullscreenElement() ? 'Quitter le plein écran' : 'Plein écran'}">${icon('expand')}</button>` : chip('expand','Plein écran');
     else if (m.type === 'h-lights') body = chip('bulb', sources.states('light').filter(s => s.state === 'on').length + ' allumées');
     else if (m.type === 'h-temps') {

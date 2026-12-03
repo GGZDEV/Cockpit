@@ -16,6 +16,7 @@ const paths = {
   star: '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9z"/>',
   sparkle: '<path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>',
   bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  shuffle: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
   folder: '<path d="M3 7V4h6l2 3h10v13H3z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   previous: '<path d="M6 4v16m13-16L8 12l11 8z"/>', next: '<path d="M18 4v16M5 4l11 8-11 8z"/>',

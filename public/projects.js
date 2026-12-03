@@ -188,7 +188,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
     // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Déployé » en liste compacte.
     const row = t => `<button type="button" class="pj-row" data-pj="open-task" data-id="${esc(t.id)}" draggable="true" data-pj-task="${esc(t.id)}"><span class="pj-code">${esc(t.code)}</span><span class="pj-row-title">${esc(t.title)}</span><span class="pj-row-date">${fmtTime(t.updatedAt || t.createdAt)}</span></button>`;
-    const ROW_LIMIT = 8;
+    const ROW_LIMIT = 40; // la colonne défile dans sa hauteur ; au-delà, lien « Voir les N tâches »
     return `${context}<div class="pj-board-scroll"><div class="pj-board">${COLUMNS.map(col => {
       const tasks = list.filter(t => colOf(t) === col.id), folded = !tasks.length && st.quickAdd !== col.id, rows = col.id === 'deployed';
       const limit = rows ? ROW_LIMIT : COL_LIMIT, shown = st.expanded.has(col.id) ? tasks : tasks.slice(0, limit);

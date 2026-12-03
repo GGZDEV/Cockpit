@@ -284,6 +284,24 @@ test('a closed and published task moves to « Déployé » after a successful de
   assert.equal((await s.ui('tasks/' + other.id, 'PATCH', { status: 'deployed' })).status, 400, 'only Cockpit fills « Déployé »');
 });
 
+test('a task deployed without being closed keeps its column; its deployment is noted, and closing it lands in « Déployé »', async t => {
+  const s = await setup(t);
+  const p = (await s.create('Epsilon')).body;
+  const task = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Essai' })).body;
+  const slug = (await s.get(p.id)).deployState.slug;
+  // État écrit comme après « Déployer » : publiée, toujours « À valider ».
+  s.projects().close();
+  const file = path.join(s.dir, 'data', 'projects.json'), data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  Object.assign(data.tasks.find(x => x.id === task.id), { status: 'review', published: { at: '2026-11-06T20:00:00Z', branch: 'main', commit: 'f00ba12' } });
+  fs.writeFileSync(file, JSON.stringify(data)); s.restart();
+  const view = async () => (await s.state()).tasks.find(x => x.id === task.id);
+  s.service.autoDeploy(slug);
+  await s.ui('projects/' + p.id + '/deploy');
+  let v = await view(); assert.equal(v.status, 'review'); assert.equal(v.deployment.commit, 'f00ba12');
+  const closed = await s.ui('tasks/' + task.id + '/accept', 'POST', { publish: false });
+  assert.equal(closed.status, 200); assert.equal(closed.body.status, 'deployed');
+});
+
 test('missing recipe: the message names the identifier to prepare in Deployer once it is known', () => {
   const { missingText } = require('../project-deploy.cjs');
   const project = { context: { repository: 'https://github.com/o/mmtb' }, deployment: { url: 'https://mmtb.ggz.ovh' } };

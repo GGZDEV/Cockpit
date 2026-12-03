@@ -7,7 +7,7 @@ Adresse : `https://excalidraw.ggz.ovh`, protégée par la connexion Cockpit. Sou
 
 Restent des services externes, uniquement sur action explicite : « Share »/lien partageable (json.excalidraw.com, chiffré de bout en bout), « Live collaboration » (oss-collab.excalidraw.com), bibliothèques publiques et IA. Le dessin seul ne contacte aucun serveur tiers.
 
-Après « Clore et déployer » (la recette doit être sur `main`), avec la demande utilisateur :
+Après « Déployer » (la recette doit être sur `main`), avec la demande utilisateur :
 
 ```
 node scripts/applicationctl.cjs register-app excalidraw deploy/excalidraw/application.json
@@ -18,7 +18,7 @@ node scripts/applicationctl.cjs status excalidraw
 
 Puis dans `~/.config/cockpit/web.env` : `COCKPIT_EXCALIDRAW_HOST=excalidraw.ggz.ovh`, `COCKPIT_EXCALIDRAW_UPSTREAM=http://192.168.1.236:3400`, et ajouter `excalidraw.ggz.ovh` à `COCKPIT_ALLOWED_HOSTS` ; redémarrer Cockpit. Tant que ce n'est pas fait, `/excalidraw.html` affiche un message : jamais de renvoi vers excalidraw.com.
 
-État 2026-12-02 : compagnon `excalidraw` enregistré, domaine validé, premier déploiement réussi, `web.env` complété ; la prise en compte demande le redémarrage de Cockpit (fait par le prochain « Clore et déployer »).
+État 2026-12-02 : compagnon `excalidraw` enregistré, domaine validé, premier déploiement réussi, `web.env` complété ; la prise en compte demande le redémarrage de Cockpit (fait par le prochain « Déployer » d’une tâche).
 
 Dans Cockpit, le module « Excalidraw » (bibliothèque des modules, catégorie Quotidien) affiche le tableau blanc dans une tuile du tableau de bord, avec « Ouvrir en grand ». Le dock propose aussi « Excalidraw » (✏️), ajouté une seule fois aux docks déjà enregistrés. `/excalidraw.html` affiche l'application dans un cadre ; `/excalidraw-frame` ouvre la session sur l'hôte Excalidraw par jeton à usage unique (même mécanisme qu'OpenRadio). Les identifiants Cockpit ne sont jamais transmis à Excalidraw. CSP : scripts inline et WebAssembly autorisés (index.html et sous-ensemble des polices), uniquement sur cet hôte.
 

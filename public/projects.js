@@ -697,17 +697,24 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         ${busy && direct && openRun(task) && !inline ? `<button class="button" type="button" data-pj="stop-run" data-id="${esc(task.id)}">Arrêter</button>` : ''}<span class="pj-help">${busy ? (direct ? `${agent} travaille : la session et le dossier sont conservés si vous l’arrêtez.` : esc(st.capabilities.interruptReason || 'L’arrêt n’est pas disponible avec cette connexion.')) : `Ctrl+Entrée pour envoyer · ${agent} garde le fil de la tâche${isClosed(task) ? ' · la tâche sera rouverte' : ''}`}</span>`)}`;
   }
   function closeHTML(task) {
-    if (isClosed(task)) return `${deployFailed(task) ? `<span class="pj-help is-bad">Déploiement échoué : ${esc(task.deployError.message)}</span>` : ''}<span class="pj-closed">${icon('check')} ${task.status === 'deployed' ? 'Tâche déployée' : 'Tâche close'}</span><button class="button" data-pj="reopen" data-id="${esc(task.id)}">Rouvrir</button>`;
+    if (isClosed(task)) return `${deployFailed(task) ? `<span class="pj-help is-bad">Déploiement échoué : ${esc(task.deployError.message)}</span>` : ''}<span class="pj-closed">${icon('check')} ${task.status === 'deployed' ? 'Tâche déployée' : 'Tâche close'}</span><button class="button" data-pj="reopen" data-id="${esc(task.id)}">Rouvrir</button>${rollbackButton(task)}`;
     const run = lastRun(task), pendingResult = run?.status === 'succeeded' && run.outcome === 'result' && !run.accepted;
     const title = !canClose(task) ? 'Attendez la réponse de l’agent' : pendingResult ? 'Accepter le résultat de l’agent et passer la tâche en Terminé' : 'Passer la tâche en Terminé';
     if (!task.direct?.branch) return `<button class="button pj-close" data-pj="close-task" data-id="${esc(task.id)}" ${canClose(task) ? '' : 'disabled'} title="${title}">${icon('check')} Clore la tâche</button>`;
     return closeButtons(task, 'button', 'button pj-close', title);
   }
-  // Tâche avec une branche de travail : « Clore » sans rien livrer (pas de code utile), ou « Clore et déployer » (fusion, GitHub, déploiement).
+  // Tâche avec une branche de travail : « Déployer » (fusion, GitHub, déploiement) sans clore, pour vérifier en production ;
+  // « Clore » ensuite (ne publie rien de plus) ; « Annuler » retire de la production tout ce que la tâche y a apporté.
   function closeButtons(task, plain, main, title = '') {
-    const off = canClose(task) ? '' : 'disabled', id = esc(task.id);
-    return `<button class="${plain}" data-pj="close-task" data-publish="0" data-id="${id}" ${off} title="${esc(canClose(task) ? title + ', sans fusionner ni déployer sa branche' : title)}">${icon('check')} Clore</button>
-      <button class="${main}" data-pj="close-task" data-id="${id}" ${off} title="${esc(canClose(task) ? title + ', fusionner sa branche, l’envoyer sur GitHub et déployer' : title)}">${G.launch} Clore et déployer</button>`;
+    const off = canClose(task) ? '' : 'disabled', id = esc(task.id), live = !!task.published?.commit;
+    const note = live ? `<span class="pj-help" title="${esc(task.published.branch + ' · ' + task.published.commit.slice(0, 7))}">${task.deployment ? 'Déployée pour essai' : task.deployError ? 'Déploiement échoué' : 'Envoyée, déploiement en attente'}</span>` : task.rolledBack ? '<span class="pj-help">Travail retiré de la production</span>' : '';
+    return `${note}<button class="${live ? plain : main}" data-pj="deploy-task" data-id="${id}" ${off} title="${esc(canClose(task) ? 'Fusionner la branche, l’envoyer sur GitHub et déployer, sans clore la tâche' : title)}">${G.launch} ${live ? 'Redéployer' : 'Déployer'}</button>
+      <button class="${live ? main : plain}" data-pj="close-task" data-publish="0" data-id="${id}" ${off} title="${esc(canClose(task) ? title + (live ? ' : la version déployée est conservée' : ', sans fusionner ni déployer sa branche') : title)}">${icon('check')} Clore</button>${rollbackButton(task)}`;
+  }
+  // « Annuler » : seulement pour une tâche dont le travail a été envoyé sur la branche de production.
+  function rollbackButton(task) {
+    if (!task.published?.commit || !task.direct?.branch) return '';
+    return `<button class="button pj-danger" data-pj="rollback-task" data-id="${esc(task.id)}" ${openRun(task) ? 'disabled' : ''} title="Retirer de la production tout ce que cette tâche a apporté et la remettre en brouillon">Annuler</button>`;
   }
   async function openPanel(taskId) {
     const task = st.tasks.find(t => t.id === taskId); if (!task) return;
@@ -803,7 +810,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'open-task': if (st.view === 'chat') { st.chat = idv; st.drawer = false; renderChat(true); } else await openPanel(idv); break;
         // Clore : accepte le résultat en attente s'il y en a un, puis passe la tâche en Terminé.
         // Une tâche avec une branche de travail est fusionnée dans la branche de production et poussée sur GitHub par Cockpit (sans agent).
-        // « Clore » seul (data-publish="0") : ni fusion, ni envoi, ni déploiement. « Clore et déployer » lance aussi le déploiement manuel du projet.
+        // « Clore » (data-publish="0") : ni fusion, ni envoi, ni déploiement ; le déploiement se fait avant, avec « Déployer » (deploy-task).
         case 'close-task': {
           const t = st.tasks.find(x => x.id === idv), p = t && st.projects.find(x => x.id === t.projectId), dp = p ? deployOf(p) : { branch: 'main' };
           const publish = el.dataset.publish !== '0', manual = publish && t?.direct?.branch && p && !dp.auto && dp.url;
@@ -812,6 +819,30 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           const saved = await api('tasks/' + idv + '/accept', 'POST', publish ? {} : { publish: false }); upsert(saved);
           const pushed = saved.published?.commit && saved.published.commit !== before;
           toast(pushed ? `Tâche close et envoyée sur GitHub (${saved.published.branch} · ${saved.published.commit.slice(0, 7)}).${dp.auto ? ' Déploiement automatique d’ici une minute.' : manual ? ' Déploiement lancé.' : ''}${saved.published.leftOut?.length ? ` Non committé, laissé de côté : ${saved.published.leftOut.join(', ')}.` : ''}` : manual ? 'Tâche close. Déploiement lancé.' : 'Tâche close.');
+          render(); updatePanel();
+          if (manual) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
+          break;
+        }
+        // « Déployer » : la tâche reste ouverte ; elle sera close (ou annulée) une fois le résultat vérifié en production.
+        case 'deploy-task': {
+          const t = st.tasks.find(x => x.id === idv), p = t && st.projects.find(x => x.id === t.projectId), dp = p ? deployOf(p) : { branch: 'main' };
+          const manual = p && !dp.auto && dp.url;
+          if (!t || !confirm(`Déployer « ${t.title} » sans clore la tâche ?\n\nSon travail (branche ${t.direct?.branch}) sera fusionné dans ${dp.branch} et envoyé sur GitHub.${dp.auto ? `\nLe déploiement automatique publiera ensuite ${dp.url}.` : manual ? `\n${dp.url} sera ensuite déployé en production.` : ''}\n\nVous pourrez ensuite clore la tâche, ou l’annuler pour retirer son travail.`)) break;
+          const before = t.published?.commit; el.disabled = true;
+          const saved = await api('tasks/' + idv + '/deploy', 'POST', {}); upsert(saved);
+          const pushed = saved.published?.commit && saved.published.commit !== before;
+          toast((pushed ? `Envoyée sur GitHub (${saved.published.branch} · ${saved.published.commit.slice(0, 7)}).` : 'Déjà sur GitHub.') + (dp.auto ? (pushed ? ' Déploiement automatique d’ici une minute.' : '') : manual ? ' Déploiement lancé.' : '') + ' La tâche reste ouverte : closez-la une fois vérifiée.' + (saved.published?.leftOut?.length ? ` Non committé, laissé de côté : ${saved.published.leftOut.join(', ')}.` : ''));
+          render(); updatePanel();
+          if (manual) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
+          break;
+        }
+        case 'rollback-task': {
+          const t = st.tasks.find(x => x.id === idv), p = t && st.projects.find(x => x.id === t.projectId), dp = p ? deployOf(p) : { branch: 'main' };
+          const manual = p && !dp.auto && dp.url;
+          if (!t || !confirm(`Annuler « ${t.title} » ?\n\nTout ce que cette tâche a fusionné dans ${dp.branch} sera retiré par un commit d’annulation, envoyé sur GitHub${dp.auto ? ' puis déployé automatiquement' : manual ? `, puis ${dp.url} sera redéployé` : ''}.\nLa tâche repasse en brouillon ; sa branche ${t.direct?.branch} est conservée.`)) break;
+          el.disabled = true;
+          const saved = await api('tasks/' + idv + '/rollback', 'POST', {}); upsert(saved);
+          toast(`Tâche annulée : son travail est retiré de ${saved.rolledBack.branch} (${saved.rolledBack.commit.slice(0, 7)}).${dp.auto ? ' Déploiement automatique d’ici une minute.' : manual ? ' Déploiement lancé.' : ''}`);
           render(); updatePanel();
           if (manual) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
           break;

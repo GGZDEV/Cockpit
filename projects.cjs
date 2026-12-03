@@ -270,56 +270,91 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     save(); return task;
   }
   // File d'attente par copie locale : plusieurs tâches closes coup sur coup sont publiées l'une après l'autre,
-  // chacune fusionnée par-dessus la précédente (jamais deux fusions ou deux push en même temps dans le même dépôt).
+  // chacune fusionnée par-dessus la précédente (jamais deux fusions, annulations ou push en même temps dans le même dépôt).
   const publishQueue = new Map();
-  function publishTask(task) {
+  function inQueue(task, work) {
     const project = store.projects.find(p => p.id === task.projectId);
     const key = project?.workspace?.path || '';
-    const next = (publishQueue.get(key) || Promise.resolve()).catch(() => {}).then(() => publishNow(task));
+    const next = (publishQueue.get(key) || Promise.resolve()).catch(() => {}).then(work);
     const tail = next.catch(() => {});
     publishQueue.set(key, tail);
     tail.then(() => { if (publishQueue.get(key) === tail) publishQueue.delete(key); });
     return next;
   }
-  async function publishNow(task) {
-    const project = store.projects.find(p => p.id === task.projectId), branch = task.direct?.branch, cwd = task.direct?.cwd;
+  const publishTask = task => inQueue(task, () => publishNow(task));
+  // Copie locale de production d'une tâche : vérifications communes à la publication et à l'annulation, récupération de GitHub, envoi.
+  async function prodRepo(task, { what = 'rien n’a été publié', keepOpen = ' La tâche reste ouverte.' } = {}) {
+    const project = store.projects.find(p => p.id === task.projectId);
     const dir = project?.workspace?.status === 'ready' ? project.workspace.path : '', prod = deploy.settingsOf(project).branch;
-    if (!branch || !dir || !workspaces.git) return null;
+    if (!dir || !workspaces.git) return null;
     const git = (...args) => workspaces.git(['-C', dir, ...args]).then(out => String(out).trim());
-    const fail = message => { throw new HttpError(409, message + ' La tâche reste ouverte.'); };
-    if (!(await git('rev-parse', '--verify', '--quiet', 'refs/heads/' + branch).then(() => true, () => false))) return null;
-    const pending = Number(await git('rev-list', '--count', prod + '..' + branch)) > 0;
-    // Rien à fusionner : déjà publié, sauf si une fusion précédente n'a pas pu être poussée sur GitHub.
-    if (!pending && await git('merge-base', '--is-ancestor', branch, 'refs/remotes/origin/' + prod).then(() => true, () => false)) return null;
-    // Ce qui n'est pas committé dans le worktree ne part pas (souvent un fichier réécrit par les tests) : signalé, sans bloquer.
-    const leftOut = cwd ? (await workspaces.git(['-C', cwd, 'status', '--porcelain', '--untracked-files=no']).then(String, () => '')).split('\n').map(l => l.slice(3).trim()).filter(Boolean).slice(0, 20) : [];
-    if (await git('rev-parse', '--abbrev-ref', 'HEAD') !== prod) fail(`La copie locale ${dir} n’est pas sur la branche ${prod}.`);
-    if (await git('status', '--porcelain', '--untracked-files=no')) fail(`La copie locale ${dir} contient des modifications non committées : rien n’a été publié.`);
+    const fail = message => { throw new HttpError(409, message + keepOpen); };
     // Identité Git des commits de fusion : celle de la copie locale, sinon « Cockpit ».
     const who = (await git('config', 'user.email').catch(() => '')) ? [] : ['-c', 'user.name=Cockpit', '-c', 'user.email=cockpit@localhost'];
+    const gitAs = (...args) => workspaces.git(['-C', dir, ...who, ...args]);
+    const check = async () => {
+      if (await git('rev-parse', '--abbrev-ref', 'HEAD') !== prod) fail(`La copie locale ${dir} n’est pas sur la branche ${prod}.`);
+      if (await git('status', '--porcelain', '--untracked-files=no')) fail(`La copie locale ${dir} contient des modifications non committées : ${what}.`);
+    };
     // Récupère GitHub dans la branche de production locale. Si elle porte déjà des fusions pas encore poussées
     // (push précédent refusé) et que GitHub a avancé entre-temps, les deux historiques sont fusionnés : rien n'est écrasé.
     const syncOrigin = async () => {
       try { await git('fetch', '-q', 'origin', prod); }
-      catch (error) { fail(`La récupération de ${prod} depuis GitHub a échoué (${text(String(error.message || ''), 200)}) : rien n’a été publié.`); }
+      catch (error) { fail(`La récupération de ${prod} depuis GitHub a échoué (${text(String(error.message || ''), 200)}) : ${what}.`); }
       if (await git('merge', '-q', '--ff-only', 'origin/' + prod).then(() => true, () => false)) return;
-      try { await workspaces.git(['-C', dir, ...who, 'merge', '-q', '--no-ff', '-m', `Fusion de origin/${prod}`, 'origin/' + prod]); }
+      try { await gitAs('merge', '-q', '--no-ff', '-m', `Fusion de origin/${prod}`, 'origin/' + prod); }
       catch {
         await git('merge', '--abort').catch(() => {});
-        fail(`La branche ${prod} de la copie locale et celle de GitHub ont divergé et entrent en conflit : rien n’a été publié.`);
+        fail(`La branche ${prod} de la copie locale et celle de GitHub ont divergé et entrent en conflit : ${what}.`);
       }
     };
-    await syncOrigin();
-    if (pending) try { await workspaces.git(['-C', dir, ...who, 'merge', '-q', '--no-ff', '-m', `${task.code} · ${task.title}`.slice(0, 200), branch]); }
+    // GitHub a avancé entre la récupération et l'envoi (autre poste, push manuel) : on récupère et on renvoie, sans forcer.
+    const push = async done => {
+      const once = () => git('push', '-q', 'origin', prod);
+      try { await once().catch(async error => { if (!/rejected|non-fast-forward|fetch first/i.test(String(error.message || '') + String(error.stderr || ''))) throw error; await syncOrigin(); await once(); }); }
+      catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(502, `${done} en local, mais l’envoi sur GitHub a échoué (${text(String(error.message || ''), 200)}).${keepOpen} Recommencez une fois l’accès rétabli.`); }
+    };
+    return { project, dir, prod, git, gitAs, fail, check, syncOrigin, push };
+  }
+  // Fusions de la tâche dans la branche de production : commits « CODE · … » dont le second parent appartient à sa branche.
+  async function taskMerges(task, r) {
+    const branch = task.direct?.branch; if (!branch) return [];
+    const lines = (await r.git('log', '--first-parent', '--merges', '--format=%H %P%x09%s', r.prod).catch(() => '')).split('\n').filter(Boolean);
+    const found = [];
+    for (const line of lines) {
+      const [ids, subject = ''] = line.split('\t'), [sha, , second] = ids.split(' ');
+      if (!second || !subject.startsWith(task.code + ' · ')) continue;
+      if (await r.git('merge-base', '--is-ancestor', second, 'refs/heads/' + branch).then(() => true, () => false)) found.push(sha);
+    }
+    return found; // du plus récent au plus ancien
+  }
+  async function publishNow(task) {
+    const branch = task.direct?.branch, cwd = task.direct?.cwd;
+    const r = branch && await prodRepo(task);
+    if (!r) return null;
+    const { dir, prod, git, gitAs, fail } = r;
+    if (!(await git('rev-parse', '--verify', '--quiet', 'refs/heads/' + branch).then(() => true, () => false))) return null;
+    // Tâche annulée puis redéployée : son annulation est elle-même annulée (sinon Git considère son travail comme déjà fusionné).
+    const undo = task.rolledBack?.commit && await git('merge-base', '--is-ancestor', task.rolledBack.commit, prod).then(() => true, () => false) ? task.rolledBack.commit : '';
+    const pending = Number(await git('rev-list', '--count', prod + '..' + branch)) > 0;
+    // Rien à fusionner : déjà publié, sauf si une fusion précédente n'a pas pu être poussée sur GitHub.
+    if (!pending && !undo && await git('merge-base', '--is-ancestor', branch, 'refs/remotes/origin/' + prod).then(() => true, () => false)) return null;
+    // Ce qui n'est pas committé dans le worktree ne part pas (souvent un fichier réécrit par les tests) : signalé, sans bloquer.
+    const leftOut = cwd ? (await workspaces.git(['-C', cwd, 'status', '--porcelain', '--untracked-files=no']).then(String, () => '')).split('\n').map(l => l.slice(3).trim()).filter(Boolean).slice(0, 20) : [];
+    await r.check();
+    await r.syncOrigin();
+    if (undo) try { await gitAs('revert', '--no-edit', undo); }
+    catch { await git('revert', '--abort').catch(() => {}); fail(`L’annulation précédente de la tâche ne peut pas être défaite sans conflit dans ${prod} : rien n’a été publié.`); }
+    if (pending) try { await gitAs('merge', '-q', '--no-ff', '-m', `${task.code} · ${task.title}`.slice(0, 200), branch); }
     catch (error) {
       const conflict = await git('diff', '--name-only', '--diff-filter=U').catch(() => '');
       await git('merge', '--abort').catch(() => {});
+      if (undo) await git('reset', '-q', '--hard', 'HEAD~1').catch(() => {});
       fail(conflict ? `La branche de la tâche entre en conflit avec ${prod} : rien n’a été publié. Demandez à l’agent de récupérer ${prod} dans sa branche.` : `La fusion dans ${prod} a échoué (${text(String(error.message || ''), 200)}) : rien n’a été publié.`);
     }
-    // GitHub a avancé entre la récupération et l'envoi (autre poste, push manuel) : on récupère et on renvoie, sans forcer.
-    const push = () => git('push', '-q', 'origin', prod);
-    try { await push().catch(async error => { if (!/rejected|non-fast-forward|fetch first/i.test(String(error.message || '') + String(error.stderr || ''))) throw error; await syncOrigin(); await push(); }); }
-    catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(502, `La tâche est fusionnée dans ${prod} en local, mais l’envoi sur GitHub a échoué (${text(String(error.message || ''), 200)}). La tâche reste ouverte : recommencez une fois l’accès rétabli.`); }
+    await r.push(`La tâche est fusionnée dans ${prod}`);
+    if (undo) delete task.rolledBack;
+    const project = r.project;
     const commit = await git('rev-parse', 'HEAD');
     let recipeError = '';
     // A task can deliver its first Compose recipe. Adopt only the accepted main
@@ -346,6 +381,49 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     }
     log(`Tâche ${task.code} publiée sur GitHub (${prod} · ${commit.slice(0, 7)})`);
     return { at: now(), branch: prod, commit, ...(leftOut.length ? { leftOut } : {}), ...(recipeError ? { recipeError } : {}) };
+  }
+  // « Déployer » : publie la branche de la tâche (fusion, GitHub) sans la clore, pour vérifier le résultat en production.
+  // La tâche garde sa colonne ; « Clore » la passera ensuite en Terminé (puis Déployé), « Annuler » retirera son travail.
+  async function deployTask(tid) {
+    const task = findTask(tid);
+    if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
+    if (!task.direct?.branch) throw new HttpError(409, 'Cette tâche n’a pas de branche de travail à déployer.');
+    const published = await publishTask(task);
+    if (published) {
+      task.published = published; delete task.deployCheck; delete task.deployment; delete task.deployedAt;
+      if (published.recipeError) task.deployError = published.recipeError; else delete task.deployError;
+    } else if (!task.published?.commit) throw new HttpError(409, 'Rien à déployer : la branche de la tâche n’a aucun commit nouveau.');
+    task.updatedAt = now(); save(); return task;
+  }
+  // « Annuler la tâche » : retire de la branche de production tout ce que la tâche y a fusionné (un commit d'annulation,
+  // jamais de réécriture d'historique), l'envoie sur GitHub, et remet la tâche « À faire ». Sa branche de travail est conservée :
+  // la redéployer plus tard rétablit son travail.
+  async function rollbackTask(tid) {
+    const task = findTask(tid);
+    if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
+    if (!task.published?.commit) throw new HttpError(409, 'Cette tâche n’a jamais été déployée : il n’y a rien à annuler.');
+    const reverted = await inQueue(task, async () => {
+      const r = await prodRepo(task, { what: 'rien n’a été annulé', keepOpen: '' });
+      if (!r) throw new HttpError(409, 'La copie locale du dépôt n’est pas prête : rien n’a été annulé.');
+      await r.check(); await r.syncOrigin();
+      const merges = await taskMerges(task, r);
+      if (!merges.length) throw new HttpError(409, `Aucune fusion de ${task.code} n’a été trouvée dans ${r.prod} : rien n’a été annulé.`);
+      const before = await r.git('rev-parse', 'HEAD');
+      try {
+        await r.gitAs('revert', '--no-commit', '-m', '1', ...merges);
+        await r.gitAs('commit', '-q', '-m', `Annulation de ${task.code} · ${task.title}`.slice(0, 200), '-m', 'Fusions annulées : ' + merges.map(m => m.slice(0, 7)).join(', '));
+      } catch {
+        await r.git('revert', '--abort').catch(() => {}); await r.git('reset', '-q', '--hard', before).catch(() => {});
+        throw new HttpError(409, `Le travail de ${task.code} ne peut pas être retiré de ${r.prod} sans conflit (des tâches plus récentes modifient les mêmes lignes) : rien n’a été annulé.`);
+      }
+      await r.push(`L’annulation de ${task.code} est enregistrée dans ${r.prod}`);
+      const commit = await r.git('rev-parse', 'HEAD');
+      log(`Tâche ${task.code} annulée sur GitHub (${r.prod} · ${commit.slice(0, 7)})`);
+      return { at: now(), branch: r.prod, commit, merges };
+    });
+    for (const key of ['published', 'deployCheck', 'deployment', 'deployedAt', 'deployError', 'acceptedAt']) delete task[key];
+    Object.assign(task, { status: 'todo', rolledBack: reverted, movedAt: now(), updatedAt: now() });
+    save(); return task;
   }
 
   // ----- Lancement explicite ----------------------------------------------------------------
@@ -952,10 +1030,12 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const dir = project.workspace?.status === 'ready' ? project.workspace.path : '';
     const contains = async commit => commit === last.commit || (!!dir && !!workspaces.git && await workspaces.git(['-C', dir, 'merge-base', '--is-ancestor', commit, last.commit]).then(() => true, () => false));
     let changed = false;
-    for (const task of store.tasks.filter(t => t.projectId === project.id && t.status === 'done' && t.published?.commit && t.deployCheck !== last.id)) {
+    // Une tâche encore ouverte mais déjà déployée (« Déployer » sans clore) garde sa colonne : seul son déploiement est noté.
+    for (const task of store.tasks.filter(t => t.projectId === project.id && t.status !== 'deployed' && t.published?.commit && t.deployCheck !== last.id)) {
       if (!(await contains(task.published.commit))) continue;
       task.deployCheck = last.id; changed = true;
-      if (last.status === 'succeeded') { Object.assign(task, { status: 'deployed', deployedAt: last.finishedAt || now(), movedAt: now(), deployment: { id: last.id, commit: last.commit } }); delete task.deployError; }
+      const done = task.status === 'done';
+      if (last.status === 'succeeded') { Object.assign(task, { ...(done ? { status: 'deployed', movedAt: now() } : {}), deployedAt: last.finishedAt || now(), deployment: { id: last.id, commit: last.commit } }); delete task.deployError; }
       else task.deployError = { id: last.id, at: last.finishedAt || now(), message: text(last.message || (last.status === 'rolled_back' ? 'Déploiement annulé : retour à la version précédente.' : 'Le déploiement a échoué.'), 300) };
     }
     if (changed) save();
@@ -1344,7 +1424,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         addAttachment(task.id, body.name, data, client); return viewTask(task);
       }
       default:
-        if (/launch|accept|deploy|bootstrap/.test(route) || method === 'DELETE') throw new HttpError(403, 'Lancer une exécution, valider un résultat, déployer ou supprimer reste réservé à l’utilisateur, dans l’interface Projets.');
+        if (/launch|accept|deploy|rollback|bootstrap/.test(route) || method === 'DELETE') throw new HttpError(403, 'Lancer une exécution, valider un résultat, déployer ou supprimer reste réservé à l’utilisateur, dans l’interface Projets.');
         throw new HttpError(404, 'Opération inconnue. Disponibles : GET state, GET agents, GET workspace?path=, GET tasks/<code>, GET tasks/<code>/attachments/<id>, POST projects, PATCH projects/<projet>, POST projects/<projet>/clone, POST tasks, PATCH tasks/<code>, POST tasks/<code>/attachments.');
     }
   }
@@ -1400,6 +1480,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         case 'DELETE tasks/:id': deleteTask(a); return json(res, 200, { ok: true });
         case 'POST tasks/:id/launch': { const result = await launch(a, body); return json(res, result.repeated ? 200 : 202, result); }
         case 'POST tasks/:id/accept': return json(res, 200, await accept(a, body || {}));
+        case 'POST tasks/:id/deploy': return json(res, 200, await deployTask(a));
+        case 'POST tasks/:id/rollback': return json(res, 200, await rollbackTask(a));
         default: return json(res, 405, { error: 'Opération indisponible.' });
       }
     } catch (error) {
@@ -1416,7 +1498,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments\/[\w-]+$/.test(pathname) ? ['GET', 'DELETE'].includes(method)
     : /^\/api\/projects\/tasks\/[\w-]+$/.test(pathname) ? ['PATCH', 'DELETE'].includes(method)
-    : /^\/api\/projects\/tasks\/[\w-]+\/(launch|accept|stop|respond)$/.test(pathname) ? method === 'POST' : false;
+    : /^\/api\/projects\/tasks\/[\w-]+\/(launch|accept|deploy|rollback|stop|respond)$/.test(pathname) ? method === 'POST' : false;
   function close() { closing = true; clearInterval(timer); for (const c of streams.values()) c.abort(); for (const c of preparing.values()) c.abort(); engines.claude.close(); engines.codex.close(); if (saveTimer) save(); }
   async function agentHandle(req, res, url, json, client) {
     const parts = url.pathname.replace(/^\/agent\/v1\/?/, '').split('/').filter(Boolean);

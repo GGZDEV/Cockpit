@@ -343,6 +343,37 @@ test('« Clore » without deploying: the task is done, its branch is neither mer
   assert.equal(git(local, 'rev-parse', 'main'), head, 'nothing merged');
 });
 
+test('« Déployer » publishes without closing; « Clore » then keeps it; « Annuler » reverts everything the task brought, and a redeploy restores it', async t => {
+  const { project, create, launch, lastDone, ui, root, dir } = await setup(t);
+  const local = path.join(root, 'alpha'), origin = path.join(dir, 'origin-alpha.git');
+  require('node:child_process').execFileSync('git', ['clone', '-q', '--bare', local, origin]);
+  git(local, 'remote', 'add', 'origin', origin); git(local, 'fetch', '-q', 'origin');
+  const p = await project('alpha'), task = await create(p.id);
+  await launch(task.id); const done = await lastDone(task.id);
+  assert.equal((await ui('tasks/' + task.id + '/rollback', 'POST', {})).status, 409, 'nothing deployed: nothing to roll back');
+  const deployed = await ui('tasks/' + task.id + '/deploy', 'POST', {});
+  assert.equal(deployed.status, 200, JSON.stringify(deployed.body));
+  assert.equal(deployed.body.status, done.status, 'the task stays open'); assert.notEqual(deployed.body.status, 'done');
+  assert.equal(git(origin, 'rev-parse', 'main'), deployed.body.published.commit);
+  assert.ok(git(origin, 'show', 'main:feature.txt').length > 0);
+  // Clore après vérification : rien de plus n'est publié.
+  const closed = await ui('tasks/' + task.id + '/accept', 'POST', { publish: false });
+  assert.equal(closed.body.status, 'done'); assert.equal(closed.body.published.commit, deployed.body.published.commit);
+  assert.equal(git(origin, 'rev-parse', 'main'), deployed.body.published.commit);
+  // Annuler : un commit d'annulation retire le travail de main, la tâche repasse « À faire », sa branche est conservée.
+  const undone = await ui('tasks/' + task.id + '/rollback', 'POST', {});
+  assert.equal(undone.status, 200, JSON.stringify(undone.body));
+  assert.equal(undone.body.status, 'todo'); assert.equal(undone.body.published, undefined);
+  assert.equal(git(origin, 'rev-parse', 'main'), undone.body.rolledBack.commit);
+  assert.match(git(origin, 'log', '-1', '--format=%s', 'main'), /^Annulation de AL-1 · /);
+  assert.throws(() => git(origin, 'show', 'main:feature.txt'), 'feature.txt removed from main');
+  assert.ok(git(local, 'rev-parse', done.direct.branch), 'work branch kept');
+  // Redéployer la même tâche rétablit son travail.
+  const again = await ui('tasks/' + task.id + '/deploy', 'POST', {});
+  assert.equal(again.status, 200, JSON.stringify(again.body)); assert.equal(again.body.rolledBack, undefined);
+  assert.ok(git(origin, 'show', 'main:feature.txt').length > 0, 'feature.txt is back');
+});
+
 test('closing several tasks at once publishes them one after the other: nothing lost, even if GitHub moved meanwhile', async t => {
   const { project, create, launch, lastDone, ui, root, dir } = await setup(t);
   const local = path.join(root, 'alpha'), origin = path.join(dir, 'origin-alpha.git'), other = path.join(dir, 'autre-poste');

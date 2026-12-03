@@ -129,3 +129,263 @@ body[data-theme="instrument"] .settings-switch{accent-color:var(--accent)}
 /* Champs posés dans une ligne de réglage : sans cadre, la ligne fait office de champ. */
 body[data-theme="instrument"] :is(.settings-list,.settings-row,.settings-field) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select){background:transparent;border-color:transparent}
 body[data-theme="instrument"] :is(.settings-list,.settings-row,.settings-field) :is(input,select):focus{border-color:transparent;box-shadow:inset 0 -2px 0 var(--accent)}
+
+/* =====================================================================================
+   Passe 2 (CO-52) : écarts relevés contre la maquette, rendue à sa taille (1617 × 1000).
+   ===================================================================================== */
+:root{--hz-shift:0px}
+/* Cadre tablette : rail à 29 px, grille à 120 px, en-tête de 88 px à 18 px du haut, grille à 118 px, marges de 28 px. */
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) #app{padding:18px 28px 28px 29px;gap:29px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .panel{padding:0;gap:12px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .page-head{height:88px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.cockpit-rail-brand{top:45px;left:28px}
+/* L'heure suit l'écart central entre modules (app.js · alignClock). */
+[data-theme="instrument"][data-design="home"] .hz-center{transform:translateX(var(--hz-shift,0px))}
+[data-theme="instrument"][data-design="home"] .hz-center .home-clock{letter-spacing:.01em}
+[data-theme="instrument"][data-design="home"] .page-head .round-btn,[data-theme="instrument"][data-design="home"] .page-head .icon-btn{width:44px;height:44px;border-radius:8px}
+
+/* Titres de module : même ligne de base que la maquette (libellé 12 px, 14 px sous le haut de carte). */
+body[data-theme="instrument"] .mod.card{padding:18px 20px;gap:14px}
+body[data-theme="instrument"] .mod-head{align-items:center;min-height:16px}
+body[data-theme="instrument"] .mod-head .muted.small{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+
+/* ---------- Météo ---------- */
+body[data-theme="instrument"] .hero-weather{gap:14px}
+body[data-theme="instrument"] .wh-big-now{gap:16px;align-items:center}
+body[data-theme="instrument"] .wh-temp{font-family:var(--num)!important;font-weight:600;font-size:60px!important;line-height:.9;letter-spacing:0}
+body[data-theme="instrument"] .wh-cond{font-size:16px;font-weight:600}
+body[data-theme="instrument"] .wh-desc .muted{font-size:14px;color:var(--text-dim)}
+body[data-theme="instrument"] .wh-hours.is-boxed{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;padding:0;background:none;box-shadow:none;border:0}
+body[data-theme="instrument"] .wh-hours.is-boxed .wh-hr{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;border-radius:6px;background:var(--surface-2);box-shadow:none}
+body[data-theme="instrument"] .wh-hr .muted{font-size:13px;font-weight:500;color:var(--text-dim)}
+body[data-theme="instrument"] .wh-hr b{font-family:var(--num);font-weight:600;font-size:22px;line-height:1}
+body[data-theme="instrument"] .wh-days{gap:9px}
+body[data-theme="instrument"] .wh-day{display:grid;grid-template-columns:38px 26px minmax(0,1fr) 26px;align-items:center;gap:12px;font-size:14px;padding:0;background:none}
+body[data-theme="instrument"] .wh-day>span:first-child{font-weight:600;color:var(--text-strong)}
+body[data-theme="instrument"] .wh-num{font-family:var(--num);font-weight:600;font-size:16px}
+body[data-theme="instrument"] .wh-day b.wh-num{text-align:right}
+body[data-theme="instrument"] .wh-track{height:3px;border-radius:0;background:var(--border)}
+body[data-theme="instrument"] .wh-track i{height:3px;border-radius:0;background:var(--text-strong)}
+
+/* ---------- Agenda : semaine en bandeau bordé, jour courant souligné à l'accent ---------- */
+body[data-theme="instrument"] .ag-week{gap:0;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+body[data-theme="instrument"] .ag-cell{gap:2px;padding:10px 0;border-radius:0;background:none;box-shadow:none;color:var(--text-strong)}
+body[data-theme="instrument"] .ag-cell+.ag-cell{border-left:1px solid var(--border)}
+body[data-theme="instrument"] .ag-cell .ag-dow{font:600 11px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+body[data-theme="instrument"] .ag-cell .ag-num{font-family:var(--num);font-weight:600;font-size:26px;line-height:1.1}
+body[data-theme="instrument"] .ag-cell.is-past{opacity:1}
+body[data-theme="instrument"] .ag-cell.is-past .ag-num{color:var(--text-dim)}
+body[data-theme="instrument"] .ag-cell.is-today{background:var(--surface-2);color:var(--text-strong);box-shadow:inset 0 -3px 0 var(--accent)}
+body[data-theme="instrument"] .ag-cell.is-today .ag-dow{color:var(--text-strong)}
+body[data-theme="instrument"] button.ag-cell:hover{background:var(--surface-2)}
+body[data-theme="instrument"] .ag-empty{gap:4px}
+body[data-theme="instrument"] .ag-empty .empty-ic{display:none}
+body[data-theme="instrument"] .ag-empty .empty-title{font-size:18px;font-weight:600}
+body[data-theme="instrument"] .ag-empty .muted{font-size:14px}
+body[data-theme="instrument"] .ag-ev{border-radius:6px}
+
+/* ---------- Pièces : tuiles plates, température condensée, ampoule carrée ---------- */
+body[data-theme="instrument"] .rm-head .rm-avg{margin-left:auto;font:400 16px var(--font);letter-spacing:0;text-transform:none;color:var(--text-strong)}
+body[data-theme="instrument"] .rm-head .rm-pill{display:none}
+body[data-theme="instrument"] .rm-grid{gap:10px}
+body[data-theme="instrument"] .rt{border-radius:6px;background:var(--surface-2);box-shadow:none;border:0;padding:16px}
+body[data-theme="instrument"] .rt.is-on{background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--border-strong)}
+body[data-theme="instrument"] .rt-name{font-size:17px;font-weight:600;color:var(--text-strong)}
+body[data-theme="instrument"] .rt-sub{display:none}
+body[data-theme="instrument"] .rt-temp{font-family:var(--num);font-weight:600;font-size:26px;line-height:1}
+body[data-theme="instrument"] .rt-temp.is-none{font-size:0;display:inline-block;width:22px;height:3px;background:var(--text-faint);vertical-align:middle}
+body[data-theme="instrument"] .rt-hum{font-family:var(--num);font-size:13px;color:var(--text-dim)}
+body[data-theme="instrument"] .rt .bulb{width:46px;height:46px;border-radius:6px;border:1px solid var(--border-strong);background:transparent;color:var(--text-soft);box-shadow:none}
+body[data-theme="instrument"] .rt .bulb.is-on{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+body[data-theme="instrument"] .rt .bulb:disabled{opacity:.35}
+
+/* ---------- Courses : ligne relevée, case ronde à l'accent, ajout carré à l'accent ---------- */
+body[data-theme="instrument"] .todo-row{gap:12px;padding:10px 12px;border-radius:6px;background:var(--surface-2);font-size:16px;font-weight:500}
+body[data-theme="instrument"] .todo-row input[type="checkbox"]{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;border-radius:50%;border:2px solid var(--accent);background:transparent;cursor:pointer}
+body[data-theme="instrument"] .todo-row input[type="checkbox"]:checked{background:var(--accent) radial-gradient(circle,var(--ink) 0 3px,transparent 3.5px)}
+body[data-theme="instrument"] .todo-row.done span{color:var(--text-dim);text-decoration-color:var(--text-faint)}
+body[data-theme="instrument"] .inline-add{gap:6px}
+body[data-theme="instrument"] .inline-add input{height:44px;border-radius:6px;padding:0 10px;font-size:15px}
+body[data-theme="instrument"] .inline-add .button.primary{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:6px;background:var(--accent);color:var(--ink);border:0}
+
+/* ---------- Note : texte libre sur la carte, sans champ encadré ---------- */
+body[data-theme="instrument"] textarea.note,body[data-theme="instrument"] .note-input{background:transparent!important;border:0!important;box-shadow:none!important;padding:0;font:400 15px/1.55 var(--font);color:var(--text-soft);resize:none}
+body[data-theme="instrument"] textarea.note:focus,body[data-theme="instrument"] .note-input:focus{box-shadow:inset 0 -2px 0 var(--accent)!important}
+
+/* ---------- Départs (RER) : bandeaux bleu nuit façon afficheur ---------- */
+body[data-theme="instrument"] .trn-line,body[data-theme="instrument"] .rer-card{border-radius:10px;background:#161b33;box-shadow:none}
+
+/* =====================================================================================
+   Projets — vue tableau
+   ===================================================================================== */
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat){gap:12px;padding:0}
+body[data-theme="instrument"] .pj-root:not(.is-chat){gap:12px}
+body[data-theme="instrument"] .pj-head h1{font:600 34px/1.1 var(--font);letter-spacing:0}
+body[data-theme="instrument"] .pj-head p{font-size:14px;color:var(--text-dim)}
+body[data-theme="instrument"] .pj-attn-text{padding:0;border:0;background:none;color:var(--text-strong);font:600 14px var(--font);text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:5px;cursor:pointer}
+body[data-theme="instrument"] .pj-search{height:44px;border-radius:6px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--border-strong);border:0;min-width:260px}
+body[data-theme="instrument"] .pj-round{width:44px;height:44px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-2);color:#e4e4e7}
+body[data-theme="instrument"] .pj-cta{height:44px;border-radius:6px;background:var(--accent);color:var(--ink);border:0;box-shadow:none;font-weight:600}
+body[data-theme="instrument"] .pj-filters{gap:8px;align-items:center}
+body[data-theme="instrument"] .pj-chips{gap:8px}
+body[data-theme="instrument"] .pj-chip{height:36px;padding:0 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface-1);color:var(--text-soft);font:500 14px var(--font);box-shadow:none}
+body[data-theme="instrument"] .pj-chip span{font-family:var(--num);font-weight:600;font-size:15px;color:inherit;background:none;padding:0}
+body[data-theme="instrument"] .pj-chip[aria-pressed="true"]{background:var(--surface-3);color:var(--text-strong);border-color:#3a3a40}
+body[data-theme="instrument"] .pj-chip i{width:7px;height:7px}
+body[data-theme="instrument"] .pj-chip-menu{position:relative;gap:8px;cursor:pointer}
+body[data-theme="instrument"] .pj-chip-menu .icon{width:12px;height:12px;transform:rotate(90deg)}
+body[data-theme="instrument"] .pj-chip-menu select{position:absolute;inset:0;opacity:0;cursor:pointer}
+body[data-theme="instrument"] .pj-filters .pj-attn{margin-left:auto;border-color:rgba(245,165,36,.55);color:var(--warn);background:transparent}
+
+/* Contexte du projet : identité à gauche, panneau Déploiement à droite séparé par un filet. */
+body[data-theme="instrument"] .pj-context{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0;border-radius:8px;background:var(--card);border:1px solid var(--border);align-items:stretch}
+body[data-theme="instrument"] .pj-context.has-deploy{grid-template-columns:minmax(0,1fr) 400px}
+body[data-theme="instrument"] .pj-context>div{flex:none}
+body[data-theme="instrument"] .pj-ctx-main{padding:18px 22px;gap:10px}
+body[data-theme="instrument"] .pj-ctx-head{display:flex;align-items:center;gap:12px}
+body[data-theme="instrument"] .pj-ctx-head h2{font:600 26px/1.2 var(--font);color:var(--text-strong)}
+body[data-theme="instrument"] .pj-ctx-main>p{font-size:15px;color:var(--text-soft)}
+body[data-theme="instrument"] .pj-ctx-facts{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
+body[data-theme="instrument"] .pj-ctx-facts .pj-repo{gap:6px 20px}
+body[data-theme="instrument"] .pj-ctx-deploy{padding:18px 22px;border-left:1px solid var(--border)}
+body[data-theme="instrument"] .pj-ctx-deploy .pj-deploy{display:flex;flex-direction:column;gap:10px}
+body[data-theme="instrument"] .pj-ctx-deploy .pj-deploy>.pj-repo:first-child b{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+/* Pastilles d'état → texte précédé d'un point coloré. */
+body[data-theme="instrument"] :is(.pj-context,.pj-pcard) .pj-ws,body[data-theme="instrument"] .pj-status{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;border-radius:0;background:none;font:500 14px var(--font);color:var(--text-dim)}
+body[data-theme="instrument"] :is(.pj-context,.pj-pcard) .pj-ws::before,body[data-theme="instrument"] .pj-status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+body[data-theme="instrument"] :is(.pj-ws.s-ready,.pj-ws.s-ok,.pj-ws.is-ok,.pj-status.s-active){color:var(--ok)}
+body[data-theme="instrument"] :is(.pj-ws.s-failed,.pj-ws.is-bad){color:var(--danger)}
+body[data-theme="instrument"] .pj-ws.s-cloning{color:var(--warn)}
+body[data-theme="instrument"] .pj-context a{color:var(--text-strong);text-decoration:underline;text-decoration-color:var(--text-faint);text-underline-offset:4px}
+body[data-theme="instrument"] .pj-context a .icon{display:none}
+body[data-theme="instrument"] .pj-context code{font:400 13px var(--mono);color:var(--text-soft);background:none;padding:0}
+body[data-theme="instrument"] .pj-ctx-facts .button[data-pj="regen-claude-md"],body[data-theme="instrument"] .pj-ctx-facts .button[data-pj="retry-clone"]{min-height:0;padding:0;border:0;background:none;color:var(--text-strong);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px}
+body[data-theme="instrument"] .pj-ctx-facts .button .icon{display:none}
+
+/* Colonnes : en-tête « point + libellé + compte », vides repliées en bandeau vertical. */
+body[data-theme="instrument"] .pj-board{display:flex;gap:12px;align-items:stretch;min-height:420px}
+body[data-theme="instrument"] .pj-col{flex:1 1 0;min-width:240px;min-height:0;padding:14px;gap:10px;border-radius:8px;border:1px solid var(--border);background:var(--card)}
+body[data-theme="instrument"] .pj-col.is-rows{flex:1.2 1 0}
+body[data-theme="instrument"] .pj-col.is-folded{flex:0 0 58px;min-width:58px;padding:14px 0;align-items:center}
+body[data-theme="instrument"] .pj-col-head{gap:8px;min-height:24px}
+body[data-theme="instrument"] .pj-col-head h2{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-strong)}
+body[data-theme="instrument"] .pj-ring{width:7px;height:7px;border:0;border-radius:50%;background:var(--col)}
+body[data-theme="instrument"] .pj-count{order:9;font-family:var(--num);font-weight:600;font-size:16px;color:var(--text-dim);background:none;padding:0}
+body[data-theme="instrument"] .pj-col-head .icon-button{order:8;width:24px;height:24px;border:0;background:none;color:var(--text-faint);opacity:0;transition:opacity .15s}
+body[data-theme="instrument"] .pj-col:hover .pj-col-head .icon-button,body[data-theme="instrument"] .pj-col-head .icon-button:focus-visible{opacity:1}
+body[data-theme="instrument"] .pj-col.is-folded .pj-col-head{flex-direction:column-reverse;justify-content:flex-end;gap:10px}
+body[data-theme="instrument"] .pj-col.is-folded .pj-col-head .pj-grow{display:none}
+body[data-theme="instrument"] .pj-col.is-folded .pj-col-head h2{writing-mode:vertical-rl;transform:rotate(180deg)}
+body[data-theme="instrument"] .pj-col.is-folded .pj-count{order:0;font-size:20px}
+body[data-theme="instrument"] .pj-col.is-folded .pj-ring{order:-1;background:none;box-shadow:inset 0 0 0 2px var(--col)}
+body[data-theme="instrument"] .pj-col.is-folded .pj-col-head .icon-button{order:-2}
+/* Cartes de tâche */
+body[data-theme="instrument"] .pj-card{padding:14px;gap:8px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border-strong);box-shadow:none}
+body[data-theme="instrument"] .pj-card:hover{border-color:#3a3a40}
+body[data-theme="instrument"] .pj-card.needs-me{border-color:var(--border-strong);box-shadow:inset 3px 0 0 var(--accent)}
+body[data-theme="instrument"] .pj-card h3{font:600 17px/1.3 var(--font);color:var(--text-strong)}
+body[data-theme="instrument"] .pj-code{font:400 12px var(--mono);letter-spacing:.04em;color:var(--text-dim)}
+body[data-theme="instrument"] .pj-card-state{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-soft)}
+body[data-theme="instrument"] .pj-card-foot .pj-who{font-size:13px;color:var(--text-dim)}
+body[data-theme="instrument"] .pj-card.is-done{opacity:1}
+body[data-theme="instrument"] .pj-empty-col{border:0;background:none;color:var(--text-faint);font-size:14px}
+/* Colonne « Déployé » en lignes compactes */
+body[data-theme="instrument"] .pj-rows{display:flex;flex-direction:column}
+body[data-theme="instrument"] .pj-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:8px;padding:11px 4px;border:0;border-bottom:1px solid var(--divider);background:none;color:var(--text-strong);font:400 15px var(--font);text-align:left;cursor:pointer}
+body[data-theme="instrument"] .pj-row:hover{background:var(--surface-2)}
+body[data-theme="instrument"] .pj-row-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-theme="instrument"] .pj-row-date{font-size:13px;color:var(--text-dim);white-space:nowrap}
+body[data-theme="instrument"] .pj-col-more{margin-top:auto;align-self:flex-start;padding:0;border:0;background:none;color:var(--text-strong);font:600 13px var(--font);text-decoration:underline;text-decoration-color:var(--text-faint);text-underline-offset:4px}
+body[data-theme="instrument"] .pj-col-more .icon{display:none}
+
+/* =====================================================================================
+   Projets — vue conversation (tâche)
+   ===================================================================================== */
+body[data-theme="instrument"] .pj-root.is-chat>.pj-side{padding:14px}
+body[data-theme="instrument"] .pj-side-new{justify-content:center;min-height:44px;border:0;border-radius:6px;background:var(--accent);color:var(--ink);font-weight:600}
+body[data-theme="instrument"] .pj-side-new.is-active,body[data-theme="instrument"] .pj-side-new:hover{background:var(--accent);filter:brightness(1.08)}
+body[data-theme="instrument"] .pj-side-new .icon{color:var(--ink)}
+body[data-theme="instrument"] .pj-side-search,body[data-theme="instrument"] .pj-side-proj{min-height:42px;border-radius:6px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--border-strong)}
+body[data-theme="instrument"] .pj-side-group h2{display:flex;justify-content:space-between;font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+body[data-theme="instrument"] .pj-side-group h2 span{font-family:var(--num);font-size:15px;letter-spacing:0;color:var(--text-dim);background:none}
+body[data-theme="instrument"] .pj-side-item{padding:10px 12px;border-radius:6px}
+body[data-theme="instrument"] .pj-side-item .pj-dot{display:none}
+body[data-theme="instrument"] .pj-side-item.is-active{background:var(--surface-2);box-shadow:none}
+body[data-theme="instrument"] .pj-side-title{font-size:15px;color:var(--text-strong)}
+body[data-theme="instrument"] .pj-side-meta{font-size:12px;color:var(--text-dim)}
+body[data-theme="instrument"] .pj-side-more{padding:0 12px;border:0;background:none;color:var(--text-strong);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--text-faint)}
+body[data-theme="instrument"] .pj-chat-head{padding:18px 24px;border-bottom:1px solid var(--border)}
+body[data-theme="instrument"] .pj-chat-title h1{font:600 24px/1.2 var(--font);color:var(--text-strong)}
+body[data-theme="instrument"] .pj-chat-title .pj-pill{display:none}
+body[data-theme="instrument"] .pj-steps{gap:8px;font-size:14px;color:var(--text-dim)}
+body[data-theme="instrument"] .pj-steps li.is-now{color:var(--text-strong);font-weight:600}
+body[data-theme="instrument"] .pj-steps li.is-now i{background:var(--accent);border-color:var(--accent)}
+body[data-theme="instrument"] .pj-steps li.is-past{color:var(--text-soft)}
+body[data-theme="instrument"] .pj-steps li.is-past svg{color:var(--ok)}
+body[data-theme="instrument"] .pj-step-sep{width:24px;height:1px;background:var(--border-strong)}
+body[data-theme="instrument"] .pj-panel-actions .button.primary,body[data-theme="instrument"] .pj-chat-head .button.primary{background:var(--accent);color:var(--ink)}
+body[data-theme="instrument"] .pj-msg.is-user .pj-bubble,body[data-theme="instrument"] .pj-chat-thread .pj-msg.is-user .pj-bubble{background:var(--surface-2);border:0;border-radius:8px;color:var(--text-strong);font-size:15px;line-height:1.5;padding:12px 16px}
+body[data-theme="instrument"] .pj-msg.is-agent .pj-msg-meta{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+body[data-theme="instrument"] .pj-msg.is-agent .pj-bubble{background:none;border:0;padding:0;font-size:15px;line-height:1.6;color:var(--text-strong)}
+body[data-theme="instrument"] .pj-msg .pj-av{display:none}
+body[data-theme="instrument"] .pj-bubble code{font:400 13px var(--mono);padding:2px 6px;border-radius:4px;background:var(--surface-2)}
+body[data-theme="instrument"] .pj-chat-composer{padding:14px 24px 16px;border-top:1px solid var(--border)}
+body[data-theme="instrument"] .pj-send{min-height:40px;padding:0 14px;border-radius:6px;background:var(--accent);color:var(--ink);border:0;font-weight:600}
+body[data-theme="instrument"] .pj-chat-aside{padding:22px 20px;border-left:1px solid var(--border);background:var(--card)}
+body[data-theme="instrument"] .pj-chat-aside>h2{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+body[data-theme="instrument"] .pj-chat-aside dt{font-size:13px;color:var(--text-dim)}
+body[data-theme="instrument"] .pj-chat-aside dd{font-size:15px;color:var(--text-strong);line-height:1.45}
+body[data-theme="instrument"] .pj-aside-card{margin-top:auto;padding:14px;border-radius:6px;background:var(--surface-2);border:0}
+body[data-theme="instrument"] .pj-aside-card>span{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+body[data-theme="instrument"] .pj-new-hero h1{font:600 30px/1.2 var(--font)}
+body[data-theme="instrument"] .pj-new-mark{border-radius:8px;background:var(--surface-2);color:var(--accent);box-shadow:none;border:1px solid var(--border-strong)}
+body[data-theme="instrument"] .pj-compose{border-radius:8px;background:var(--surface-1);border:1px solid var(--border-strong);box-shadow:none}
+body[data-theme="instrument"] .pj-mini{border-radius:6px;background:none;border:1px solid var(--border-strong);color:var(--text-dim)}
+body[data-theme="instrument"] .pj-mini.is-ok{color:var(--ok);border-color:rgba(61,214,140,.35)}
+body[data-theme="instrument"] .pj-mini.is-bad{color:var(--danger);border-color:rgba(255,107,94,.35)}
+body[data-theme="instrument"] .pj-pick-chip{border-radius:6px}
+
+/* =====================================================================================
+   Veille et Réglages
+   ===================================================================================== */
+body[data-theme="instrument"] .article{border-radius:6px}
+body[data-theme="instrument"] .article-title{font-weight:600;color:var(--text-strong)}
+body[data-theme="instrument"] .article .time{font-family:var(--num);font-weight:600;color:var(--text-dim)}
+body[data-theme="instrument"] .unread-dot{background:var(--accent)}
+body[data-theme="instrument"] .filters .chip.active{background:var(--surface-3);color:var(--text-strong);box-shadow:inset 0 0 0 1px #3a3a40}
+body[data-theme="instrument"] .chip-count{font-family:var(--num);font-weight:600;font-size:15px;background:none;color:inherit}
+body[data-theme="instrument"] .settings-dialog h2,body[data-theme="instrument"] dialog .dialog-head h2{font:600 34px/1.1 var(--font)}
+body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"],body[data-theme="instrument"] .settings-dialog input[type="checkbox"]:not(.settings-switch input){appearance:none;-webkit-appearance:none;width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);background:var(--surface-1);cursor:pointer;display:inline-grid;place-content:center}
+body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"]:checked,body[data-theme="instrument"] .settings-dialog input[type="checkbox"]:checked:not(.settings-switch input){background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0b' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/14px no-repeat;border-color:var(--accent)}
+
+/* ---------- Ajustements après comparaison sur la disposition réelle ---------- */
+/* Date au-dessus de l'heure, quel que soit l'ordre des éléments de l'en-tête. */
+[data-theme="instrument"][data-design="home"] .hz-center{flex-direction:column}
+[data-theme="instrument"][data-design="home"] .hz-center>.ht-h-date{order:-1}
+/* Note : texte courant, jamais en libellé. */
+body[data-theme="instrument"] textarea.note{text-transform:none!important;letter-spacing:0!important;font:400 15px/1.55 var(--font)!important;color:var(--text-soft);background:transparent!important;border-radius:0;padding:0!important}
+/* Météo étroite : icône, température et condition sur une ligne, alignées à gauche. */
+body[data-theme="instrument"] .wh-center{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-rows:auto;column-gap:16px;row-gap:2px;align-items:center;justify-items:start;text-align:left}
+body[data-theme="instrument"] .wh-center>.wh-now{grid-row:span 2;display:flex;align-items:center;gap:16px}
+body[data-theme="instrument"] .wh-center>.wh-cond{align-self:end}
+body[data-theme="instrument"] .wh-center>.muted{align-self:start;font-size:14px}
+body[data-theme="instrument"] .hero-weather .mod-head .muted.small{display:none}
+/* Média (Spotify via Home Assistant) : pochette carrée à gauche, titre à droite, progression fine, commandes carrées. */
+body[data-theme="instrument"] .ml-vert .ml-body{display:grid;grid-template-columns:132px minmax(0,1fr);column-gap:18px;row-gap:14px;align-items:center;align-content:center}
+body[data-theme="instrument"] .ml-vert .ml-body>:not(.ml-art-box):not(.media-text){grid-column:1/-1}
+body[data-theme="instrument"] .ml-vert .ml-art-box{width:132px;height:132px;max-width:none;aspect-ratio:1;border-radius:6px;background:var(--surface-2);border:1px solid #26262b;box-shadow:none;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--text-faint)}
+body[data-theme="instrument"] .ml-vert .ml-art-box :is(img,.media-art){width:100%;height:100%;border-radius:0;box-shadow:none;object-fit:cover}
+body[data-theme="instrument"] .ml-vert .ml-art-box svg{color:var(--text-faint);stroke:currentColor}
+body[data-theme="instrument"] .ml-vert .media-text{text-align:left;align-items:flex-start}
+body[data-theme="instrument"] .media-title{font-size:22px;font-weight:600;line-height:1.15}
+body[data-theme="instrument"] .media-who{font-size:14px;color:var(--text-dim)}
+body[data-theme="instrument"] .media-ctrls{justify-content:center;gap:12px}
+body[data-theme="instrument"] .media-btn{width:44px;height:44px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-2);color:#e4e4e7}
+body[data-theme="instrument"] .media-play{width:64px!important;height:44px!important;border-radius:8px;background:var(--solid);color:var(--ink);box-shadow:none}
+body[data-theme="instrument"] .mp-bar{height:3px;border-radius:0;background:var(--border)}
+body[data-theme="instrument"] .mp-bar i,body[data-theme="instrument"] .mp-bar span{border-radius:0;background:var(--accent)}
+body[data-theme="instrument"] .mp-time{font-family:var(--num);font-weight:600;font-size:14px;color:var(--text-dim)}
+/* Projets : petites retouches */
+body[data-theme="instrument"] .pj-chip-menu span{font:500 14px var(--font)}
+body[data-theme="instrument"] .pj-ctx-head .pj-status{margin:0;align-self:center;line-height:1;height:auto}
+body[data-theme="instrument"] .pj-ctx-deploy .pj-deploy{margin:0;padding:0;border:0;background:none}

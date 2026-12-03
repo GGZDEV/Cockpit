@@ -158,9 +158,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const p = projectOf(task), done = isClosed(task);
     return `<article class="pj-card ${needsMe(task) && !done ? 'needs-me' : ''} ${done ? 'is-done' : ''} ${deployFailed(task) ? 'is-deploy-failed' : ''} ${task.status === 'blocked' ? 'is-blocked' : ''}" ${task.status === 'blocked' ? 'title="Bloqué"' : ''} ${deployFailed(task) ? `title="Déploiement échoué : ${esc(task.deployError.message)}"` : ''} draggable="true" data-pj-task="${esc(task.id)}">
       <button class="pj-card-open" data-pj="open-task" data-id="${esc(task.id)}" aria-label="Ouvrir ${esc(task.code)} ${esc(task.title)}"></button>
-      <div class="pj-card-top">${prioBars(task.priority)}<span class="pj-code">${esc(task.code)}</span><span class="pj-grow"></span><span class="pj-proj"><i style="background:${esc(p?.color || '#888')}"></i>${esc(p?.name || '')}</span></div>
+      <div class="pj-card-top"><span class="pj-code">${esc(task.code)}</span><span class="pj-grow"></span>${st.project === 'all' ? `<span class="pj-proj"><i style="background:${esc(p?.color || '#888')}"></i>${esc(p?.name || '')}</span>` : ''}${prioBars(task.priority)}</div>
       <h3>${esc(task.title)}</h3>
-      ${runBadge(task) ? `<div class="pj-tags">${runBadge(task)}</div>` : ''}
+      ${runBadge(task) ? `<div class="pj-tags">${runBadge(task)}</div>` : `<div class="pj-card-state"><span class="pj-dot d-${dotKind(task)}" aria-hidden="true"></span>${esc(taskMeta(task))}</div>`}
       <div class="pj-card-foot"><span class="pj-who">${fmtTime(task.updatedAt || task.createdAt)}</span><span class="pj-grow"></span>${dueChip(task.due, done)}</div>
     </article>`;
   }
@@ -177,19 +177,27 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function board() {
     const list = st.tasks.filter(matches).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     const project = st.project !== 'all' && st.projects.find(p => p.id === st.project);
-    const context = project ? `<section class="pj-context" aria-label="Contexte du projet">
-        <div><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span>${project.description ? `<p>${esc(project.description)}</p>` : ''}${project.context?.objective ? `<p class="muted"><b>Objectif :</b> ${esc(project.context.objective)}</p>` : ''}
+    // Contexte du projet : identité et dépôt à gauche, déploiement dans son propre panneau à droite.
+    const deploy = project ? deployHTML(project) : '';
+    const context = project ? `<section class="pj-context ${deploy ? 'has-deploy' : ''}" aria-label="Contexte du projet">
+        <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span><span class="pj-grow"></span>
+          <button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
+        ${project.description ? `<p>${esc(project.description)}</p>` : ''}${project.context?.objective ? `<p class="muted"><b>Objectif :</b> ${esc(project.context.objective)}</p>` : ''}
         ${project.agent || project.agentRequest ? agentLine(project) : ''}
-        ${workspaceHTML(project)}${bootstrapHTML(project)}${deployHTML(project)}</div>
-        <button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></section>` : '';
+        <div class="pj-ctx-facts">${workspaceHTML(project)}${bootstrapHTML(project)}</div></div>
+        ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
+    // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Déployé » en liste compacte.
+    const row = t => `<button type="button" class="pj-row" data-pj="open-task" data-id="${esc(t.id)}" draggable="true" data-pj-task="${esc(t.id)}"><span class="pj-code">${esc(t.code)}</span><span class="pj-row-title">${esc(t.title)}</span><span class="pj-row-date">${fmtTime(t.updatedAt || t.createdAt)}</span></button>`;
+    const ROW_LIMIT = 8;
     return `${context}<div class="pj-board-scroll"><div class="pj-board">${COLUMNS.map(col => {
-      const tasks = list.filter(t => colOf(t) === col.id);
-      return `<section class="pj-col" data-pj-col="${col.id}" aria-label="${col.label}" style="--col:${col.color}">
+      const tasks = list.filter(t => colOf(t) === col.id), folded = !tasks.length && st.quickAdd !== col.id, rows = col.id === 'deployed';
+      const limit = rows ? ROW_LIMIT : COL_LIMIT, shown = st.expanded.has(col.id) ? tasks : tasks.slice(0, limit);
+      return `<section class="pj-col ${folded ? 'is-folded' : ''} ${rows ? 'is-rows' : ''}" data-pj-col="${col.id}" aria-label="${col.label}" style="--col:${col.color}">
         <header class="pj-col-head"><span class="pj-ring r-${col.ring}"></span><h2>${col.label}</h2><span class="pj-count">${tasks.length}</span><span class="pj-grow"></span>
           <button class="icon-button" data-pj="quick-add" data-id="${col.id}" aria-label="Ajouter une tâche dans ${col.label}" ${visibleProjects().length ? '' : 'disabled'}>${icon('plus')}</button></header>
         ${st.quickAdd === col.id ? quickAdd(col.id) : ''}
-        ${(st.expanded.has(col.id) ? tasks : tasks.slice(0, COL_LIMIT)).map(card).join('') || `<div class="pj-empty-col">${col.id === 'review' ? 'Aucun résultat à valider' : 'Aucune tâche'}</div>`}
-        ${tasks.length > COL_LIMIT && !st.expanded.has(col.id) ? `<button class="pj-col-more" data-pj="col-more" data-id="${col.id}" aria-label="Afficher les ${tasks.length - COL_LIMIT} autres tâches de ${col.label}">${icon('plus')} ${tasks.length - COL_LIMIT}</button>` : ''}
+        ${folded ? '' : rows ? `<div class="pj-rows">${shown.map(row).join('')}</div>` : shown.map(card).join('') || `<div class="pj-empty-col">${col.id === 'review' ? 'Aucun résultat à valider' : 'Aucune tâche'}</div>`}
+        ${tasks.length > limit && !st.expanded.has(col.id) ? `<button class="pj-col-more" data-pj="col-more" data-id="${col.id}" aria-label="Afficher les ${tasks.length - limit} autres tâches de ${col.label}">${rows ? `Voir les ${tasks.length} tâches ${col.label.toLowerCase()}es` : `${icon('plus')} ${tasks.length - limit}`}</button>` : ''}
       </section>`;
     }).join('')}</div></div>`;
   }
@@ -353,13 +361,17 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const attention = st.tasks.filter(t => projectOf(t) && !projectOf(t).archived && needsMe(t) && t.status !== 'done').length;
     const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     const visible = visibleProjects();
-    const chips = [{ id: 'all', name: 'Tous les projets' }, ...visible].map(p => `<button class="pj-chip" data-pj="project" data-id="${esc(p.id)}" aria-pressed="${st.project === p.id}">${p.color ? `<i style="background:${esc(p.color)}"></i>` : ''}${esc(p.name)}<span>${st.tasks.filter(t => (p.id === 'all' ? projectOf(t) && !projectOf(t).archived : t.projectId === p.id)).length}</span></button>`).join('');
+    // Les projets sans tâche se rangent dans un menu « N projets sans tâche » (sauf celui sélectionné).
+    const countOf = p => st.tasks.filter(t => t.projectId === p.id).length;
+    const idle = visible.filter(p => !countOf(p) && p.id !== st.project);
+    const idleMenu = idle.length > 1 ? `<label class="pj-chip pj-chip-menu"><span>${idle.length} projets sans tâche</span>${icon('chevron')}<select data-pj-pick="project" aria-label="Projets sans tâche"><option value="" selected disabled>${idle.length} projets sans tâche</option>${idle.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>` : '';
+    const chips = [{ id: 'all', name: 'Tous' }, ...visible.filter(p => !idleMenu || !idle.includes(p))].map(p => `<button class="pj-chip" data-pj="project" data-id="${esc(p.id)}" aria-pressed="${st.project === p.id}">${p.color ? `<i style="background:${esc(p.color)}"></i>` : ''}${esc(p.name)}<span>${st.tasks.filter(t => (p.id === 'all' ? projectOf(t) && !projectOf(t).archived : t.projectId === p.id)).length}</span></button>`).join('');
     const error = st.error ? `<div class="pj-banner is-bad" role="alert">${G.alert}<span>${esc(st.error)}</span><button class="button" data-pj="reload">Réessayer</button></div>` : '';
     const body = st.view === 'grid' ? grid() : !visible.length ? `<div class="pj-empty"><h2>Commencez par un projet</h2><p>Créez un projet (avec son dépôt GitHub), écrivez une tâche puis cliquez sur « Lancer » : Claude Code la traite sur le serveur Cockpit. Rien ne démarre sans ce clic.</p><button class="button primary" data-pj="new-project">${icon('plus')} Créer un projet</button></div>`
-      : `<div class="pj-filters"><div class="pj-chips" role="group" aria-label="Projet">${chips}</div>
+      : `<div class="pj-filters"><div class="pj-chips" role="group" aria-label="Projet">${chips}${idleMenu}</div>
         ${attention ? `<button class="pj-chip pj-attn" data-pj="attention" aria-pressed="${st.attention}">${G.alert} À traiter <span>${attention}</span></button>` : ''}</div>${board()}`;
     return `<div class="pj-root" data-scroll="page:projects">
-      <header class="pj-head"><div><h1>Projets</h1><p>${esc(date.charAt(0).toUpperCase() + date.slice(1))} · ${active.length} tâche${active.length > 1 ? 's' : ''} · ${active.filter(t => t.status === 'doing').length} en cours${attention ? ` · <b class="pj-attn-text">${attention} en attente de vous</b>` : ''}</p></div>
+      <header class="pj-head"><div><h1>Projets</h1><p>${esc(date.charAt(0).toUpperCase() + date.slice(1))} · ${active.length} tâche${active.length > 1 ? 's' : ''} · ${active.filter(t => t.status === 'doing').length} en cours${attention ? ` · <button type="button" class="pj-attn-text" data-pj="attention">${attention} tâche${attention > 1 ? 's attendent' : ' attend'} ta validation</button>` : ''}</p></div>
         <div class="pj-actions"><label class="pj-search">${icon('search')}<span class="sr-only">Rechercher</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
           <button class="pj-round" data-pj="view-set" data-id="chat" aria-label="Afficher les conversations" title="Conversations">${G.chat}</button>
           <button class="pj-round" data-pj="view" aria-label="${st.view === 'grid' ? 'Afficher le tableau' : 'Afficher les projets'}" title="${st.view === 'grid' ? 'Tableau des tâches' : 'Vue des projets'}">${st.view === 'grid' ? G.board : G.cards}</button>

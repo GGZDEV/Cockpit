@@ -173,6 +173,23 @@ function homeList() {
   const at = id => homeCells.get(id);
   return [...list].sort((a, b) => at(a.id).y - at(b.id).y || at(a.id).x - at(b.id).x);
 }
+// Instrument : l'heure se centre au pixel près sur l'écart entre modules de la première rangée le plus proche du centre de la grille
+// (comme la maquette), quelle que soit la disposition. Recalculé après chaque rendu, chaque seconde et au redimensionnement.
+function alignClock() {
+  const hz = document.querySelector('.page-head .hz-center'), mods = document.querySelector('.mods');
+  if (!hz) return;
+  if (!mods || document.body.dataset.theme !== 'instrument' || document.body.dataset.profile === 'phone') { hz.style.removeProperty('--hz-shift'); return; }
+  const cells = [...mods.children].map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
+  if (!cells.length) return;
+  const top = Math.min(...cells.map(r => r.top)), row = cells.filter(r => Math.abs(r.top - top) < 2).sort((a, b) => a.left - b.left);
+  const box = mods.getBoundingClientRect(), mid = (box.left + box.right) / 2;
+  const gaps = row.slice(1).map((r, i) => (row[i].right + r.left) / 2).filter(x => x > row[0].right - 1);
+  const target = gaps.length ? gaps.reduce((a, b) => Math.abs(b - mid) < Math.abs(a - mid) ? b : a) : mid;
+  const now = hz.getBoundingClientRect(), before = parseFloat(hz.style.getPropertyValue('--hz-shift')) || 0;
+  const shift = Math.round((target - ((now.left + now.right) / 2 - before)) * 2) / 2;
+  if (shift !== before) hz.style.setProperty('--hz-shift', shift + 'px');
+}
+addEventListener('resize', () => requestAnimationFrame(alignClock));
 function render(force = false) {
   if (homeEditor?.busy()) { pendingRender = true; return; }
   if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input, .radio-search input')) { pendingRender = true; return; }
@@ -190,7 +207,7 @@ function render(force = false) {
     link.href = href;
   } else if (!link.dataset.loading) document.body.dataset.designReady = 'true';
   HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : '' }));
-  fitHomeGrid();
+  fitHomeGrid(); alignClock();
   const grid = $app.querySelector('.dashboard'); if (grid) grid.scrollTop = scroll;
   if (searchFocused) { const input = document.querySelector('#global-search'); if (input) { input.focus(); input.setSelectionRange(caret, caret); } }
 }
@@ -625,7 +642,7 @@ async function originalControl(element) {
 }
 document.addEventListener('click', event => { const el = event.target.closest('[data-act]:not(input):not(select):not(textarea)'); if (!el || el.disabled || el.dataset.action) return; event.preventDefault(); originalControl(el).catch(e => toast(e.message)); });
 document.addEventListener('change', event => { if (event.target.matches('input[data-act],select[data-act]')) originalControl(event.target).catch(e => toast(e.message)); });
-setInterval(() => { const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); document.querySelectorAll('[data-home-clock]').forEach(el => { const html = clockHTML(now, el.dataset.homeClock === 's'); if (el.innerHTML !== html) el.innerHTML = html; }); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);
+setInterval(() => { alignClock(); const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); document.querySelectorAll('[data-home-clock]').forEach(el => { const html = clockHTML(now, el.dataset.homeClock === 's'); if (el.innerHTML !== html) el.innerHTML = html; }); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);
 
 setInterval(()=>{ if (!document.hidden && current().some(w=>w.type === 'cameras' && w.options?.mode === 'still')) render(); },10000);
 document.addEventListener('keydown',event=>{ if (['Enter',' '].includes(event.key) && event.target.matches('[role=button][data-act]')) { event.preventDefault(); originalControl(event.target).catch(e=>toast(e.message)); } });

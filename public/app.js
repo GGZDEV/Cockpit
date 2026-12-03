@@ -10,12 +10,12 @@ import { modules, presets } from './modules.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
 import { createProjectsUI } from './projects.js';
-import { usesGrid, selectedTheme, visibleTabs, tabPreferences, setTabs, importTabs, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
+import { usesGrid, selectedTheme, themes, instrumentAccent, instrumentAccents, migrateTheme, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
 import { attachHomeEditor } from './home-editor.js';
 import { sanitizeDock, defaultDock, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref } from './dock.js';
 import { gridCols, gridRows, placeCells, placeModule, halfCells } from './home-grid.js';
 import { headerSettingsHTML, moduleSettingsHTML, colorSettingsHTML, updateSettingControl, commitEntityChoice } from './module-settings.js';
-import { homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen } from './home-display.js';
+import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen } from './home-display.js';
 
 for (const [type, def] of Object.entries(modules)) def.title = nativeTitle(type);
 const $app = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -26,6 +26,15 @@ const pages = serverMode
   ? { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'] }
   : { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], system: ['Les coulisses', 'Un œil sur les machines qui font tourner le reste.', 'server'] };
 const profiles = { desktop: ['Bureau', 'monitor'], tablet: ['Tablette', 'tablet'], phone: ['Téléphone', 'phone'], compact: ['Compact', 'panel'] };
+migrateTheme();
+// Accent du thème Instrument (posé sur body, comme le fait applyDisplay pour Verre).
+const themeAccent = () => selectedTheme() === 'home' ? homeDisplay.accent : selectedTheme() === 'instrument' ? instrumentAccent() : '#3dd68c';
+function applyInstrument() {
+  if (selectedTheme() !== 'instrument') return;
+  const hex = instrumentAccent(), n = parseInt(hex.slice(1), 16), rgb = [n >> 16, n >> 8 & 255, n & 255].join(',');
+  document.body.style.setProperty('--accent', hex); document.body.style.setProperty('--accent-rgb', rgb);
+  document.body.style.setProperty('--accent-soft', 'rgba(' + rgb + ',.16)'); document.body.style.setProperty('--accent-glow', 'rgba(' + rgb + ',.35)');
+}
 const params = new URLSearchParams(location.search);
 let profile = profiles[params.get('surface')] ? params.get('surface') : read('mb.profile', defaultProfile({ phone: isPhoneScreen(), servedByHA: HD.Auth?.servedByHA() }));
 if (!profiles[profile]) profile = 'desktop';
@@ -49,12 +58,12 @@ const chat = { id: null, messages: [], loading: false, sending: false, error: ''
 let pendingRender, dragged, lastFocus, homeEditor, homeCells = new Map();
 const projectsUI = createProjectsUI({ sources, modal, showModal: (...a) => showModal(...a), toast: m => toast(m), render: () => render(true), isActive: () => page === 'projects' });
 
-const syncAccount=accountSync(sources,()=>({layouts,notes,todos,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme()}),data=>{
+const syncAccount=accountSync(sources,()=>({layouts,notes,todos,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme(),themeVersion}),data=>{
   if (data.feedmePreferences) importFeedmePreferences(data.feedmePreferences);
   sources.roomPreferences=data.rooms || null; write('mb.rooms.v1',sources.roomPreferences);
   layouts=cleanLayouts(data.layouts); notes={}; for (const [id,value] of Object.entries(data.notes || {})) if (/^[\w-]{1,80}$/.test(id) && typeof value==='string') notes[id]=value.slice(0,20000);
   todos=Array.isArray(data.todos) ? data.todos.filter(t=>typeof t?.id==='string' && typeof t.title==='string').slice(0,1000) : [];
-  if (data.homeDisplay) importDisplay(data.homeDisplay); if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(pages),serverMode); write('mb.dock.v1',dock); } if (['home','feedme'].includes(data.theme)) write('mb.theme',data.theme);
+  if (data.homeDisplay) importDisplay(data.homeDisplay); if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(pages),serverMode); write('mb.dock.v1',dock); } if (themes.includes(data.theme) && data.themeVersion >= themeVersion) write('mb.theme',data.theme);
   write('mb.layouts.native.v1',layouts); write('mb.notes.v1',notes); write('mb.todos.v1',todos);
 },message=>toast(message));
 function cleanLayouts(data) {
@@ -172,7 +181,7 @@ function render(force = false) {
   const active = document.activeElement, searchFocused = active?.id === 'global-search', caret = searchFocused ? active.selectionStart : 0;
   const scroll = $app.querySelector('.dashboard')?.scrollTop || 0;
   const home = usesGrid(profile);
-  applyDisplay(selectedTheme() === 'home'); document.body.dataset.theme = selectedTheme(); document.body.dataset.profile = profile; document.body.dataset.design = home ? 'home' : 'feedme';
+  applyDisplay(selectedTheme() === 'home'); applyInstrument(); document.body.dataset.theme = selectedTheme(); document.body.dataset.profile = profile; document.body.dataset.design = home ? 'home' : 'feedme';
   const link = document.querySelector('#native-design'), href = (home ? 'design/home.css' : 'design/feedme.css') + (window.MB_ASSET_VERSION ? '?v=' + window.MB_ASSET_VERSION : '');
   if (link.getAttribute('href') !== href) {
     document.body.dataset.designReady = 'false'; link.dataset.loading = href;
@@ -240,8 +249,8 @@ function settings() {
   const theme = selectedTheme(), autofs = read('mb.autofs',false), bg = homeDisplay.bg, tabNames = {overview:'Mon bureau',home:'Pièces',news:'Veille',agents:'Agents',projects:'Projets',system:'Système'};
   const bgName = bg.image ? 'Photo' : bg.color ? 'Couleur' : (backgrounds.find(([id]) => id === bg.preset) || backgrounds[0])[1];
   const tag = (on, text) => `<span class="settings-status ${on ? 'is-on' : ''}">${text}</span>`;
-  const device = `<section class="settings-card"><h3>Sur cet appareil</h3><div class="settings-list"><label class="settings-row"><span>Disposition</span><span class="settings-value settings-select"><select data-layout-profile aria-label="Disposition par écran">${Object.entries(profiles).map(([id,p]) => `<option value="${id}" ${profile === id ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${icon('down')}</span></label>${profile === 'phone' && !fullscreenSupported() ? '' : `<div class="settings-row"><span><span>Plein écran automatique</span><small>Le premier toucher passe en plein écran.</small></span><button class="settings-switch" role="switch" aria-checked="${autofs}" aria-label="Plein écran automatique" data-action="auto-fullscreen" ${fullscreenSupported() ? '' : 'disabled'}></button></div>`}${usesGrid(profile) ? `<button class="settings-row" data-action="background"><span>Fond d’écran</span><span class="settings-value">${esc(bgName)} ${icon('chevron')}</span></button><label class="settings-row"><span>Accent</span><span class="settings-value"><input id="home-accent" type="color" value="${esc(homeDisplay.accent)}" aria-label="Couleur d’accent par défaut"><span class="settings-dot" style="background:${esc(homeDisplay.accent)}"></span>${icon('chevron')}</span></label>` : ''}</div></section>`;
-  const looks = `<section class="settings-card"><h3>Apparence</h3><p class="settings-help">Un seul look pour toute l’application. Seuls les couleurs, polices et fond changent.</p><div class="theme-options" role="group" aria-label="Thème de l’application">${[['feedme', 'Graphite', 'Cartes sombres · accent vert'], ['home', 'Verre', 'Fond à halos · réglable']].map(([id, title, description]) => `<button class="theme-option ${theme === id ? 'selected' : ''}" data-action="theme" data-id="${id}" aria-pressed="${theme === id}"><span class="theme-preview theme-preview-${id}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${title}</strong><span>${description}</span>${theme === id ? `<em class="theme-check">${icon('check')}</em>` : ''}</button>`).join('')}</div>${theme === 'home' ? `<button class="button settings-pill" data-action="background">${icon('sun')} Couleurs et fond</button>` : ''}</section>`;
+  const device = `<section class="settings-card"><h3>Sur cet appareil</h3><div class="settings-list"><label class="settings-row"><span>Disposition</span><span class="settings-value settings-select"><select data-layout-profile aria-label="Disposition par écran">${Object.entries(profiles).map(([id,p]) => `<option value="${id}" ${profile === id ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${icon('down')}</span></label>${profile === 'phone' && !fullscreenSupported() ? '' : `<div class="settings-row"><span><span>Plein écran automatique</span><small>Le premier toucher passe en plein écran.</small></span><button class="settings-switch" role="switch" aria-checked="${autofs}" aria-label="Plein écran automatique" data-action="auto-fullscreen" ${fullscreenSupported() ? '' : 'disabled'}></button></div>`}${usesGrid(profile) && theme === 'home' ? `<button class="settings-row" data-action="background"><span>Fond d’écran</span><span class="settings-value">${esc(bgName)} ${icon('chevron')}</span></button><label class="settings-row"><span>Accent</span><span class="settings-value"><input id="home-accent" type="color" value="${esc(homeDisplay.accent)}" aria-label="Couleur d’accent par défaut"><span class="settings-dot" style="background:${esc(homeDisplay.accent)}"></span>${icon('chevron')}</span></label>` : ''}</div></section>`;
+  const looks = `<section class="settings-card"><h3>Apparence</h3><p class="settings-help">Un seul look pour toute l’application. Seuls les couleurs, polices et fond changent.</p><div class="theme-options" role="group" aria-label="Thème de l’application">${[['instrument', 'Instrument', 'Noir mat · chiffres condensés'], ['feedme', 'Graphite', 'Cartes sombres · accent vert'], ['home', 'Verre', 'Fond à halos · réglable']].map(([id, title, description]) => `<button class="theme-option ${theme === id ? 'selected' : ''}" data-action="theme" data-id="${id}" aria-pressed="${theme === id}"><span class="theme-preview theme-preview-${id}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${title}</strong><span>${description}</span>${theme === id ? `<em class="theme-check">${icon('check')}</em>` : ''}</button>`).join('')}</div>${theme === 'instrument' ? `<div class="accent-picks" role="group" aria-label="Couleur d’accent">${instrumentAccents.map(([c, name]) => `<button class="accent-pick ${instrumentAccent() === c ? 'selected' : ''}" data-action="accent" data-id="${c}" aria-pressed="${instrumentAccent() === c}" title="${name}"><i style="background:${c}"></i>${name}</button>`).join('')}</div>` : ''}${theme === 'home' ? `<button class="button settings-pill" data-action="background">${icon('sun')} Couleurs et fond</button>` : ''}</section>`;
   const desktop = window.metaDesktop ? `<section class="settings-card"><h3>Fenêtre Windows</h3><p class="settings-help">Fermer la fenêtre la range dans la zone de notification. Les notifications des agents sont désactivées par défaut.</p><div class="settings-pills">${[['window','Fenêtre libre'],['dock-left','Panneau gauche'],['dock-right','Panneau droit'],['reserve','Ancrer / détacher du bureau'],['autohide','Masquage automatique'],['pin','Toujours au premier plan'],['notifications','Notifications des agents'],['quit','Quitter Cockpit']].map(([cmd,label])=>`<button class="button settings-pill" data-action="desktop" data-id="${cmd}">${label}</button>`).join('')}</div></section>` : '';
   const tabs = `<section class="settings-card"><h3>Onglets par écran</h3><p class="settings-help">Masquer un onglet conserve ses modules et ses données.</p><div class="tab-screen-settings"><table><thead><tr><th></th>${Object.values(profiles).map(p => `<th scope="col">${icon(p[1])}<span>${p[0]}</span></th>`).join('')}</tr></thead><tbody>${Object.keys(pages).map(id => `<tr><th scope="row">${esc(tabNames[id])}</th>${Object.entries(profiles).map(([screen,p]) => `<td><input type="checkbox" data-tab-screen="${screen}" data-tab-page="${id}" aria-label="${esc(tabNames[id])} · ${p[0]}" ${visibleTabs(screen).includes(id) ? 'checked' : ''} ${visibleTabs(screen).length === 1 && visibleTabs(screen).includes(id) ? 'disabled' : ''}></td>`).join('')}</tr>`).join('')}</tbody></table></div><button class="button settings-pill" data-action="edit">${icon('edit')} Personnaliser la disposition</button><button class="button settings-pill" data-action="dock-edit">${icon('panel')} Modifier le dock</button></section>`;
   const layout = `<section class="settings-card"><h3>Votre disposition</h3><p class="settings-help">Un agencement par écran. Dispositions, notes et tâches Cockpit sont synchronisées dans votre compte Home Assistant une fois connecté.</p><div class="settings-buttons"><button class="button settings-pill" data-action="export">${icon('download')} Exporter</button><label class="button settings-pill file-button">Importer<input type="file" id="import-layout" accept="application/json,.json" hidden></label><button class="button settings-pill" data-action="reset">Réinitialiser cette vue</button></div></section>`;
@@ -264,7 +273,7 @@ function configure(widget) {
   const def = {...modules[widget.type]}, nativeDef=HD.Modules.types[{sensors:'sensor','ha-media':'media',cameras:'camera'}[widget.type] || widget.type], entities = nativeDef?.pick ? (sources.data.states || []).filter(nativeDef.pick) : (def.domains || []).flatMap(domain => sources.states(domain));
   if (widget.type === 'transit') def.directions=HD.Modules.transitDirections(entities,{states:roomModel(sources).states,index:roomModel(sources).index});
   if (widget.type === 'server') def.nodes=proxmoxModel(sources).nodes;
-  showModuleSettings(widget.title || nativeTitle(widget.type), moduleSettingsHTML(widget,def,entities,usesGrid(profile),selectedTheme() === 'home' ? homeDisplay.accent : '#3dd68c',currentRoom(),roomModel(sources).rooms,{ phone: profile === 'phone' }),'module-config');
+  showModuleSettings(widget.title || nativeTitle(widget.type), moduleSettingsHTML(widget,def,entities,usesGrid(profile),themeAccent(),currentRoom(),roomModel(sources).rooms,{ phone: profile === 'phone' }),'module-config');
 }
 function backgroundSettings() {
   const bg = homeDisplay.bg;
@@ -273,7 +282,7 @@ function backgroundSettings() {
   showModal('Couleurs et fond', 'Personnalisez l’accent et le fond de Cockpit.', `${colors}<div class="bg-grid">${backgrounds.map(([id,title,css]) => `<button class="bg-swatch ${bg.preset === id && !bg.image && !bg.color ? 'is-on' : ''}" data-action="background-preset" data-id="${id}"><span class="bg-prev" style="background:${css}"></span><span>${title}</span></button>`).join('')}</div><form data-form="background" class="connection-form"><label>Couleur personnalisée<input type="color" name="color" value="${color(bg.color) || '#5e5049'}"></label><button class="button">Appliquer la couleur</button></form><div class="connection-form"><label>Photo personnelle<input type="file" id="background-image" accept="image/jpeg,image/png,image/webp"></label>${bg.image ? `<label>Assombrir la photo<input type="range" id="background-dim" min="0" max="80" value="${Math.round(bg.dim*100)}"></label>` : ''}</div>`, 'background');
 }
 function moduleColors(widget) {
-  showModuleSettings('Couleurs · '+(widget.title || nativeTitle(widget.type)),colorSettingsHTML(widget,selectedTheme() === 'home' ? homeDisplay.accent : '#3dd68c'),'colors');
+  showModuleSettings('Couleurs · '+(widget.title || nativeTitle(widget.type)),colorSettingsHTML(widget,themeAccent()),'colors');
 }
 function headerSettings(item) {
   if (item.type === 'h-fullscreen') return;
@@ -363,7 +372,8 @@ async function action(button) {
     case 'header-config': if (widget) headerSettings(widget); break;
     case 'header-remove': if (dialogType === 'header' && modal.open) modal.close(); homeDisplay.header = homeDisplay.header.filter(w => w.id !== id); persist(); render(true); break;
     case 'header-to-page': if (widget && !headerTypes[widget.type]) { homeDisplay.header = homeDisplay.header.filter(w => w.id !== id); delete widget.zone; current().push(widget); persist(); modal.close(); render(true); } break;
-    case 'theme': if (['feedme', 'home'].includes(id)) { write('mb.theme', id); render(true); settings(); } break;
+    case 'accent': if (instrumentAccents.some(([c]) => c === id)) { write('mb.accent', id); render(true); settings(); } break;
+    case 'theme': if (themes.includes(id)) { write('mb.theme', id); render(true); settings(); } break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'close-modal': modal.close(); break;
     case 'detail': if (widget) detail(widget); break;
@@ -491,7 +501,7 @@ document.addEventListener('change', async event => {
       if (data.feedmePreferences) importFeedmePreferences(data.feedmePreferences);
       if (data.homeDisplay) importDisplay(data.homeDisplay);
       if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(pages),serverMode); write('mb.dock.v1',dock); }
-      if (['feedme', 'home'].includes(data.theme)) write('mb.theme', data.theme);
+      if (themes.includes(data.theme)) write('mb.theme', data.theme);
       for (const [k, v] of Object.entries(data.notes || {})) if (/^[\w-]{1,80}$/.test(k) && typeof v === 'string') notes[k] = v.slice(0, 20000);
       todos = Array.isArray(data.todos) ? data.todos.filter(t => typeof t?.title === 'string').slice(0, 1000).map(t => ({ id: uid(), title: t.title.slice(0, 200), done: !!t.done })) : [];
       persist(); write('mb.notes.v1', notes); write('mb.todos.v1', todos); syncAccount(); modal.close(); render(true); toast('Votre espace a été importé.');
@@ -615,7 +625,7 @@ async function originalControl(element) {
 }
 document.addEventListener('click', event => { const el = event.target.closest('[data-act]:not(input):not(select):not(textarea)'); if (!el || el.disabled || el.dataset.action) return; event.preventDefault(); originalControl(el).catch(e => toast(e.message)); });
 document.addEventListener('change', event => { if (event.target.matches('input[data-act],select[data-act]')) originalControl(event.target).catch(e => toast(e.message)); });
-setInterval(() => { const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); document.querySelectorAll('[data-home-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit',...(el.dataset.homeClock === 's' ? {second:'2-digit'} : {})})); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);
+setInterval(() => { const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); document.querySelectorAll('[data-home-clock]').forEach(el => { const html = clockHTML(now, el.dataset.homeClock === 's'); if (el.innerHTML !== html) el.innerHTML = html; }); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);
 
 setInterval(()=>{ if (!document.hidden && current().some(w=>w.type === 'cameras' && w.options?.mode === 'still')) render(); },10000);
 document.addEventListener('keydown',event=>{ if (['Enter',' '].includes(event.key) && event.target.matches('[role=button][data-act]')) { event.preventDefault(); originalControl(event.target).catch(e=>toast(e.message)); } });

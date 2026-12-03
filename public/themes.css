@@ -34,3 +34,22 @@ body[data-theme="home"] .widget,body[data-theme="home"] .feed-header{backdrop-fi
 body[data-theme="home"] .icon-btn{background:var(--glass-card);border-color:var(--hairline);color:var(--fg)}
 body[data-theme="home"] .workspace-tabs{background:var(--well);border-color:var(--hairline)}
 body[data-theme="home"] .workspace-tabs button.active{background:var(--glass-sel);color:var(--fg)}
+/* DA 3.0 « Instrument » : noir mat à trame de points, cartes plates, libellés en capitales espacées, chiffres condensés, un seul accent. */
+body[data-theme="instrument"]{
+  --bg:#0a0a0b;--field:#0e0e10;--surface-1:#131315;--surface-2:#1a1a1d;--surface-3:#24242a;
+  --card:#131315;--card-hover:#17171a;--border:#232327;--border-strong:#2c2c31;--divider:#1f1f23;
+  --text:#f1f1ef;--text-strong:#f1f1ef;--text-dim:#8f8f97;--text-faint:#5a5a62;--text-label:#8f8f97;--text-soft:#c9c9ce;
+  --accent:#ff4a3d;--accent-rgb:255,74,61;--accent-soft:rgba(255,74,61,.16);--accent-glow:rgba(255,74,61,.35);
+  --primary:#f1f1ef;--primary-ink:#0a0a0b;--brand:#ff4a3d;--unread:#7fb2ff;
+  --warn:#f5a524;--danger:#ff6b5e;--ok:#3dd68c;--spotify:#1db954;--spotify-rgb:29,185,84;
+  --fg:var(--text);--fg-muted:var(--text-dim);--ink:#0a0a0b;--solid:#f1f1ef;
+  --glass-card:#1a1a1d;--glass-hover:#222226;--glass-chip:#1a1a1d;--glass-sel:#24242a;
+  --hairline:#232327;--card-bg:#131315;--card-border:#232327;--well:#0e0e10;--warm:#f5a524;--sky:#7fb2ff;
+  --font:Barlow,Inter,'Segoe UI',system-ui,sans-serif;--num:'Barlow Condensed',Barlow,sans-serif;--mono:'JetBrains Mono','Geist Mono',ui-monospace,Consolas,monospace;
+  --ui-text:var(--text);--ui-muted:var(--text-dim);--ui-bg:var(--card);--ui-field:var(--field);--ui-line:var(--border);--ui-hover:var(--surface-2);--ui-modal:#131315;
+  --dots:radial-gradient(#1c1c20 1px,transparent 1px) 0 0/24px 24px;--app-bg:var(--dots),#0a0a0b;
+  background:#0a0a0b;color:var(--text);font-family:var(--font);
+}
+body[data-theme="instrument"] .card,body[data-theme="instrument"] .mod,body[data-theme="instrument"] .widget,body[data-theme="instrument"] .feed-header{backdrop-filter:none;-webkit-backdrop-filter:none}
+body[data-theme="instrument"] .hitem{color:var(--text-strong)}
+body[data-theme="instrument"] .hitem.has-color{color:var(--hc)}

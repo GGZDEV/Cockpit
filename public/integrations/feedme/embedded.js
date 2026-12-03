@@ -1,7 +1,7 @@
 (function () {
   const p=new URLSearchParams(location.search), id=p.get('id');
   document.body.dataset.widget=p.get('widget');
-  document.body.dataset.theme=p.get('theme') === 'home' ? 'home' : 'feedme';
+  document.body.dataset.theme=['home','instrument'].includes(p.get('theme')) ? p.get('theme') : 'feedme';
   document.documentElement.dataset.theme=document.body.dataset.theme;
   window.addEventListener('storage',event=>{ try { if (event.key==='fm-read') {readArticleIds=new Set(JSON.parse(event.newValue || '[]'));Bus.emit('read');} if (event.key==='fm-favorites') {favoriteIds=new Set(JSON.parse(event.newValue || '[]'));Bus.emit('favorites');} if (event.key==='fm-hidden-sources') {hiddenSources=new Set(JSON.parse(event.newValue || '[]'));Bus.emit('sources:hidden');} } catch {} });
   window.addEventListener('DOMContentLoaded',()=>{

@@ -110,3 +110,19 @@ test('direct engines (Claude Code, Codex): no agent to choose, optional plan wit
   assert.deepEqual(items, [['user', 'brief', 'X'], ['system', 'launch', 'Confiée à Claude Code'], ['agent', 'plan', '1. Faire'], ['user', 'execute', 'Plan accepté : exécute-le.'], ['agent', 'result', 'Fait']]);
   assert.equal(composerMode({ agent: null, status: 'doing', runs: [run('initial', { status: 'started' })] }, { direct: true }).mode, 'busy');
 });
+
+test('deploy markers sit after the deployed exchange; later exchanges are flagged « not deployed », rewound ones are marked', () => {
+  const r1 = run('initial', { id: 'r1' }), r2 = run('reprise', { id: 'r2', note: 'Encore' });
+  const base = { id: 't', status: 'review', agent, instructions: 'X', createdAt: '2026-10-30T09:00:00Z', published: { commit: 'aaaaaaa1', branch: 'main' }, runs: [r1, r2] };
+  const sent = { id: 'd1', at: '2026-10-30T10:06:00Z', commit: 'aaaaaaa1', head: 'h1', runId: 'r1', status: 'sent' };
+  let items = chatItems({ ...base, deploys: [sent] });
+  const marker = items.find(i => i.type === 'deploy');
+  assert.match(marker.text, /^Envoyé sur GitHub · aaaaaaa · déploiement en attente · la suite de la conversation n’est pas déployée$/);
+  assert.equal(items.indexOf(marker), items.findIndex(i => i.type === 'result') + 1, 'right after the deployed answer');
+  assert.equal(marker.canRewind, true);
+  items = chatItems({ ...base, runs: [r1], deploys: [{ ...sent, status: 'deployed' }] });
+  assert.equal(items.find(i => i.type === 'deploy').text, 'Déployé pour essai · aaaaaaa'); assert.equal(items.find(i => i.type === 'deploy').canRewind, false, 'nothing after: nowhere to go back from');
+  items = chatItems({ ...base, runs: [r1, { ...r2, rewound: 'd1' }], deploys: [{ ...sent, status: 'deployed' }], rewinds: [{ at: '2026-10-30T12:00:00Z', deployId: 'd1', afterRunId: 'r2', reverted: ['m'] }] });
+  assert.ok(items.filter(i => i.run?.id === 'r2').every(i => i.rewound)); assert.match(items.at(-1).text, /^Retour au déploiement aaaaaaa : les échanges ci-dessus sont annulés \(conversation, code et production\)$/);
+  assert.equal(composerMode({ ...base, runs: [r1, { ...r2, status: 'failed', rewound: 'd1' }] }, { direct: true }).kind, 'reprise', 'a rewound failure does not ask for a retry');
+});

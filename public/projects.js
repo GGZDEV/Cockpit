@@ -29,7 +29,7 @@ const isGithub = value => /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]
 const fmtDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const fmtTime = iso => iso ? new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const lastRun = task => task.runs?.at(-1);
+const lastRun = task => task.runs?.findLast(r => !r.rewound); // les échanges annulés par un retour arrière ne comptent plus
 const openRun = task => task.runs?.find(r => OPEN.includes(r.status));
 const linksText = links => (links || []).map(l => l.label ? l.label + ' | ' + l.url : l.url).join('\n');
 const parseLinks = value => String(value || '').split('\n').map(line => line.trim()).filter(Boolean).map(line => { const [a, b] = line.split('|').map(s => s.trim()); return b ? { label: a, url: b } : { url: a }; });
@@ -629,7 +629,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const initial = name => esc(String(name || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 1).toUpperCase() || 'A');
   function messageHTML(item, task) {
     const time = item.at ? `<time>${fmtTime(item.at)}</time>` : '';
-    if (item.role === 'system') return `<p class="pj-sys"><span>${esc(item.text)}</span>${time}</p>`;
+    if (item.type === 'deploy') return `<p class="pj-sys pj-sys-deploy is-${esc(item.deploy.undone ? 'undone' : item.deploy.status)}${item.behind ? ' is-behind' : ''}"><span>${item.deploy.status === 'deployed' && !item.deploy.undone ? G.launch : ''}${esc(item.text)}</span>${time}${item.canRewind ? `<button type="button" class="pj-chip" data-pj="rewind-task" data-id="${esc(task.id)}" data-deploy="${esc(item.deploy.id)}" ${openRun(task) ? 'disabled' : ''} title="Revenir à ce déploiement : conversation, code de la tâche et production">Revenir ici</button>` : ''}</p>`;
+    if (item.role === 'system') return `<p class="pj-sys${item.rewound ? ' is-rewound' : ''}"><span>${esc(item.text)}</span>${time}</p>`;
+    if (item.rewound) return `<div class="is-rewound" title="Annulé par un retour à un déploiement précédent">${messageHTML({ ...item, rewound: false }, task)}</div>`;
     if (item.role === 'user') {
       const label = item.waiting ? 'Vous · fichiers joints, transmis avec le prochain message'
         : { brief: 'Consignes', answer: 'Vous · réponse à sa question', retry: 'Vous · précisions pour la relance', execute: 'Vous · exécution du plan', files: 'Vous · fichiers joints' }[item.type] || 'Vous';
@@ -707,7 +709,12 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   // « Clore » ensuite (ne publie rien de plus) ; « Annuler » retire de la production tout ce que la tâche y a apporté.
   function closeButtons(task, plain, main, title = '') {
     const off = canClose(task) ? '' : 'disabled', id = esc(task.id), live = !!task.published?.commit;
-    const note = live ? `<span class="pj-help" title="${esc(task.published.branch + ' · ' + task.published.commit.slice(0, 7))}">${task.deployment ? 'Déployée pour essai' : task.deployError ? 'Déploiement échoué' : 'Envoyée, déploiement en attente'}</span>` : task.rolledBack ? '<span class="pj-help">Travail retiré de la production</span>' : '';
+    // « Déployée pour essai » seulement si un déploiement a réellement réussi ; un échange ultérieur non déployé est signalé.
+    const last = (task.deploys || []).filter(x => !x.rewound && !x.undone).at(-1), runs = (task.runs || []).filter(r => !r.rewound);
+    const behind = last && runs.findIndex(r => r.id === last.runId) < runs.length - 1;
+    const state = !last ? (task.deployment ? 'Déployée pour essai' : task.deployError ? 'Déploiement échoué' : 'Envoyée, déploiement en attente')
+      : behind ? 'Modifiée depuis le dernier déploiement' : last.status === 'deployed' ? 'Déployée pour essai' : last.status === 'failed' ? 'Déploiement échoué' : 'Envoyée, déploiement en attente';
+    const note = live ? `<span class="pj-help${behind ? ' is-warn' : ''}" title="${esc(task.published.branch + ' · ' + task.published.commit.slice(0, 7))}">${state}</span>` : task.rolledBack ? '<span class="pj-help">Travail retiré de la production</span>' : '';
     return `${note}<button class="${live ? plain : main}" data-pj="deploy-task" data-id="${id}" ${off} title="${esc(canClose(task) ? 'Fusionner la branche, l’envoyer sur GitHub et déployer, sans clore la tâche' : title)}">${G.launch} ${live ? 'Redéployer' : 'Déployer'}</button>
       <button class="${live ? main : plain}" data-pj="close-task" data-publish="0" data-id="${id}" ${off} title="${esc(canClose(task) ? title + (live ? ' : la version déployée est conservée' : ', sans fusionner ni déployer sa branche') : title)}">${icon('check')} Clore</button>${rollbackButton(task)}`;
   }
@@ -845,6 +852,19 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           toast(`Tâche annulée : son travail est retiré de ${saved.rolledBack.branch} (${saved.rolledBack.commit.slice(0, 7)}).${dp.auto ? ' Déploiement automatique d’ici une minute.' : manual ? ' Déploiement lancé.' : ''}`);
           render(); updatePanel();
           if (manual) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
+          break;
+        }
+        // « Revenir ici » sur un repère de déploiement : conversation, branche de la tâche et production reviennent à ce point.
+        case 'rewind-task': {
+          const t = st.tasks.find(x => x.id === idv), p = t && st.projects.find(x => x.id === t.projectId), dp = p ? deployOf(p) : { branch: 'main' };
+          const x = t?.deploys?.find(y => y.id === el.dataset.deploy), manual = p && !dp.auto && dp.url;
+          if (!t || !x || !confirm(`Revenir au déploiement ${x.commit.slice(0, 7)} de « ${t.title} » ?\n\n• Conversation : les échanges suivants sont marqués annulés ; l’agent repart d’une nouvelle session prévenue du retour.\n• Code : la branche ${t.direct?.branch} revient à ce commit (l’état abandonné reste sauvegardé dans Git).\n• Production : ce qui a été déployé depuis est retiré de ${dp.branch}${dp.auto ? ' puis redéployé automatiquement' : manual ? `, puis ${dp.url} est redéployé` : ''}.`)) break;
+          el.disabled = true;
+          const saved = await api('tasks/' + idv + '/rewind', 'POST', { deployId: x.id }); upsert(saved);
+          const prod = saved.rewinds?.at(-1)?.reverted?.length;
+          toast(`Retour effectué au déploiement ${x.commit.slice(0, 7)}.${prod ? (dp.auto ? ' Production : redéploiement automatique d’ici une minute.' : manual ? ' Production : déploiement lancé.' : '') : ' Rien à changer en production.'}`);
+          render(); updatePanel();
+          if (manual && prod) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
           break;
         }
         case 'reopen': await move(idv, 'todo'); break;

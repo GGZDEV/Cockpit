@@ -353,7 +353,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       fail(conflict ? `La branche de la tâche entre en conflit avec ${prod} : rien n’a été publié. Demandez à l’agent de récupérer ${prod} dans sa branche.` : `La fusion dans ${prod} a échoué (${text(String(error.message || ''), 200)}) : rien n’a été publié.`);
     }
     await r.push(`La tâche est fusionnée dans ${prod}`);
-    if (undo) delete task.rolledBack;
+    if (undo) { const back = new Set(task.rolledBack.merges || []); task.revertedMerges = (task.revertedMerges || []).filter(m => !back.has(m)); delete task.rolledBack; }
     const project = r.project;
     const commit = await git('rev-parse', 'HEAD');
     let recipeError = '';
@@ -380,10 +380,12 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       }
     }
     log(`Tâche ${task.code} publiée sur GitHub (${prod} · ${commit.slice(0, 7)})`);
-    return { at: now(), branch: prod, commit, ...(leftOut.length ? { leftOut } : {}), ...(recipeError ? { recipeError } : {}) };
+    const head = await git('rev-parse', 'refs/heads/' + branch).catch(() => '');
+    return { at: now(), branch: prod, commit, head, ...(leftOut.length ? { leftOut } : {}), ...(recipeError ? { recipeError } : {}) };
   }
   // « Déployer » : publie la branche de la tâche (fusion, GitHub) sans la clore, pour vérifier le résultat en production.
   // La tâche garde sa colonne ; « Clore » la passera ensuite en Terminé (puis Déployé), « Annuler » retirera son travail.
+  // Chaque envoi est noté dans la conversation (task.deploys) : repère « déployé ici », point de retour possible (« Revenir ici »).
   async function deployTask(tid) {
     const task = findTask(tid);
     if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
@@ -392,12 +394,29 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if (published) {
       task.published = published; delete task.deployCheck; delete task.deployment; delete task.deployedAt;
       if (published.recipeError) task.deployError = published.recipeError; else delete task.deployError;
+      const runId = task.runs.findLast(r => !r.rewound)?.id || '';
+      (task.deploys ||= []).push({ id: id(), at: published.at, commit: published.commit, head: published.head || '', runId, status: 'sent' });
+      if (task.deploys.length > 30) task.deploys.splice(0, task.deploys.length - 30);
     } else if (!task.published?.commit) throw new HttpError(409, 'Rien à déployer : la branche de la tâche n’a aucun commit nouveau.');
     task.updatedAt = now(); save(); return task;
   }
-  // « Annuler la tâche » : retire de la branche de production tout ce que la tâche y a fusionné (un commit d'annulation,
-  // jamais de réécriture d'historique), l'envoie sur GitHub, et remet la tâche « À faire ». Sa branche de travail est conservée :
-  // la redéployer plus tard rétablit son travail.
+  // Retire des fusions de la branche de production par un seul commit (jamais de réécriture d'historique) ; rien n'est touché en cas de conflit.
+  async function revertIn(r, task, merges, subject, nothing) {
+    const before = await r.git('rev-parse', 'HEAD');
+    try {
+      await r.gitAs('revert', '--no-commit', '-m', '1', ...merges);
+      await r.gitAs('commit', '-q', '-m', subject.slice(0, 200), '-m', 'Fusions annulées : ' + merges.map(m => m.slice(0, 7)).join(', '));
+    } catch {
+      await r.git('revert', '--abort').catch(() => {}); await r.git('reset', '-q', '--hard', before).catch(() => {});
+      throw new HttpError(409, `Le travail de ${task.code} ne peut pas être retiré de ${r.prod} sans conflit (des tâches plus récentes modifient les mêmes lignes) : ${nothing}.`);
+    }
+    await r.push(`${subject.split(' · ')[0]} est enregistré dans ${r.prod}`);
+    return r.git('rev-parse', 'HEAD');
+  }
+  // Fusions de la tâche encore actives en production (celles déjà retirées par une annulation ou un retour sont écartées).
+  const activeMerges = async (task, r) => (await taskMerges(task, r)).filter(m => !(task.revertedMerges || []).includes(m));
+  // « Annuler la tâche » : retire de la branche de production tout ce que la tâche y a fusionné, l'envoie sur GitHub,
+  // et remet la tâche « À faire ». Sa branche de travail est conservée : la redéployer plus tard rétablit son travail.
   async function rollbackTask(tid) {
     const task = findTask(tid);
     if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
@@ -406,24 +425,63 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       const r = await prodRepo(task, { what: 'rien n’a été annulé', keepOpen: '' });
       if (!r) throw new HttpError(409, 'La copie locale du dépôt n’est pas prête : rien n’a été annulé.');
       await r.check(); await r.syncOrigin();
-      const merges = await taskMerges(task, r);
+      const merges = await activeMerges(task, r);
       if (!merges.length) throw new HttpError(409, `Aucune fusion de ${task.code} n’a été trouvée dans ${r.prod} : rien n’a été annulé.`);
-      const before = await r.git('rev-parse', 'HEAD');
-      try {
-        await r.gitAs('revert', '--no-commit', '-m', '1', ...merges);
-        await r.gitAs('commit', '-q', '-m', `Annulation de ${task.code} · ${task.title}`.slice(0, 200), '-m', 'Fusions annulées : ' + merges.map(m => m.slice(0, 7)).join(', '));
-      } catch {
-        await r.git('revert', '--abort').catch(() => {}); await r.git('reset', '-q', '--hard', before).catch(() => {});
-        throw new HttpError(409, `Le travail de ${task.code} ne peut pas être retiré de ${r.prod} sans conflit (des tâches plus récentes modifient les mêmes lignes) : rien n’a été annulé.`);
-      }
-      await r.push(`L’annulation de ${task.code} est enregistrée dans ${r.prod}`);
-      const commit = await r.git('rev-parse', 'HEAD');
+      const commit = await revertIn(r, task, merges, `Annulation de ${task.code} · ${task.title}`, 'rien n’a été annulé');
       log(`Tâche ${task.code} annulée sur GitHub (${r.prod} · ${commit.slice(0, 7)})`);
       return { at: now(), branch: r.prod, commit, merges };
     });
     for (const key of ['published', 'deployCheck', 'deployment', 'deployedAt', 'deployError', 'acceptedAt']) delete task[key];
+    for (const x of task.deploys || []) x.undone = true;
+    task.revertedMerges = [...(task.revertedMerges || []), ...reverted.merges];
     Object.assign(task, { status: 'todo', rolledBack: reverted, movedAt: now(), updatedAt: now() });
     save(); return task;
+  }
+  const frDate = at => new Date(at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  // « Revenir ici » (repère de déploiement dans la conversation) : la tâche revient à ce déploiement, partout.
+  // Production : les fusions de la tâche postérieures à ce déploiement sont retirées (un commit d'annulation, poussé sur GitHub).
+  // Code : la branche de la tâche revient au commit déployé ; l'état abandonné reste récupérable (référence refs/cockpit/retours/…).
+  // Conversation : les échanges suivants sont marqués annulés, et l'agent repart d'une nouvelle session qui l'apprend.
+  async function rewindTask(tid, body = {}) {
+    const task = findTask(tid);
+    if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
+    const entry = (task.deploys || []).find(x => x.id === body.deployId && !x.rewound && !x.undone);
+    if (!entry || !entry.head) throw new HttpError(404, 'Ce point de déploiement n’est plus disponible.');
+    if (!task.published?.commit) throw new HttpError(409, 'Le travail de cette tâche n’est plus en production : redéployez-la d’abord.');
+    const cwd = task.direct?.cwd, branch = task.direct?.branch;
+    if (!cwd || !branch || !fs.existsSync(cwd) || !workspaces.git) throw new HttpError(409, 'Le dossier de travail de la tâche est introuvable : rien n’a été modifié.');
+    const wt = (...args) => workspaces.git(['-C', cwd, ...args]).then(out => String(out).trim());
+    if (await wt('rev-parse', '--abbrev-ref', 'HEAD').catch(() => '') !== branch) throw new HttpError(409, `Le dossier de travail n’est pas sur la branche ${branch} : rien n’a été modifié.`);
+    const index = task.runs.findIndex(r => r.id === entry.runId);
+    const later = task.runs.slice(index + 1).filter(r => !r.rewound), laterDeploys = task.deploys.filter(x => x.at > entry.at && !x.rewound);
+    if (!later.length && !laterDeploys.length) throw new HttpError(409, 'Rien n’a changé depuis ce déploiement.');
+    const label = frDate(entry.at);
+    const done = await inQueue(task, async () => {
+      const r = await prodRepo(task, { what: 'rien n’a été modifié', keepOpen: '' });
+      if (!r) throw new HttpError(409, 'La copie locale du dépôt n’est pas prête : rien n’a été modifié.');
+      await r.check(); await r.syncOrigin();
+      const after = [];
+      for (const m of await activeMerges(task, r)) if (!(await r.git('merge-base', '--is-ancestor', m, entry.commit).then(() => true, () => false))) after.push(m);
+      const commit = after.length ? await revertIn(r, task, after, `Retour de ${task.code} au déploiement du ${label} · ${task.title}`, 'rien n’a été modifié') : '';
+      // Sauvegarde de l'état abandonné (commits et modifications non committées), puis retour de la branche au commit déployé.
+      const head = await wt('rev-parse', 'HEAD'), dirty = await wt('stash', 'create').catch(() => '');
+      const backup = `refs/cockpit/retours/${task.code}-${Date.now()}`;
+      await wt('update-ref', backup, dirty || head);
+      await wt('reset', '-q', '--hard', entry.head);
+      log(`Tâche ${task.code} ramenée au déploiement du ${label}${commit ? ` (${r.prod} · ${commit.slice(0, 7)})` : ''}`);
+      return { commit, merges: after, backup, from: head };
+    });
+    for (const run of later) run.rewound = entry.id;
+    for (const x of laterDeploys) x.rewound = true;
+    if (done.commit) { Object.assign(entry, { commit: done.commit, status: 'sent' }); delete entry.message; delete entry.deployedAt; for (const k of ['deployCheck', 'deployment', 'deployedAt', 'deployError']) delete task[k]; }
+    task.published = { ...task.published, at: now(), commit: entry.commit };
+    task.revertedMerges = [...(task.revertedMerges || []), ...done.merges];
+    (task.rewinds ||= []).push({ at: now(), deployId: entry.id, afterRunId: later.at(-1)?.id || entry.runId, backup: done.backup, from: done.from, reverted: done.merges, commit: done.commit });
+    // L'agent ne doit pas se souvenir des échanges annulés : nouvelle session, prévenue du retour.
+    const d = task.direct; delete d.sessionId; delete d.planPending;
+    d.rewind = { reason: `retour au déploiement du ${label}`, result: task.runs[index]?.result || '' };
+    if (['done', 'deployed'].includes(task.status)) { task.status = 'review'; delete task.acceptedAt; task.movedAt = now(); }
+    task.updatedAt = now(); save(); return task;
   }
 
   // ----- Lancement explicite ----------------------------------------------------------------
@@ -662,10 +720,11 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       const previous = d.sessionId && (d.engine !== name || d.cwd !== wt.path) ? { engine: d.engine, reason: d.engine !== name ? 'changement de moteur' : 'dossier de travail différent' } : null;
       if (previous) delete d.sessionId;
       const fresh = !d.sessionId;
-      const handoff = fresh && directRuns(task).length ? previous || { engine: d.engine, reason: 'session précédente introuvable' } : null;
+      const handoff = fresh && d.rewind ? { engine: d.engine, ...d.rewind } : fresh && directRuns(task).length ? previous || { engine: d.engine, reason: 'session précédente introuvable' } : null;
       Object.assign(d, { engine: name, cwd: wt.path, branch: wt.branch, baseSha: d.baseSha || wt.baseSha || '' });
       task.direct = d; task.engine ||= name; // le moteur d'une tâche engagée ne change plus avec le projet
       const { run, attachmentIds } = prepareRun({ task, project, s, name, kind, mode, note, fresh, handoff, launchKey, budgetUsd });
+      delete d.rewind;
       task.question = '';
       if (['done', 'deployed'].includes(task.status)) { task.status = 'todo'; delete task.acceptedAt; task.movedAt = now(); }
       save();
@@ -676,7 +735,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   }
   // Demande envoyée au moteur : la tâche seulement (le projet est dans CLAUDE.md). Messages suivants : la nouveauté seulement.
   function directBrief({ task, name, kind, mode, note, fresh, handoff, attachments, rules }) {
-    const out = [], c = task.direct, last = directRuns(task).at(-1);
+    const out = [], c = task.direct, last = directRuns(task).filter(r => !r.rewound).at(-1);
     const files = attachments.length ? ['', fresh ? '## Pièces jointes (à lire avec Read)' : '## Nouvelles pièces jointes', ...attachments.map(a => `- ${a.name} (${a.type}, ${a.kb} Ko) : ${a.path}`)] : [];
     if (fresh) {
       if (rules) out.push('## Consignes du projet', rules, '(Codex : le dépôt Git est hors de ton bac à sable. Ne fais pas de commit, laisse tes modifications dans ce dossier ; ne pousse rien.)', '');
@@ -685,7 +744,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       if (task.criteria) out.push('', '## Critères de réussite', task.criteria);
       if (task.resources || task.links?.length) out.push('', '## Ressources', task.resources, ...(task.links || []).map(l => '- ' + (l.label ? l.label + ' : ' : '') + l.url));
       out.push(...files);
-      if (handoff) out.push('', '## Reprise', `Cette tâche a déjà été travaillée${handoff.engine ? ' avec ' + (LABEL[handoff.engine] || handoff.engine) : ''} (${handoff.reason}). Tu ouvres une nouvelle session : des modifications peuvent déjà être dans ce dossier (branche ${c.branch}) — regarde \`git status\` et \`git diff --stat\` avant de continuer.${last?.result ? '\nDernier résultat connu :\n' + clip500(last.result) : ''}`);
+      if (handoff?.reason?.startsWith('retour au déploiement')) out.push('', '## Reprise après un retour arrière', `Cette tâche a déjà été travaillée, puis l’utilisateur l’a ramenée à une version déployée (${handoff.reason}) : la conversation, le code (branche ${c.branch}) et la production ont été remis à ce point. Tout ce qui a suivi est abandonné : ne le refais pas sauf demande explicite. Regarde \`git log -3\` et \`git status\` avant de continuer.${handoff.result ? '\nRésultat à ce point :\n' + clip500(handoff.result) : ''}`);
+      else if (handoff) out.push('', '## Reprise', `Cette tâche a déjà été travaillée${handoff.engine ? ' avec ' + (LABEL[handoff.engine] || handoff.engine) : ''} (${handoff.reason}). Tu ouvres une nouvelle session : des modifications peuvent déjà être dans ce dossier (branche ${c.branch}) — regarde \`git status\` et \`git diff --stat\` avant de continuer.${last?.result ? '\nDernier résultat connu :\n' + clip500(last.result) : ''}`);
       if (note) out.push('', '## Précisions', note);
     } else {
       out.push(`Suite (${task.code}) :`, note || (kind === 'execute' ? '' : 'Reprends où tu en étais.'), ...files);
@@ -1035,6 +1095,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       if (!(await contains(task.published.commit))) continue;
       task.deployCheck = last.id; changed = true;
       const done = task.status === 'done';
+      for (const x of task.deploys || []) if (x.status === 'sent' && !x.rewound && !x.undone && await contains(x.commit))
+        Object.assign(x, last.status === 'succeeded' ? { status: 'deployed', deployedAt: last.finishedAt || now() } : { status: 'failed', message: text(last.message || 'Le déploiement a échoué.', 300) });
       if (last.status === 'succeeded') { Object.assign(task, { ...(done ? { status: 'deployed', movedAt: now() } : {}), deployedAt: last.finishedAt || now(), deployment: { id: last.id, commit: last.commit } }); delete task.deployError; }
       else task.deployError = { id: last.id, at: last.finishedAt || now(), message: text(last.message || (last.status === 'rolled_back' ? 'Déploiement annulé : retour à la version précédente.' : 'Le déploiement a échoué.'), 300) };
     }
@@ -1424,7 +1486,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         addAttachment(task.id, body.name, data, client); return viewTask(task);
       }
       default:
-        if (/launch|accept|deploy|rollback|bootstrap/.test(route) || method === 'DELETE') throw new HttpError(403, 'Lancer une exécution, valider un résultat, déployer ou supprimer reste réservé à l’utilisateur, dans l’interface Projets.');
+        if (/launch|accept|deploy|rollback|rewind|bootstrap/.test(route) || method === 'DELETE') throw new HttpError(403, 'Lancer une exécution, valider un résultat, déployer ou supprimer reste réservé à l’utilisateur, dans l’interface Projets.');
         throw new HttpError(404, 'Opération inconnue. Disponibles : GET state, GET agents, GET workspace?path=, GET tasks/<code>, GET tasks/<code>/attachments/<id>, POST projects, PATCH projects/<projet>, POST projects/<projet>/clone, POST tasks, PATCH tasks/<code>, POST tasks/<code>/attachments.');
     }
   }
@@ -1482,6 +1544,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         case 'POST tasks/:id/accept': return json(res, 200, await accept(a, body || {}));
         case 'POST tasks/:id/deploy': return json(res, 200, await deployTask(a));
         case 'POST tasks/:id/rollback': return json(res, 200, await rollbackTask(a));
+        case 'POST tasks/:id/rewind': return json(res, 200, await rewindTask(a, body || {}));
         default: return json(res, 405, { error: 'Opération indisponible.' });
       }
     } catch (error) {
@@ -1498,7 +1561,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments\/[\w-]+$/.test(pathname) ? ['GET', 'DELETE'].includes(method)
     : /^\/api\/projects\/tasks\/[\w-]+$/.test(pathname) ? ['PATCH', 'DELETE'].includes(method)
-    : /^\/api\/projects\/tasks\/[\w-]+\/(launch|accept|deploy|rollback|stop|respond)$/.test(pathname) ? method === 'POST' : false;
+    : /^\/api\/projects\/tasks\/[\w-]+\/(launch|accept|deploy|rollback|rewind|stop|respond)$/.test(pathname) ? method === 'POST' : false;
   function close() { closing = true; clearInterval(timer); for (const c of streams.values()) c.abort(); for (const c of preparing.values()) c.abort(); engines.claude.close(); engines.codex.close(); if (saveTimer) save(); }
   async function agentHandle(req, res, url, json, client) {
     const parts = url.pathname.replace(/^\/agent\/v1\/?/, '').split('/').filter(Boolean);

@@ -38,6 +38,14 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
   **« Clore »** (qui ne publie rien de plus) ou **« Annuler »**. « Redéployer » envoie les commits ajoutés depuis. Seuls les commits partent : une modification non committée du worktree
   (souvent un fichier réécrit par les tests) est laissée de côté et signalée. Refusé sans rien toucher si la copie locale a des modifications
   non committées, si `main` a divergé de GitHub ou en cas de conflit. Le déploiement suit ensuite : automatique, ou bouton « Déployer ».
+- **Repères dans la conversation** : chaque « Déployer » ajoute un repère après l'échange déployé (« Envoyé sur GitHub · abc1234 · déploiement
+  en attente », puis « Déployé pour essai » quand un déploiement réussi le contient, ou « Déploiement échoué »). Si la conversation continue
+  ensuite, le dernier repère l'indique (« la suite de la conversation n'est pas déployée ») et l'en-tête affiche « Modifiée depuis le dernier déploiement ».
+- **« Revenir ici »** (sur un repère suivi d'autres échanges ou déploiements) : la tâche revient à ce déploiement, partout.
+  Production : les fusions de la tâche postérieures sont retirées par un commit « Retour de CODE au déploiement du … », poussé sur GitHub,
+  puis redéployé. Code : la branche de la tâche revient au commit déployé (`git reset --hard` dans son worktree) ; l'état abandonné, modifications
+  non committées comprises, reste dans `refs/cockpit/retours/CODE-<horodatage>`. Conversation : les échanges suivants restent visibles, grisés,
+  et l'agent repart d'une **nouvelle session** prévenue du retour (il ne se souvient pas de ce qui a été abandonné).
 - **« Annuler » (rollback)** : visible dès que la tâche a été envoyée sur GitHub, close ou non. Cockpit retrouve les fusions `CODE · …` de la tâche
   dans la branche de production, les annule par **un seul commit** « Annulation de CODE · … » (jamais de réécriture d'historique), le pousse, puis le
   déploiement suit (automatique, ou lancé par l'interface en mode manuel). La tâche repasse « À faire » ; sa branche est conservée et la redéployer

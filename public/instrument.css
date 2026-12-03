@@ -389,3 +389,22 @@ body[data-theme="instrument"] .mp-time{font-family:var(--num);font-weight:600;fo
 body[data-theme="instrument"] .pj-chip-menu span{font:500 14px var(--font)}
 body[data-theme="instrument"] .pj-ctx-head .pj-status{margin:0;align-self:center;line-height:1;height:auto}
 body[data-theme="instrument"] .pj-ctx-deploy .pj-deploy{margin:0;padding:0;border:0;background:none}
+
+/* ---------- Passe 3 ---------- */
+/* Pages titrées (Veille, Système…) : grand titre à gauche, comme « Projets » dans la maquette. */
+body[data-theme="instrument"] .page-head .page-title{margin:0;font:600 34px/1.1 var(--font);letter-spacing:0;color:var(--text-strong);white-space:nowrap}
+/* Pastille « Ext. » des pièces : même gabarit que les boutons de l'en-tête, croix de retrait en personnalisation. */
+body[data-theme="instrument"] .temp-pill{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:8px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border-strong);font:500 14px var(--font);color:var(--text-soft);white-space:nowrap}
+body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
+.temp-pill-remove{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-right:-6px;padding:0;border:0;border-radius:6px;background:var(--surface-3,rgba(255,255,255,.12));color:inherit;cursor:pointer}
+.temp-pill-remove .icon{width:14px;height:14px}
+
+/* ---------- Passe 4 : le tableau des projets occupe toute la hauteur ---------- */
+/* La page fait au moins la hauteur de l'écran ; le tableau prend le reste (420 px minimum) et chaque colonne défile en interne. */
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .projects-panel>.pj-root:not(.is-chat){min-height:100%;box-sizing:border-box}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat)>.pj-board-scroll{flex:1 1 0;min-height:420px;display:flex;padding-bottom:0}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-board{flex:1;min-height:0;height:100%}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col{min-height:0;overflow-y:auto;scrollbar-width:thin}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col.is-rows{overflow:hidden}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-rows{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-col-head{position:sticky;top:0;z-index:1}

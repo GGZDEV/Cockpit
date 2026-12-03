@@ -78,8 +78,12 @@ export function indoorSensors(sources, rooms = [], chosen) {
 export function homeHeader({ editing, sources, title, nativeTitle, phone = false, rooms = [] }) {
   const now = new Date();
   const chip = (glyph, content) => `<span class="hchip">${icon(glyph)}<span class="hchip-text">${content}</span></span>`;
+  // Instrument : une page titrée (Veille, Système…) affiche son titre en grand à gauche, sans date ni heure (maquette) ;
+  // en personnalisation, la date et l’heure restent visibles pour pouvoir les régler.
+  const titled = !!title && !phone && globalThis.document?.body?.dataset.theme === 'instrument';
   function item(m) {
     if (phone && !editing && m.type === 'h-fullscreen' && !fullscreenSupported()) return '';
+    if (titled && !editing && (m.type === 'h-date' || m.type === 'h-clock')) return '';
     const o = m.options || {}, label = headerTypes[m.type] || m.title || nativeTitle(m.type);
     let body;
     if (m.type === 'h-date') {
@@ -98,5 +102,5 @@ export function homeHeader({ editing, sources, title, nativeTitle, phone = false
     return `<div class="hitem ht-${esc(m.type)} ${(fonts.find(f=>f[0]===o.hFont) || [])[3] === 400 ? 'hf-regular' : ''} ${color(o.hColor) ? 'has-color' : ''}" data-hitem="${esc(m.id)}" data-mod="${esc(m.id)}" style="font-size:${base*scale}px;${color(o.hColor) ? '--hc:' + color(o.hColor) + ';' : ''}${family ? 'font-family:' + family + ';' : ''}"><div class="hitem-body" ${editing ? 'inert' : ''}>${body}</div>${tools}</div>`;
   }
   const fixed = editing ? `<button class="btn-glass" data-action="background">${icon('sun')} Fond</button><button class="btn-glass" data-action="library">${icon('plus')} Module</button><button class="btn-solid" data-action="edit" aria-label="Terminer la personnalisation">${icon('check')} Terminé</button>` : `<button class="card hov round-btn" data-action="edit" aria-label="Personnaliser cette page">${icon('edit')}</button>`;
-  return `<header class="page-head is-home ${editing ? 'is-editing' : ''}">${['left','center','right'].map(zone => `<div class="hzone hz-${zone}" data-hzone="${zone}">${homeDisplay.header.filter(m => m.zone === zone).map(item).join('')}${zone === 'right' && !phone ? `<span class="head-fixed">${fixed}</span>` : ''}</div>`).join('')}${phone ? `<span class="head-fixed">${fixed}</span>` : ''}</header>`;
+  return `<header class="page-head is-home ${editing ? 'is-editing' : ''}">${['left','center','right'].map(zone => `<div class="hzone hz-${zone}" data-hzone="${zone}">${titled && zone === 'left' ? `<h1 class="page-title">${esc(title)}</h1>` : ''}${homeDisplay.header.filter(m => m.zone === zone).map(item).join('')}${zone === 'right' && !phone ? `<span class="head-fixed">${fixed}</span>` : ''}</div>`).join('')}${phone ? `<span class="head-fixed">${fixed}</span>` : ''}</header>`;
 }

@@ -190,6 +190,17 @@ function alignClock() {
   if (shift !== before) hz.style.setProperty('--hz-shift', shift + 'px');
 }
 addEventListener('resize', () => requestAnimationFrame(alignClock));
+// Un module intégré (Excalidraw…) qui prend le focus en se chargeant faisait défiler l’accueil jusqu’à sa page :
+// sans geste de l’utilisateur, un défilement provoqué par une iframe qui s’active est annulé.
+let lastGesture = 0;
+for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) addEventListener(type, () => { lastGesture = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('scroll', event => {
+  const el = event.target;
+  if (!(el instanceof Element) || !el.classList.contains('dashboard')) return;
+  const settling = performance.now() < 10000, iframeFocus = document.activeElement?.tagName === 'IFRAME' && el.contains(document.activeElement);
+  if (Date.now() - lastGesture > 1500 && (settling || iframeFocus)) { el.scrollTop = Number(el.dataset.keptScroll || 0); return; }
+  el.dataset.keptScroll = String(el.scrollTop);
+}, true);
 function render(force = false) {
   if (homeEditor?.busy()) { pendingRender = true; return; }
   if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input, .radio-search input')) { pendingRender = true; return; }
@@ -361,6 +372,7 @@ async function action(button) {
     case 'room': { if (!roomModel(sources).rooms.some(r=>r.id===id)) return; selectedRoomId=id; write('mb.room',id); page='home'; write('mb.page',page); render(true); break; }
     case 'page': editing = false; page = id; query = ''; write('mb.page', page); render(true); persist(); if (id === 'projects') projectsUI.enter(); else projectsUI.leave(); break;
     case 'profile': profile = id; write('mb.profile', profile); query = ''; render(true); persist(); toast(`Disposition ${profiles[profile][0].toLowerCase()} · enregistrée séparément`); break;
+    case 'room-temp': write('mb.rooms.outdoor', id !== 'off'); render(true); persist(); break;
     case 'edit': if (dialogType === 'settings' && modal.open) modal.close(); editing = !editing; render(true); break;
     case 'library': library(); break;
     case 'category': libraryCategory = id; library(); break;

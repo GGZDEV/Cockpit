@@ -5,3 +5,6 @@
 .brand:has(.cockpit-wordmark){font-size:32px;line-height:1.1;letter-spacing:normal}
 .cockpit-rail-brand{display:flex;align-items:center;justify-content:center;flex:none;width:42px;height:42px;margin:2px auto 12px;color:var(--ui-text,#f5f5f5)}
 .cockpit-rail-brand>svg{width:30px;height:26px}
+/* L'aiguille du logo suit la couleur d'accent du thème (rouge par défaut). */
+.cockpit-needle{stroke:var(--accent,#ef4444)}
+.cockpit-needle-hub{fill:var(--accent,#ef4444)}

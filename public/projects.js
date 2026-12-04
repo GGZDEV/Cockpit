@@ -22,6 +22,8 @@ const MAX_FILE = 10 * 1024 * 1024;
 const WORKSPACE = { cloning: 'Clonage en cours…', ready: 'Copie locale prête', failed: 'Clonage échoué' };
 const DEPLOY_STATUS = { pending: ['En attente', 's-cloning'], running: ['En cours', 's-cloning'], succeeded: ['Réussi', 's-ready'], failed: ['Échoué', 's-failed'], rolled_back: ['Revenu en arrière', 's-warn'], unknown: ['État inconnu', 's-failed'] };
 const DEPLOY_ACTIVE = ['pending', 'running'];
+// Tâche envoyée sur GitHub (« Déployer ») depuis moins de 30 min et pas encore vue en ligne : suivi rapproché jusqu'au résultat.
+const awaitingDeploy = t => (t.deploys || []).some(x => x.status === 'sent' && !x.rewound && !x.undone && Date.now() - Date.parse(x.at) < 30 * 60000);
 const BOOTSTRAP_STEP = { repo: 'Création du dépôt GitHub…', clone: 'Copie locale du dépôt…', push: 'Premier commit et envoi sur GitHub…', claudemd: 'Préparation du CLAUDE.md…', register: 'Enregistrement auprès du service de déploiement…', '': 'Création en cours…' };
 const fmtSize = n => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' Ko' : (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' Mo';
 const isGithub = value => /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+?(\.git)?\/?$/i.test(String(value || '').trim());
@@ -104,9 +106,15 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
 
   async function refresh(quiet = true) {
     if (st.loading) return; st.loading = true;
+    const before = new Map(st.tasks.flatMap(t => (t.deploys || []).map(x => [x.id, x.status])));
     try { const data = await api('state'); Object.assign(st, { projects: data.projects, tasks: data.tasks, deployInfo: data.deployInfo || {}, engines: data.engineByTask || {}, capabilities: data.capabilities || {}, error: '', loaded: true }); }
     catch (e) { st.error = e.message; if (!quiet) toast(e.message); }
     finally { st.loading = false; }
+    // Prévient quand un déploiement de tâche aboutit : réussi (avec l'adresse) ou échoué.
+    for (const t of st.tasks) for (const x of t.deploys || []) if (before.get(x.id) === 'sent' && ['deployed', 'failed'].includes(x.status)) {
+      const p = projectOf(t), url = p ? deployOf(p).url : '';
+      toast(x.status === 'deployed' ? `${t.code} est en ligne${url ? ' sur ' + url.replace(/^https?:\/\//, '') : ''} (${x.commit.slice(0, 7)}).` : `Déploiement de ${t.code} échoué : ${x.message || ''}`);
+    }
     if (!st.projects.some(p => p.id === st.project)) st.project = 'all';
     renderChat(); updatePanel(); schedule();
     refreshDeploys().then(() => schedule());
@@ -121,7 +129,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     clearTimeout(pollTimer);
     const panelOpen = modal.open && modal.querySelector('[data-pj-panel]');
     if (!isActive() && !panelOpen) return;
-    const running = st.tasks.some(openRun) || st.projects.some(p => deployActive(p) || bootstrapBusy(p));
+    const running = st.tasks.some(t => openRun(t) || awaitingDeploy(t)) || st.projects.some(p => deployActive(p) || bootstrapBusy(p));
     pollTimer = setTimeout(() => { if (!document.hidden) refresh(); else schedule(); }, running ? 2500 : 20000);
   }
 
@@ -481,7 +489,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   async function refreshDeploys() {
     // Déploiements en cours : relus auprès du service à chaque passage ; les autres une fois à l'ouverture de l'onglet.
     for (const p of st.projects) {
-      if (p.archived || p.deployState?.registered?.status !== 'ok' || !(deployActive(p) || !st.deployChecked.has(p.id))) continue;
+      const waiting = st.tasks.some(t => t.projectId === p.id && awaitingDeploy(t));
+      if (p.archived || p.deployState?.registered?.status !== 'ok' || !(deployActive(p) || waiting || !st.deployChecked.has(p.id))) continue;
       st.deployChecked.add(p.id);
       try { setProject(await api('projects/' + p.id + '/deploy')); } catch { /* le dernier état connu reste affiché */ }
     }
@@ -629,7 +638,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const initial = name => esc(String(name || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 1).toUpperCase() || 'A');
   function messageHTML(item, task) {
     const time = item.at ? `<time>${fmtTime(item.at)}</time>` : '';
-    if (item.type === 'deploy') return `<p class="pj-sys pj-sys-deploy is-${esc(item.deploy.undone ? 'undone' : item.deploy.status)}${item.behind ? ' is-behind' : ''}"><span>${item.deploy.status === 'deployed' && !item.deploy.undone ? G.launch : ''}${esc(item.text)}</span>${time}${item.canRewind ? `<button type="button" class="pj-chip" data-pj="rewind-task" data-id="${esc(task.id)}" data-deploy="${esc(item.deploy.id)}" ${openRun(task) ? 'disabled' : ''} title="Revenir à ce déploiement : conversation, code de la tâche et production">Revenir ici</button>` : ''}</p>`;
+    if (item.type === 'deploy') {
+      const p = projectOf(task), url = p ? deployOf(p).url : '', x = item.deploy, online = x.status === 'deployed' && !x.undone;
+      const text = x.status === 'sent' && !x.undone && p && deployActive(p) ? item.text.replace('déploiement en attente', 'déploiement en cours' + (p.deployState.last.step ? ' (' + p.deployState.last.step + ')' : '') + '…') : item.text;
+      return `<p class="pj-sys pj-sys-deploy is-${esc(x.undone ? 'undone' : x.status)}${item.behind ? ' is-behind' : ''}"><span>${online ? G.launch : ''}${esc(text)}</span>${time}${online && url ? `<a class="pj-chip" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">Ouvrir</a>` : ''}${item.canRewind ? `<button type="button" class="pj-chip" data-pj="rewind-task" data-id="${esc(task.id)}" data-deploy="${esc(item.deploy.id)}" ${openRun(task) ? 'disabled' : ''} title="Revenir à ce déploiement : conversation, code de la tâche et production">Revenir ici</button>` : ''}</p>`;
+    }
     if (item.role === 'system') return `<p class="pj-sys${item.rewound ? ' is-rewound' : ''}"><span>${esc(item.text)}</span>${time}</p>`;
     if (item.rewound) return `<div class="is-rewound" title="Annulé par un retour à un déploiement précédent">${messageHTML({ ...item, rewound: false }, task)}</div>`;
     if (item.role === 'user') {
@@ -713,7 +726,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const last = (task.deploys || []).filter(x => !x.rewound && !x.undone).at(-1), runs = (task.runs || []).filter(r => !r.rewound);
     const behind = last && runs.findIndex(r => r.id === last.runId) < runs.length - 1;
     const state = !last ? (task.deployment ? 'Déployée pour essai' : task.deployError ? 'Déploiement échoué' : 'Envoyée, déploiement en attente')
-      : behind ? 'Modifiée depuis le dernier déploiement' : last.status === 'deployed' ? 'Déployée pour essai' : last.status === 'failed' ? 'Déploiement échoué' : 'Envoyée, déploiement en attente';
+      : behind ? 'Modifiée depuis le dernier déploiement' : last.status === 'deployed' ? 'Déployée pour essai' : last.status === 'failed' ? 'Déploiement échoué' : projectOf(task) && deployActive(projectOf(task)) ? 'Déploiement en cours…' : 'Envoyée, déploiement en attente';
     const note = live ? `<span class="pj-help${behind ? ' is-warn' : ''}" title="${esc(task.published.branch + ' · ' + task.published.commit.slice(0, 7))}">${state}</span>` : task.rolledBack ? '<span class="pj-help">Travail retiré de la production</span>' : '';
     return `${note}<button class="${live ? plain : main}" data-pj="deploy-task" data-id="${id}" ${off} title="${esc(canClose(task) ? 'Fusionner la branche, l’envoyer sur GitHub et déployer, sans clore la tâche' : title)}">${G.launch} ${live ? 'Redéployer' : 'Déployer'}</button>
       <button class="${live ? main : plain}" data-pj="close-task" data-publish="0" data-id="${id}" ${off} title="${esc(canClose(task) ? title + (live ? ' : la version déployée est conservée' : ', sans fusionner ni déployer sa branche') : title)}">${icon('check')} Clore</button>${rollbackButton(task)}`;

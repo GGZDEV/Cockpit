@@ -41,6 +41,9 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
 - **Repères dans la conversation** : chaque « Déployer » ajoute un repère après l'échange déployé (« Envoyé sur GitHub · abc1234 · déploiement
   en attente », puis « Déployé pour essai » quand un déploiement réussi le contient, ou « Déploiement échoué »). Si la conversation continue
   ensuite, le dernier repère l'indique (« la suite de la conversation n'est pas déployée ») et l'en-tête affiche « Modifiée depuis le dernier déploiement ».
+- **Savoir quand c'est en ligne** : tant qu'un repère est « en attente », Cockpit relit le service de déploiement toutes les 15 s (au lieu
+  d'une fois par minute) et la page toutes les 2,5 s, pendant 30 min au plus. Le repère passe à « déploiement en cours (étape)… » pendant
+  le travail du service, puis à « Déployé pour essai » avec un bouton **Ouvrir** ; un message signale « CO-xx est en ligne sur … » (ou l'échec).
 - **« Revenir ici »** (sur un repère suivi d'autres échanges ou déploiements) : la tâche revient à ce déploiement, partout.
   Production : les fusions de la tâche postérieures sont retirées par un commit « Retour de CODE au déploiement du … », poussé sur GitHub,
   puis redéployé. Code : la branche de la tâche revient au commit déployé (`git reset --hard` dans son worktree) ; l'état abandonné, modifications

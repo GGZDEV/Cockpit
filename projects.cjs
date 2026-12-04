@@ -1186,13 +1186,15 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     log('Mise en ligne publique validée par l’utilisateur : ' + d.publicDomain);
     await refreshDeploy(project); return project;
   }
+  // Tâche déployée depuis peu (« Déployer ») et pas encore vue en ligne : le service est relu à chaque passage (15 s), pas toutes les minutes.
+  const awaitingTask = project => store.tasks.some(t => t.projectId === project.id && (t.deploys || []).some(x => x.status === 'sent' && !x.rewound && !x.undone && Date.now() - Date.parse(x.at) < 30 * 60000));
   async function deployTick() {
     ticks++;
     for (const project of store.projects) {
       const state = project.deployState; if (project.archived || !state?.registered) continue;
       if (state.registered.status === 'failed' && state.registered.retry && Date.now() - Date.parse(state.registered.at) > 60000) { await queueRegistration(project).catch(() => {}); continue; }
       if (state.registered.status === 'pending' && !deploy.settingsOf(project).type && ticks % 4 === 1) { await queueRegistration(project).catch(() => {}); continue; } // recette préparée entre-temps dans le service
-      if (state.registered.status === 'ok' && (deployActive(project) || (deploy.settingsOf(project).auto && ticks % 4 === 0))) await refreshDeploy(project).catch(() => {});
+      if (state.registered.status === 'ok' && (deployActive(project) || awaitingTask(project) || (deploy.settingsOf(project).auto && ticks % 4 === 0))) await refreshDeploy(project).catch(() => {});
     }
   }
   // Ce que l'interface de création doit savoir : service configuré, GitHub utilisable.

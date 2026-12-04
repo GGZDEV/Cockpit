@@ -72,6 +72,12 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   let store = { version: 1, projects: [], tasks: [] };
   try { const saved = JSON.parse(fs.readFileSync(file, 'utf8')); if (Array.isArray(saved.projects) && Array.isArray(saved.tasks)) store = saved; }
   catch (error) { if (error.code !== 'ENOENT') log('Projets : fichier illisible, une copie est conservée.'), fs.copyFileSync(file, file + '.' + Date.now() + '.bak'); }
+  // Version 2 : « Déployé » passe avant « Terminé » (on déploie pour vérifier, puis on clôt). Les tâches déjà « Déployé »
+  // selon l'ancien ordre étaient closes : elles vont en « Terminé », une seule fois.
+  if ((store.version || 1) < 2) {
+    for (const t of store.tasks) if (t.status === 'deployed') t.status = 'done';
+    store.version = 2;
+  }
   const streams = new Map(); // run id -> AbortController (suivi direct en cours)
   const launching = new Set(); // task id : verrou synchrone contre les doubles lancements
   const misses = new Map();
@@ -155,7 +161,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if ('engine' in body) { if (ENGINES.includes(body.engine)) out.engine = body.engine; else delete out.engine; }
     if ('model' in body) out.model = /^(?!-)[\w.:\[\]-]{1,80}$/.test(body.model || '') ? body.model : '';
     if ('planFirst' in body) out.planFirst = body.planFirst === true;
-    // « Déployé » n'est posé que par Cockpit, après un déploiement réussi qui contient le travail de la tâche.
+    // « Déployé » n'est posé que par Cockpit, après un déploiement réussi qui contient le travail de la tâche (avant « Terminé »).
     if ('status' in body && body.status !== task.status) { if (body.status === 'deployed') throw new HttpError(400, 'La colonne « Déployé » se remplit seule après un déploiement réussi.'); if (!TASK_STATUS.includes(body.status)) throw new HttpError(400, 'Colonne inconnue.'); out.status = body.status; }
     if ('order' in body && Number.isFinite(Number(body.order))) out.order = Number(body.order);
     return out;
@@ -259,14 +265,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const published = body.publish === false ? null : await publishTask(task);
     const run = task.runs.at(-1);
     if (run?.status === 'succeeded' && run.outcome === 'result' && !run.accepted) run.accepted = now();
-    Object.assign(task, { status: task.status === 'deployed' && !published ? 'deployed' : 'done', acceptedAt: now(), question: '', updatedAt: now() });
+    // Ordre des colonnes : … À valider → Déployé (pour essai) → Terminé. Clore est la dernière étape.
+    Object.assign(task, { status: 'done', acceptedAt: now(), question: '', updatedAt: now() });
     if (published) { task.published = published; if (published.recipeError) task.deployError = published.recipeError; else delete task.deployError; delete task.deployCheck; }
-    // Rien de neuf à publier (tâche rouverte par une « Suite » puis close) : si son commit publié figure déjà
-    // dans le dernier déploiement réussi, elle repasse tout de suite en « Déployé » au lieu d'attendre un nouveau déploiement.
-    else if (task.status === 'done' && task.published?.commit) {
-      const project = store.projects.find(p => p.id === task.projectId), last = project?.deployState?.last;
-      if (last?.status === 'succeeded') { delete task.deployCheck; await syncDeployed(project, last); }
-    }
     save(); return task;
   }
   // File d'attente par copie locale : plusieurs tâches closes coup sur coup sont publiées l'une après l'autre,
@@ -384,7 +385,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     return { at: now(), branch: prod, commit, head, ...(leftOut.length ? { leftOut } : {}), ...(recipeError ? { recipeError } : {}) };
   }
   // « Déployer » : publie la branche de la tâche (fusion, GitHub) sans la clore, pour vérifier le résultat en production.
-  // La tâche garde sa colonne ; « Clore » la passera ensuite en Terminé (puis Déployé), « Annuler » retirera son travail.
+  // La tâche passe en « Déployé » quand un déploiement réussi la contient ; « Clore » la passe ensuite en Terminé, « Annuler » retire son travail.
   // Chaque envoi est noté dans la conversation (task.deploys) : repère « déployé ici », point de retour possible (« Revenir ici »).
   async function deployTask(tid) {
     const task = findTask(tid);
@@ -395,6 +396,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if (published && saved) published.committed = saved;
     if (published) {
       task.published = published; delete task.deployCheck; delete task.deployment; delete task.deployedAt;
+      if (task.status === 'deployed') { task.status = 'review'; task.movedAt = now(); } // nouvelle version en route : « Déployé » quand elle est en ligne
       if (published.recipeError) task.deployError = published.recipeError; else delete task.deployError;
       const runId = task.runs.findLast(r => !r.rewound)?.id || '';
       (task.deploys ||= []).push({ id: id(), at: published.at, commit: published.commit, head: published.head || '', runId, status: 'sent' });
@@ -1102,7 +1104,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     next.catch(() => {}).finally(() => { if (registrations.get(project.id) === next) registrations.delete(project.id); });
     return next;
   }
-  // Tâches closes et publiées : « Déployé » quand un déploiement réussi contient leur commit ; sinon l'erreur reste visible sur la tâche (Terminé).
+  // Tâches publiées et pas encore closes : « Déployé » quand un déploiement réussi contient leur dernière version envoyée ; sinon l'erreur reste visible.
   // Un même déploiement n'est examiné qu'une fois par tâche.
   async function syncDeployed(project, last) {
     if (!['succeeded', 'failed', 'rolled_back'].includes(last.status) || !last.commit) return;
@@ -1110,13 +1112,18 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const contains = async commit => commit === last.commit || (!!dir && !!workspaces.git && await workspaces.git(['-C', dir, 'merge-base', '--is-ancestor', commit, last.commit]).then(() => true, () => false));
     let changed = false;
     // Une tâche encore ouverte mais déjà déployée (« Déployer » sans clore) garde sa colonne : seul son déploiement est noté.
-    for (const task of store.tasks.filter(t => t.projectId === project.id && t.status !== 'deployed' && t.published?.commit && t.deployCheck !== last.id)) {
+    for (const task of store.tasks.filter(t => t.projectId === project.id && t.status !== 'done' && t.published?.commit && t.deployCheck !== last.id)) {
       if (!(await contains(task.published.commit))) continue;
       task.deployCheck = last.id; changed = true;
-      const done = task.status === 'done';
       for (const x of task.deploys || []) if (x.status === 'sent' && !x.rewound && !x.undone && await contains(x.commit))
         Object.assign(x, last.status === 'succeeded' ? { status: 'deployed', deployedAt: last.finishedAt || now() } : { status: 'failed', message: text(last.message || 'Le déploiement a échoué.', 300) });
-      if (last.status === 'succeeded') { Object.assign(task, { ...(done ? { status: 'deployed', movedAt: now() } : {}), deployedAt: last.finishedAt || now(), deployment: { id: last.id, commit: last.commit } }); delete task.deployError; }
+      // Colonne « Déployé » seulement si ce qui est en ligne est la dernière version de la conversation, et qu'aucun agent n'y travaille.
+      const entries = (task.deploys || []).filter(x => !x.rewound && !x.undone), latest = entries.at(-1), runs = task.runs.filter(r => !r.rewound);
+      const current = !latest || (latest.status === 'deployed' && (!runs.length || runs.at(-1).id === latest.runId));
+      if (last.status === 'succeeded') {
+        Object.assign(task, { deployedAt: last.finishedAt || now(), deployment: { id: last.id, commit: last.commit } }); delete task.deployError;
+        if (current && !openRun(task) && !['deployed', 'doing'].includes(task.status)) Object.assign(task, { status: 'deployed', movedAt: now() });
+      }
       else task.deployError = { id: last.id, at: last.finishedAt || now(), message: text(last.message || (last.status === 'rolled_back' ? 'Déploiement annulé : retour à la version précédente.' : 'Le déploiement a échoué.'), 300) };
     }
     if (changed) save();
@@ -1186,13 +1193,15 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     log('Mise en ligne publique validée par l’utilisateur : ' + d.publicDomain);
     await refreshDeploy(project); return project;
   }
+  // Tâche déployée depuis peu (« Déployer ») et pas encore vue en ligne : le service est relu à chaque passage (15 s), pas toutes les minutes.
+  const awaitingTask = project => store.tasks.some(t => t.projectId === project.id && (t.deploys || []).some(x => x.status === 'sent' && !x.rewound && !x.undone && Date.now() - Date.parse(x.at) < 30 * 60000));
   async function deployTick() {
     ticks++;
     for (const project of store.projects) {
       const state = project.deployState; if (project.archived || !state?.registered) continue;
       if (state.registered.status === 'failed' && state.registered.retry && Date.now() - Date.parse(state.registered.at) > 60000) { await queueRegistration(project).catch(() => {}); continue; }
       if (state.registered.status === 'pending' && !deploy.settingsOf(project).type && ticks % 4 === 1) { await queueRegistration(project).catch(() => {}); continue; } // recette préparée entre-temps dans le service
-      if (state.registered.status === 'ok' && (deployActive(project) || (deploy.settingsOf(project).auto && ticks % 4 === 0))) await refreshDeploy(project).catch(() => {});
+      if (state.registered.status === 'ok' && (deployActive(project) || awaitingTask(project) || (deploy.settingsOf(project).auto && ticks % 4 === 0))) await refreshDeploy(project).catch(() => {});
     }
   }
   // Ce que l'interface de création doit savoir : service configuré, GitHub utilisable.

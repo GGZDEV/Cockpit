@@ -121,7 +121,10 @@ export function createToolRunner({ sources, radio, tools, fetchImpl = fetch }) {
   return {
     pending: () => pending,
     // Fin du tour de l’assistant : la question de confirmation est posée, la réponse suivante compte.
-    turnEnded() { if (pending && !pending.armed) { pending.armed = true; pending.heard = ''; } },
+    // L’assistant a parlé (sa question) depuis la mise en attente.
+    assistantSpoke() { if (pending) pending.spoke = true; },
+    // Fin d’un tour où l’assistant a posé sa question : seule la réponse qui suit compte.
+    turnEnded() { if (pending && pending.spoke && !pending.armed) { pending.armed = true; pending.heard = ''; } },
     heard(text) { if (pending?.armed) pending.heard += ' ' + text; },
     // Confirmation touchée à l’écran : geste explicite équivalent.
     async confirmByTouch() { if (!pending) return null; const p = pending; pending = null; return { label: p.label, result: await execute(p.name, p.args) }; },
@@ -138,7 +141,7 @@ export function createToolRunner({ sources, radio, tools, fetchImpl = fetch }) {
         const def = meta.get(tool);
         if (!def) return { erreur: 'Outil inconnu : ' + tool };
         if (def.sensitive) {
-          pending = { name: tool, args, label: label(tool, args), armed: false, heard: '' };
+          pending = { name: tool, args, label: label(tool, args), spoke: false, armed: false, heard: '' };
           return { statut: 'confirmation_requise', action: pending.label, consigne: 'Demande à l’utilisateur de confirmer oralement cette action, puis attends sa réponse avant d’appeler confirmer_action ou annuler_action.' };
         }
         return { resultat: await execute(tool, args) };

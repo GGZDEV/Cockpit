@@ -412,3 +412,38 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col.is-rows{overflow:hidden}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-rows{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-col-head{position:sticky;top:0;z-index:1}
+
+/* =====================================================================================
+   CO-59 : plus d'en-tête sur la grille (hors Projets) ; les modules prennent toute la page,
+   le rail pleine hauteur porte le logo en haut et plein écran · personnaliser en bas.
+   ===================================================================================== */
+.rail>.rail-push{display:none}
+[data-design="home"]:not([data-profile="phone"]) .native-home-panel.is-headless>.edit-hint{margin:0}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) #app:has(>.rail.has-tools){padding:18px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) #app:has(>.rail.has-tools){gap:12px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools{align-self:stretch;padding:12px 0 14px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.cockpit-rail-brand{position:static;flex:none;width:44px;height:44px;margin:0 0 6px;padding-bottom:14px;box-sizing:content-box;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:center}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.cockpit-rail-brand>svg{width:30px;height:30px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-push{display:block;flex:1 1 0;min-height:8px}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-tool+.rail-sep,
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-spacer{display:none}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools .rail-tool.is-on{color:var(--accent)}
+@media (max-width:860px),(max-height:620px){
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) #app:has(>.rail.has-tools){padding:12px 12px 104px}
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools{align-self:auto;padding:0 10px}
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.cockpit-rail-brand{display:none}
+  [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-push{flex:none;width:1px;height:28px;min-height:0;margin:0 4px;background:#26262b}
+}
+
+/* Module Heure et date : jour et semaine en libellé, grande heure à l'accent, secondes à côté, soleil en pied. */
+.clock-mod{display:flex;flex-direction:column;height:100%;min-height:0}
+.clock-mod .mod-head h2::first-letter{text-transform:uppercase}
+.clock-mod .cm-main{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+.clock-mod .cm-time{display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums;line-height:1}
+.clock-mod .cm-hm{font-size:clamp(40px,calc(var(--h,2) * 34px),88px);font-weight:700;letter-spacing:-.01em;color:var(--text-strong,#fff)}
+.clock-mod .cm-hm .clock-sep{color:var(--accent,#30d158)}
+.clock-mod .cm-sec{font-size:clamp(16px,calc(var(--h,2) * 11px),28px);font-weight:700;color:var(--accent,#30d158)}
+.clock-mod .cm-date{margin:8px 0 0;font-size:clamp(15px,calc(var(--h,2) * 8px),20px);color:var(--text-soft,#c9c9ce)}
+.clock-mod .cm-sun{margin:0;font-size:12px;color:var(--text-dim,#8f8f97)}
+body .mod.type-clock.card.mod{background:linear-gradient(160deg,color-mix(in srgb,var(--accent,#30d158) 9%,transparent),transparent 70%),var(--card,#131315)}
+body .mod.type-clock.card.mod{border-color:color-mix(in srgb,var(--accent,#30d158) 22%,var(--border,#232327))}

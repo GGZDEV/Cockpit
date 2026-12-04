@@ -4,8 +4,9 @@ import { proxmoxModel } from './proxmox.js';
 import { feedmeComponent } from './feedme-components.js';
 import { roomModel, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { esc, icon, num, safeUrl, spark } from './core.js';
+import { clockModuleHTML } from './home-display.js';
 
-const labels = { 'ha-todos':'Courses', 'feedme-weather':'Météo par ville', temperature:'Température', 'ha-media':'Spotify / musique', system: 'Système', quotas: 'Quotas IA', spotify: 'Spotify', radio: 'Radio', rss: 'Flux RSS', weather: 'Météo', rooms: 'Pièces', todos: 'Courses', notes: 'Notes', calendar: 'Agenda', agents: 'Agents', lights: 'Éclairage', climate: 'Thermostat', energy: 'Énergie', scenes: 'Scènes', sensors: 'Capteurs', server: 'Serveur Proxmox', updates: 'Mises à jour', boards: 'Boards', transit: 'Départs RER', cameras: 'Caméra', devices: 'Appareils', automations: 'Automatisations', guests: 'VM et conteneurs' };
+const labels = { clock: 'Heure', 'ha-todos':'Courses', 'feedme-weather':'Météo par ville', temperature:'Température', 'ha-media':'Spotify / musique', system: 'Système', quotas: 'Quotas IA', spotify: 'Spotify', radio: 'Radio', rss: 'Flux RSS', weather: 'Météo', rooms: 'Pièces', todos: 'Courses', notes: 'Notes', calendar: 'Agenda', agents: 'Agents', lights: 'Éclairage', climate: 'Thermostat', energy: 'Énergie', scenes: 'Scènes', sensors: 'Capteurs', server: 'Serveur Proxmox', updates: 'Mises à jour', boards: 'Boards', transit: 'Départs RER', cameras: 'Caméra', devices: 'Appareils', automations: 'Automatisations', guests: 'VM et conteneurs' };
 export const nativeTitle = type => labels[type] || type;
 const name = st => st.attributes.friendly_name || st.entity_id;
 const duration = ms => `${Math.floor((ms || 0) / 60000)}:${String(Math.floor((ms || 0) / 1000) % 60).padStart(2, '0')}`;
@@ -198,6 +199,7 @@ export function nativeContent(c, fallback) {
     const m={id:c.widget.id,title:c.widget.title || 'Spotify',w:c.widget.width || (c.widget.size === 'wide' ? 2 : 1),h:c.widget.height || 2,options:c.widget.options || {}};
     return HD.Modules.types.media.render(m,list,homeContext(c));
   }
+  if (type === 'clock') return clockModuleHTML(new Date(), c.sources.states('sun')[0]);
   const component=feedmeComponent(c); if (component) return component;
   if (type === 'ha-todos') {
     const state=selected(c,c.sources.states('todo'))[0]; if (!state) return head('Courses')+`<div class="mod-empty"><p>Choisissez une liste Home Assistant.</p><button class="btn-glass" data-act="mod-config">Choisir une liste</button></div>`;

@@ -130,3 +130,13 @@ test('the weather card lists every upcoming day and clips the ones that do not f
   assert.match(css, /\.wh-days \{[^}]*flex-wrap: wrap;[^}]*overflow: hidden;/);
   assert.match(css, /@media \(max-width: 860px\), \(max-height: 620px\) \{ \.wh-day\.is-extra \{ display: none; \} \}/, 'les cartes à hauteur naturelle gardent leur nombre de jours');
 });
+
+test('the weather tile follows the « Tuile météo » mockup (CO-60)', () => {
+  const js = read('native-renderers.js'), css = read('design/home.css');
+  assert.match(js, /'Mis à jour ' \+ hhmm/);
+  assert.match(js, /chip\(IC\.wind, 'Vent', wind\) \+ chip\(IC\.drop, 'Humidité', hum\) \+ chip\([^)]*'Pluie', rain\)/);
+  assert.match(js, /Ressenti \$\{n0\(feels\)\}/);
+  assert.match(js, /'Maint\.'/);
+  assert.match(css, /\.wh-track em \{/, 'la température actuelle est marquée sur la barre du jour');
+  assert.doesNotMatch(js.slice(js.indexOf('function homeWeather'), js.indexOf('function homeRooms')), /class="wx-(range|lo|temp)"/, 'pas de collision avec les classes .wx-* existantes');
+});

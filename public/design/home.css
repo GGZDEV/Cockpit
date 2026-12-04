@@ -795,22 +795,47 @@ span.h2 { font-size: 15px; font-weight: 600; }
 .wh-list b { font-weight: 600; font-variant-numeric: tabular-nums; }
 /* As many days as the card has room for: rows that don't fit wrap into a second column, clipped out of view. */
 .wh-days { flex: 1; min-height: 0; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; overflow: hidden; font-size: 14px; }
-.wh-day { flex: 1 0 auto; width: 100%; display: grid; grid-template-columns: 52px 30px minmax(0, 1fr) 30px; align-items: center; column-gap: 12px; min-height: 26px; max-height: 40px; }
-.wh-days.is-narrow .wh-day { grid-template-columns: 40px 26px minmax(0, 1fr) 26px; column-gap: 8px; }
+.wh-day { flex: 1 0 auto; width: 100%; display: grid; grid-template-columns: 52px 26px 40px minmax(0, 1fr) 40px; align-items: center; column-gap: 12px; min-height: 26px; max-height: 40px; }
+.wh-days.is-narrow .wh-day { grid-template-columns: 38px 22px 30px minmax(0, 1fr) 30px; column-gap: 8px; }
+.wh-days.is-narrow .wh-day .wx-ic svg { width: 18px; height: 18px; }
 .wh-day > span:first-child { font-weight: 500; }
 .wh-day .wh-num { text-align: right; }
 .wh-day b { font-weight: 600; }
 .wh-track { position: relative; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.22); }
-.wh-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--sky), var(--accent)); }
-.wh-big-now { display: flex; align-items: center; gap: 14px; flex: none; min-width: 0; }
-.wh-desc { gap: 3px; margin-left: 6px; }
-.wh-desc .wh-cond { font-size: 15px; }
-.wh-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; flex: none; }
-.wh-stats.is-inline { display: flex; margin-left: auto; }
-.wh-stat { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--well); }
-.wh-stat svg { flex: none; }
-.wh-stat .muted { font-size: 12px; }
-.wh-stat b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wh-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--fg); }
+/* Grande tuile (maquette « Tuile météo », CO-60) : en-tête, bloc principal, trois pastilles, heures, jours. */
+.wt-head { align-items: center; }
+.wt-upd { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--fg-muted); white-space: nowrap; }
+.wt-ic { display: inline-flex; flex: none; }
+.wt-main { display: flex; align-items: center; gap: 22px; flex: none; min-width: 0; }
+.wt-temp { font-size: clamp(56px, 22cqi, 104px); font-weight: 700; line-height: 0.9; letter-spacing: -0.02em; }
+.wt-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-left: auto; min-width: 0; text-align: right; }
+.wt-side .wh-cond { font-size: clamp(17px, 4cqi, 24px); font-weight: 600; }
+.wt-range { display: flex; gap: 14px; font-size: 18px; font-weight: 600; }
+.wt-lo, .wt-cold { color: var(--wx-cold, #8db7ff) !important; }
+.wt-feels { font-size: 14px; font-weight: 500; }
+.wt-chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; flex: none; }
+.wt-chip { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: 8px; background: var(--well); }
+.wt-chip svg { flex: none; color: var(--fg-muted); }
+.wt-chip .muted { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wt-chip b { margin-left: auto; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.wh-hours.is-boxed .wh-hr + .wh-hr { border-left: 1px solid var(--hairline, rgba(255, 255, 255, 0.10)); }
+.wh-hr.is-now .muted { color: var(--fg); }
+.wh-hr .wt-ic { color: var(--text-soft, rgba(255, 255, 255, 0.85)); }
+.wh-day .wt-ic { color: var(--text-soft, rgba(255, 255, 255, 0.85)); }
+.wh-day + .wh-day { border-top: 1px solid var(--divider, rgba(255, 255, 255, 0.06)); }
+.wh-dname { font-weight: 600; color: var(--text-soft, var(--fg)); }
+.wh-day.is-today .wh-dname { color: var(--fg); }
+.wh-track em { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; box-sizing: border-box; background: var(--card, #1b1b1e); border: 2px solid var(--fg); }
+.wh-track i.wt-cold { background: linear-gradient(90deg, var(--wx-cold, #8db7ff), var(--fg)); }
+/* Tuile étroite (1 colonne) : même maquette, tailles portées par la largeur du conteneur ; libellés des pastilles masqués faute de place. */
+.wt-main .wt-ic svg { width: clamp(44px, 15cqi, 72px); height: clamp(44px, 15cqi, 72px); }
+@container (max-width: 460px) {
+  .wt-main { gap: 14px; }
+  .wt-chips:has(> :nth-child(3)) .wt-chip { justify-content: center; gap: 8px; padding: 9px 8px; }
+  .wt-chips:has(> :nth-child(3)) .wt-chip .muted { display: none; }
+  .wt-chips:has(> :nth-child(3)) .wt-chip b { margin-left: 0; }
+}
 
 /* Short cards (small tablets): tighter spacing so the forecast still fits. */
 /* (Not on phones: there cards take their natural height, which size containment would hide.) */
@@ -829,6 +854,10 @@ span.h2 { font-size: 15px; font-weight: 600; }
   .wh-hr svg { width: 18px; height: 18px; }
   .wh-day { min-height: 24px; }
   .hero-weather.wxv-narrow, .hero-weather.wxv-big { gap: 14px; }
+  .wt-main .wt-ic svg { width: 44px; height: 44px; }
+  .wt-temp { font-size: 56px; }
+  .wt-feels { display: none; }
+  .wt-chip { padding: 7px 10px; }
 }
 /* Same tightening when the app measures the forecast running past the card (big system font, odd screens). */
 .hero-weather.is-tight .wh-center { flex-direction: row; flex-wrap: nowrap; justify-content: center; column-gap: 10px; }

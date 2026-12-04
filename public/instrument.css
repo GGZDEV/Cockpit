@@ -150,22 +150,37 @@ body[data-theme="instrument"] .mod-head{align-items:center;min-height:16px}
 body[data-theme="instrument"] .mod-head .muted.small{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
 
 /* ---------- Météo ---------- */
-body[data-theme="instrument"] .hero-weather{gap:14px}
-body[data-theme="instrument"] .wh-big-now{gap:16px;align-items:center}
-body[data-theme="instrument"] .wh-temp{font-family:var(--num)!important;font-weight:600;font-size:60px!important;line-height:.9;letter-spacing:0}
-body[data-theme="instrument"] .wh-cond{font-size:16px;font-weight:600}
-body[data-theme="instrument"] .wh-desc .muted{font-size:14px;color:var(--text-dim)}
-body[data-theme="instrument"] .wh-hours.is-boxed{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;padding:0;background:none;box-shadow:none;border:0}
-body[data-theme="instrument"] .wh-hours.is-boxed .wh-hr{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;border-radius:6px;background:var(--surface-2);box-shadow:none}
+body[data-theme="instrument"] .hero-weather{gap:18px;--wx-cold:#8db7ff}
+body[data-theme="instrument"] .wt-temp{font-family:var(--num)!important;font-weight:700;line-height:.9;letter-spacing:-.02em}
+body[data-theme="instrument"] .wh-tiny .wh-temp,body[data-theme="instrument"] .wh-strip .wh-temp{font-family:var(--num)!important;font-weight:700;line-height:.9}
+body[data-theme="instrument"] .wh-cond{font-size:16px;font-weight:600;color:var(--text-strong)}
+body[data-theme="instrument"] .wt-side .wh-cond{font-size:clamp(17px,4cqi,24px)}
+body[data-theme="instrument"] .wt-range{font-family:var(--font);font-size:18px;font-weight:600}
+body[data-theme="instrument"] .wt-upd,body[data-theme="instrument"] .wt-feels{color:var(--text-dim)}
+body[data-theme="instrument"] .wt-chip{background:#232327;border-radius:8px}
+body[data-theme="instrument"] .wt-chip .muted{color:var(--text-dim)}
+body[data-theme="instrument"] .wt-chip b{font-family:var(--font);font-size:15px;font-weight:600;color:var(--text-strong)}
+body[data-theme="instrument"] .wh-hours.is-boxed{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;padding:12px 0;border-radius:8px;background:#232327;box-shadow:none;border:0}
+body[data-theme="instrument"] .wh-hours.is-boxed .wh-hr{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;background:none;box-shadow:none}
+body[data-theme="instrument"] .wh-hours.is-boxed .wh-hr+.wh-hr{border-left:1px solid #303036}
 body[data-theme="instrument"] .wh-hr .muted{font-size:13px;font-weight:500;color:var(--text-dim)}
-body[data-theme="instrument"] .wh-hr b{font-family:var(--num);font-weight:600;font-size:22px;line-height:1}
-body[data-theme="instrument"] .wh-days{gap:9px}
-body[data-theme="instrument"] .wh-day{display:grid;grid-template-columns:38px 26px minmax(0,1fr) 26px;align-items:center;gap:12px;font-size:14px;padding:0;background:none}
-body[data-theme="instrument"] .wh-day>span:first-child{font-weight:600;color:var(--text-strong)}
-body[data-theme="instrument"] .wh-num{font-family:var(--num);font-weight:600;font-size:16px}
-body[data-theme="instrument"] .wh-day b.wh-num{text-align:right}
-body[data-theme="instrument"] .wh-track{height:3px;border-radius:0;background:var(--border)}
-body[data-theme="instrument"] .wh-track i{height:3px;border-radius:0;background:var(--text-strong)}
+body[data-theme="instrument"] .wh-hr.is-now .muted{color:var(--text-strong)}
+body[data-theme="instrument"] .wh-hr .wt-ic,body[data-theme="instrument"] .wh-day .wt-ic{color:#d6d6db}
+body[data-theme="instrument"] .wh-hr b{font-family:var(--font);font-weight:600;font-size:20px;line-height:1}
+body[data-theme="instrument"] .wh-days{gap:0}
+body[data-theme="instrument"] .wh-day{display:grid;grid-template-columns:56px 26px 44px minmax(0,1fr) 44px;align-items:center;column-gap:12px;font-size:16px;padding:0;background:none}
+body[data-theme="instrument"] .wh-days.is-narrow .wh-day{grid-template-columns:46px 22px 36px minmax(0,1fr) 36px;column-gap:10px;font-size:15px}
+body[data-theme="instrument"] .wh-day+.wh-day{border-top:1px solid #26262b}
+body[data-theme="instrument"] .wh-dname{font-weight:600;color:#c9c9cf}
+body[data-theme="instrument"] .wh-day.is-today .wh-dname{color:var(--text-strong)}
+body[data-theme="instrument"] .wh-num{font-family:var(--font);font-weight:600;font-size:18px}
+body[data-theme="instrument"] .wh-days.is-narrow .wh-num{font-size:17px}
+body[data-theme="instrument"] .wh-day .muted.wh-num{color:#b4b4bb;text-align:right}
+body[data-theme="instrument"] .wh-day b.wh-num{font-weight:700;color:var(--text-strong)}
+body[data-theme="instrument"] .wh-track{height:6px;border-radius:3px;background:#2c2c31}
+body[data-theme="instrument"] .wh-track i{border-radius:3px;background:#f2f2f2}
+body[data-theme="instrument"] .wh-track i.wt-cold{background:linear-gradient(90deg,var(--wx-cold),#f2f2f2)}
+body[data-theme="instrument"] .wh-track em{background:var(--card);border-color:#f2f2f2}
 
 /* ---------- Agenda : semaine en bandeau bordé, jour courant souligné à l'accent ---------- */
 body[data-theme="instrument"] .ag-week{gap:0;border:1px solid var(--border);border-radius:6px;overflow:hidden}
@@ -364,12 +379,6 @@ body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"]:checke
 [data-theme="instrument"][data-design="home"] .hz-center>.ht-h-date{order:-1}
 /* Note : texte courant, jamais en libellé. */
 body[data-theme="instrument"] textarea.note{text-transform:none!important;letter-spacing:0!important;font:400 15px/1.55 var(--font)!important;color:var(--text-soft);background:transparent!important;border-radius:0;padding:0!important}
-/* Météo étroite : icône, température et condition sur une ligne, alignées à gauche. */
-body[data-theme="instrument"] .wh-center{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-rows:auto;column-gap:16px;row-gap:2px;align-items:center;justify-items:start;text-align:left}
-body[data-theme="instrument"] .wh-center>.wh-now{grid-row:span 2;display:flex;align-items:center;gap:16px}
-body[data-theme="instrument"] .wh-center>.wh-cond{align-self:end}
-body[data-theme="instrument"] .wh-center>.muted{align-self:start;font-size:14px}
-body[data-theme="instrument"] .hero-weather .mod-head .muted.small{display:none}
 /* Média (Spotify via Home Assistant) : pochette carrée à gauche, titre à droite, progression fine, commandes carrées. */
 body[data-theme="instrument"] .ml-vert .ml-body{display:grid;grid-template-columns:132px minmax(0,1fr);column-gap:18px;row-gap:14px;align-items:center;align-content:center}
 body[data-theme="instrument"] .ml-vert .ml-body>:not(.ml-art-box):not(.media-text):not(.media-meta){grid-column:1/-1}

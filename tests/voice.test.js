@@ -111,3 +111,12 @@ test('client tools: Home Assistant missing gives a clear message', async () => {
   const runner = createToolRunner({ sources: { status: { ha: 'offline' } }, radio: {}, tools: [{ name: 'meteo', where: 'client' }] });
   assert.match((await runner.run('meteo')).erreur, /Home Assistant n’est pas connecté/);
 });
+
+test('the microphone keeps streaming after its first packet (transferred buffers are detached)', () => {
+  const worklet = fs.readFileSync(path.join(__dirname, '..', 'public', 'voice', 'mic-worklet.js'), 'utf8');
+  assert.match(worklet, /this\.size = Math\.round\(this\.rate \* 0\.04\)/);
+  assert.match(worklet, /this\.n === this\.size/);
+  assert.match(worklet, /this\.out = new Int16Array\(this\.size\)/);
+  assert.doesNotMatch(worklet, /new Int16Array\(this\.out\.length\)/, 'après transfert, this.out.length vaut 0');
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'voice', 'voice.js'), 'utf8'), /Number\.isFinite\(level\)/, 'la bulle ne disparaît pas sur un niveau invalide');
+});

@@ -4,7 +4,7 @@ class MicCapture extends AudioWorkletProcessor {
     super();
     this.rate = options.processorOptions?.rate || 16000;
     this.step = sampleRate / this.rate; this.pos = 0;
-    this.out = new Int16Array(Math.round(this.rate * 0.04)); this.n = 0; this.energy = 0;
+    this.size = Math.round(this.rate * 0.04); this.out = new Int16Array(this.size); this.n = 0; this.energy = 0;
   }
   process(inputs) {
     const input = inputs[0]?.[0];
@@ -14,9 +14,10 @@ class MicCapture extends AudioWorkletProcessor {
       const i = Math.floor(this.pos), f = this.pos - i, v = input[i] * (1 - f) + input[i + 1] * f;
       this.energy += v * v;
       this.out[this.n++] = Math.max(-1, Math.min(1, v)) * 0x7fff;
-      if (this.n === this.out.length) {
+      if (this.n === this.size) {
+        // Le tampon est transféré (détaché) : le suivant reprend la taille mémorisée, pas this.out.length (devenu 0).
         this.port.postMessage({ pcm: this.out.buffer, level: Math.sqrt(this.energy / this.n) }, [this.out.buffer]);
-        this.out = new Int16Array(this.out.length); this.n = 0; this.energy = 0;
+        this.out = new Int16Array(this.size); this.n = 0; this.energy = 0;
       }
       this.pos += this.step;
     }

@@ -66,7 +66,7 @@ export function attachVoice({ sources, toast = () => {} }) {
       if (audio.speaking()) { if (state !== 'speaking') setState('speaking'); }
       else if (['speaking', 'listening', 'muted', 'text', 'thinking'].includes(state)) { const next = awaiting ? 'thinking' : idle(); if (state !== next) setState(next); }
       const level = state === 'speaking' ? out * 4 : state === 'listening' ? mic * 6 : 0;
-      orb.style.setProperty('--level', Math.min(1, level).toFixed(3));
+      orb.style.setProperty('--level', (Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0).toFixed(3));
     }
 
     async function start() {

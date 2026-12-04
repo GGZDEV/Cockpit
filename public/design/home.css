@@ -1138,6 +1138,17 @@ body[data-profile="phone"] .trn.is-compact:nth-child(n+4) { display: none; }
 .mp-bar i { position: absolute; left: 0; top: 0; bottom: 0; display: block; border-radius: 2px; background: var(--mp); transition: width 1s linear; }
 .mp-bar i::after { content: ""; position: absolute; right: -6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--fg); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
 .media-progress.is-bare .mp-bar i::after { display: none; }
+.mp-bar.is-seekable { cursor: pointer; }
+.mp-bar.is-seekable:hover, .mp-bar.is-seekable:focus-within { height: 6px; margin: -1px 0; }
+.mp-bar.is-seekable:active i { transition: none; }
+.mp-seek { position: absolute; left: 0; right: 0; top: 50%; width: 100%; height: 22px; margin: -11px 0 0; padding: 0; opacity: 0; cursor: pointer; }
+.mp-bar.is-seekable:focus-within { outline: 2px solid var(--mp); outline-offset: 4px; }
+.media-meta { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.media-meta .media-text { flex: 1; }
+.media-ic.media-like { flex: none; width: 32px; height: 32px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px currentColor; }
+.media-ic.media-like.is-on { color: var(--ink); background: var(--mp); box-shadow: none; }
+.media-ic.media-like.is-on:hover { color: var(--ink); background: var(--mp); filter: brightness(1.1); }
+.media-vol .media-ic.media-mute { width: 32px; height: 32px; border-radius: 8px; }
 .mp-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .mp-time { flex: none; font-size: 12px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .t-media .mod-head h2 { flex-shrink: 0; max-width: 100%; }

@@ -857,6 +857,9 @@ window.HD = window.HD || {};
   }
 
   // ---------- Music (Spotify through Home Assistant, or any media player) ----------
+  const SEEK = 2; // MediaPlayerEntityFeature.SEEK
+  // Spotify track id from the HA attributes (spotify:track:… or an open.spotify.com link), used for the like button.
+  const spotifyTrackId = (a) => (String(a.media_content_id || '').match(/(?:spotify:track:|open\.spotify\.com\/track\/)([A-Za-z0-9]{22})/) || [])[1] || '';
   const isSpotify = (s) => /spotify/.test(s.entity_id) || /spotify/i.test(String(s.attributes.app_name || ''));
   const mmss = (sec) => { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
   // Current position in seconds: HA only sends it on changes, so extrapolate while playing.
@@ -893,7 +896,11 @@ window.HD = window.HD || {};
     const compact = w === 2 && h === 2;
     const horizontal = h >= 2 && w >= 3 && h <= w - 1;
     const vertical = !tiny && !strip && !compact && !horizontal;
-    const extras = horizontal || (vertical && h >= 3); // shuffle / repeat / volume
+    // Like Spotify's own mini player: shuffle / repeat and the volume stay reachable as soon as there is room for them.
+    const extras = horizontal || vertical || compact;
+    const trackId = spotifyTrackId(a); // the content id itself proves it is a Spotify track
+    const liked = trackId && c.spotifySaved ? c.spotifySaved(trackId) : undefined;
+    const like = trackId ? `<button class="media-ic media-like${liked ? ' is-on' : ''}" data-act="media-like" data-arg="${esc(trackId)}" data-key="${k('like')}" aria-pressed="${liked ? 'true' : 'false'}" aria-label="${liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés'}" title="${liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés'}" ${off ? 'disabled' : ''}>${icon(liked ? IC.check : IC.plus, 18, 2.2)}</button>` : '';
     const play = (size) => `<button class="media-play" data-act="media-cmd" data-arg="play_pause" data-key="${k('play_pause')}" aria-label="${playing ? 'Pause' : 'Lecture'}" title="${playing ? 'Pause' : 'Lecture'}" ${off ? 'disabled' : ''} style="--s: ${size}px">${icon(playing ? IC.pause : IC.play, Math.round(size * 0.4), 2.2)}</button>`;
     const ctrls = (size) => `<div class="media-ctrls">
         ${extras ? btn('shuffle', IC.shuffle, a.shuffle ? 'Lecture aléatoire activée' : 'Lecture aléatoire', a.shuffle ? ' is-on' : '') : ''}
@@ -903,10 +910,14 @@ window.HD = window.HD || {};
     const vol = a.volume_level != null ? Math.round(Number(a.volume_level) * 100) : null;
     const img = art ? `<img src="${esc(art)}" alt="" loading="lazy">` : '';
     const cover = (style, ic) => `<div class="media-art"${style ? ` style="${style}"` : ''} role="img" aria-label="Pochette">${img || icon(IC.music, ic || 28, 1.6)}</div>`;
-    const text = (cls = '') => `<div class="media-text${cls}"><span class="media-title">${esc(what)}</span>${who ? `<span class="media-who">${esc(who)}</span>` : ''}</div>`;
+    const textOnly = (cls = '') => `<div class="media-text${cls}"><span class="media-title">${esc(what)}</span>${who ? `<span class="media-who">${esc(who)}</span>` : ''}</div>`;
+    const text = (cls = '') => like ? `<div class="media-meta">${textOnly(cls)}${like}</div>` : textOnly(cls);
     const pct = dur ? Math.min(100, (pos / dur) * 100).toFixed(2) : 0;
     const posAttrs = `data-media-pos data-pos="${pos}" data-at="${Date.now()}" data-dur="${dur || 1}" data-playing="${playing && dur ? 1 : 0}"`;
-    const bar = `<span class="mp-bar"><i style="width: ${pct}%"></i></span>`;
+    // The bar stays the visual; an invisible range on top of it lets you click or drag to seek (and use the arrow keys).
+    const seekable = dur && !off && (Number(a.supported_features) & SEEK || spotify || trackId);
+    const seek = seekable ? `<input class="mp-seek" type="range" min="0" max="${Math.round(dur)}" step="1" value="${Math.round(pos)}" data-act="media-seek" data-key="${k('seek')}" aria-label="Position dans le morceau" aria-valuetext="${mmss(pos)} sur ${mmss(dur)}">` : '';
+    const bar = `<span class="mp-bar${seekable ? ' is-seekable' : ''}"><i style="width: ${pct}%"></i>${seek}</span>`;
     const progress = `<div class="media-progress${dur ? '' : ' is-empty'}" ${posAttrs}>${bar}
       <span class="mp-times"><span data-cur>${dur ? mmss(pos) : '0:00'}</span><span>${dur ? mmss(dur) : '0:00'}</span></span></div>`;
     const progressInline = `<div class="media-progress is-inline${dur ? '' : ' is-empty'}" ${posAttrs}><span class="mp-time" data-cur>${dur ? mmss(pos) : '0:00'}</span>${bar}<span class="mp-time">${dur ? mmss(dur) : '0:00'}</span></div>`;
@@ -923,7 +934,7 @@ window.HD = window.HD || {};
     const deviceIc = picker(icon(IC.tv, 18, 1.8), 'media-ic');
     const browse = `<button class="media-ic" data-act="media-browse" data-arg="${esc(st.entity_id)}" data-key="${k('browse')}" ${off ? 'disabled' : ''} aria-label="${spotify ? 'Playlists' : 'Bibliothèque'}" title="${spotify ? 'Playlists' : 'Bibliothèque'}">${icon(IC.list, 18, 1.8)}</button>`;
     const volRow = (withBrowse) => vol != null
-      ? `<div class="media-vol">${icon(IC.volume || 'M11 5 6 9H3v6h3l5 4z M15.5 8.5a5 5 0 0 1 0 7', 18, 1.8)}<input class="thin-range" type="range" min="0" max="100" value="${vol}" style="--v: ${vol}%" data-act="media-vol" data-key="${k('vol')}" aria-label="Volume" ${off ? 'disabled' : ''}>${withBrowse ? browse : ''}</div>`
+      ? `<div class="media-vol"><button class="media-ic media-mute" data-act="media-mute" data-key="${k('mute')}" aria-label="${vol ? 'Couper le son' : 'Rétablir le son'}" title="${vol ? 'Couper le son' : 'Rétablir le son'}" ${off ? 'disabled' : ''}>${icon(vol ? IC.volume : IC.mute, 18, 1.8)}</button><input class="thin-range" type="range" min="0" max="100" value="${vol}" style="--v: ${vol}%" data-act="media-vol" data-key="${k('vol')}" aria-label="Volume" ${off ? 'disabled' : ''}>${withBrowse ? browse : ''}</div>`
       : (withBrowse ? `<div class="media-vol is-end">${browse}</div>` : '');
     const headHtml = `<div class="mod-head"><h2>${esc(m.title || 'Lecture en cours')}</h2>${device}</div>`;
     const cls = `media-layout${spotify ? ' is-spotify' : ''}`;
@@ -939,14 +950,14 @@ window.HD = window.HD || {};
     }
     if (compact) {
       return `<div class="${cls} ml-compact">${headHtml}<div class="ml-now">${cover('', 32)}${text()}</div>${progress}
-        <div class="ml-ctrl-row is-spread">${deviceIc}${ctrls(52)}${browse}</div></div>`;
+        <div class="ml-ctrl-row is-spread">${deviceIc}${ctrls(52)}${browse}</div>${volRow(false)}</div>`;
     }
     if (horizontal) {
       return `<div class="${cls} ml-horiz">${headHtml}<div class="ml-body">${cover('', 48)}<div class="ml-col">
         ${text(' is-big')}${progress}<div class="ml-ctrl-row">${ctrls(56)}</div>${volRow(true)}</div></div></div>`;
     }
     return `<div class="${cls} ml-vert${w === 1 ? ' is-narrow' : ''}">${headHtml}<div class="ml-body">
-      <div class="ml-art-box">${cover('', 48)}</div>${text(' is-center')}${progress}${ctrls(56)}${extras ? volRow(true) : ''}</div></div>`;
+      <div class="ml-art-box">${cover('', 48)}</div>${text(' is-center')}${progress}${ctrls(56)}${volRow(true)}</div></div>`;
   }
 
   // ---------- Home Assistant updates (update.* entities: core, OS, add-ons, HACS, devices) ----------
@@ -1119,5 +1130,5 @@ window.HD = window.HD || {};
     return svg(`<path stroke="#FFFFFF" d="${wxIcon(cond)}"></path>`);
   }
 
-  HD.Modules = { types: T, lightState, TONES, ACCENTS, ZONES, tempThresholds, tempZone, tempColorsOn, wxIcon, wxArt, dayLabel, dailyItems, whenLabel, dayTitle, transitDirections, calEvents, calBody, calDays, calPages, calFetchDays, camName, CAL_VIEWS, isTraffic, agendaEvents, departures, LINES, mediaPos, mmss, isSpotify, updateInfo };
+  HD.Modules = { types: T, lightState, TONES, ACCENTS, ZONES, tempThresholds, tempZone, tempColorsOn, wxIcon, wxArt, dayLabel, dailyItems, whenLabel, dayTitle, transitDirections, calEvents, calBody, calDays, calPages, calFetchDays, camName, CAL_VIEWS, isTraffic, agendaEvents, departures, LINES, mediaPos, mmss, isSpotify, spotifyTrackId, updateInfo };
 })();

@@ -1,0 +1,57 @@
+/* CO-56 : assistant écrit et vocal — reprend les variables du thème actif (accent, fonds, bordures). */
+.voice-fab{position:fixed;z-index:900;right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:1px solid var(--border-strong,var(--border,#2a2a2d));background:var(--card,#141415);color:var(--accent,#3dd68c);display:grid;place-items:center;cursor:pointer;box-shadow:0 8px 28px rgba(0,0,0,.35);transition:transform .15s ease,background .15s ease}
+.voice-fab:hover{transform:scale(1.06);background:var(--card-hover,var(--surface-2,#1a1a1c))}
+.voice-fab:focus-visible,.voice-icon-btn:focus-visible{outline:2px solid var(--accent,#3dd68c);outline-offset:2px}
+.voice-fab svg,.voice-icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.voice-open .voice-fab{display:none}
+body.voice-open{overflow:hidden}
+
+.voice-overlay{position:fixed;inset:0;z-index:1000;display:grid;grid-template-rows:auto minmax(200px,1fr) auto minmax(0,32vh) auto;background:var(--bg,#0c0c0d);color:var(--text,#ededed);font-family:var(--font,system-ui,sans-serif);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);animation:voice-in .18s ease}
+@keyframes voice-in{from{opacity:0}to{opacity:1}}
+.voice-top{display:flex;align-items:center;gap:12px;padding:14px 18px}
+.voice-title{font-weight:600;color:var(--text-strong,var(--text,#f4f4f5))}
+.voice-status{flex:1;color:var(--text-dim,#9a9a9f);font-size:13px;font-family:var(--mono,ui-monospace,monospace)}
+.voice-icon-btn{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--border,#1f1f21);background:var(--surface-1,var(--card,#151516));color:var(--text,#ededed);display:grid;place-items:center;cursor:pointer}
+.voice-icon-btn:hover{background:var(--surface-2,#1a1a1c)}
+.voice-mic[aria-pressed=false]{color:var(--danger,#ff5a5f)}
+.voice-send{background:var(--accent,#3dd68c);color:var(--primary-ink,#0c0c0d);border-color:transparent}
+
+.voice-stage{display:grid;place-items:center;align-content:center;gap:18px;padding:12px;min-height:0}
+.voice-orb{--level:0;--size:min(46vw,46vh,220px);position:relative;width:var(--size);height:var(--size)}
+.voice-orb-core,.voice-orb-ring{position:absolute;inset:0;border-radius:50%}
+.voice-orb-core{background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--accent,#3dd68c) 35%,#fff) 0%,var(--accent,#3dd68c) 45%,color-mix(in srgb,var(--accent,#3dd68c) 45%,#000) 100%);box-shadow:0 0 calc(30px + 60px * var(--level)) color-mix(in srgb,var(--accent,#3dd68c) 55%,transparent);transform:scale(calc(.82 + .3 * var(--level)));transition:transform .08s linear,filter .3s ease,opacity .3s ease}
+.voice-orb-ring{border:2px solid color-mix(in srgb,var(--accent,#3dd68c) 45%,transparent);opacity:0;transform:scale(.9)}
+.voice-orb[data-state=connecting] .voice-orb-core{opacity:.45;animation:voice-breathe 1.6s ease-in-out infinite}
+.voice-orb[data-state=listening] .voice-orb-ring{opacity:.6;animation:voice-ripple 2.4s ease-out infinite}
+.voice-orb[data-state=thinking] .voice-orb-core{animation:voice-think 1.1s ease-in-out infinite;filter:saturate(.7) brightness(1.1)}
+.voice-orb[data-state=thinking] .voice-orb-ring{opacity:.9;border-style:dashed;animation:voice-spin 2.2s linear infinite;transform:scale(1.05)}
+.voice-orb[data-state=speaking] .voice-orb-core{filter:brightness(1.12)}
+.voice-orb[data-state=muted] .voice-orb-core,.voice-orb[data-state=text] .voice-orb-core{opacity:.55;filter:grayscale(.6)}
+.voice-orb[data-state=ended] .voice-orb-core,.voice-orb[data-state=error] .voice-orb-core{opacity:.3;filter:grayscale(1)}
+@keyframes voice-breathe{50%{transform:scale(.9)}}
+@keyframes voice-think{50%{transform:scale(.92)}}
+@keyframes voice-ripple{from{transform:scale(.9);opacity:.6}to{transform:scale(1.35);opacity:0}}
+@keyframes voice-spin{to{transform:scale(1.05) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.voice-orb *{animation:none!important;transition:none!important}}
+.voice-hint{margin:0;max-width:34em;text-align:center;color:var(--text-dim,#9a9a9f);font-size:14px;line-height:1.5;min-height:1.5em}
+.voice-hint[data-kind=error]{color:var(--danger,#ff5a5f)}
+.voice-hint[data-kind=warn]{color:var(--warn,#f5b83d)}
+
+.voice-confirm{margin:0 auto 10px;width:min(560px,calc(100% - 32px));padding:14px 16px;border:1px solid var(--warn,#f5b83d);border-radius:14px;background:var(--card,#141415);display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.voice-confirm[hidden]{display:none}
+.voice-confirm p{flex:1 1 220px;margin:0;font-weight:500}
+.voice-confirm div{display:flex;gap:8px}
+
+.voice-log{list-style:none;margin:0 auto;padding:4px 16px;width:min(720px,100%);box-sizing:border-box;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:0}
+.voice-msg{max-width:85%;padding:9px 13px;border-radius:14px;line-height:1.45;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.voice-user{align-self:flex-end;background:var(--surface-2,#1a1a1c);border:1px solid var(--border,#1f1f21)}
+.voice-assistant{align-self:flex-start;background:color-mix(in srgb,var(--accent,#3dd68c) 12%,var(--card,#141415));border:1px solid color-mix(in srgb,var(--accent,#3dd68c) 25%,transparent)}
+.voice-note{align-self:center;font-size:12px;color:var(--text-dim,#9a9a9f);padding:2px 8px}
+
+.voice-input{display:flex;gap:8px;align-items:center;margin:0 auto;width:min(720px,100%);box-sizing:border-box;padding:12px 16px 16px}
+.voice-input input{flex:1;min-width:0;height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--border,#1f1f21);background:var(--field,#101011);color:var(--text,#ededed);font:inherit;font-size:16px}
+.voice-input input:focus{outline:none;border-color:var(--accent,#3dd68c)}
+.voice-mic[hidden]{display:none}
+/* Téléphone : au-dessus de la barre d’onglets du bas ; masqué pendant la conversation d’une tâche (elle a sa propre saisie). */
+body[data-profile="phone"] .voice-fab{bottom:calc(74px + env(safe-area-inset-bottom));width:48px;height:48px}
+body[data-profile="phone"]:has(.pj-root.is-chat) .voice-fab{display:none}

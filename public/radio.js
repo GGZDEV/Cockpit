@@ -138,3 +138,13 @@ if (typeof document !== 'undefined') {
   });
 }
 export const radioState = state;
+// CO-56 : commandes de l'assistant vocal (même lecteur que les modules Radio).
+export const radioControl = {
+  async play(text = '') {
+    let station = state.station;
+    if (text.trim()) station = (await api('stations?limit=10&text=' + encodeURIComponent(text.trim().slice(0, 100)))).stations.find(playable);
+    if (!station) throw new Error(text ? 'Aucune station trouvée pour « ' + text + ' ».' : 'Aucune station récente : précisez laquelle.');
+    play(station); return { station: station.name, pays: station.country || '' };
+  },
+  stop() { stop(); return { arretee: true }; },
+};

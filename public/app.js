@@ -6,7 +6,7 @@ import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
 import { activeRoom, roomModel, roomLayoutKey, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
-import { modules, presets } from './modules.js';
+import { modules, presets, awakeFrames } from './modules.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
 import { createProjectsUI } from './projects.js';
@@ -201,6 +201,20 @@ document.addEventListener('scroll', event => {
   if (Date.now() - lastGesture > 1500 && (settling || iframeFocus)) { el.scrollTop = Number(el.dataset.keptScroll || 0); return; }
   el.dataset.keptScroll = String(el.scrollTop);
 }, true);
+// CO-58 : une iframe intégrée (Excalidraw…) ne se charge qu'une fois sa tuile visible à plus de moitié, styles posés :
+// chargée d'avance, elle prenait le focus au démarrage et l'accueil s'ouvrait sur sa page au lieu de la première.
+const frameWatch = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+  if (document.body.dataset.designReady !== 'true') return;
+  for (const { target, isIntersecting, intersectionRatio } of entries) {
+    if (!isIntersecting || intersectionRatio < .5 || !target.dataset.src) continue;
+    awakeFrames.add(target.dataset.frame); target.src = target.dataset.src; target.removeAttribute('data-src'); frameWatch.unobserve(target);
+  }
+}, { threshold: [0, .5, 1] }) : null;
+function wakeFrames() {
+  const sleeping = $app.querySelectorAll('iframe[data-src]');
+  if (!frameWatch) { sleeping.forEach(f => { awakeFrames.add(f.dataset.frame); f.src = f.dataset.src; f.removeAttribute('data-src'); }); return; }
+  frameWatch.disconnect(); sleeping.forEach(f => frameWatch.observe(f));
+}
 function render(force = false) {
   if (homeEditor?.busy()) { pendingRender = true; return; }
   if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input, .radio-search input')) { pendingRender = true; return; }
@@ -213,13 +227,14 @@ function render(force = false) {
   const link = document.querySelector('#native-design'), href = (home ? 'design/home.css' : 'design/feedme.css') + (window.MB_ASSET_VERSION ? '?v=' + window.MB_ASSET_VERSION : '');
   if (link.getAttribute('href') !== href) {
     document.body.dataset.designReady = 'false'; link.dataset.loading = href;
-    link.onload = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; fitHomeGrid(); };
+    link.onload = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; fitHomeGrid(); wakeFrames(); };
     link.onerror = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; toast('Le style n’a pas pu se charger. Rechargez la page.'); };
     link.href = href;
   } else if (!link.dataset.loading) document.body.dataset.designReady = 'true';
   HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : '' }));
   fitHomeGrid(); alignClock();
   const grid = $app.querySelector('.dashboard'); if (grid) grid.scrollTop = scroll;
+  wakeFrames();
   if (searchFocused) { const input = document.querySelector('#global-search'); if (input) { input.focus(); input.setSelectionRange(caret, caret); } }
 }
 window.addEventListener('resize', fitHomeGrid);

@@ -91,11 +91,13 @@ test('client tools: an action waits for an explicit yes heard after the question
   assert.equal(asked.statut, 'confirmation_requise'); assert.equal(asked.action, 'allumer Salon'); assert.equal(done.length, 0);
   runner.heard('oui allume');                    // phrase d’origine, avant la question : ne compte pas
   assert.ok((await runner.run('confirmer_action')).refuse);
-  runner.turnEnded(); runner.heard('non attends');
+  runner.turnEnded(); runner.heard('oui');      // fin de tour sans question posée : toujours rien
+  assert.ok((await runner.run('confirmer_action')).refuse);
+  runner.assistantSpoke(); runner.turnEnded(); runner.heard('non attends');
   assert.ok((await runner.run('confirmer_action')).refuse); assert.equal(done.length, 0);
   runner.heard(''); runner.turnEnded();
   const fresh = await runner.run('maison_commande', { entites: ['light.salon'], action: 'regler', valeur: 40 });
-  assert.equal(fresh.statut, 'confirmation_requise'); runner.turnEnded(); runner.heard('Oui, vas-y.');
+  assert.equal(fresh.statut, 'confirmation_requise'); runner.assistantSpoke(); runner.turnEnded(); runner.heard('Oui, vas-y.');
   assert.equal((await runner.run('confirmer_action')).execute, 'régler Salon à 40');
   assert.deepEqual(done, [['light', 'turn_on', ['light.salon'], { brightness_pct: 40 }]]);
   assert.ok((await runner.run('confirmer_action')).erreur, 'une confirmation ne sert qu’une fois');

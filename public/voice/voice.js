@@ -94,10 +94,10 @@ export function attachVoice({ sources, toast = () => {} }) {
           micBtn.hidden = !micAvailable; syncMic(); setState(idle());
           if (!micAvailable) input.focus();
         },
-        onAudio(buffer) { awaiting = false; turnDone = false; audio.play(buffer, session.outputRate || 24000); },
+        onAudio(buffer) { tools.assistantSpoke(); awaiting = false; turnDone = false; audio.play(buffer, session.outputRate || 24000); },
         onInterrupted() { audio.flush(); bubble.assistant = null; },
         onTurnComplete() { turnDone = true; awaiting = false; bubble = { user: null, assistant: null }; tools.turnEnded(); showPending(); },
-        onTranscript({ role, text }) { line(role, text); if (role === 'user') { awaiting = true; tools.heard(text); } },
+        onTranscript({ role, text }) { line(role, text); if (role === 'assistant') tools.assistantSpoke(); if (role === 'user') { awaiting = true; tools.heard(text); } },
         async onToolCalls(calls) {
           awaiting = true;
           const results = [];

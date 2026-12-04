@@ -7,6 +7,8 @@ const value = s => `${esc(s.state)} <small>${esc(s.attributes.unit_of_measuremen
 const meta = (title, category, provider, glyph, description, render, extra = {}) => ({ title, category, provider, glyph, description, render, ...extra });
 const filtered = (c,list) => { const ids=new Set(statesForWidget(c.sources,c.widget,c.room).map(s=>s.entity_id)); return list.filter(s=>ids.has(s.entity_id)); };
 const available = list => list.filter(s => !['unknown', 'unavailable'].includes(s.state));
+// Modules intégrés (iframe) déjà réveillés : leur adresse reste dans le gabarit pour que les rendus suivants ne les rechargent pas.
+export const awakeFrames = new Set();
 export const modules = {
   'ha-todos':meta('Courses Home Assistant','Maison','ha','check','Vos listes Bring, courses ou tâches partagées dans Home Assistant.',()=>empty('Choisissez une liste Home Assistant.'),{domains:['todo']}),
   'feedme-weather':meta('Météo par ville','Quotidien','feedme','sun','Météo Cockpit, recherche de ville et prévisions.',()=>empty('Connectez Cockpit pour choisir votre ville.')),
@@ -71,7 +73,9 @@ export const modules = {
   // CO-50 : lecteur radio adossé à l’OpenRadio auto-hébergé (CT113) ; jamais le site public.
   radio: meta('Radio', 'Quotidien', 'local', 'music', 'Les radios du monde entier via votre OpenRadio : lecture, favoris, recherche et volume.', c => radioView(c.widget.id)),
   // CO-48 : Excalidraw auto-hébergé (CT113), affiché dans la tuile ; jamais excalidraw.com.
-  excalidraw: meta('Excalidraw', 'Quotidien', 'local', 'edit', 'Votre tableau blanc Excalidraw, hébergé chez vous.', () => `<div class="excalidraw-mod"><iframe class="excalidraw-frame" title="Excalidraw" src="/excalidraw-frame" allow="clipboard-read; clipboard-write; fullscreen" loading="lazy"></iframe><a class="text-button" href="/excalidraw.html">Ouvrir en grand ↗</a></div>`, { size: 'wide' }),
+  // CO-58 : l'iframe ne se charge qu'une fois la tuile réellement à l'écran (app.js, wakeFrames) ; « loading=lazy » la chargeait
+  // dès le démarrage (marge de plusieurs écrans) et Excalidraw, en prenant le focus, faisait défiler l'accueil jusqu'à sa page.
+  excalidraw: meta('Excalidraw', 'Quotidien', 'local', 'edit', 'Votre tableau blanc Excalidraw, hébergé chez vous.', () => `<div class="excalidraw-mod"><iframe class="excalidraw-frame" title="Excalidraw" ${awakeFrames.has('excalidraw') ? 'src' : 'data-src'}="/excalidraw-frame" data-frame="excalidraw" allow="clipboard-read; clipboard-write; fullscreen"></iframe><a class="text-button" href="/excalidraw.html">Ouvrir en grand ↗</a></div>`, { size: 'wide' }),
   notes: meta('Un coin pour vos idées', 'Quotidien', 'local', 'note', 'Un mémo personnel, conservé dans ce navigateur.', c => `<textarea class="note-input" data-note="${esc(c.widget.id)}" aria-label="Votre note" placeholder="Une idée, une envie, quelque chose à ne pas oublier…" maxlength="20000">${esc(c.note)}</textarea><div class="note-foot">${icon('note')} Enregistré sur cet écran</div>`, { tone: 'butter' }),
   scenes: meta('Les bonnes ambiances', 'Maison', 'ha', 'sun', 'Lancez les scènes de votre maison en un geste.', c => {
     const list = filtered(c, c.sources.states('scene')); if (!list.length) return empty('Aucune scène disponible');

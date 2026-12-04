@@ -53,8 +53,11 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
   dans la branche de production, les annule par **un seul commit** « Annulation de CODE · … » (jamais de réécriture d'historique), le pousse, puis le
   déploiement suit (automatique, ou lancé par l'interface en mode manuel). La tâche repasse « À faire » ; sa branche est conservée et la redéployer
   annule l'annulation. Refusé sans rien toucher en cas de conflit (une tâche plus récente modifie les mêmes lignes).
-- **Colonne « Déployé »** : une tâche encore ouverte mais déployée garde sa colonne (« Déployée pour essai »). une tâche close et publiée y passe seule dès qu'un déploiement réussi contient son commit. Si ce déploiement
-  échoue (ou revient en arrière), elle reste en « Terminé », bordée de rouge, avec le message du service ; un déploiement réussi suivant la range.
+- **Ordre des colonnes** : À faire → En cours → À valider → **Déployé** → **Terminé**. On déploie pour vérifier, puis on clôt.
+  Une tâche publiée passe seule en « Déployé » dès qu'un déploiement réussi contient sa dernière version (pas si la conversation a continué
+  depuis, ni pendant qu'un agent y travaille) : c'est le signal « c'est en ligne, à vérifier ». « Redéployer » la remet « À valider » jusqu'à la
+  mise en ligne suivante. Un échec reste visible sur la tâche (bordée de rouge, message du service). « Clore » la passe en « Terminé », sans retour.
+  Migration (version 2 de `projects.json`) : les tâches « Déployé » de l'ancien ordre, déjà closes, passent une fois en « Terminé ».
 - **Bloc « Déploiement » du projet** (tableau et fiche) : lien vers l'URL, mode, dernier déploiement (**en attente / en cours / réussi / échoué / revenu en arrière**),
   commit, étape, message, **journal court** (40 lignes), boutons **Déployer** (devient **Redéployer** en mode automatique) et **Actualiser**.
   Désactivé avec la raison écrite à côté si l'URL, le dépôt ou le type manquent, si le service n'a pas de jeton, ou si un déploiement est en cours.

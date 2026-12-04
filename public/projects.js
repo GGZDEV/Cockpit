@@ -7,8 +7,8 @@ const COLUMNS = [
   { id: 'todo', label: 'À faire', color: '#f5c542', ring: 'solid' },
   { id: 'doing', label: 'En cours', color: '#ff9f43', ring: 'half' },
   { id: 'review', label: 'À valider', color: 'var(--accent)', ring: 'solid' },
-  { id: 'done', label: 'Terminé', color: '#4c9dff', ring: 'fill' },
   { id: 'deployed', label: 'Déployé', color: '#34c77b', ring: 'fill' },
+  { id: 'done', label: 'Terminé', color: '#4c9dff', ring: 'fill' },
 ];
 const PROJECT_STATUS = { prep: 'À préparer', active: 'Actif', paused: 'En pause', done: 'Terminé' };
 const PRIORITY = { 0: ['Sans priorité', 0, '#85858a'], 1: ['Priorité basse', 1, '#9a9a9f'], 2: ['Priorité moyenne', 2, '#f5c542'], 3: ['Priorité haute', 3, '#ff9f43'], 4: ['Urgent', 3, '#ff5a5a'] };
@@ -65,19 +65,19 @@ const COL_LIMIT = 10;
 const CHAT_GROUPS = [
   { id: 'run', label: 'En cours', color: '#ff9f43', has: t => ['doing', 'blocked'].includes(t.status) || (t.status === 'todo' && !!openRun(t)) },
   { id: 'review', label: 'À valider', color: 'var(--accent)', has: t => t.status === 'review' },
+  { id: 'deployed', label: 'Déployés · à vérifier', color: '#34c77b', has: t => t.status === 'deployed' && !openRun(t) },
   { id: 'todo', label: 'Brouillons', color: 'var(--pj-muted)', has: t => t.status === 'todo' && !openRun(t) },
   { id: 'done', label: 'Terminés', color: '#4c9dff', has: t => t.status === 'done' },
-  { id: 'deployed', label: 'Déployés', color: '#34c77b', has: t => t.status === 'deployed' },
 ];
 const TASK_PILL = { todo: ['Brouillon', 'is-draft'], doing: ['En cours', 'is-run'], blocked: ['Bloqué', 'is-block'], review: ['À valider', 'is-review'], done: ['Terminé', 'is-done'], deployed: ['Déployé', 'is-done'] };
-const STEPS = ['Brouillon', 'En cours', 'À valider', 'Terminé', 'Déployé'];
-const STEP_OF = { todo: 0, doing: 1, blocked: 1, review: 2, done: 3, deployed: 4 };
-// Close : Terminé ou Déployé. Déploiement échoué : la tâche reste en Terminé, bordée de rouge.
-const isClosed = t => t.status === 'done' || t.status === 'deployed';
+const STEPS = ['Brouillon', 'En cours', 'À valider', 'Déployé', 'Terminé'];
+const STEP_OF = { todo: 0, doing: 1, blocked: 1, review: 2, deployed: 3, done: 4 };
+// Close : Terminé (dernière étape, après Déployé). Déploiement échoué : la tâche reste dans sa colonne, bordée de rouge.
+const isClosed = t => t.status === 'done';
 // Largeur de la liste des tâches (vue conversations), réglable à la souris et mémorisée.
 const SIDE_W = 272, SIDE_MIN = 200, SIDE_MAX = 560;
 const sideWidth = w => Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, Number(w) || SIDE_W)));
-const deployFailed = t => t.status === 'done' && !!t.deployError;
+const deployFailed = t => !!t.deployError?.message;
 // Pas de colonne « Bloqué » : une tâche bloquée reste dans « En cours », bordée de rouge.
 const colOf = t => t.status === 'blocked' ? 'doing' : t.status;
 
@@ -141,7 +141,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (st.attention && !needsMe(task)) return false;
     return !q || [task.title, task.code, task.instructions, p.name, assignee(task)?.name].some(v => String(v || '').toLowerCase().includes(q));
   }
-  function needsMe(task) { const run = lastRun(task); return task.status === 'review' || task.status === 'blocked' || (run && ['failed', 'interrupted'].includes(run.status) && task.status !== 'done'); }
+  function needsMe(task) { const run = lastRun(task); return task.status === 'review' || task.status === 'deployed' || task.status === 'blocked' || (run && ['failed', 'interrupted'].includes(run.status) && task.status !== 'done'); }
   function runBadge(task) {
     const run = lastRun(task); if (!run) return '';
     if (OPEN.includes(run.status)) return `<span class="pj-tag ${run.status === 'started' ? 'is-live' : 'is-wait'}"><i></i>${run.status === 'started' ? 'Agent au travail' : 'En attente de démarrage'}</span>`;
@@ -194,11 +194,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         ${project.agent || project.agentRequest ? agentLine(project) : ''}
         <div class="pj-ctx-facts">${workspaceHTML(project)}${bootstrapHTML(project)}</div></div>
         ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
-    // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Déployé » en liste compacte.
+    // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Terminé » en liste compacte.
     const row = t => `<button type="button" class="pj-row" data-pj="open-task" data-id="${esc(t.id)}" draggable="true" data-pj-task="${esc(t.id)}"><span class="pj-code">${esc(t.code)}</span><span class="pj-row-title">${esc(t.title)}</span><span class="pj-row-date">${fmtTime(t.updatedAt || t.createdAt)}</span></button>`;
     const ROW_LIMIT = 40; // la colonne défile dans sa hauteur ; au-delà, lien « Voir les N tâches »
     return `${context}<div class="pj-board-scroll"><div class="pj-board">${COLUMNS.map(col => {
-      const tasks = list.filter(t => colOf(t) === col.id), folded = !tasks.length && st.quickAdd !== col.id, rows = col.id === 'deployed';
+      const tasks = list.filter(t => colOf(t) === col.id), folded = !tasks.length && st.quickAdd !== col.id, rows = col.id === 'done';
       const limit = rows ? ROW_LIMIT : COL_LIMIT, shown = st.expanded.has(col.id) ? tasks : tasks.slice(0, limit);
       return `<section class="pj-col ${folded ? 'is-folded' : ''} ${rows ? 'is-rows' : ''}" data-pj-col="${col.id}" aria-label="${col.label}" style="--col:${col.color}">
         <header class="pj-col-head"><span class="pj-ring r-${col.ring}"></span><h2>${col.label}</h2><span class="pj-count">${tasks.length}</span><span class="pj-grow"></span>
@@ -247,7 +247,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function taskMeta(task) {
     const run = lastRun(task), who = assignee(task)?.name || 'Manuelle';
     if (openRun(task)) return openRun(task).status === 'started' ? who + ' travaille…' : 'En attente de démarrage';
-    if (task.status === 'deployed') return 'Déployé';
+    if (task.status === 'deployed') return 'Déployé · à vérifier';
     if (deployFailed(task)) return 'Déploiement échoué';
     if (task.status === 'done') return 'Validé';
     if (['failed', 'interrupted'].includes(run?.status)) return (run.status === 'failed' ? 'Échec' : 'Interrompue') + ' · à relancer';
@@ -261,7 +261,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const item = t => `<button type="button" class="pj-side-item ${st.chat === t.id ? 'is-active' : ''} ${deployFailed(t) ? 'is-deploy-failed' : ''} ${t.status === 'blocked' ? 'is-blocked' : ''}" ${deployFailed(t) ? `title="Déploiement échoué : ${esc(t.deployError.message)}"` : ''} data-pj="open-task" data-id="${esc(t.id)}" ${st.chat === t.id ? 'aria-current="page"' : ''}>
       <span class="pj-dot d-${dotKind(t)}" aria-hidden="true"></span><span class="pj-side-text"><span class="pj-side-title">${esc(t.title)}</span><span class="pj-side-meta">${esc(t.code)} · ${esc(taskMeta(t))}</span></span></button>`;
     const groups = CHAT_GROUPS.map(g => {
-      const items = list.filter(g.has), shown = ['done', 'deployed'].includes(g.id) && !st.allDone ? items.slice(0, 5) : items;
+      const items = list.filter(g.has), shown = g.id === 'done' && !st.allDone ? items.slice(0, 5) : items;
       return items.length ? `<section class="pj-side-group" aria-label="${g.label}"><h2 style="--gc:${g.color}">${g.label}<span>${items.length}</span></h2>${shown.map(item).join('')}
         ${shown.length < items.length ? '<button type="button" class="pj-side-more" data-pj="all-done">Voir toutes les tâches terminées</button>' : ''}</section>` : '';
     }).join('');
@@ -712,7 +712,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         ${busy && direct && openRun(task) && !inline ? `<button class="button" type="button" data-pj="stop-run" data-id="${esc(task.id)}">Arrêter</button>` : ''}<span class="pj-help">${busy ? (direct ? `${agent} travaille : la session et le dossier sont conservés si vous l’arrêtez.` : esc(st.capabilities.interruptReason || 'L’arrêt n’est pas disponible avec cette connexion.')) : `Ctrl+Entrée pour envoyer · ${agent} garde le fil de la tâche${isClosed(task) ? ' · la tâche sera rouverte' : ''}`}</span>`)}`;
   }
   function closeHTML(task) {
-    if (isClosed(task)) return `${deployFailed(task) ? `<span class="pj-help is-bad">Déploiement échoué : ${esc(task.deployError.message)}</span>` : ''}<span class="pj-closed">${icon('check')} ${task.status === 'deployed' ? 'Tâche déployée' : 'Tâche close'}</span><button class="button" data-pj="reopen" data-id="${esc(task.id)}">Rouvrir</button>${rollbackButton(task)}`;
+    if (isClosed(task)) return `${deployFailed(task) ? `<span class="pj-help is-bad">Déploiement échoué : ${esc(task.deployError.message)}</span>` : ''}<span class="pj-closed">${icon('check')} Tâche close</span><button class="button" data-pj="reopen" data-id="${esc(task.id)}">Rouvrir</button>${rollbackButton(task)}`;
     const run = lastRun(task), pendingResult = run?.status === 'succeeded' && run.outcome === 'result' && !run.accepted;
     const title = !canClose(task) ? 'Attendez la réponse de l’agent' : pendingResult ? 'Accepter le résultat de l’agent et passer la tâche en Terminé' : 'Passer la tâche en Terminé';
     if (!task.direct?.branch) return `<button class="button pj-close" data-pj="close-task" data-id="${esc(task.id)}" ${canClose(task) ? '' : 'disabled'} title="${title}">${icon('check')} Clore la tâche</button>`;

@@ -257,49 +257,59 @@ test('no type in the form: the recipe already set in the service for the same re
   const put = puts(s).at(-1).body; assert.equal(put.type, 'custom'); assert.equal(put.health.expect_status, 401); assert.equal(put.auto, true);
 });
 
-test('a closed and published task moves to « Déployé » after a successful deployment; a failed one leaves it in Terminé with the error', async t => {
+test('order is À valider → Déployé → Terminé: a published task moves to « Déployé » once online (a failure stays visible), then « Clore » makes it Terminé', async t => {
   const s = await setup(t);
   const p = (await s.create('Delta')).body;
   const task = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Changer le titre' })).body;
-  const slugOf = async () => (await s.get(p.id)).deployState.slug;
-  const slug = await slugOf();
-  // Tâche close et publiée (commit f00ba12) : état écrit comme après « Clore la tâche ».
-  s.projects().close();
-  const file = path.join(s.dir, 'data', 'projects.json'), data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  Object.assign(data.tasks.find(x => x.id === task.id), { status: 'done', published: { at: '2026-11-06T20:00:00Z', branch: 'main', commit: 'f00ba12' } });
-  fs.writeFileSync(file, JSON.stringify(data)); s.restart();
-  const view = async () => (await s.state()).tasks.find(x => x.id === task.id);
-  s.service.autoDeploy(slug, { status: 'failed', status_label: 'échoué', step: 'test', message: 'Tests en échec' });
-  await s.ui('projects/' + p.id + '/deploy');
-  let v = await view(); assert.equal(v.status, 'done'); assert.match(v.deployError.message, /Tests en échec/);
-  s.service.autoDeploy(slug);
-  await s.ui('projects/' + p.id + '/deploy');
-  v = await view(); assert.equal(v.status, 'deployed'); assert.ok(!v.deployError); assert.equal(v.deployment.commit, 'f00ba12');
-  assert.equal((await s.ui('tasks/' + task.id, 'PATCH', { status: 'deployed' })).status, 200, 'unchanged status is accepted');
-  // Rouverte (« Suite ») puis close sans rien de neuf : son commit est déjà dans le dernier déploiement réussi → « Déployé » tout de suite.
-  assert.equal((await s.ui('tasks/' + task.id, 'PATCH', { status: 'todo' })).status, 200);
-  const closed = await s.ui('tasks/' + task.id + '/accept', 'POST', {});
-  assert.equal(closed.status, 200); assert.equal(closed.body.status, 'deployed');
-  const other = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Autre' })).body;
-  assert.equal((await s.ui('tasks/' + other.id, 'PATCH', { status: 'deployed' })).status, 400, 'only Cockpit fills « Déployé »');
-});
-
-test('a task deployed without being closed keeps its column; its deployment is noted, and closing it lands in « Déployé »', async t => {
-  const s = await setup(t);
-  const p = (await s.create('Epsilon')).body;
-  const task = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Essai' })).body;
   const slug = (await s.get(p.id)).deployState.slug;
-  // État écrit comme après « Déployer » : publiée, toujours « À valider ».
+  // État écrit comme après « Déployer » : publiée (commit f00ba12), toujours « À valider ».
   s.projects().close();
   const file = path.join(s.dir, 'data', 'projects.json'), data = JSON.parse(fs.readFileSync(file, 'utf8'));
   Object.assign(data.tasks.find(x => x.id === task.id), { status: 'review', published: { at: '2026-11-06T20:00:00Z', branch: 'main', commit: 'f00ba12' } });
   fs.writeFileSync(file, JSON.stringify(data)); s.restart();
   const view = async () => (await s.state()).tasks.find(x => x.id === task.id);
+  s.service.autoDeploy(slug, { status: 'failed', status_label: 'échoué', step: 'test', message: 'Tests en échec' });
+  await s.ui('projects/' + p.id + '/deploy');
+  let v = await view(); assert.equal(v.status, 'review'); assert.match(v.deployError.message, /Tests en échec/);
   s.service.autoDeploy(slug);
   await s.ui('projects/' + p.id + '/deploy');
-  let v = await view(); assert.equal(v.status, 'review'); assert.equal(v.deployment.commit, 'f00ba12');
+  v = await view(); assert.equal(v.status, 'deployed'); assert.ok(!v.deployError); assert.equal(v.deployment.commit, 'f00ba12');
+  assert.equal((await s.ui('tasks/' + task.id, 'PATCH', { status: 'deployed' })).status, 200, 'unchanged status is accepted');
   const closed = await s.ui('tasks/' + task.id + '/accept', 'POST', { publish: false });
-  assert.equal(closed.status, 200); assert.equal(closed.body.status, 'deployed');
+  assert.equal(closed.status, 200); assert.equal(closed.body.status, 'done', 'Clore is the last step');
+  await s.ui('projects/' + p.id + '/deploy');
+  assert.equal((await view()).status, 'done', 'a closed task never goes back to « Déployé »');
+  const other = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Autre' })).body;
+  assert.equal((await s.ui('tasks/' + other.id, 'PATCH', { status: 'deployed' })).status, 400, 'only Cockpit fills « Déployé »');
+});
+
+test('a deployed task where the conversation went on is not « Déployé »: what is online is not its latest version', async t => {
+  const s = await setup(t);
+  const p = (await s.create('Epsilon')).body;
+  const task = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Essai' })).body;
+  const slug = (await s.get(p.id)).deployState.slug;
+  s.projects().close();
+  const file = path.join(s.dir, 'data', 'projects.json'), data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const run = id => ({ id, kind: 'reprise', status: 'succeeded', outcome: 'result', result: 'ok', createdAt: '2026-11-06T19:00:00Z', events: [] });
+  Object.assign(data.tasks.find(x => x.id === task.id), { status: 'review', runs: [run('r1'), run('r2')], published: { at: '2026-11-06T20:00:00Z', branch: 'main', commit: 'f00ba12' },
+    deploys: [{ id: 'd1', at: '2026-11-06T20:00:00Z', commit: 'f00ba12', head: 'h', runId: 'r1', status: 'sent' }] });
+  fs.writeFileSync(file, JSON.stringify(data)); s.restart();
+  s.service.autoDeploy(slug);
+  await s.ui('projects/' + p.id + '/deploy');
+  const v = (await s.state()).tasks.find(x => x.id === task.id);
+  assert.equal(v.deploys[0].status, 'deployed'); assert.equal(v.deployment.commit, 'f00ba12');
+  assert.equal(v.status, 'review', 'r2 came after the deployed version');
+});
+
+test('migration to version 2: tasks « Déployé » under the old order (already closed) become « Terminé », once', async t => {
+  const s = await setup(t);
+  const p = (await s.create('Zeta')).body;
+  const task = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Ancienne' })).body;
+  s.projects().close();
+  const file = path.join(s.dir, 'data', 'projects.json'), data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  data.version = 1; Object.assign(data.tasks.find(x => x.id === task.id), { status: 'deployed' });
+  fs.writeFileSync(file, JSON.stringify(data)); s.restart();
+  assert.equal((await s.state()).tasks.find(x => x.id === task.id).status, 'done');
 });
 
 test('missing recipe: the message names the identifier to prepare in Deployer once it is known', () => {

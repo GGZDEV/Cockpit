@@ -22,6 +22,19 @@ function indexFor(c) {
   const states = c.sources.data.states || [], registry = c.sources.registries;
   return HD.Model.buildIndex(registry ? { ...registry, states } : { states, areas: [], devices: [], entities: [] });
 }
+// État « liké » d'un titre Spotify, demandé une fois au compte Spotify de Cockpit (undefined tant qu'on ne sait pas).
+function spotifySaved(sources, id) {
+  const saved = sources.spotifySaved ||= {}, asked = sources.spotifySavedAsked ||= {};
+  if (saved[id] !== undefined || asked[id] >= 3 || asked[id] < 0 || typeof sources.api !== 'function' || sources.demo) return saved[id];
+  asked[id] = -(asked[id] || 0) - 1; // négatif = requête en cours
+  sources.api('spotify/saved?ids=' + encodeURIComponent(id)).then(d => {
+    const tries = -asked[id]; asked[id] = tries;
+    if (d?.saved && typeof d.saved[id] === 'boolean') { saved[id] = d.saved[id]; sources.emit(); }
+    else if (d?.pending) setTimeout(() => sources.emit(), 5000); // bibliothèque en cours d'indexation : on redemande
+    else asked[id] = 3;
+  }).catch(() => { asked[id] = 3; });
+  return saved[id];
+}
 function homeContext(c) {
   return {
     states: roomModel(c.sources).states, index: roomModel(c.sources).index, global: !c.room || c.widget.scope === 'all', roomName:c.room?.name,
@@ -31,6 +44,7 @@ function homeContext(c) {
     forecast: st => c.sources.forecastFor?.(st, 'daily'),
     calendar: (list,days)=>c.sources.calendarFor?.(list,days) || {raw:{},loading:false,error:null}, rememberEvents: (id,events)=>{ c.sources.moduleEvents ||= {}; c.sources.moduleEvents[id]=events; },
     cameraUrl:(st,live)=>c.sources.cameraUrl(st,live), proxmox:()=>proxmoxModel(c.sources), updQueue:()=>c.sources.updateQueue,
+    spotifySaved: id => spotifySaved(c.sources, id),
   };
 }
 function homeWeather(c) {

@@ -372,7 +372,11 @@ body[data-theme="instrument"] .wh-center>.muted{align-self:start;font-size:14px}
 body[data-theme="instrument"] .hero-weather .mod-head .muted.small{display:none}
 /* Média (Spotify via Home Assistant) : pochette carrée à gauche, titre à droite, progression fine, commandes carrées. */
 body[data-theme="instrument"] .ml-vert .ml-body{display:grid;grid-template-columns:132px minmax(0,1fr);column-gap:18px;row-gap:14px;align-items:center;align-content:center}
-body[data-theme="instrument"] .ml-vert .ml-body>:not(.ml-art-box):not(.media-text){grid-column:1/-1}
+body[data-theme="instrument"] .ml-vert .ml-body>:not(.ml-art-box):not(.media-text):not(.media-meta){grid-column:1/-1}
+body[data-theme="instrument"] .media-like{border-radius:999px}
+body[data-theme="instrument"] .ml-vert .media-vol{max-width:none}
+body[data-theme="instrument"] .mp-bar.is-seekable:hover,body[data-theme="instrument"] .mp-bar.is-seekable:focus-within{height:5px;margin:-1px 0}
+body[data-theme="instrument"] .mp-bar.is-seekable:focus-within{outline-color:var(--accent)}
 body[data-theme="instrument"] .ml-vert .ml-art-box{width:132px;height:132px;max-width:none;aspect-ratio:1;border-radius:6px;background:var(--surface-2);border:1px solid #26262b;box-shadow:none;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--text-faint)}
 body[data-theme="instrument"] .ml-vert .ml-art-box :is(img,.media-art){width:100%;height:100%;border-radius:0;box-shadow:none;object-fit:cover}
 body[data-theme="instrument"] .ml-vert .ml-art-box svg{color:var(--text-faint);stroke:currentColor}

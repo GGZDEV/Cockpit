@@ -641,17 +641,47 @@ async function originalControl(element) {
     const index = Number(arg?.split('|').pop()), key=arg?.split('|')[0], ev=(sources.moduleEvents?.[key] || nativeEvents(context(widget, true)))[index];
     if (ev) showModal(ev.title, ev.start.toLocaleString('fr-FR'), `<p class="article-description">${esc(ev.description || ev.location || ev.calName || '')}</p>`, 'event');
   } else if (act === 'weather-open') detail(widget);
-  else if (act === 'media-cmd' || act === 'media-vol' || act === 'media-source') {
+  else if (act === 'media-like') await toggleSpotifyLike(arg);
+  else if (act === 'media-cmd' || act === 'media-vol' || act === 'media-source' || act === 'media-seek' || act === 'media-mute') {
     const state = selected('media_player')[0]; if (!state) return;
     const service = { play_pause: 'media_play_pause', prev: 'media_previous_track', next: 'media_next_track' }[arg];
     if (act === 'media-source') await sources.action('media_player','select_source',state.entity_id,{source:element.value});
     else if (act === 'media-vol') await sources.action('media_player', 'volume_set', state.entity_id, { volume_level: Number(element.value) / 100 });
+    else if (act === 'media-seek') { delete element.dataset.dragging; await sources.action('media_player', 'media_seek', state.entity_id, { seek_position: Math.max(0, Number(element.value) || 0) }); }
+    else if (act === 'media-mute') {
+      // Spotify (via HA) ne gère pas « muet » : on descend à 0 et on se souvient du niveau pour le rétablir.
+      const level = Number(state.attributes.volume_level) || 0;
+      if (level > 0) mutedVolumes.set(state.entity_id, level);
+      await sources.action('media_player', 'volume_set', state.entity_id, { volume_level: level > 0 ? 0 : mutedVolumes.get(state.entity_id) || 0.5 });
+    }
     else if (arg === 'shuffle') await sources.action('media_player','shuffle_set',state.entity_id,{shuffle:!state.attributes.shuffle});
     else if (arg === 'repeat') await sources.action('media_player','repeat_set',state.entity_id,{repeat:({off:'all',all:'one',one:'off'})[state.attributes.repeat || 'off'] || 'off'});
     else if (service) await sources.action('media_player', service, state.entity_id);
     else toast('Ce réglage reste dans Cockpit.');
   }
 }
+const mutedVolumes = new Map();
+// Favori Spotify : l'intégration HA n'expose pas la bibliothèque, on passe par le compte Spotify relié à Cockpit.
+async function toggleSpotifyLike(id) {
+  if (!/^[A-Za-z0-9]{22}$/.test(id || '')) return;
+  const saved = sources.spotifySaved ||= {}, next = !saved[id];
+  saved[id] = next; sources.emit();
+  try { await sources.api('spotify/saved', { method: 'POST', body: JSON.stringify({ id, saved: next }) }); toast(next ? 'Ajouté à vos titres likés' : 'Retiré de vos titres likés'); }
+  catch (e) { saved[id] = !next; sources.emit(); toast('Favori Spotify indisponible : ' + e.message + ' (reliez Spotify dans les réglages de Cockpit).'); }
+}
+// Position des lecteurs : avance chaque seconde entre deux états HA, et suit le doigt pendant un glisser.
+function mediaTick(root = document) {
+  const now = Date.now();
+  root.querySelectorAll('[data-media-pos]').forEach(el => {
+    const seek = el.querySelector('.mp-seek'), dur = Number(el.dataset.dur) || 1;
+    const pos = seek?.dataset.dragging ? Number(seek.value) : Math.min(dur, Number(el.dataset.pos) + (el.dataset.playing === '1' ? (now - Number(el.dataset.at)) / 1000 : 0));
+    const fill = el.querySelector('.mp-bar i'); if (fill) fill.style.width = Math.min(100, pos / dur * 100).toFixed(2) + '%';
+    const cur = el.querySelector('[data-cur]'); if (cur && Number(el.dataset.dur) > 1) cur.textContent = HD.Modules.mmss(pos);
+    if (seek && !seek.dataset.dragging) seek.value = Math.round(pos);
+  });
+}
+document.addEventListener('input', event => { if (event.target.matches?.('.mp-seek')) { event.target.dataset.dragging = '1'; mediaTick(event.target.closest('[data-media-pos]').parentNode); } });
+setInterval(() => { if (!document.hidden) mediaTick(); }, 1000);
 document.addEventListener('click', event => { const el = event.target.closest('[data-act]:not(input):not(select):not(textarea)'); if (!el || el.disabled || el.dataset.action) return; event.preventDefault(); originalControl(el).catch(e => toast(e.message)); });
 document.addEventListener('change', event => { if (event.target.matches('input[data-act],select[data-act]')) originalControl(event.target).catch(e => toast(e.message)); });
 setInterval(() => { alignClock(); const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); document.querySelectorAll('[data-home-clock]').forEach(el => { const html = clockHTML(now, el.dataset.homeClock === 's'); if (el.innerHTML !== html) el.innerHTML = html; }); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);

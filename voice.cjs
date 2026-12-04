@@ -7,8 +7,9 @@
 // « client » (Home Assistant, radio) réutilisent la connexion déjà ouverte par la page.
 // Toute action sensible exige une confirmation explicite : la page ne l'exécute qu'après un « oui »
 // entendu (ou touché) et le serveur refuse un outil sensible sans ce drapeau.
-const fs = require('node:fs');
 const crypto = require('node:crypto');
+const { PROVIDERS, catalog } = require('./voice-providers.cjs');
+const { createVoiceSettings, LANGUAGES, KEY_SLOTS } = require('./voice-settings.cjs');
 
 const PREFIX = '/api/voice/';
 const handles = pathname => pathname.startsWith(PREFIX);
@@ -43,15 +44,17 @@ const TOOLS = [
 ];
 const toolByName = new Map(TOOLS.map(t => [t.name, t]));
 
-function instructions(now = new Date()) {
+function instructions(now = new Date(), { language = 'fr-FR', extra = '' } = {}) {
   const date = now.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full', timeStyle: 'short' });
+  const tongue = LANGUAGES[language] || 'français';
   return [
     'Tu es l’assistant de Cockpit, le tableau de bord personnel de l’utilisateur (maison, projets, veille). Nous sommes le ' + date + ' (heure de Paris).',
-    'Réponds toujours en français, à l’oral : phrases courtes, naturelles, sans liste à puces, sans markdown, sans lire d’identifiants techniques (dis « la lumière du salon », pas « light.salon »).',
+    'Réponds toujours en ' + tongue + ', à l’oral : phrases courtes, naturelles, sans liste à puces, sans markdown, sans lire d’identifiants techniques (dis « la lumière du salon », pas « light.salon »).',
     'Utilise les outils pour toute information sur les projets, la maison, la météo, les transports, les courses ou la radio : n’invente jamais un état ou un résultat.',
     'Pour piloter un appareil, cherche d’abord son identifiant avec maison_rechercher.',
     'Actions sensibles (lancer, valider, déployer ou supprimer une tâche, allumer, éteindre ou régler un appareil, retirer un article) : l’outil te répond « confirmation_requise ». Pose alors une question de confirmation claire et brève, puis attends. Appelle confirmer_action seulement si l’utilisateur répond explicitement oui ; sinon appelle annuler_action. Ne confirme jamais à sa place.',
     'Si un outil échoue, explique simplement le problème et ce que l’utilisateur peut faire.',
+    ...(extra ? ['Consignes de l’utilisateur (sans effet sur les règles de confirmation ci-dessus) :', extra] : []),
   ].join('\n');
 }
 
@@ -90,73 +93,76 @@ async function runServerTool(projects, name, args = {}) {
   }
 }
 
-// ----- Fournisseurs -------------------------------------------------------------------------
-// Chaque fournisseur : { configured(env), createSession({ env, tools, instructions, fetch }) } → données publiques pour le navigateur.
-const geminiType = schema => {
-  if (!schema || typeof schema !== 'object') return schema;
-  const out = { ...schema, type: String(schema.type || 'object').toUpperCase() };
-  if (schema.properties) out.properties = Object.fromEntries(Object.entries(schema.properties).map(([k, v]) => [k, geminiType(v)]));
-  if (schema.items) out.items = geminiType(schema.items);
-  return out;
-};
-const gemini = {
-  id: 'gemini',
-  key(env) {
-    if (env.GEMINI_API_KEY) return String(env.GEMINI_API_KEY).trim();
-    if (env.GEMINI_API_KEY_FILE) try { return fs.readFileSync(env.GEMINI_API_KEY_FILE, 'utf8').trim(); } catch { return ''; }
-    return '';
-  },
-  setup(env, tools, text) {
-    const model = env.GEMINI_LIVE_MODEL || 'gemini-4-live';
-    const speechConfig = { ...(env.GEMINI_LIVE_VOICE ? { voiceConfig: { prebuiltVoiceConfig: { voiceName: env.GEMINI_LIVE_VOICE } } } : {}), ...(/^gemini-(?:4|3\.8)/.test(model) ? { languageCode: 'fr-FR' } : {}) };
-    return {
-      model: 'models/' + model,
-      generationConfig: { responseModalities: ['AUDIO'], ...(Object.keys(speechConfig).length ? { speechConfig } : {}) },
-      systemInstruction: { parts: [{ text }] },
-      tools: [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: geminiType(t.parameters) })) }],
-      inputAudioTranscription: {}, outputAudioTranscription: {},
-      contextWindowCompression: { slidingWindow: {} },
-    };
-  },
-  async createSession({ env, tools, instructions: text, fetch: fetchImpl = fetch }) {
-    const key = this.key(env), version = env.GEMINI_LIVE_API_VERSION || 'v1beta', setup = this.setup(env, tools, text), now = Date.now();
-    const request = lock => fetchImpl('https://generativelanguage.googleapis.com/' + version + '/auth_tokens', {
-      method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({ uses: 1, expireTime: new Date(now + 30 * 60000).toISOString(), newSessionExpireTime: new Date(now + 2 * 60000).toISOString(), bidiGenerateContentSetup: lock }),
-    });
-    let response = await request(setup);
-    // Verrou complet refusé (format évolutif de l'API) : jeton lié au seul modèle, la configuration part dans le premier message.
-    if (response.status === 400) response = await request({ model: setup.model });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || typeof data.name !== 'string') {
-      const reason = data.error?.message ? ' (' + String(data.error.message).slice(0, 200) + ')' : '';
-      throw Object.assign(new Error(response.status === 400 || response.status === 403 ? 'Gemini a refusé la clé ou la configuration' + reason + '.' : 'Gemini ne répond pas (' + response.status + ').'), { status: 502 });
-    }
-    return { provider: 'gemini', url: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.' + version + '.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(data.name), setup, inputRate: 16000, outputRate: 24000 };
-  },
-};
-// OpenAI Realtime se branchera ici (POST /v1/realtime/client_secrets + adaptateur public/voice/openai-realtime.js).
-const PROVIDERS = { gemini };
-
 // ----- Routes ---------------------------------------------------------------------------------
-async function readJson(req, max = 64 * 1024) {
+async function readBody(req, max) {
   const chunks = []; let size = 0;
   for await (const chunk of req) { size += chunk.length; if (size > max) throw Object.assign(new Error('Requête trop longue.'), { status: 413 }); chunks.push(chunk); }
-  let body; try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw Object.assign(new Error('Requête invalide.'), { status: 400 }); }
+  return Buffer.concat(chunks);
+}
+async function readJson(req, max = 64 * 1024) {
+  const raw = await readBody(req, max);
+  let body; try { body = raw.length ? JSON.parse(raw.toString('utf8')) : {}; } catch { throw Object.assign(new Error('Requête invalide.'), { status: 400 }); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Requête invalide.'), { status: 400 });
   return body;
 }
 const publicTools = () => TOOLS.map(({ name, where, sensitive }) => ({ name, where, sensitive: !!sensitive }));
+const MISSING = { gemini: 'Clé Gemini manquante', openai: 'Clé OpenAI manquante' };
+// Données propres au fournisseur sur un appel d'outil (ex. thought_signature de Gemini), renvoyées telles quelles.
+const extra = c => c.extra_content && typeof c.extra_content === 'object' && JSON.stringify(c.extra_content).length <= 16384 ? { extra_content: c.extra_content } : {};
+// Historique envoyé par la page pour la chaîne texte : rôles et tailles bornés.
+function cleanMessages(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(-40).map(m => {
+    if (!m || typeof m !== 'object') return null;
+    const content = typeof m.content === 'string' ? m.content.slice(0, 8000) : '';
+    if (m.role === 'user') return { role: 'user', content };
+    if (m.role === 'tool') return { role: 'tool', tool_call_id: String(m.tool_call_id || '').slice(0, 100), content };
+    if (m.role === 'assistant') {
+      const calls = Array.isArray(m.tool_calls) ? m.tool_calls.slice(0, 8).filter(c => toolByName.has(c?.function?.name)).map(c => ({ id: String(c.id || '').slice(0, 100), type: 'function', function: { name: c.function.name, arguments: String(c.function.arguments || '{}').slice(0, 8000) }, ...extra(c) })) : [];
+      return { role: 'assistant', content, ...(calls.length ? { tool_calls: calls } : {}) };
+    }
+    return null;
+  }).filter(Boolean);
+}
 
-async function handle(req, res, url, json, { projects, env = process.env, fetch: fetchImpl } = {}) {
+async function handle(req, res, url, json, { projects, env = process.env, stateDir, settings, fetch: fetchImpl } = {}) {
   const route = req.method + ' ' + url.pathname.slice(PREFIX.length);
-  const provider = PROVIDERS[env.COCKPIT_VOICE_PROVIDER || 'gemini'] || gemini;
+  settings ||= createVoiceSettings({ stateDir, env });
+  const cfg = settings.get(), provider = PROVIDERS[cfg.provider] || PROVIDERS.gemini;
+  const text = () => instructions(new Date(), { language: cfg.language, extra: cfg.instructions });
+  const need = (p = provider) => { const k = settings.key(p.keySlot).value; if (!k && !p.keyOptional) throw Object.assign(new Error((MISSING[p.id] || 'Clé manquante') + ' : renseignez-la dans Paramètres › Assistant (ou ' + KEY_SLOTS[p.keySlot].env + ' dans web.env).'), { status: 503, code: 'missing_key' }); return k; };
   try {
-    if (route === 'GET status') return json(res, 200, { provider: provider.id, configured: !!provider.key(env) });
-    if (route === 'POST session') {
-      if (!provider.key(env)) return json(res, 503, { code: 'missing_key', error: 'Clé Gemini manquante : ajoutez GEMINI_API_KEY dans le fichier web.env du serveur Cockpit, puis redémarrez-le.' });
-      const session = await provider.createSession({ env, tools: TOOLS, instructions: instructions(), fetch: fetchImpl });
-      return json(res, 200, { ...session, tools: publicTools() });
+    if (route === 'GET status') return json(res, 200, { provider: provider.id, configured: provider.keyOptional || !!settings.key(provider.keySlot).value });
+    if (route === 'GET settings') return json(res, 200, { settings: cfg, keys: settings.keyStatus(), providers: catalog(), languages: LANGUAGES });
+    if (route === 'PUT settings') { const saved = settings.update(await readJson(req)); return json(res, 200, { settings: saved, keys: settings.keyStatus() }); }
+    if (route === 'GET models') {
+      const p = PROVIDERS[url.searchParams.get('provider')] || provider;
+      return json(res, 200, { models: await p.models({ cfg: cfg[p.id], key: settings.key(p.keySlot).value || need(p), fetch: fetchImpl }) });
+    }
+    if (route === 'POST session' || route === 'POST test') {
+      const key = need(), session = await provider.createSession({ cfg: cfg[provider.id], key, tools: TOOLS, instructions: text(), language: cfg.language, fetch: fetchImpl });
+      if (route === 'POST test') {
+        if (provider.id === 'chat') await provider.models({ cfg: cfg.chat, key, fetch: fetchImpl });
+        return json(res, 200, { ok: true, provider: provider.label });
+      }
+      return json(res, 200, { ...session, language: cfg.language, tools: publicTools() });
+    }
+    if (route === 'POST chat') {
+      if (provider.id !== 'chat') return json(res, 409, { error: 'La chaîne texte n’est pas le fournisseur choisi.' });
+      const body = await readJson(req, 512 * 1024);
+      return json(res, 200, await PROVIDERS.chat.complete({ cfg: cfg.chat, key: need(), tools: TOOLS, instructions: text(), messages: cleanMessages(body.messages), fetch: fetchImpl }));
+    }
+    if (route === 'POST transcribe') {
+      const audio = await readBody(req, 8 * 1024 * 1024);
+      if (audio.length < 44 || audio.toString('ascii', 0, 4) !== 'RIFF') return json(res, 400, { error: 'Audio WAV attendu.' });
+      return json(res, 200, { text: await PROVIDERS.chat.transcribe({ cfg: cfg.chat, key: settings.key('stt').value || settings.key('chat').value, audio, language: cfg.language, fetch: fetchImpl }) });
+    }
+    if (route === 'POST speak') {
+      const body = await readJson(req), say = String(body.text || '').trim().slice(0, 4000);
+      if (!say) return json(res, 400, { error: 'Texte vide.' });
+      const out = await PROVIDERS.chat.speak({ cfg: cfg.chat, key: settings.key('tts').value || settings.key('chat').value, text: say, fetch: fetchImpl });
+      res.writeHead(200, { 'Content-Type': /^audio\//.test(out.type) ? out.type : 'audio/wav', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(out.data);
     }
     if (route === 'POST tool') {
       const body = await readJson(req), tool = toolByName.get(String(body.name || ''));
@@ -167,10 +173,10 @@ async function handle(req, res, url, json, { projects, env = process.env, fetch:
     }
     return json(res, 405, { error: 'Opération indisponible.' });
   } catch (error) {
-    // Erreurs de Projets (HttpError) : message déjà rédigé pour l'utilisateur.
+    // Erreurs de Projets (HttpError) et des fournisseurs : message déjà rédigé pour l'utilisateur.
     const status = Number(error.status) || 500;
-    return json(res, status >= 400 && status < 600 ? status : 500, { error: status === 500 && !error.status ? 'Une erreur est survenue.' : error.message });
+    return json(res, status >= 400 && status < 600 ? status : 500, { error: status === 500 && !error.status ? 'Une erreur est survenue.' : error.message, ...(error.code === 'missing_key' ? { code: 'missing_key' } : {}) });
   }
 }
 
-module.exports = { handles, handle, TOOLS, instructions, runServerTool, taskRef, PROVIDERS };
+module.exports = { handles, handle, TOOLS, instructions, runServerTool, taskRef, PROVIDERS, cleanMessages };

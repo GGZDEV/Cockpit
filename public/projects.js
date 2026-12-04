@@ -838,7 +838,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           const before = t.published?.commit; el.disabled = true;
           const saved = await api('tasks/' + idv + '/deploy', 'POST', {}); upsert(saved);
           const pushed = saved.published?.commit && saved.published.commit !== before;
-          toast((pushed ? `Envoyée sur GitHub (${saved.published.branch} · ${saved.published.commit.slice(0, 7)}).` : 'Déjà sur GitHub.') + (dp.auto ? (pushed ? ' Déploiement automatique d’ici une minute.' : '') : manual ? ' Déploiement lancé.' : '') + ' La tâche reste ouverte : closez-la une fois vérifiée.' + (saved.published?.leftOut?.length ? ` Non committé, laissé de côté : ${saved.published.leftOut.join(', ')}.` : ''));
+          toast((pushed ? `Envoyée sur GitHub (${saved.published.branch} · ${saved.published.commit.slice(0, 7)}).` : 'Déjà sur GitHub.') + (saved.published?.committed && pushed ? ` ${saved.published.committed} changement${saved.published.committed > 1 ? 's' : ''} laissé${saved.published.committed > 1 ? 's' : ''} sans commit par l’agent ${saved.published.committed > 1 ? 'ont été commités' : 'a été commité'} avant l’envoi.` : '') + (dp.auto ? (pushed ? ' Déploiement automatique d’ici une minute.' : '') : manual ? ' Déploiement lancé.' : '') + ' La tâche reste ouverte : closez-la une fois vérifiée.' + (saved.published?.leftOut?.length ? ` Non committé, laissé de côté : ${saved.published.leftOut.join(', ')}.` : ''));
           render(); updatePanel();
           if (manual) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
           break;

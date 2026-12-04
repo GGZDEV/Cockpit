@@ -117,6 +117,8 @@
 .pj-form h3{font-size:14px;margin-top:6px}
 .pj-form label.pj-check{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:var(--ui-text)}
 .pj-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pj-github{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px dashed var(--ui-line);border-radius:12px}
+.pj-github-row{display:flex;gap:8px;align-items:stretch}.pj-github-row input{flex:1 1 auto}.pj-github-row .button{flex:0 0 auto}
 .pj-three{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
 .pj-form-actions{display:flex;flex-wrap:wrap;gap:8px}
 .pj-help{font-size:12px;line-height:1.6;color:var(--ui-muted)}

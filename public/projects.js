@@ -587,11 +587,37 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       priority: Number(fd.get('priority')), due: fd.get('due') || '', includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), planFirst: fd.has('planFirst'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
       ...(fd.has('projectId') ? { projectId: fd.get('projectId') } : {}) };
   }
+  // Nouveau projet depuis GitHub : remplit les champs encore vides (ou remplis par un précédent dépôt).
+  const githubLike = value => /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)?[\w-]+\/[\w.-]+/i.test(String(value || '').trim());
+  async function fillFromGithub(form) {
+    const field = form.elements.github, value = field.value.trim(), status = form.querySelector('[data-pj-github-status]');
+    if (!value || form.dataset.githubBusy === value) return;
+    form.dataset.githubBusy = value; status.className = 'pj-help'; status.textContent = 'Lecture du dépôt sur GitHub…';
+    try {
+      const draft = await api('github?repo=' + encodeURIComponent(value));
+      if (field.value.trim() !== value) return; // l'adresse a changé entre-temps
+      const auto = form._githubAuto ||= {};
+      const put = (name, next) => { const el = form.elements[name]; if (!el || !next) return; if (!el.value.trim() || el.value === auto[name]) { el.value = next; auto[name] = next; } };
+      // Le formulaire n'a pas de champ Objectif : l'objectif lu dans le README ouvre les instructions.
+      const instructions = [draft.context.objective && 'Objectif : ' + draft.context.objective, draft.context.instructions].filter(Boolean).join('\n\n');
+      const existing = form.querySelector('input[name=repoMode][value=existing]');
+      if (existing && !existing.checked) { existing.checked = true; existing.dispatchEvent(new Event('change', { bubbles: true })); }
+      put('name', draft.name); put('description', draft.description); put('repository', draft.context.repository);
+      put('instructions', instructions); put('links', linksText(draft.context.links));
+      field.value = draft.context.repository;
+      status.className = 'pj-help' + (draft.warning ? ' is-warn' : '');
+      status.textContent = draft.warning || 'Projet pré-rempli depuis GitHub : vérifiez si besoin, puis « Créer le projet ». Le dépôt sera cloné sur ce PC.';
+      form.querySelector('[type=submit]')?.focus();
+    } catch (e) { status.className = 'pj-help is-bad'; status.textContent = e.message; }
+    finally { if (form.dataset.githubBusy === value) delete form.dataset.githubBusy; }
+  }
   async function projectForm(p = {}) {
     await loadAgents();
     if (!p.id) showGithubStatus();
     const c = p.context || {};
     showModal(p.id ? 'Modifier le projet' : 'Nouveau projet', 'Le contexte est transmis aux agents lorsqu’une tâche le demande. Les secrets n’ont rien à faire ici.', `<form class="pj-form" data-pj-form="project" data-id="${esc(p.id || '')}">
+      ${p.id ? '' : `<div class="pj-github"><label>Partir d’un dépôt GitHub<span class="pj-github-row"><input name="github" maxlength="600" autocomplete="off" spellcheck="false" placeholder="Collez https://github.com/compte/depot ou compte/depot"><button class="button" type="button" data-pj="github-fill">Remplir</button></span></label>
+      <p class="pj-help" data-pj-github-status>Le nom, la description, l’objectif et les liens sont repris du dépôt et de son README. Vous pouvez tout retoucher avant de créer.</p></div>`}
       <label>Nom<input name="name" required maxlength="120" value="${esc(p.name || '')}"></label>
       <label>Courte description<input name="description" maxlength="600" value="${esc(p.description || '')}"></label>
       <label>Statut<select name="status">${Object.entries(PROJECT_STATUS).map(([v, l]) => `<option value="${v}" ${(p.status || 'prep') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -808,6 +834,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'reload': st.error = ''; await refresh(false); break;
         case 'open-project': st.project = idv; st.view = 'board'; write('mb.projects.filter', idv); write('mb.projects.mode', 'board'); render(); break;
         case 'new-project': await projectForm(); break;
+        case 'github-fill': { const form = el.closest('form'); if (form) await fillFromGithub(form); break; }
         case 'edit-project': await projectForm(st.projects.find(p => p.id === idv)); break;
         case 'archive-project': { const p = st.projects.find(p => p.id === idv); if (!p) break; const saved = await api('projects/' + p.id, 'PATCH', { archived: !p.archived }); Object.assign(p, saved); if (st.project === p.id) st.project = 'all'; toast(saved.archived ? 'Projet archivé. Retrouvez-le avec le filtre « Archivés ».' : 'Projet restauré.'); render(); break; }
         case 'new-task': await taskForm(); break;
@@ -906,6 +933,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
   });
   // Ctrl+Entrée (ou Cmd+Entrée) envoie le message ; Entrée seule passe à la ligne.
   document.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target.matches?.('[data-pj-form=project] [name=github]')) { event.preventDefault(); fillFromGithub(event.target.form); return; }
     if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
     const form = event.target.closest?.('[data-pj-form=chat],[data-pj-form=new-chat]'); if (!form) return;
     event.preventDefault(); const button = form.querySelector('.primary[type=submit]') || form.querySelector('[type=submit]'); if (button && !button.disabled) form.requestSubmit(button);
@@ -927,6 +955,11 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
     if (el.matches('[data-pj-form=task] select[name=projectId]')) { const p = st.projects.find(x => x.id === el.value); const sel = el.form.elements.agent; if (sel) sel.innerHTML = agentOptions(p?.agent || null); }
   });
   // Coller une capture d'écran dans une tâche l'ajoute aux pièces jointes.
+  // Coller une adresse GitHub dans « Partir d'un dépôt » remplit le projet aussitôt.
+  document.addEventListener('paste', event => {
+    const field = event.target.closest?.('[data-pj-form=project] [name=github]'); if (!field) return;
+    setTimeout(() => { if (githubLike(field.value)) fillFromGithub(field.form); });
+  });
   document.addEventListener('paste', event => {
     const form = event.target.closest?.('[data-pj-form=task],[data-pj-form=edit-task],[data-pj-form=new-chat],[data-pj-form=chat]'); if (!form) return;
     const images = [...(event.clipboardData?.files || [])].filter(f => f.type.startsWith('image/')); if (!images.length) return;

@@ -63,9 +63,11 @@ export function attachVoice({ sources, toast = () => {} }) {
       frame = requestAnimationFrame(animate);
       if (!audio) return;
       const { mic, out } = audio.levels();
-      if (audio.speaking()) { if (state !== 'speaking') setState('speaking'); }
+      const talking = audio.speaking() || !!provider?.speaking?.();
+      if (talking) { if (state !== 'speaking') setState('speaking'); }
       else if (['speaking', 'listening', 'muted', 'text', 'thinking'].includes(state)) { const next = awaiting ? 'thinking' : idle(); if (state !== next) setState(next); }
-      const level = state === 'speaking' ? out * 4 : state === 'listening' ? mic * 6 : 0;
+      // Voix du navigateur : pas de signal mesurable, la bulle respire.
+      const level = state === 'speaking' ? (audio.speaking() ? out * 4 : 0.35 + 0.25 * Math.sin(performance.now() / 160)) : state === 'listening' ? mic * 6 : 0;
       orb.style.setProperty('--level', (Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0).toFixed(3));
     }
 
@@ -95,6 +97,8 @@ export function attachVoice({ sources, toast = () => {} }) {
           if (!micAvailable) input.focus();
         },
         onAudio(buffer) { tools.assistantSpoke(); awaiting = false; turnDone = false; audio.play(buffer, session.outputRate || 24000); },
+        onAudioFile(buffer) { tools.assistantSpoke(); awaiting = false; audio.playEncoded(buffer).catch(error => note('⚠ ' + error.message)); },
+        onNote(message) { awaiting = false; note('⚠ ' + message); },
         onInterrupted() { audio.flush(); bubble.assistant = null; },
         onTurnComplete() { turnDone = true; awaiting = false; bubble = { user: null, assistant: null }; tools.turnEnded(); showPending(); },
         onTranscript({ role, text }) { line(role, text); if (role === 'assistant') tools.assistantSpoke(); if (role === 'user') { awaiting = true; tools.heard(text); } },

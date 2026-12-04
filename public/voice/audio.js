@@ -55,6 +55,13 @@ export function createAudio() {
       playing.add(node);
       node.onended = () => { playing.delete(node); if (!playing.size) onDrain?.(); };
     },
+    // Réponse audio encodée (WAV, MP3…) d’un service de synthèse vocale.
+    async playEncoded(buffer) {
+      const decoded = await ctx.decodeAudioData(buffer.slice(0));
+      const node = ctx.createBufferSource(); node.buffer = decoded; node.connect(out);
+      next = Math.max(next, ctx.currentTime + 0.03); node.start(next); next += decoded.duration;
+      playing.add(node); node.onended = () => { playing.delete(node); if (!playing.size) onDrain?.(); };
+    },
     // Interruption : on coupe immédiatement tout ce qui reste à dire.
     flush() { for (const node of playing) { node.onended = null; try { node.stop(); } catch {} } playing.clear(); next = 0; },
     speaking: () => playing.size > 0,

@@ -4,10 +4,23 @@ Bouton micro flottant (en bas à droite, au-dessus de la barre d’onglets sur t
 bulle animée (écoute, réflexion, parole), fil de la conversation et saisie écrite. L’assistant répond à voix
 haute en français ; parler pendant qu’il répond le coupe (détection de voix côté Gemini, lecture vidée aussitôt).
 
-## Configuration du serveur
-Dans `~/.config/cockpit/web.env` : `GEMINI_API_KEY=…` (ou `GEMINI_API_KEY_FILE`), puis redémarrer le service.
-Sans clé, la vue affiche « Clé Gemini manquante » et rien ne plante. Options : `GEMINI_LIVE_MODEL`
-(défaut `gemini-4-live`), `GEMINI_LIVE_VOICE`, `GEMINI_LIVE_API_VERSION` (défaut `v1beta`).
+## Réglages (Paramètres › Assistant)
+Tout se règle dans Cockpit, pour tous les appareils (fichier `voice-settings.json` du dossier d’état, 0600) :
+- **Fournisseur** :
+  - *Gemini Live* : audio natif temps réel. Modèle (bouton « Lister »), voix, version d’API.
+  - *OpenAI Realtime* : audio natif temps réel, ou serveur compatible (adresse d’API réglable). Modèle, voix.
+  - *Modèle texte compatible OpenAI* : Ollama ou LM Studio **en local**, vLLM, OpenAI, Mistral, OpenRouter, Gemini
+    (`…/v1beta/openai`)… Cockpit relaie les échanges, donc une adresse locale ou du réseau maison fonctionne même
+    depuis le téléphone en HTTPS. Écoute : reconnaissance du navigateur, service de transcription compatible Whisper
+    (`/audio/transcriptions`, par ex. speaches en local) ou écrit seul. Voix : voix du navigateur (choisie par
+    appareil) ou service `/audio/speech` compatible (Kokoro, Piper… en local).
+- **Langue** et **consignes supplémentaires** (les confirmations des actions sensibles restent imposées).
+- **Clés** : en écriture seule. Le navigateur voit seulement « clé enregistrée ici » ou « lue dans web.env ».
+  Priorité : clé des Paramètres, puis variable `web.env` (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `COCKPIT_CHAT_API_KEY`,
+  `COCKPIT_STT_API_KEY`, `COCKPIT_TTS_API_KEY`, ou leur variante `_FILE`).
+- **Tester** vérifie la clé et la configuration du fournisseur choisi.
+
+Sans clé, la vue affiche « Clé … manquante » et rien ne plante.
 
 ## Sécurité de la clé
 `POST /api/voice/session` (protégé par le mot de passe du site) crée un **jeton éphémère** Gemini
@@ -15,10 +28,12 @@ Sans clé, la vue affiche « Clé Gemini manquante » et rien ne plante. Options
 les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne quitte jamais le serveur.
 
 ## Architecture
-- `voice.cjs` : fournisseurs (`PROVIDERS.gemini` ; OpenAI Realtime s’ajoute à côté), consignes, déclaration
+- `voice-settings.cjs` : réglages et clés. `voice-providers.cjs` : fournisseurs (`gemini`, `openai`, `chat`).
+- `voice.cjs` : routes, consignes, déclaration
   unique des outils en JSON Schema neutre, exécution des outils Projets via `projects.voice` (API agents et gestes
   existants : `launch`, `accept`, `deployTask`, `deleteTask`).
-- `public/voice/providers.js` : adaptateurs temps réel avec une interface commune (audio, texte, outils,
+- `public/voice/settings.js` : panneau Paramètres › Assistant.
+- `public/voice/providers.js` : adaptateurs (Gemini Live, OpenAI Realtime, chaîne texte) avec une interface commune (audio, texte, outils,
   transcriptions, interruption). `audio.js` + `mic-worklet.js` : micro PCM 16 kHz, lecture PCM 24 kHz.
 - `public/voice/tools.js` : outils exécutés dans la page avec la connexion Home Assistant (appareils, météo,
   transports, listes de courses) et le lecteur radio ; les outils Projets passent par `POST /api/voice/tool`.

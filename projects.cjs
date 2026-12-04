@@ -390,7 +390,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const task = findTask(tid);
     if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
     if (!task.direct?.branch) throw new HttpError(409, 'Cette tâche n’a pas de branche de travail à déployer.');
+    const saved = await commitPending(task);
     const published = await publishTask(task);
+    if (published && saved) published.committed = saved;
     if (published) {
       task.published = published; delete task.deployCheck; delete task.deployment; delete task.deployedAt;
       if (published.recipeError) task.deployError = published.recipeError; else delete task.deployError;
@@ -399,6 +401,23 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       if (task.deploys.length > 30) task.deploys.splice(0, task.deploys.length - 30);
     } else if (!task.published?.commit) throw new HttpError(409, 'Rien à déployer : la branche de la tâche n’a aucun commit nouveau.');
     task.updatedAt = now(); save(); return task;
+  }
+  // Avant « Déployer » : ce que l'agent a laissé sans commit dans le dossier de la tâche (c'est ce que l'utilisateur a vu et veut
+  // vérifier) est commité dans sa branche. Les fichiers ignorés par Git (dont le CLAUDE.md de Cockpit) restent dehors.
+  async function commitPending(task) {
+    const cwd = task.direct?.cwd, branch = task.direct?.branch;
+    if (!cwd || !fs.existsSync(cwd) || !workspaces.git) return 0;
+    const wt = (...args) => workspaces.git(['-C', cwd, ...args]).then(out => String(out).trim());
+    if (await wt('rev-parse', '--abbrev-ref', 'HEAD').catch(() => '') !== branch) return 0;
+    const files = (await wt('status', '--porcelain').catch(() => '')).split('\n').filter(Boolean);
+    if (!files.length) return 0;
+    const who = (await wt('config', 'user.email').catch(() => '')) ? [] : ['-c', 'user.name=Cockpit', '-c', 'user.email=cockpit@localhost'];
+    try {
+      await wt('add', '-A');
+      await workspaces.git(['-C', cwd, ...who, 'commit', '-q', '-m', `${task.code} · ${task.title}`.slice(0, 200), '-m', 'Changements laissés sans commit par l’agent, commités par Cockpit au moment de « Déployer ».']);
+    } catch (error) { throw new HttpError(409, `Les changements non commités de la tâche n’ont pas pu être commités (${text(String(error.message || ''), 200)}) : rien n’a été déployé.`); }
+    log(`Tâche ${task.code} : ${files.length} changement(s) non commité(s) commités avant le déploiement`);
+    return files.length;
   }
   // Retire des fusions de la branche de production par un seul commit (jamais de réécriture d'historique) ; rien n'est touché en cas de conflit.
   async function revertIn(r, task, merges, subject, nothing) {

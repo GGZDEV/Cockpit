@@ -374,6 +374,23 @@ test('« Déployer » publishes without closing; « Clore » then keeps it; « A
   assert.ok(git(origin, 'show', 'main:feature.txt').length > 0, 'feature.txt is back');
 });
 
+test('« Déployer » commits what the agent left uncommitted in the task folder, then publishes it', async t => {
+  const { project, create, launch, lastDone, ui, root, dir } = await setup(t);
+  const local = path.join(root, 'alpha'), origin = path.join(dir, 'origin-alpha.git');
+  require('node:child_process').execFileSync('git', ['clone', '-q', '--bare', local, origin]);
+  git(local, 'remote', 'add', 'origin', origin); git(local, 'fetch', '-q', 'origin');
+  const p = await project('alpha'), task = await create(p.id);
+  await launch(task.id); const done = await lastDone(task.id);
+  git(done.direct.cwd, 'reset', '-q', 'HEAD~1'); // comme CO-57 : le travail est là, sans commit
+  fs.writeFileSync(path.join(done.direct.cwd, 'nouveau.txt'), 'nouveau\n');
+  const r = await ui('tasks/' + task.id + '/deploy', 'POST', {});
+  assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.published.committed, 2);
+  assert.equal(git(done.direct.cwd, 'status', '--porcelain'), '', 'nothing left behind');
+  assert.ok(git(origin, 'show', 'main:feature.txt').length > 0); assert.equal(git(origin, 'show', 'main:nouveau.txt').trim(), 'nouveau');
+  assert.match(git(done.direct.cwd, 'log', '-1', '--format=%s'), /^AL-1 · /);
+  assert.throws(() => git(origin, 'show', 'main:CLAUDE.md'), 'Cockpit CLAUDE.md never committed');
+});
+
 test('each deploy is a marker of the conversation; « Revenir ici » brings conversation, task branch and production back to it', async t => {
   const { project, create, launch, lastDone, until, ui, root, dir, calls } = await setup(t);
   const local = path.join(root, 'alpha'), origin = path.join(dir, 'origin-alpha.git');

@@ -70,6 +70,8 @@ export const modules = {
     const items = c.todos;
     return `<div class="todo-summary">${items.filter(t => !t.done).length} choses à faire<span>Aucune urgence.</span></div><div class="todo-list">${items.slice(0, c.detail ? 100 : 4).map(t => `<label class="todo-row ${t.done ? 'done' : ''}"><input type="checkbox" data-action="todo-check" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''}><span>${esc(t.title)}</span></label>`).join('')}</div><form data-form="todo" class="inline-add"><input name="title" aria-label="Nouvelle tâche" placeholder="Ajouter quelque chose…" maxlength="200" required><button aria-label="Ajouter la tâche">${icon('plus')}</button></form>`;
   }),
+  // CO-59 : heure, date, semaine et soleil, rendus par native-renderers.js (clockModuleHTML).
+  clock: meta('Heure et date', 'Quotidien', 'local', 'clock', 'L’heure, la date, la semaine et le soleil du jour.', () => ''),
   // CO-50 : lecteur radio adossé à l’OpenRadio auto-hébergé (CT113) ; jamais le site public.
   radio: meta('Radio', 'Quotidien', 'local', 'music', 'Les radios du monde entier via votre OpenRadio : lecture, favoris, recherche et volume.', c => radioView(c.widget.id)),
   // CO-48 : Excalidraw auto-hébergé (CT113), affiché dans la tuile ; jamais excalidraw.com.

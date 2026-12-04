@@ -15,7 +15,7 @@ import { attachHomeEditor } from './home-editor.js';
 import { sanitizeDock, defaultDock, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref } from './dock.js';
 import { gridCols, gridRows, placeCells, placeModule, halfCells } from './home-grid.js';
 import { headerSettingsHTML, moduleSettingsHTML, colorSettingsHTML, updateSettingControl, commitEntityChoice } from './module-settings.js';
-import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen } from './home-display.js';
+import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen, clockModuleTick } from './home-display.js';
 
 for (const [type, def] of Object.entries(modules)) def.title = nativeTitle(type);
 const $app = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -107,6 +107,17 @@ function layoutList() {
     const previousNote = old.find(w => w.type === 'notes' && notes[w.id]);
     const newNote = layouts[profile][page].find(w => w.type === 'notes');
     if (previousNote && newNote && !notes[newNote.id]) { notes[newNote.id] = notes[previousNote.id]; write('mb.notes.v1', notes); }
+  }
+  // CO-59 : l'en-tête disparaît ; « Mon bureau » reçoit une fois le module Heure et date à la première place libre.
+  if (page === 'overview' && usesGrid(profile) && profile !== 'phone') {
+    const done = read('mb.clock-module.v1', {});
+    if (!done[profile]) {
+      if (!layouts[profile][page].some(w => w.type === 'clock') && layouts[profile][page].length < 40) layouts[profile][page].unshift({ ...newWidget('clock'), id: 'native-' + profile + '-overview-clock' });
+      // Les modules glissés dans l'ancien en-tête reviennent sur la page, à la première place libre.
+      const moved = homeDisplay.header.filter(m => !headerTypes[m.type] && Object.prototype.hasOwnProperty.call(modules, m.type));
+      if (moved.length) { for (const m of moved) { const { zone, x, y, ...widget } = m; if (layouts[profile][page].length < 40) layouts[profile][page].push({ size: 'normal', scope: 'all', ...widget }); } homeDisplay.header = homeDisplay.header.filter(m => !moved.includes(m)); saveDisplay(); }
+      write('mb.clock-module.v1', { ...done, [profile]: true }); write('mb.layouts.native.v1', layouts); syncAccount();
+    }
   }
   return layouts[profile][page];
 }
@@ -699,7 +710,7 @@ document.addEventListener('input', event => { if (event.target.matches?.('.mp-se
 setInterval(() => { if (!document.hidden) mediaTick(); }, 1000);
 document.addEventListener('click', event => { const el = event.target.closest('[data-act]:not(input):not(select):not(textarea)'); if (!el || el.disabled || el.dataset.action) return; event.preventDefault(); originalControl(el).catch(e => toast(e.message)); });
 document.addEventListener('change', event => { if (event.target.matches('input[data-act],select[data-act]')) originalControl(event.target).catch(e => toast(e.message)); });
-setInterval(() => { alignClock(); const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); document.querySelectorAll('[data-home-clock]').forEach(el => { const html = clockHTML(now, el.dataset.homeClock === 's'); if (el.innerHTML !== html) el.innerHTML = html; }); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);
+setInterval(() => { alignClock(); const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); clockModuleTick(document, now); document.querySelectorAll('[data-home-clock]').forEach(el => { const html = clockHTML(now, el.dataset.homeClock === 's'); if (el.innerHTML !== html) el.innerHTML = html; }); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);
 
 setInterval(()=>{ if (!document.hidden && current().some(w=>w.type === 'cameras' && w.options?.mode === 'still')) render(); },10000);
 document.addEventListener('keydown',event=>{ if (['Enter',' '].includes(event.key) && event.target.matches('[role=button][data-act]')) { event.preventDefault(); originalControl(event.target).catch(e=>toast(e.message)); } });

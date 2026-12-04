@@ -38,6 +38,33 @@ const grad = (a,b,c) => `linear-gradient(160deg,${a} 0%,${b} 48%,${c} 100%) fixe
 export const backgrounds = [['halo','Halos',haloCSS()],['chaud','Chaud','#3d3946 linear-gradient(160deg,#7d6553 0%,#5e5049 38%,#4a4351 72%,#3d3946 100%) no-repeat fixed'],['nuit','Nuit',grad('#2F4A7A','#1B2740','#10141F')],['ocean','Océan',grad('#2E7C8A','#1A4A57','#0E242C')],['foret','Forêt',grad('#4F6B4A','#2E4234','#1A231D')],['aurore','Aurore',grad('#8A5A8F','#4E3866','#241B33')],['ardoise','Ardoise',grad('#5B6270','#3A3F48','#22252B')],['noir','Noir','#000000']];
 // Heure « 08:55 » avec des séparateurs balisés (colorés par le thème Instrument).
 export const clockHTML = (now, seconds = false) => now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit',...(seconds ? {second:'2-digit'} : {})}).split(':').join('<span class="clock-sep">:</span>');
+// CO-59 : module « Heure et date », qui remplace l'heure et la date de l'en-tête retiré. Les champs marqués
+// data-cm-* sont rafraîchis chaque seconde par app.js (clockModuleTick) sans redessiner la page.
+export const isoWeek = date => {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())), day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  return Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+};
+const two = n => String(n).padStart(2, '0');
+export const clockModuleParts = now => ({
+  day: now.toLocaleDateString('fr-FR', { weekday: 'long' }), week: 'S' + isoWeek(now),
+  hm: two(now.getHours()) + '<span class="clock-sep">:</span>' + two(now.getMinutes()), sec: two(now.getSeconds()),
+  date: now.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+});
+const sunTime = value => { const d = new Date(value || ''); return Number.isNaN(d.valueOf()) ? '' : d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+export function clockModuleHTML(now, sun) {
+  const p = clockModuleParts(now), rise = sunTime(sun?.attributes?.next_rising), set = sunTime(sun?.attributes?.next_setting);
+  return `<div class="clock-mod"><div class="mod-head"><h2 data-cm-day>${esc(p.day)}</h2><span class="muted small" data-cm-week>${esc(p.week)}</span></div><div class="cm-main"><time class="cm-time"><span class="cm-hm" data-cm-hm>${p.hm}</span><span class="cm-sec" data-cm-sec>${p.sec}</span></time><p class="cm-date" data-cm-date>${esc(p.date)}</p></div>${rise || set ? `<p class="cm-sun">${rise ? 'Lever ' + esc(rise) : ''}${rise && set ? ' · ' : ''}${set ? 'Coucher ' + esc(set) : ''}</p>` : ''}</div>`;
+}
+export function clockModuleTick(root, now = new Date()) {
+  const p = clockModuleParts(now);
+  for (const el of root.querySelectorAll('.clock-mod')) for (const [key, value] of Object.entries(p)) {
+    const field = el.querySelector('[data-cm-' + key + ']');
+    if (!field) continue;
+    if (key === 'hm') { if (field.innerHTML !== value) field.innerHTML = value; }
+    else if (field.textContent !== value) field.textContent = value;
+  }
+}
 export function applyDisplay(home) {
   if (!home) { document.body.style.removeProperty('background'); for (const p of ['--app-bg','--accent','--accent-soft','--accent-glow']) document.body.style.removeProperty(p); return; }
   const b = homeDisplay.bg;

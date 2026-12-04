@@ -1,0 +1,57 @@
+// CO-59 : plus d'en-tête sur la grille (Mon bureau, Veille, Pièces), outils en bas du rail, module Heure et date.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const pub = path.join(__dirname, '..', 'public');
+const read = file => fs.readFileSync(path.join(pub, file), 'utf8');
+const source = file => read(file).replace(/^import .*;\r?\n/gm, '').replace(/\bexport /g, '');
+
+function load(fullscreen = true) {
+  const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, window: {},
+    document: { documentElement: {}, fullscreenEnabled: fullscreen }, cockpitSymbol: '<svg></svg>', cockpitWordmark: '', nativeTitle: t => t,
+    defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
+  c.visibleDock = dock => dock;
+  vm.createContext(c); vm.runInContext(source('home-display.js') + '\n' + source('shell.js') + '\nglobalThis.isoWeek = isoWeek;', c);
+  return c;
+}
+const dock = [{ kind: 'page', id: 'overview' }, { kind: 'page', id: 'news' }, { kind: 'sep', id: 'sep-settings' }, { kind: 'settings', id: 'settings' }];
+const render = (c, opts) => c.shell({ profile: 'tablet', page: 'overview', pages: { overview: [], news: [], home: [], projects: [] }, profiles: {}, dock, sources: { status: {}, states: () => [], data: {} }, editing: false, room: null, rooms: [], list: [], widgetHTML: () => '', ...opts });
+
+test('the grid pages lose their header; fullscreen and edit sit at the bottom of the rail, before Paramètres', () => {
+  const c = load();
+  for (const page of ['overview', 'news']) {
+    const html = render(c, { page });
+    assert.doesNotMatch(html, /<header/, page);
+    assert.match(html, /native-home-panel [^"]*is-headless/);
+    assert.match(html, /rail has-tools/);
+    assert.match(html, /<span class="rail-push"[^>]*><\/span><button class="rail-btn rail-tool" data-action="fullscreen"[^>]*>.*?<\/button><button class="rail-btn rail-tool" data-action="edit"[^>]*>.*?<\/button><span class="rail-sep" role="separator"><\/span><button class="rail-btn" data-action="settings"/);
+  }
+  const rooms = render(c, { page: 'home', room: { id: 'r', name: 'Bureau', active: 0 }, rooms: [{ id: 'r', name: 'Bureau' }] });
+  assert.doesNotMatch(rooms, /<header/); assert.match(rooms, /class="room-tabs"/, 'les onglets des pièces restent');
+  const editing = render(c, { editing: true });
+  for (const action of ['background', 'library', 'edit']) assert.match(editing, new RegExp(`rail-tool[^"]*" data-action="${action}"`));
+  assert.doesNotMatch(editing, /data-action="fullscreen"/);
+  assert.doesNotMatch(render(load(false), {}), /data-action="fullscreen"/, 'pas de plein écran là où il est impossible');
+});
+
+test('Projets and the phone keep their header', () => {
+  const c = load();
+  const projects = render(c, { page: 'projects', pageHTML: '<div class="pj"></div>' });
+  assert.doesNotMatch(projects, /has-tools|rail-tool/);
+  const phone = render(c, { profile: 'phone' });
+  assert.match(phone, /<header class="page-head is-home/); assert.doesNotMatch(phone, /rail-tool/);
+});
+
+test('the clock module shows day, ISO week, time with seconds, date and the sun', () => {
+  const c = load(), now = new Date(2026, 11, 4, 13, 11, 39);
+  assert.equal(c.isoWeek(now), 49); assert.equal(c.isoWeek(new Date(2027, 0, 1)), 53); assert.equal(c.isoWeek(new Date(2026, 0, 1)), 1);
+  const html = c.clockModuleHTML(now, { attributes: { next_rising: new Date(2026, 11, 5, 8, 31).toISOString(), next_setting: new Date(2026, 11, 4, 16, 53).toISOString() } });
+  assert.match(html, /data-cm-day>vendredi</); assert.match(html, /data-cm-week>S49</);
+  assert.match(html, /data-cm-hm>13<span class="clock-sep">:<\/span>11</); assert.match(html, /data-cm-sec>39</);
+  assert.match(html, /data-cm-date>4 décembre</); assert.match(html, /Lever 08:31 · Coucher 16:53/);
+  assert.doesNotMatch(c.clockModuleHTML(now), /cm-sun/, 'sans Home Assistant, pas de ligne soleil');
+  assert.match(read('modules.js'), /\n  clock: meta\('Heure et date'/);
+  assert.match(read('native-renderers.js'), /if \(type === 'clock'\) return clockModuleHTML\(new Date\(\), c\.sources\.states\('sun'\)\[0\]\);/);
+  assert.match(read('app.js'), /clockModuleTick\(document, now\);/, 'rafraîchi chaque seconde');
+  assert.match(read('app.js'), /read\('mb\.clock-module\.v1', \{\}\)/, 'ajouté une seule fois à Mon bureau');
+});

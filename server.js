@@ -165,6 +165,8 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
       if (url.pathname === '/server-config.js') { res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end('globalThis.COCKPIT_SERVER_MODE=' + JSON.stringify(serverMode) + ';'); }
       if (url.pathname === '/api/status') return json(res, 200, { app: 'metaboard', serverMode, rss: true, feedme: serverMode ? false : !!await discoverFeedMe(), haSuggestedUrl: serverMode ? '' : 'http://192.168.1.251:8123' });
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);
+      // CO-56 : assistant écrit et vocal (jeton éphémère Gemini, outils Projets).
+      if (require('./voice.cjs').handles(url.pathname)) return await require('./voice.cjs').handle(req, res, url, json, { projects: projects || projectsService() });
       if (url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {
         const service = projects || projectsService();
         if (!service.allowedRoute(req.method, url.pathname)) return json(res, 405, { error: 'Opération indisponible.' });

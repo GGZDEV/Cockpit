@@ -1612,7 +1612,10 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       return json(res, error.status || 500, { error: known ? error.message : 'Une erreur est survenue.' });
     }
   }
-  return { handle, agentHandle, allowedRoute, close, reconcile, checkAgentRequests, deployTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
+  // CO-56 : l'assistant vocal réutilise l'API agents (lecture, création) et, après confirmation orale, les gestes de l'interface.
+  const voice = { call: (method, parts, query = {}, body = {}) => agentCall(method, parts, new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== '')), body, 'Assistant vocal'),
+    taskId: ref => agentTask(ref).id, launch, accept, deleteTask, deployTask };
+  return { handle, agentHandle, allowedRoute, voice, close, reconcile, checkAgentRequests, deployTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
 }
 
 module.exports = { createProjects, projectKey, CAPABILITIES };

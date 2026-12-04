@@ -298,7 +298,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           <p>Écrivez la tâche comme un message. Elle reste en brouillon tant que vous n’avez pas cliqué sur « Lancer ».</p></div>
         <form class="pj-compose" data-pj-form="new-chat" id="pj-new-chat">
           <div class="pj-compose-top"><label class="pj-pick-chip"><i style="background:${esc(p.color || '#888')}"></i><span class="sr-only">Projet</span><select name="projectId" data-pj-pick="project">${visible.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-            <label class="pj-pick-chip"><span class="sr-only">Moteur</span><select name="engine"><option value="">Moteur du projet · ${esc(engine)}</option>${Object.entries(ENGINE).map(([v, l]) => `<option value="${v}" ${caps[v] === false ? 'disabled' : ''}>${l}</option>`).join('')}</select></label></div>
+            <label class="pj-pick-chip pj-pick-engine" title="Moteur (par défaut : celui du projet)"><span class="sr-only">Moteur</span><select name="engine"><option value="">${esc(engine)}</option>${Object.entries(ENGINE).filter(([v]) => v !== (p.engine || 'claude')).map(([v, l]) => `<option value="${v}" ${caps[v] === false ? 'disabled' : ''}>${l}</option>`).join('')}</select></label></div>
           <label class="sr-only" for="pj-new-input">Message à ${esc(engine)}</label>
           <textarea id="pj-new-input" name="instructions" rows="5" maxlength="20000" data-pj-draft="new" placeholder="Décrivez ce qu’il faut faire… Le contexte du projet et son dépôt sont joints automatiquement. Collez des captures avec Ctrl+V.">${esc(st.drafts.new || '')}</textarea>
           <ul class="pj-atts pj-pending">${pendingHTML(st.newFiles)}</ul>

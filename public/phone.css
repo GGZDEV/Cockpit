@@ -3,12 +3,17 @@
 body[data-profile="phone"]{height:auto;min-height:100dvh;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:none}
 body[data-profile="phone"] #app{display:block;box-sizing:border-box;width:100%;max-width:560px;height:auto;min-height:100dvh;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
 /* Le contenu qui défile ne passe plus sous l'heure et la batterie. Fond plein, sans flou : sur iOS le flou bave sous la bande, sur les boutons du haut. */
-body[data-profile="phone"]::before{content:"";position:fixed;z-index:6;top:0;left:0;right:0;height:env(safe-area-inset-top);background:rgba(10,10,10,.92);pointer-events:none}
+body[data-profile="phone"]::before{content:"";position:fixed;z-index:6;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#0a0a0b;pointer-events:none}
 
 /* Barre d'onglets fixée en bas, toujours entière : sans logo ni libellé de connexion. */
 body[data-profile="phone"] .rail{position:fixed;z-index:5;left:0;right:0;bottom:0;top:auto;transform:none;box-sizing:border-box;width:auto;height:auto;min-height:0;margin:0;flex-direction:row;align-items:center;justify-content:space-around;gap:2px;padding:6px calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));border:0;border-top:1px solid rgba(255,255,255,.08);border-radius:0;background:rgba(14,14,16,.86);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:none}
 body[data-profile="phone"] .rail>.cockpit-rail-brand,body[data-profile="phone"] .rail>.native-rail-mode,body[data-profile="phone"] .rail>.surface-switch,body[data-profile="phone"] .rail>.rail-spacer{display:none}
 body[data-profile="phone"] .rail-btn{flex:1 1 0;min-width:0;max-width:64px;width:auto;height:48px;border-radius:14px}
+/* CO-62 : dock en carrousel. Au-delà de ce qui tient en largeur (52 px par icône), il défile latéralement, cran par cran. */
+body[data-profile="phone"] .rail{justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain}
+body[data-profile="phone"] .rail::-webkit-scrollbar{display:none}
+body[data-profile="phone"] .rail>.rail-btn{flex:1 0 52px;max-width:none;scroll-snap-align:start}
+body[data-profile="phone"] .rail>.rail-sep{flex:none}
 
 /* En-tête : grille fixe, quelle que soit la répartition des éléments entre les zones.
    1re ligne : zone gauche (le titre ou la date se raccourcit), zone centre, boutons fixes ; 2e ligne : zone droite, qui défile latéralement. */
@@ -96,6 +101,8 @@ body[data-profile="phone"] .pj-context>div{flex-basis:100%}
 body[data-profile="phone"] .projects-panel .pj-root.is-chat{position:fixed;z-index:4;top:env(safe-area-inset-top);bottom:calc(61px + env(safe-area-inset-bottom));left:max(0px,calc(50% - 280px));right:max(0px,calc(50% - 280px));height:auto;max-height:none;min-height:0;padding:0;gap:0;border:0;border-radius:0}
 /* Thème Verre : pas de carte vitrée (coins arrondis, flou qui bave sur la barre d'état et les boutons du haut), un fond assombri suffit. */
 body[data-profile="phone"] .pj-root.is-chat>.pj-chat-main{border-radius:0;background:rgba(10,10,12,.55);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+/* CO-62 : en-tête du chat sur fond plein, dans le prolongement de la bande de la barre d'état : plus de fond d'écran qui transparaît en haut. */
+body[data-profile="phone"] .pj-root.is-chat .pj-chat-head{background:#0a0a0b}
 
 /* Dialogues à la largeur du téléphone. */
 /* Choix en pastilles (hauteur 1 à 8…) : toujours sur une ligne, les boutons se partagent la largeur (36 px au moins pour le doigt). */

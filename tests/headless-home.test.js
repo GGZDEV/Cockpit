@@ -39,7 +39,14 @@ test('Projets and the phone keep their header', () => {
   const projects = render(c, { page: 'projects', pageHTML: '<div class="pj"></div>' });
   assert.doesNotMatch(projects, /has-tools|rail-tool/);
   const phone = render(c, { profile: 'phone' });
-  assert.match(phone, /<header class="page-head is-home/); assert.doesNotMatch(phone, /rail-tool/);
+  assert.match(phone, /<header class="page-head is-home/);
+  // CO-62 : sur téléphone, seul le crayon passe dans le dock, avant Paramètres ; l'en-tête ne le montre plus.
+  assert.match(phone, /<button class="rail-btn rail-tool" data-action="edit"[^>]*><i data-icon="edit"><\/i><\/button><span class="rail-sep" role="separator"><\/span><button class="rail-btn" data-action="settings"/);
+  assert.equal((phone.match(/data-action="edit"/g) || []).length, 1);
+  const phoneEditing = render(c, { profile: 'phone', editing: true });
+  assert.match(phoneEditing, /rail-tool is-on" data-action="edit"[^>]*><i data-icon="check">/);
+  assert.match(phoneEditing, /head-fixed">[^]*data-action="background"/, 'Fond · Module restent dans l’en-tête');
+  assert.doesNotMatch(render(c, { profile: 'phone', page: 'projects', pageHTML: '' }), /rail-tool/);
 });
 
 test('the clock module shows day, ISO week, time with seconds, date and the sun', () => {

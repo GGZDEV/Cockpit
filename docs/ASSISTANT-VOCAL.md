@@ -1,11 +1,28 @@
-# Assistant écrit et vocal (CO-56)
+# Assistant général de Cockpit (CO-56)
 
-Bouton micro flottant (en bas à droite, au-dessus de la barre d’onglets sur téléphone) → vue plein écran :
-bulle animée (écoute, réflexion, parole), fil de la conversation et saisie écrite. L’assistant répond à voix
-haute en français ; parler pendant qu’il répond le coupe (détection de voix côté Gemini, lecture vidée aussitôt).
+Bouton en bas à droite (au-dessus de la barre d’onglets sur téléphone) → **conversation écrite** plein écran, façon
+ChatGPT : liste des conversations (gardées par le serveur, communes aux appareils), réponses en flux, markdown léger,
+pastilles des outils utilisés, sources en liens. Pour tout ce qui n’est pas le travail d’une tâche de projet :
+questions du quotidien, actualité (recherche web), questions sur Cockpit et actions (maison, radio, courses, point sur
+les projets, création de tâche). Une demande de développement est redirigée vers une tâche du bon projet.
+
+Le bouton micro du champ de saisie ouvre le **mode vocal** dans la même conversation : il reçoit le contexte écrit et,
+au retour, sa transcription s’ajoute au fil (marquée 🎙).
+
+## Mode vocal
+Vue plein écran avec une bulle animée (écoute, réflexion, parole). L’assistant répond à voix haute ; parler pendant
+qu’il répond le coupe (détection de voix côté fournisseur, lecture vidée aussitôt).
+
+## Recherche web
+Outils `web_rechercher` et `web_lire`, exécutés par le serveur. Moteurs : **SearXNG auto-hébergé** (recommandé, sans clé ;
+recette `deploy/searxng/`), Brave Search ou Tavily (clé), Gemini avec recherche Google (offre payante de l’API), ou
+Wikipédia seul. Si le moteur choisi ne répond pas, Wikipédia prend le relais. `web_lire` refuse toute adresse du réseau
+local (vérification DNS à chaque redirection) et ne garde que le texte.
 
 ## Réglages (Paramètres › Assistant)
 Tout se règle dans Cockpit, pour tous les appareils (fichier `voice-settings.json` du dossier d’état, 0600) :
+- **Conversation écrite** : Gemini (même clé, modèle au choix, adresse compatible OpenAI) ou le modèle texte ci-dessous.
+- **Recherche web** : moteur, adresse SearXNG, clé éventuelle.
 - **Fournisseur** :
   - *Gemini Live* : audio natif temps réel. Modèle (bouton « Lister »), voix, version d’API.
   - *OpenAI Realtime* : audio natif temps réel, ou serveur compatible (adresse d’API réglable). Modèle, voix.
@@ -29,7 +46,8 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
 
 ## Architecture
 - `voice-settings.cjs` : réglages et clés. `voice-providers.cjs` : fournisseurs (`gemini`, `openai`, `chat`).
-- `voice.cjs` : routes, consignes, déclaration
+- `assistant-web.cjs` : recherche et lecture de pages. `public/voice/chat.js` : conversation écrite.
+- `voice.cjs` : routes (dont conversations et flux `/api/voice/chat`), consignes écrit/oral, déclaration
   unique des outils en JSON Schema neutre, exécution des outils Projets via `projects.voice` (API agents et gestes
   existants : `launch`, `accept`, `deployTask`, `deleteTask`).
 - `public/voice/settings.js` : panneau Paramètres › Assistant.

@@ -12,14 +12,55 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const reason = data => Array.isArray(data) ? reason(data[0]) : data?.error?.message ? ' (' + String(data.error.message).slice(0, 200) + ')' : typeof data?.error === 'string' ? ' (' + data.error.slice(0, 200) + ')' : '';
 async function call(fetchImpl, url, options, label) {
   let response;
-  try { response = await fetchImpl(url, { signal: AbortSignal.timeout(options.timeout || 20000), ...options }); }
-  catch (error) { throw fail(502, label + ' ne répond pas à ' + new URL(url).host + (error.name === 'TimeoutError' ? ' (délai dépassé).' : '.')); }
+  const timeout = AbortSignal.timeout(options.timeout || 20000), signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
+  try { response = await fetchImpl(url, { ...options, signal }); }
+  catch (error) { if (options.signal?.aborted) throw fail(499, 'Demande annulée.'); throw fail(502, label + ' ne répond pas à ' + new URL(url).host + (error.name === 'TimeoutError' ? ' (délai dépassé).' : '.')); }
   return response;
 }
 async function jsonOf(response, label) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw fail(502, (response.status === 401 || response.status === 403 ? label + ' refuse la clé' : label + ' a refusé la demande (' + response.status + ')') + reason(data) + '.');
   return data;
+}
+
+// Appel /chat/completions compatible OpenAI, avec ou sans flux (onDelta reçoit le texte au fil de l'eau).
+// Les appels d'outils sont reconstitués morceau par morceau ; extra_content (ex. thought_signature de Gemini) est conservé.
+async function chatCompletion({ baseUrl, model, key, system, messages, tools, onDelta, signal, label = 'Le modèle texte', fetch: fetchImpl = fetch }) {
+  if (!baseUrl) throw fail(400, 'Indiquez l’adresse du serveur de modèle texte dans Paramètres › Assistant.');
+  if (!model) throw fail(400, 'Choisissez un modèle dans Paramètres › Assistant.');
+  const body = { model, messages: [{ role: 'system', content: system }, ...messages], ...(tools.length ? { tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: 'auto' } : {}), stream: !!onDelta };
+  const response = await call(fetchImpl, baseUrl.replace(/\/+$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify(body), timeout: 180000, signal }, label);
+  if (!response.ok || !onDelta || !/event-stream/.test(response.headers.get('content-type') || '')) {
+    const data = await jsonOf(response, label), message = data.choices?.[0]?.message;
+    if (!message) throw fail(502, label + ' n’a rien répondu.');
+    const content = typeof message.content === 'string' ? message.content : '';
+    if (content && onDelta) onDelta(content);
+    return { content, tool_calls: Array.isArray(message.tool_calls) ? message.tool_calls : [] };
+  }
+  const decoder = new TextDecoder(), calls = []; let content = '', buffer = '';
+  const take = line => {
+    if (!line.startsWith('data:')) return;
+    const payload = line.slice(5).trim(); if (!payload || payload === '[DONE]') return;
+    let chunk; try { chunk = JSON.parse(payload); } catch { return; }
+    if (chunk.error) throw fail(502, label + ' : ' + String(chunk.error.message || chunk.error).slice(0, 200));
+    const delta = chunk.choices?.[0]?.delta || {};
+    if (typeof delta.content === 'string' && delta.content) { content += delta.content; onDelta(delta.content); }
+    (delta.tool_calls || []).forEach(tc => {
+      // Sans index (Gemini), un nouvel identifiant ouvre un nouvel appel ; sinon on complète le dernier.
+      const at = Number.isInteger(tc.index) ? tc.index : tc.id ? (calls.findIndex(c => c?.id === tc.id) + 1 || calls.length + 1) - 1 : Math.max(0, calls.length - 1);
+      const slot = calls[at] ||= { id: '', type: 'function', function: { name: '', arguments: '' } };
+      if (tc.id) slot.id = tc.id;
+      if (tc.function?.name) slot.function.name += tc.function.name;
+      if (tc.function?.arguments) slot.function.arguments += tc.function.arguments;
+      if (tc.extra_content) slot.extra_content = tc.extra_content;
+    });
+  };
+  for await (const part of response.body) {
+    buffer += decoder.decode(part, { stream: true });
+    let at; while ((at = buffer.indexOf('\n')) >= 0) { take(buffer.slice(0, at).trim()); buffer = buffer.slice(at + 1); }
+  }
+  take(buffer.trim());
+  return { content, tool_calls: calls.filter(c => c && c.function.name).map((c, i) => ({ ...c, id: c.id || 'appel-' + i, function: { ...c.function, arguments: c.function.arguments || '{}' } })) };
 }
 
 const geminiType = schema => {
@@ -99,12 +140,8 @@ const chat = {
     if (!cfg.model) throw fail(400, 'Choisissez un modèle texte dans Paramètres › Assistant.');
     return { provider: 'chat', model: cfg.model, stt: cfg.stt || 'browser', tts: cfg.tts || 'browser', inputRate: 16000 };
   },
-  async complete({ cfg, key, tools, instructions: text, messages, fetch: fetchImpl = fetch }) {
-    const body = { model: cfg.model, messages: [{ role: 'system', content: text }, ...messages], tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: 'auto', stream: false };
-    const data = await jsonOf(await call(fetchImpl, this.base(cfg) + '/chat/completions', { method: 'POST', headers: this.headers(key), body: JSON.stringify(body), timeout: 120000 }, 'Le modèle texte'), 'Le modèle texte');
-    const message = data.choices?.[0]?.message;
-    if (!message) throw fail(502, 'Le modèle texte n’a rien répondu.');
-    return { content: typeof message.content === 'string' ? message.content : '', tool_calls: Array.isArray(message.tool_calls) ? message.tool_calls : [] };
+  complete({ cfg, key, tools, instructions: text, messages, fetch: fetchImpl = fetch }) {
+    return chatCompletion({ baseUrl: this.base(cfg), model: cfg.model, key, system: text, messages, tools, fetch: fetchImpl });
   },
   async transcribe({ cfg, key, audio, language, fetch: fetchImpl = fetch }) {
     const base = (cfg.sttBaseUrl || this.base(cfg)).replace(/\/+$/, ''), boundary = '----cockpit' + Date.now().toString(36);
@@ -129,4 +166,4 @@ const chat = {
 
 const PROVIDERS = { gemini, openai, chat };
 const catalog = () => Object.values(PROVIDERS).map(p => ({ id: p.id, label: p.label, voices: p.voices, realtime: p.realtime, keyOptional: !!p.keyOptional }));
-module.exports = { PROVIDERS, catalog, GEMINI_VOICES, OPENAI_VOICES };
+module.exports = { PROVIDERS, catalog, chatCompletion, GEMINI_VOICES, OPENAI_VOICES, GEMINI_OPENAI: 'https://generativelanguage.googleapis.com/v1beta/openai' };

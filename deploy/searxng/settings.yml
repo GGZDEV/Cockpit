@@ -1,0 +1,14 @@
+# SearXNG de Cockpit (CO-56) : moteur de recherche web de l'assistant, interne au réseau maison.
+# Aucun secret ici : la clé de session est tirée au hasard à chaque démarrage (voir Dockerfile).
+use_default_settings: true
+general:
+  instance_name: "Cockpit"
+  contact_url: "https://cockpit.ggz.ovh"
+server:
+  limiter: false
+  image_proxy: false
+  public_instance: false
+search:
+  safe_search: 0
+  default_lang: "fr-FR"
+  formats: [html, json]

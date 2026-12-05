@@ -15,7 +15,12 @@ function geminiLive(session, on) {
   ws.onopen = () => send({ setup: session.setup });
   ws.onmessage = event => {
     let m; try { m = JSON.parse(typeof event.data === 'string' ? event.data : decoder.decode(event.data)); } catch { return; }
-    if (m.setupComplete) { ready = true; on.onReady(); }
+    if (m.setupComplete) {
+      ready = true;
+      // Contexte de la conversation écrite : ajouté sans déclencher de réponse.
+      if (session.history?.length) send({ clientContent: { turns: session.history.map(h => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.content }] })), turnComplete: false } });
+      on.onReady();
+    }
     const c = m.serverContent;
     if (c) {
       if (c.interrupted) on.onInterrupted();
@@ -49,7 +54,11 @@ function openaiRealtime(session, on) {
   ws.onmessage = event => {
     let m; try { m = JSON.parse(event.data); } catch { return; }
     switch (m.type) {
-      case 'session.created': if (!ready) { ready = true; on.onReady(); } break;
+      case 'session.created': if (!ready) {
+        ready = true;
+        for (const h of session.history || []) send({ type: 'conversation.item.create', item: { type: 'message', role: h.role, content: [{ type: h.role === 'assistant' ? 'output_text' : 'input_text', text: h.content }] } });
+        on.onReady();
+      } break;
       case 'response.output_audio.delta': case 'response.audio.delta': if (m.delta) on.onAudio(fromBase64(m.delta)); break;
       case 'response.output_audio_transcript.delta': case 'response.audio_transcript.delta': if (m.delta) on.onTranscript({ role: 'assistant', text: m.delta }); break;
       case 'conversation.item.input_audio_transcription.completed': if (m.transcript) on.onTranscript({ role: 'user', text: m.transcript }); break;
@@ -101,7 +110,7 @@ export function createSegmenter({ rate, onSegment, threshold = 0.02, silenceMs =
 // Chaîne texte : n’importe quel modèle compatible OpenAI relayé par Cockpit (local ou en ligne).
 // Oreille : transcription par le serveur (Whisper compatible) ou reconnaissance du navigateur. Voix : navigateur ou serveur.
 function chatPipeline(session, on, { fetchImpl = fetch, storage = globalThis.localStorage } = {}) {
-  const history = [], lang = session.language || 'fr-FR';
+  const history = [...(session.history || [])], lang = session.language || 'fr-FR';
   let closed = false, queue = Promise.resolve(), pendingCalls = null, speakingNow = false, recognition = null, loudFrames = 0;
   const post = async (path, body, raw = false) => {
     const r = await fetchImpl('/api/voice/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': raw ? 'audio/wav' : 'application/json' }, body: raw ? body : JSON.stringify(body) });
@@ -161,7 +170,7 @@ function chatPipeline(session, on, { fetchImpl = fetch, storage = globalThis.loc
     },
     sendText: text => user(text, false), // déjà affiché par la vue
     sendToolResults(results) {
-      for (const r of results) history.push({ role: 'tool', tool_call_id: r.id, content: JSON.stringify(r.response) });
+      for (const r of results) history.push({ role: 'tool', tool_call_id: r.id, name: r.name, content: JSON.stringify(r.response) });
       const resolve = pendingCalls; pendingCalls = null; resolve?.();
       if (!resolve) queue = queue.then(turn).catch(error => on.onNote?.(error.message)); // confirmation touchée hors d’un tour
     },

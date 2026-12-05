@@ -34,10 +34,19 @@ function render(data) {
   const synthVoices = (globalThis.speechSynthesis?.getVoices() || []).filter(v => v.lang?.slice(0, 2) === s.language.slice(0, 2));
   const browserVoice = localStorage.getItem(BROWSER_VOICE) || '';
   return `<form class="voice-settings" novalidate>
-<section class="settings-card"><h3>Moteur</h3><div class="settings-list">
-${field('Fournisseur', select('provider', providers.map(p => [p.id, p.label]), s.provider))}
+<section class="settings-card"><h3>Conversation écrite</h3><p class="settings-help">Le chat de l’assistant (bouton en bas à droite). Le mode vocal se règle plus bas.</p><div class="settings-list">
+${field('Moteur', select('text.engine', [['gemini', 'Gemini (clé Gemini ci-dessous)'], ['chat', 'Modèle texte compatible OpenAI (local ou en ligne, réglé plus bas)']], s.text.engine))}
+<div data-voice-text="gemini">${modelField('text', s.text.model)}</div>
 ${field('Langue', select('language', Object.entries(languages).map(([code, name]) => [code, name[0].toUpperCase() + name.slice(1)]), s.language))}
 ${field('Consignes supplémentaires', `<textarea name="instructions" rows="3" maxlength="4000" placeholder="Ex. : tutoie-moi, sois bref, appelle-moi Guillaume.">${esc(s.instructions || '')}</textarea>`, 'Ajoutées aux consignes de base ; les confirmations des actions sensibles restent obligatoires.')}
+</div></section>
+<section class="settings-card"><h3>Recherche web</h3><p class="settings-help">Utilisée par l’assistant pour l’actualité et les faits récents. SearXNG auto-hébergé : sans clé ni compte. Si le moteur ne répond pas, Wikipédia prend le relais.</p><div class="settings-list">
+${field('Moteur', select('search.engine', Object.entries({ searxng: 'SearXNG (auto-hébergé)', brave: 'Brave Search (clé)', tavily: 'Tavily (clé)', gemini: 'Gemini · recherche Google (offre payante)', wikipedia: 'Wikipédia seulement', none: 'Désactivée' }), s.search.engine))}
+<div data-voice-search="searxng">${field('Adresse SearXNG', input('search.url', s.search.url, 'type="url" placeholder="http://192.168.1.236:3410"'))}</div>
+<div data-voice-search="brave tavily">${keyField('search', keys, 'Clé du moteur de recherche')}</div>
+</div></section>
+<section class="settings-card"><h3>Mode vocal</h3><div class="settings-list">
+${field('Fournisseur', select('provider', providers.map(p => [p.id, p.label]), s.provider))}
 </div></section>
 <section class="settings-card" data-voice-provider="gemini"><h3>Gemini Live</h3><p class="settings-help">Audio natif temps réel de Google. Clé sur aistudio.google.com/apikey.</p><div class="settings-list">
 ${modelField('gemini', s.gemini.model)}
@@ -97,6 +106,11 @@ export async function openVoiceSettings({ showModal, modal, toast }) {
     for (const el of form.querySelectorAll('[data-voice-provider]')) el.hidden = el.dataset.voiceProvider !== provider;
     for (const el of form.querySelectorAll('[data-voice-stt]')) el.hidden = el.dataset.voiceStt !== stt;
     for (const el of form.querySelectorAll('[data-voice-tts]')) el.hidden = el.dataset.voiceTts !== tts;
+    for (const el of form.querySelectorAll('[data-voice-text]')) el.hidden = el.dataset.voiceText !== form['text.engine'].value;
+    for (const el of form.querySelectorAll('[data-voice-search]')) el.hidden = !el.dataset.voiceSearch.split(' ').includes(form['search.engine'].value);
+    // Gemini sert aussi à la conversation écrite : sa carte (et sa clé) reste visible dans ce cas.
+    const geminiCard = form.querySelector('[data-voice-provider="gemini"]'); if (form['text.engine'].value === 'gemini' || form['search.engine'].value === 'gemini') geminiCard.hidden = false;
+    const chatCard = form.querySelector('[data-voice-provider="chat"]'); if (form['text.engine'].value === 'chat') chatCard.hidden = false;
   };
   sync(); form.addEventListener('change', sync);
   // Les voix du navigateur arrivent parfois après coup (Chrome).

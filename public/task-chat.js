@@ -84,7 +84,13 @@ export function canClose(task) {
 const strong = raw => esc(raw).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 const linkify = raw => raw.split(/(https?:\/\/[^\s<>()"'`\]]*[^\s<>()"'`\].,;:!?*])/)
   .map((part, i) => i % 2 ? `<a href="${esc(safeUrl(part))}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : strong(part)).join('');
-const inline = raw => String(raw).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? `<code>${esc(part.slice(1, -1))}</code>` : linkify(part)).join('');
+// Liens markdown [texte](https://…) : seule une adresse http(s) devient un lien.
+const mdLinks = raw => raw.split(/(\[[^\]\n]{1,300}\]\(https?:\/\/[^\s()<>]+\))/).map((part, i) => {
+  if (!(i % 2)) return linkify(part);
+  const [, label, url] = /^\[([^\]]+)\]\((.+)\)$/.exec(part);
+  return `<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${strong(label)}</a>`;
+}).join('');
+const inline = raw => String(raw).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? `<code>${esc(part.slice(1, -1))}</code>` : mdLinks(part)).join('');
 
 export function richText(value) {
   const lines = String(value ?? '').replace(/\r\n/g, '\n').split('\n');

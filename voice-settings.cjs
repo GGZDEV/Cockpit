@@ -13,11 +13,15 @@ const KEY_SLOTS = {
   chat: { label: 'Modèle texte', env: 'COCKPIT_CHAT_API_KEY' },
   stt: { label: 'Transcription', env: 'COCKPIT_STT_API_KEY' },
   tts: { label: 'Synthèse vocale', env: 'COCKPIT_TTS_API_KEY' },
+  search: { label: 'Recherche web', env: 'COCKPIT_SEARCH_API_KEY' },
 };
 const defaults = (env = {}) => ({
   provider: ['gemini', 'openai', 'chat'].includes(env.COCKPIT_VOICE_PROVIDER) ? env.COCKPIT_VOICE_PROVIDER : 'gemini',
   language: 'fr-FR',
   instructions: '',
+  // Conversation écrite : Gemini (même clé, adresse compatible OpenAI) ou le « modèle texte » ci-dessous.
+  text: { engine: env.COCKPIT_TEXT_ENGINE === 'chat' ? 'chat' : 'gemini', model: env.COCKPIT_TEXT_MODEL || 'gemini-3.5-flash-lite' },
+  search: { engine: env.COCKPIT_SEARCH_ENGINE || 'searxng', url: env.COCKPIT_SEARXNG_URL || 'http://192.168.1.236:3410' },
   gemini: { model: env.GEMINI_LIVE_MODEL || 'gemini-4-live', voice: env.GEMINI_LIVE_VOICE || '', apiVersion: env.GEMINI_LIVE_API_VERSION || 'v1beta' },
   openai: { model: env.OPENAI_REALTIME_MODEL || 'gpt-realtime-2.1', voice: env.OPENAI_REALTIME_VOICE || 'marin', baseUrl: env.OPENAI_BASE_URL || 'https://api.openai.com/v1' },
   // Chaîne « texte » : tout serveur compatible OpenAI (Ollama, LM Studio, vLLM, OpenAI, Mistral, OpenRouter…), en local ou non.
@@ -41,7 +45,7 @@ function createVoiceSettings({ stateDir, env = process.env }) {
   // Réglages effectifs (sans les clés).
   function get() {
     const saved = read(), base = defaults(env), out = { ...base, ...pick(saved, ['provider', 'language', 'instructions']) };
-    for (const p of ['gemini', 'openai', 'chat']) out[p] = { ...base[p], ...(saved[p] && typeof saved[p] === 'object' ? saved[p] : {}) };
+    for (const p of ['text', 'search', 'gemini', 'openai', 'chat']) out[p] = { ...base[p], ...(saved[p] && typeof saved[p] === 'object' ? saved[p] : {}) };
     return out;
   }
   function key(slot) {
@@ -70,6 +74,8 @@ function createVoiceSettings({ stateDir, env = process.env }) {
       }
       next[name] = cur;
     };
+    section('text', { engine: ['gemini', 'chat'], model: 'id' });
+    section('search', { engine: ['searxng', 'brave', 'tavily', 'gemini', 'wikipedia', 'none'], url: 'url' });
     section('gemini', { model: 'id', voice: 'id', apiVersion: ['v1beta', 'v1alpha'] });
     section('openai', { model: 'id', voice: 'id', baseUrl: 'url' });
     section('chat', { baseUrl: 'url', model: 'id', stt: ['browser', 'server', 'none'], sttBaseUrl: 'url', sttModel: 'id', tts: ['browser', 'server'], ttsBaseUrl: 'url', ttsModel: 'id', ttsVoice: 'id' });

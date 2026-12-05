@@ -10,7 +10,7 @@ import { modules, presets, awakeFrames } from './modules.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
 import { createProjectsUI } from './projects.js';
-import { attachVoice } from './voice/voice.js';
+import { attachAssistant } from './voice/chat.js';
 import { voiceSettingsCard, openVoiceSettings } from './voice/settings.js';
 import { usesGrid, selectedTheme, themes, instrumentAccent, instrumentAccents, migrateTheme, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
 import { attachHomeEditor } from './home-editor.js';
@@ -59,7 +59,7 @@ let favorites = read('mb.favorites.v1', []); if (!Array.isArray(favorites)) favo
 const chat = { id: null, messages: [], loading: false, sending: false, error: '', controller: null, revision: 0 };
 let pendingRender, dragged, lastFocus, homeEditor, homeCells = new Map();
 const projectsUI = createProjectsUI({ sources, modal, showModal: (...a) => showModal(...a), toast: m => toast(m), render: () => render(true), isActive: () => page === 'projects' });
-attachVoice({ sources, toast: m => toast(m) }); // CO-56 : assistant écrit et vocal
+attachAssistant({ sources, toast: m => toast(m) }); // CO-56 : assistant général, écrit et vocal
 
 const syncAccount=accountSync(sources,()=>({layouts,notes,todos,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme(),themeVersion}),data=>{
   if (data.feedmePreferences) importFeedmePreferences(data.feedmePreferences);

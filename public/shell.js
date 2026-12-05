@@ -43,7 +43,7 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
   const railItems = shown.map(dockEntry), settingsAt = shown.findIndex(item => item.kind === 'settings');
   const at = settingsAt < 0 ? railItems.length : settingsAt > 0 && shown[settingsAt - 1].kind === 'sep' ? settingsAt - 1 : settingsAt;
   if (wideRail || phoneTools) railItems.splice(at, 0, '<span class="rail-push" aria-hidden="true"></span>' + railTools);
-  const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${wideRail ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span>${profile === 'phone' ? '' : `<button class="rail-btn rail-voice" data-action="voice" aria-label="Parler à l’assistant" title="Assistant (écrit et vocal)">${MIC}</button>`}</nav>`;
+  const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${wideRail ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span>${profile === 'phone' ? '' : `<button class="rail-btn rail-voice" data-action="voice" aria-label="Ouvrir l’assistant" title="Assistant (écrit et vocal)">${MIC}</button>`}</nav>`;
   if (page === 'projects' && home) return `${rail()}<main class="panel native-home-panel projects-panel">${pageHTML}</main>`;
   if (home) {
     // Téléphone : en-tête inchangé (les boutons n'ont pas d'autre place que lui).

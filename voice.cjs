@@ -8,7 +8,10 @@
 // Toute action sensible exige une confirmation explicite : la page ne l'exécute qu'après un « oui »
 // entendu (ou touché) et le serveur refuse un outil sensible sans ce drapeau.
 const crypto = require('node:crypto');
-const { PROVIDERS, catalog } = require('./voice-providers.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const web = require('./assistant-web.cjs');
+const { PROVIDERS, catalog, chatCompletion, GEMINI_OPENAI } = require('./voice-providers.cjs');
 const { createVoiceSettings, LANGUAGES, KEY_SLOTS } = require('./voice-settings.cjs');
 
 const PREFIX = '/api/voice/';
@@ -28,6 +31,9 @@ const TOOLS = [
   { name: 'projets_valider_tache', where: 'server', sensitive: true, description: 'Valide le résultat d’une tâche (et le publie si le projet le prévoit). Action sensible.', parameters: obj({ tache: TASK }, ['tache']) },
   { name: 'projets_deployer_tache', where: 'server', sensitive: true, description: 'Déploie une tâche validée. Action sensible.', parameters: obj({ tache: TASK }, ['tache']) },
   { name: 'projets_supprimer_tache', where: 'server', sensitive: true, description: 'Supprime définitivement une tâche. Action sensible.', parameters: obj({ tache: TASK }, ['tache']) },
+  // Web (serveur)
+  { name: 'web_rechercher', where: 'server', description: 'Recherche sur le web (actualité, faits récents, horaires, prix, toute information que tu ne connais pas avec certitude). Renvoie titres, adresses et extraits.', parameters: obj({ requete: str('Requête de recherche, précise, dans la langue la plus utile.') }, ['requete']) },
+  { name: 'web_lire', where: 'server', description: 'Lit le texte d’une page web publique (adresse trouvée par web_rechercher ou donnée par l’utilisateur).', parameters: obj({ url: str('Adresse http(s) de la page.') }, ['url']) },
   // Maison (client : connexion Home Assistant de la page)
   { name: 'maison_rechercher', where: 'client', description: 'Cherche des appareils et capteurs Home Assistant (lumières, prises, volets, chauffage, scènes, capteurs…) et donne leur état.', parameters: obj({ texte: str('Mots du nom, de la pièce ou du type (ex. « salon lumière »).'), domaine: str('Domaine Home Assistant facultatif : light, switch, cover, climate, scene, script, sensor, media_player…') }) },
   { name: 'maison_commande', where: 'client', sensitive: true, description: 'Pilote un ou plusieurs appareils Home Assistant. Action sensible : toujours confirmée.', parameters: obj({ entites: { type: 'array', items: { type: 'string' }, description: 'Identifiants trouvés avec maison_rechercher (ex. light.salon).' }, action: { type: 'string', enum: ['allumer', 'eteindre', 'basculer', 'ouvrir', 'fermer', 'arreter', 'activer', 'regler'], description: 'Geste demandé. « activer » lance une scène ou un script.' }, valeur: { type: 'number', description: 'Pour « regler » : luminosité en % (lumière), température en °C (chauffage) ou position en % (volet).' } }, ['entites', 'action']) },
@@ -44,13 +50,19 @@ const TOOLS = [
 ];
 const toolByName = new Map(TOOLS.map(t => [t.name, t]));
 
-function instructions(now = new Date(), { language = 'fr-FR', extra = '' } = {}) {
+function instructions(now = new Date(), { language = 'fr-FR', extra = '', mode = 'voice' } = {}) {
   const date = now.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full', timeStyle: 'short' });
   const tongue = LANGUAGES[language] || 'français';
   return [
-    'Tu es l’assistant de Cockpit, le tableau de bord personnel de l’utilisateur (maison, projets, veille). Nous sommes le ' + date + ' (heure de Paris).',
-    'Réponds toujours en ' + tongue + ', à l’oral : phrases courtes, naturelles, sans liste à puces, sans markdown, sans lire d’identifiants techniques (dis « la lumière du salon », pas « light.salon »).',
+    'Tu es l’assistant généraliste de Cockpit, le tableau de bord personnel de l’utilisateur. Nous sommes le ' + date + ' (heure de Paris).',
+    'Tu réponds à toutes ses questions du quotidien (culture, actualité, conseils, calculs, explications…) et à ses questions sur Cockpit, et tu agis sur Cockpit avec tes outils.',
+    'Cockpit regroupe : le tableau de bord et ses modules, la maison (Home Assistant : pièces, éclairage, chauffage, volets, scènes, météo, transports, listes de courses), la radio, la veille (flux RSS), les agents et l’espace Projets (projets et tâches confiés à des agents de développement).',
+    'Le développement et le travail technique sur un projet ne se font pas ici : ils ont lieu dans la conversation de la tâche concernée. Si l’utilisateur en demande, propose plutôt de créer une tâche dans le bon projet (projets_creer_tache) avec des consignes claires ; tu peux faire le point sur les projets.',
+    mode === 'text'
+      ? 'Réponds en ' + tongue + ', de façon claire et directe. Tu peux utiliser du markdown léger (paragraphes, listes, gras, blocs de code). Ne montre pas d’identifiants techniques sauf demande.'
+      : 'Réponds toujours en ' + tongue + ', à l’oral : phrases courtes, naturelles, sans liste à puces, sans markdown, sans lire d’identifiants techniques (dis « la lumière du salon », pas « light.salon ») ni d’adresses web.',
     'Utilise les outils pour toute information sur les projets, la maison, la météo, les transports, les courses ou la radio : n’invente jamais un état ou un résultat.',
+    'Pour l’actualité, les faits récents ou tout ce dont tu n’es pas sûr, cherche avec web_rechercher (et web_lire pour approfondir une page) plutôt que de deviner. Deux ou trois recherches suffisent en général : réponds ensuite avec ce que tu as trouvé, en signalant une incertitude.' + (mode === 'text' ? ' Cite alors tes sources en fin de réponse sous forme de liens markdown.' : ' Mentionne brièvement la source.'),
     'Pour piloter un appareil, cherche d’abord son identifiant avec maison_rechercher.',
     'Actions sensibles (lancer, valider, déployer ou supprimer une tâche, allumer, éteindre ou régler un appareil, retirer un article) : l’outil te répond « confirmation_requise ». Pose alors une question de confirmation claire et brève, puis attends. Appelle confirmer_action seulement si l’utilisateur répond explicitement oui ; sinon appelle annuler_action. Ne confirme jamais à sa place.',
     'Si un outil échoue, explique simplement le problème et ce que l’utilisateur peut faire.',
@@ -63,8 +75,10 @@ const taskRef = value => String(value || '').trim().replace(/\s*(?:tiret|-|\s)\s
 const STATUS_LABEL = { todo: 'à faire', doing: 'en cours', blocked: 'bloquée', review: 'à valider', done: 'terminée', deployed: 'déployée' };
 const brief = t => ({ code: t.code, titre: t.title, statut: STATUS_LABEL[t.status] || t.status, projet: t.project, ...(t.question ? { question: t.question } : {}), ...(t.lastRun ? { derniere_execution: t.lastRun.status } : {}) });
 
-async function runServerTool(projects, name, args = {}) {
-  const v = projects.voice;
+async function runServerTool(projects, name, args = {}, ctx = {}) {
+  if (name === 'web_rechercher') return web.search({ query: args.requete, ...ctx });
+  if (name === 'web_lire') return web.read({ url: args.url, fetch: ctx.fetch, ...(ctx.lookup ? { lookup: ctx.lookup } : {}) });
+  const v = projects?.voice;
   if (!v) throw new Error('Projets indisponible sur ce serveur.');
   switch (name) {
     case 'projets_point': {
@@ -116,7 +130,7 @@ function cleanMessages(list) {
     if (!m || typeof m !== 'object') return null;
     const content = typeof m.content === 'string' ? m.content.slice(0, 8000) : '';
     if (m.role === 'user') return { role: 'user', content };
-    if (m.role === 'tool') return { role: 'tool', tool_call_id: String(m.tool_call_id || '').slice(0, 100), content };
+    if (m.role === 'tool') return { role: 'tool', tool_call_id: String(m.tool_call_id || '').slice(0, 100), ...(toolByName.has(m.name) ? { name: m.name } : {}), content };
     if (m.role === 'assistant') {
       const calls = Array.isArray(m.tool_calls) ? m.tool_calls.slice(0, 8).filter(c => toolByName.has(c?.function?.name)).map(c => ({ id: String(c.id || '').slice(0, 100), type: 'function', function: { name: c.function.name, arguments: String(c.function.arguments || '{}').slice(0, 8000) }, ...extra(c) })) : [];
       return { role: 'assistant', content, ...(calls.length ? { tool_calls: calls } : {}) };
@@ -125,17 +139,54 @@ function cleanMessages(list) {
   }).filter(Boolean);
 }
 
-async function handle(req, res, url, json, { projects, env = process.env, stateDir, settings, fetch: fetchImpl } = {}) {
+// Conversations de l'assistant : une par fichier dans le dossier d'état (assistant-conversations/), communes aux appareils.
+function conversations(stateDir) {
+  const dir = stateDir ? path.join(stateDir, 'assistant-conversations') : null;
+  const fileOf = id => { if (!dir) throw Object.assign(new Error('Aucun dossier d’état.'), { status: 500 }); return path.join(dir, id + '.json'); };
+  const load = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+  return {
+    list() {
+      if (!dir) return [];
+      let names = []; try { names = fs.readdirSync(dir).filter(n => /^[\w-]+\.json$/.test(n)); } catch {}
+      return names.map(n => load(path.join(dir, n))).filter(Boolean).map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt })).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 300);
+    },
+    get(id) { const c = load(fileOf(id)); if (!c) throw Object.assign(new Error('Conversation introuvable.'), { status: 404 }); return c; },
+    save(id, body) {
+      const messages = (Array.isArray(body.messages) ? body.messages : []).slice(-400).map(m => {
+        const out = cleanMessages([m])[0]; if (!out) return null;
+        return { ...out, ...(m.via === 'voice' ? { via: 'voice' } : {}), ...(typeof m.at === 'string' ? { at: m.at.slice(0, 40) } : {}) };
+      }).filter(Boolean);
+      const title = String(body.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || (messages.find(m => m.role === 'user')?.content || 'Nouvelle conversation').replace(/\s+/g, ' ').slice(0, 60);
+      const record = { id, title, updatedAt: new Date().toISOString(), messages };
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(fileOf(id) + '.tmp', JSON.stringify(record), { mode: 0o600 }); fs.renameSync(fileOf(id) + '.tmp', fileOf(id));
+      return { id, title, updatedAt: record.updatedAt };
+    },
+    remove(id) { fs.rmSync(fileOf(id), { force: true }); },
+  };
+}
+
+async function handle(req, res, url, json, { projects, env = process.env, stateDir, settings, fetch: fetchImpl = fetch } = {}) {
   const route = req.method + ' ' + url.pathname.slice(PREFIX.length);
   settings ||= createVoiceSettings({ stateDir, env });
   const cfg = settings.get(), provider = PROVIDERS[cfg.provider] || PROVIDERS.gemini;
-  const text = () => instructions(new Date(), { language: cfg.language, extra: cfg.instructions });
+  const text = (mode = 'voice') => instructions(new Date(), { language: cfg.language, extra: cfg.instructions, mode });
+  const toolCtx = () => ({ settings: cfg, keys: { search: settings.key('search').value, gemini: settings.key('gemini').value }, language: cfg.language, fetch: fetchImpl });
+  const chats = conversations(stateDir);
   const need = (p = provider) => { const k = settings.key(p.keySlot).value; if (!k && !p.keyOptional) throw Object.assign(new Error((MISSING[p.id] || 'Clé manquante') + ' : renseignez-la dans Paramètres › Assistant (ou ' + KEY_SLOTS[p.keySlot].env + ' dans web.env).'), { status: 503, code: 'missing_key' }); return k; };
   try {
     if (route === 'GET status') return json(res, 200, { provider: provider.id, configured: provider.keyOptional || !!settings.key(provider.keySlot).value });
+    if (route === 'GET tools') return json(res, 200, { tools: publicTools() });
     if (route === 'GET settings') return json(res, 200, { settings: cfg, keys: settings.keyStatus(), providers: catalog(), languages: LANGUAGES });
     if (route === 'PUT settings') { const saved = settings.update(await readJson(req)); return json(res, 200, { settings: saved, keys: settings.keyStatus() }); }
     if (route === 'GET models') {
+      // Modèles de la conversation écrite avec Gemini : ceux qui savent générer du texte.
+      if (url.searchParams.get('provider') === 'text') {
+        const key = settings.key('gemini').value; if (!key) throw Object.assign(new Error('Clé Gemini manquante.'), { status: 503, code: 'missing_key' });
+        const r = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15000) });
+        const data = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error('Gemini a refusé la liste des modèles (' + r.status + ').'), { status: 502 });
+        return json(res, 200, { models: (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /^models\/gemini/.test(m.name) && !/tts|image|embedding|live|audio|robotics/.test(m.name)).map(m => m.name.replace(/^models\//, '')) });
+      }
       const p = PROVIDERS[url.searchParams.get('provider')] || provider;
       return json(res, 200, { models: await p.models({ cfg: cfg[p.id], key: settings.key(p.keySlot).value || need(p), fetch: fetchImpl }) });
     }
@@ -148,10 +199,32 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
       return json(res, 200, { ...session, language: cfg.language, tools: publicTools() });
     }
     if (route === 'POST chat') {
-      if (provider.id !== 'chat') return json(res, 409, { error: 'La chaîne texte n’est pas le fournisseur choisi.' });
-      const body = await readJson(req, 512 * 1024);
-      return json(res, 200, await PROVIDERS.chat.complete({ cfg: cfg.chat, key: need(), tools: TOOLS, instructions: text(), messages: cleanMessages(body.messages), fetch: fetchImpl }));
+      // mode text : conversation écrite (moteur « text ») ; mode voice : mode vocal par la chaîne texte.
+      const body = await readJson(req, 1024 * 1024), mode = body.mode === 'voice' ? 'voice' : 'text';
+      let engine;
+      if (mode === 'text' && cfg.text.engine === 'gemini') {
+        const key = settings.key('gemini').value;
+        if (!key) throw Object.assign(new Error('Clé Gemini manquante : renseignez-la dans Paramètres › Assistant, ou choisissez un autre moteur de conversation.'), { status: 503, code: 'missing_key' });
+        engine = { baseUrl: GEMINI_OPENAI, model: cfg.text.model, key, label: 'Gemini' };
+      } else engine = { baseUrl: cfg.chat.baseUrl, model: cfg.chat.model, key: settings.key('chat').value, label: 'Le modèle texte' };
+      // final : dernière étape d'un tour, sans outils, pour obtenir une réponse avec ce qui a été trouvé.
+      const request = { ...engine, system: text(mode) + (body.final ? '\nRéponds maintenant avec les informations déjà obtenues, sans nouvel outil.' : ''), messages: cleanMessages(body.messages), tools: body.final ? [] : TOOLS, fetch: fetchImpl };
+      if (!body.stream) return json(res, 200, await chatCompletion(request));
+      // Flux NDJSON : {t:'d', v:texte} au fil de l'eau, puis {t:'end', content, tool_calls} ou {t:'err', v}.
+      const abort = new AbortController(); res.on('close', () => abort.abort());
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' });
+      const line = value => { if (!res.writableEnded) res.write(JSON.stringify(value) + '\n'); };
+      try { const out = await chatCompletion({ ...request, signal: abort.signal, onDelta: v => line({ t: 'd', v }) }); line({ t: 'end', ...out }); }
+      catch (error) { line({ t: 'err', v: error.status ? error.message : 'Une erreur est survenue.' }); }
+      return res.end();
     }
+    if (route === 'GET conversations') return json(res, 200, { conversations: chats.list() });
+    { const m = /^(GET|PUT|DELETE) conversations\/([\w-]{8,64})$/.exec(route);
+      if (m) {
+        if (m[1] === 'GET') return json(res, 200, chats.get(m[2]));
+        if (m[1] === 'DELETE') { chats.remove(m[2]); return json(res, 200, { ok: true }); }
+        return json(res, 200, chats.save(m[2], await readJson(req, 4 * 1024 * 1024)));
+      } }
     if (route === 'POST transcribe') {
       const audio = await readBody(req, 8 * 1024 * 1024);
       if (audio.length < 44 || audio.toString('ascii', 0, 4) !== 'RIFF') return json(res, 400, { error: 'Audio WAV attendu.' });
@@ -169,7 +242,7 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
       if (!tool || tool.where !== 'server') return json(res, 404, { error: 'Outil inconnu.' });
       if (tool.sensitive && body.confirmed !== true) return json(res, 403, { error: 'Cette action doit d’abord être confirmée par l’utilisateur.' });
       const args = body.args && typeof body.args === 'object' && !Array.isArray(body.args) ? body.args : {};
-      return json(res, 200, { result: await runServerTool(projects, tool.name, args) });
+      return json(res, 200, { result: await runServerTool(projects, tool.name, args, toolCtx()) });
     }
     return json(res, 405, { error: 'Opération indisponible.' });
   } catch (error) {
@@ -179,4 +252,4 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
   }
 }
 
-module.exports = { handles, handle, TOOLS, instructions, runServerTool, taskRef, PROVIDERS, cleanMessages };
+module.exports = { handles, handle, TOOLS, instructions, runServerTool, taskRef, PROVIDERS, cleanMessages, conversations };

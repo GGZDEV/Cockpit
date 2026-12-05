@@ -12,20 +12,12 @@ const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6
 const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const STATUS = { connecting: 'Connexion…', listening: 'Je vous écoute', thinking: 'Je réfléchis…', speaking: 'Je réponds · parlez pour m’interrompre', muted: 'Micro coupé · écrivez ou réactivez le micro', text: 'Mode écrit', ended: 'Session terminée', error: 'Indisponible' };
 
-export function attachVoice({ sources, toast = () => {} }) {
-  if (typeof document === 'undefined' || document.querySelector('.voice-fab')) return;
-  const fab = document.createElement('button');
-  fab.className = 'voice-fab'; fab.type = 'button'; fab.innerHTML = MIC;
-  fab.setAttribute('aria-label', 'Parler à l’assistant'); fab.title = 'Assistant (écrit et vocal)';
-  fab.addEventListener('click', () => open().catch(error => toast(error.message)));
-  document.body.append(fab);
-
-  let view = null;
-  async function open() {
-    if (view) return;
-    view = createView();
-    view.start();
-  }
+// Mode vocal plein écran, ouvert depuis la conversation : il reprend son contexte (history) et rend sa transcription (onClose).
+export function openVoice({ sources, toast = () => {}, history = [], onClose = () => {} }) {
+  if (typeof document === 'undefined' || document.querySelector('.voice-overlay')) return;
+  const view = createView();
+  view.start();
+  return view;
 
   function createView() {
     const root = document.createElement('div');
@@ -85,7 +77,7 @@ export function attachVoice({ sources, toast = () => {} }) {
         setState('error'); say(data.error || (data.code === 'missing_key' ? 'Clé Gemini manquante.' : 'Assistant indisponible.'), 'error');
         retry.hidden = data.code === 'missing_key'; return;
       }
-      session = data;
+      session = { ...data, history: history.filter(m => (m.role === 'user' || m.role === 'assistant') && m.content).slice(-20).map(m => ({ role: m.role, content: String(m.content).slice(0, 2000) })) };
       tools = createToolRunner({ sources, radio: radioControl, tools: session.tools || [] });
       provider = connectProvider(session, {
         async onReady() {
@@ -137,7 +129,10 @@ export function attachVoice({ sources, toast = () => {} }) {
     function close() {
       if (closed) return; closed = true;
       cancelAnimationFrame(frame); provider?.close(); audio?.close();
-      document.removeEventListener('keydown', onKey); root.remove(); document.body.classList.remove('voice-open'); view = null;
+      document.removeEventListener('keydown', onKey);
+      const transcript = [...log.querySelectorAll('.voice-user, .voice-assistant')].map(el => ({ role: el.classList.contains('voice-user') ? 'user' : 'assistant', content: el.textContent.trim() })).filter(m => m.content);
+      root.remove(); document.body.classList.remove('voice-open');
+      try { onClose(transcript); } catch {}
       previousFocus?.focus?.();
     }
     const onKey = event => { if (event.key === 'Escape') close(); };

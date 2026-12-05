@@ -34,10 +34,12 @@ test('the grid pages lose their header; fullscreen and edit sit at the bottom of
   assert.doesNotMatch(render(load(false), {}), /data-action="fullscreen"/, 'pas de plein écran là où il est impossible');
 });
 
-test('Projets and the phone keep their header', () => {
+test('Projets gets the same full-height rail (fullscreen only); the phone keeps its header', () => {
   const c = load();
   const projects = render(c, { page: 'projects', pageHTML: '<div class="pj"></div>' });
-  assert.doesNotMatch(projects, /has-tools|rail-tool/);
+  assert.match(projects, /rail has-tools/);
+  assert.match(projects, /<span class="rail-push"[^>]*><\/span><button class="rail-btn rail-tool" data-action="fullscreen"[^>]*>.*?<\/button><span class="rail-sep"/);
+  assert.doesNotMatch(projects, /data-action="edit"|<header/);
   const phone = render(c, { profile: 'phone' });
   assert.match(phone, /<header class="page-head is-home/);
   // CO-62 : sur téléphone, seul le crayon passe dans le dock, avant Paramètres ; l'en-tête ne le montre plus.
@@ -61,4 +63,16 @@ test('the clock module shows day, ISO week, time with seconds, date and the sun'
   assert.match(read('native-renderers.js'), /if \(type === 'clock'\) return clockModuleHTML\(new Date\(\), c\.sources\.states\('sun'\)\[0\]\);/);
   assert.match(read('app.js'), /clockModuleTick\(document, now\);/, 'rafraîchi chaque seconde');
   assert.match(read('app.js'), /read\('mb\.clock-module\.v1', \{\}\)/, 'ajouté une seule fois à Mon bureau');
+});
+
+test('the green connection LED is gone from the rail; the voice assistant button takes its place', () => {
+  const c = load();
+  for (const page of ['overview', 'news', 'projects']) {
+    const html = render(c, { page });
+    assert.doesNotMatch(html, /native-rail-mode|status-dot/, page);
+    assert.match(html, /<span class="rail-spacer"><\/span><button class="rail-btn rail-voice" data-action="voice"[^>]*><svg[\s\S]*<\/svg><\/button><\/nav>/, page);
+  }
+  assert.doesNotMatch(render(c, { profile: 'phone' }), /rail-voice/, 'téléphone : le bouton flottant reste');
+  assert.match(read('app.js'), /case 'voice': document\.querySelector\('\.voice-fab'\)\?\.click\(\); break;/);
+  assert.match(read('voice.css'), /body:not\(\[data-profile="phone"\]\):has\(\.rail-voice\) \.voice-fab\{display:none\}/);
 });

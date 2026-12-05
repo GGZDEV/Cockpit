@@ -5,11 +5,12 @@ import { homeHeader, fullscreenSupported } from './home-display.js';
 import { nativeTitle } from './native-renderers.js';
 import { usesGrid, visibleTabs } from './preferences.js';
 
+// CO-59 : la LED de connexion du rail laisse sa place au bouton de l'assistant vocal (même micro que le bouton flottant).
+const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 export function shell({ serverMode = false, profile, page, pages, profiles, dock = defaultDock(Object.keys(pages), serverMode), sources, unreadCount, editing, room, rooms, list, widgetHTML, pageHTML = '' }) {
   const now = new Date(), home = usesGrid(profile);
   const date = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const clock = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const mode = `<button class="source-mode" data-action="settings" title="Connexions"><i class="status-dot ${sources.status.ha === 'connected' || sources.status.feedme === 'connected' ? 'connected' : ''}"></i>${sources.status.ha === 'connected' ? 'Maison' : sources.status.feedme === 'connected' ? 'Connecté' : 'Connexions'}</button>`;
   const surfaces = `<div class="surface-switch" aria-label="Disposition par écran">${Object.entries(profiles).map(([id, p]) => `<button class="${profile === id ? 'active' : ''}" data-action="profile" data-id="${id}" aria-label="Disposition ${p[0]}" title="${p[0]}" aria-pressed="${profile === id}">${icon(p[1])}</button>`).join('')}</div>`;
   const tools = `${home && !editing && (profile !== 'phone' || fullscreenSupported()) ? `<button class="card hov round-btn" data-action="fullscreen" aria-label="Plein écran" title="Plein écran">${icon('expand')}</button>` : ''}${home && profile === 'phone' && !editing ? '' : `<button class="${home ? 'card hov round-btn' : 'icon-btn'} ${editing ? 'active' : ''}" data-action="edit" aria-label="${editing ? 'Terminer' : 'Personnaliser'}" title="${editing ? 'Terminer' : 'Personnaliser'}">${icon(editing ? 'check' : 'edit')}</button>`}${!home || editing ? `<button class="${home ? 'card hov round-btn' : 'icon-btn'}" data-action="library" aria-label="Ajouter un module" title="Ajouter un module">${icon('grid')}</button>` : ''}`;
   const label = { overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', system: 'Système', settings: 'Paramètres' };
@@ -29,18 +30,20 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
   // CO-59 : sans en-tête (grille, hors téléphone et Projets), plein écran et personnalisation passent en bas du rail,
   // juste avant l'entrée Paramètres ; en personnalisation, ils laissent la place à Fond · Module · Terminé.
   const headless = home && profile !== 'phone' && page !== 'projects';
+  // Le rail pleine hauteur vaut aussi pour Projets (plein écran seul : rien à personnaliser).
+  const wideRail = home && profile !== 'phone';
   // CO-62 : sur téléphone, le crayon « Personnaliser » quitte l'en-tête pour le dock du bas (Fond · Module restent en tête).
   const phoneTools = home && profile === 'phone' && page !== 'projects';
   const railBtn = (action, glyph, text, cls = '') => `<button class="rail-btn rail-tool${cls}" data-action="${action}" aria-label="${text}" title="${text}">${icon(glyph)}</button>`;
-  const railTools = phoneTools ? railBtn('edit', editing ? 'check' : 'edit', editing ? 'Terminer la personnalisation' : 'Personnaliser cette page', editing ? ' is-on' : '')
+  const railTools = wideRail && page === 'projects' ? (fullscreenSupported() ? railBtn('fullscreen', 'expand', 'Plein écran') : '') : phoneTools ? railBtn('edit', editing ? 'check' : 'edit', editing ? 'Terminer la personnalisation' : 'Personnaliser cette page', editing ? ' is-on' : '')
     : !headless ? '' : editing
     ? railBtn('background', 'sun', 'Fond') + railBtn('library', 'plus', 'Ajouter un module') + railBtn('edit', 'check', 'Terminer la personnalisation', ' is-on')
     : (fullscreenSupported() ? railBtn('fullscreen', 'expand', 'Plein écran') : '') + railBtn('edit', 'edit', 'Personnaliser cette page');
   // Les outils se posent avant le filet qui précède Paramètres ; .rail-push les repousse en bas du rail pleine hauteur.
   const railItems = shown.map(dockEntry), settingsAt = shown.findIndex(item => item.kind === 'settings');
   const at = settingsAt < 0 ? railItems.length : settingsAt > 0 && shown[settingsAt - 1].kind === 'sep' ? settingsAt - 1 : settingsAt;
-  if (headless || phoneTools) railItems.splice(at, 0, '<span class="rail-push" aria-hidden="true"></span>' + railTools);
-  const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${headless ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span><span class="native-rail-mode">${mode}</span></nav>`;
+  if (wideRail || phoneTools) railItems.splice(at, 0, '<span class="rail-push" aria-hidden="true"></span>' + railTools);
+  const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${wideRail ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span>${profile === 'phone' ? '' : `<button class="rail-btn rail-voice" data-action="voice" aria-label="Parler à l’assistant" title="Assistant (écrit et vocal)">${MIC}</button>`}</nav>`;
   if (page === 'projects' && home) return `${rail()}<main class="panel native-home-panel projects-panel">${pageHTML}</main>`;
   if (home) {
     // Téléphone : en-tête inchangé (les boutons n'ont pas d'autre place que lui).

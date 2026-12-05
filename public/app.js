@@ -433,6 +433,7 @@ async function action(button) {
     case 'accent': if (instrumentAccents.some(([c]) => c === id)) { write('mb.accent', id); render(true); settings(); } break;
     case 'theme': if (themes.includes(id)) { write('mb.theme', id); render(true); settings(); } break;
     case 'fullscreen': toggleFullscreen(); break;
+    case 'voice': document.querySelector('.voice-fab')?.click(); break;
     case 'close-modal': modal.close(); break;
     case 'detail': if (widget) detail(widget); break;
     case 'configure': if (widget) configure(widget); break;

@@ -52,7 +52,9 @@ test('on the phone the pencil and the edit buttons sit outside the scrolling rig
   const html = header();
   const right = html.slice(html.indexOf('hz-right'), html.lastIndexOf('<span class="head-fixed">'));
   assert.doesNotMatch(right, /head-fixed/, 'les boutons fixes ne défilent plus avec les pastilles');
-  assert.match(html, /<\/div><span class="head-fixed"><button[^>]*data-action="edit"[^<]*<i data-icon="edit"><\/i><\/button><\/span><\/header>$/);
+  // CO-62 : le crayon passe dans le dock du bas ; en personnalisation, Fond · Module · Terminé restent en tête.
+  assert.match(html, /<\/div><span class="head-fixed"><\/span><\/header>$/);
+  assert.match(header({ editing: true }), /<span class="head-fixed">[^]*data-action="background"[^]*data-action="edit"[^]*<\/span><\/header>$/);
   assert.doesNotMatch(html, /Plein écran/, 'iPhone : pas de plein écran possible, pas de pastille');
   assert.match(header({ editing: true }), /Plein écran/, 'en personnalisation, la pastille reste visible pour pouvoir la retirer');
   assert.match(header({ fullscreen: true }), /data-action="fullscreen"/, 'un téléphone qui sait passer en plein écran garde le bouton');

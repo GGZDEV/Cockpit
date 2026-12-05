@@ -454,9 +454,13 @@ body.pj-resizing{cursor:col-resize;user-select:none}
   /* Nouvelle tâche : accroche en haut, zone de saisie en bas de l'écran. */
   .pj-chat-scroll{display:flex;flex-direction:column}
   .pj-new{flex:1;width:100%;padding:16px 0 8px;gap:16px}
-  .pj-new-hero{margin:auto 0}
-  .pj-new-hero h1{font-size:22px}
-  .pj-new-hero p{font-size:14px}
+  /* CO-62 : pas d'accroche sur mobile ; projet et moteur sur une seule ligne. */
+  .pj-new-hero{display:none}
+  .pj-new>.pj-new-chips{margin-top:auto}
+  .pj-compose-top{flex-wrap:nowrap}
+  .pj-compose-top>.pj-pick-chip{flex:0 1 auto;min-width:0}
+  .pj-compose-top>.pj-pick-engine{flex:none}
+  .pj-compose-top .pj-pick-chip select{min-width:0;max-width:100%;text-overflow:ellipsis}
   .pj-new>.pj-compose{order:3}
   .pj-new-chips{order:2;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
   .pj-new-chips>*{flex:none}

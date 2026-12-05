@@ -26,3 +26,29 @@ test('Spotify playback, source, volume, shuffle and repeat commands target the s
  assert.deepEqual(Array.from(calls,call=>call[1]),['select_source','volume_set','media_play_pause','media_next_track','media_previous_track','shuffle_set','repeat_set']);
  assert.equal(calls[0][3].source,'Echo Dot');assert.equal(calls[1][3].volume_level,.65);assert.equal(calls[5][3].shuffle,true);assert.equal(calls[6][3].repeat,'all');
 });
+test('Spotify mini player keeps volume, like and seek at every size, like the Spotify mini player',()=>{
+ const {c,sources,spotify,widget}=setup(),asked=[];
+ Object.assign(spotify.attributes,{media_content_id:'spotify:track:6rqhFgbbKwnb9MLmUQDhG6',media_duration:197,media_position:160,supported_features:0});
+ sources.api=async route=>{asked.push(route);return {saved:{'6rqhFgbbKwnb9MLmUQDhG6':true}};};sources.emit=()=>{};
+ for(const [width,height] of [[1,2],[2,2],[3,2]]){
+  Object.assign(widget,{width,height});const html=c.nativeContent({widget,sources,home:true},()=>{throw Error('fallback');});
+  assert.match(html,/max="197"[^>]*data-act="media-seek"/,`seek ${width}×${height}`);assert.match(html,/data-act="media-vol"/,`volume ${width}×${height}`);
+  assert.match(html,/data-act="media-mute"/);assert.match(html,/data-act="media-like" data-arg="6rqhFgbbKwnb9MLmUQDhG6"/,`like ${width}×${height}`);
+ }
+ assert.equal(asked.length,1);assert.match(asked[0],/^spotify\/saved\?ids=6rqhFgbbKwnb9MLmUQDhG6$/);
+ sources.spotifySaved={'6rqhFgbbKwnb9MLmUQDhG6':true};
+ assert.match(c.nativeContent({widget,sources,home:true}),/media-like is-on[^>]*aria-pressed="true"/);
+ delete spotify.attributes.media_content_id;assert.doesNotMatch(c.nativeContent({widget,sources,home:true}),/media-like/);
+});
+test('Seek, mute and like reach HA and the Cockpit Spotify account',async()=>{
+ const {c,sources,spotify,widget}=setup(),calls=[],posts=[];sources.action=async(...args)=>calls.push(args);sources.emit=()=>{};
+ sources.api=async(route,opts)=>{posts.push([route,JSON.parse(opts.body)]);return {ok:true};};
+ Object.assign(c,{editing:false,sources,currentRoom:()=>null,findWidget:()=>widget,advancedHA:async()=>false,toast:()=>{},detailId:null,document:{addEventListener(){}},setInterval(){}});
+ const app=fs.readFileSync('public/app.js','utf8'),start=app.indexOf('async function originalControl(element)');vm.runInContext(app.slice(start,app.indexOf("\ndocument.addEventListener('click'",start)),c);
+ const el=(act,arg,value)=>({dataset:{act,arg},value,closest:()=>({dataset:{widget:'music'}})});
+ await c.originalControl(el('media-seek',null,'42'));
+ await c.originalControl(el('media-mute'));spotify.attributes.volume_level=0;await c.originalControl(el('media-mute'));
+ await c.originalControl(el('media-like','6rqhFgbbKwnb9MLmUQDhG6'));
+ assert.deepEqual(JSON.parse(JSON.stringify(calls.map(x=>[x[1],x[3]]))),[['media_seek',{seek_position:42}],['volume_set',{volume_level:0}],['volume_set',{volume_level:.4}]]);
+ assert.deepEqual(posts,[['spotify/saved',{id:'6rqhFgbbKwnb9MLmUQDhG6',saved:true}]]);assert.equal(sources.spotifySaved['6rqhFgbbKwnb9MLmUQDhG6'],true);
+});

@@ -119,3 +119,9 @@ body[data-profile="phone"]:has(.pj-root.is-chat) .voice-fab{display:none}
   .ast-del{opacity:.7}
   .ast-log{padding:14px 12px}
 }
+/* CO-59 : sur tablette et bureau, le bouton de l’assistant prend la place de la LED de connexion, en bas du rail. */
+body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
+.rail>.rail-voice{order:3;flex:none;color:var(--accent,#3dd68c);border:1px solid color-mix(in srgb,var(--accent,#3dd68c) 35%,transparent)!important;background:color-mix(in srgb,var(--accent,#3dd68c) 10%,transparent)!important;border-radius:50%!important}
+.rail>.rail-voice:hover{background:color-mix(in srgb,var(--accent,#3dd68c) 20%,transparent)!important;color:var(--accent,#3dd68c)}
+.rail>.rail-voice svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-voice{margin-top:4px}

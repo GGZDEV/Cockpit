@@ -41,6 +41,9 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
 - **Repères dans la conversation** : chaque « Déployer » ajoute un repère après l'échange déployé (« Envoyé sur GitHub · abc1234 · déploiement
   en attente », puis « Déployé pour essai » quand un déploiement réussi le contient, ou « Déploiement échoué »). Si la conversation continue
   ensuite, le dernier repère l'indique (« la suite de la conversation n'est pas déployée ») et l'en-tête affiche « Modifiée depuis le dernier déploiement ».
+- **Savoir quand c'est en ligne** : tant qu'un repère est « en attente », Cockpit relit le service de déploiement toutes les 15 s (au lieu
+  d'une fois par minute) et la page toutes les 2,5 s, pendant 30 min au plus. Le repère passe à « déploiement en cours (étape)… » pendant
+  le travail du service, puis à « Déployé pour essai » avec un bouton **Ouvrir** ; un message signale « CO-xx est en ligne sur … » (ou l'échec).
 - **« Revenir ici »** (sur un repère suivi d'autres échanges ou déploiements) : la tâche revient à ce déploiement, partout.
   Production : les fusions de la tâche postérieures sont retirées par un commit « Retour de CODE au déploiement du … », poussé sur GitHub,
   puis redéployé. Code : la branche de la tâche revient au commit déployé (`git reset --hard` dans son worktree) ; l'état abandonné, modifications
@@ -50,8 +53,11 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
   dans la branche de production, les annule par **un seul commit** « Annulation de CODE · … » (jamais de réécriture d'historique), le pousse, puis le
   déploiement suit (automatique, ou lancé par l'interface en mode manuel). La tâche repasse « À faire » ; sa branche est conservée et la redéployer
   annule l'annulation. Refusé sans rien toucher en cas de conflit (une tâche plus récente modifie les mêmes lignes).
-- **Colonne « Déployé »** : une tâche encore ouverte mais déployée garde sa colonne (« Déployée pour essai »). une tâche close et publiée y passe seule dès qu'un déploiement réussi contient son commit. Si ce déploiement
-  échoue (ou revient en arrière), elle reste en « Terminé », bordée de rouge, avec le message du service ; un déploiement réussi suivant la range.
+- **Ordre des colonnes** : À faire → En cours → À valider → **Déployé** → **Terminé**. On déploie pour vérifier, puis on clôt.
+  Une tâche publiée passe seule en « Déployé » dès qu'un déploiement réussi contient sa dernière version (pas si la conversation a continué
+  depuis, ni pendant qu'un agent y travaille) : c'est le signal « c'est en ligne, à vérifier ». « Redéployer » la remet « À valider » jusqu'à la
+  mise en ligne suivante. Un échec reste visible sur la tâche (bordée de rouge, message du service). « Clore » la passe en « Terminé », sans retour.
+  Migration (version 2 de `projects.json`) : les tâches « Déployé » de l'ancien ordre, déjà closes, passent une fois en « Terminé ».
 - **Bloc « Déploiement » du projet** (tableau et fiche) : lien vers l'URL, mode, dernier déploiement (**en attente / en cours / réussi / échoué / revenu en arrière**),
   commit, étape, message, **journal court** (40 lignes), boutons **Déployer** (devient **Redéployer** en mode automatique) et **Actualiser**.
   Désactivé avec la raison écrite à côté si l'URL, le dépôt ou le type manquent, si le service n'a pas de jeton, ou si un déploiement est en cours.

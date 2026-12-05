@@ -6,7 +6,7 @@ import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
 import { activeRoom, roomModel, roomLayoutKey, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
-import { modules, presets } from './modules.js';
+import { modules, presets, awakeFrames } from './modules.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
 import { createProjectsUI } from './projects.js';
@@ -17,7 +17,7 @@ import { attachHomeEditor } from './home-editor.js';
 import { sanitizeDock, defaultDock, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref } from './dock.js';
 import { gridCols, gridRows, placeCells, placeModule, halfCells } from './home-grid.js';
 import { headerSettingsHTML, moduleSettingsHTML, colorSettingsHTML, updateSettingControl, commitEntityChoice } from './module-settings.js';
-import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen } from './home-display.js';
+import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen, clockModuleTick } from './home-display.js';
 
 for (const [type, def] of Object.entries(modules)) def.title = nativeTitle(type);
 const $app = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -110,6 +110,17 @@ function layoutList() {
     const previousNote = old.find(w => w.type === 'notes' && notes[w.id]);
     const newNote = layouts[profile][page].find(w => w.type === 'notes');
     if (previousNote && newNote && !notes[newNote.id]) { notes[newNote.id] = notes[previousNote.id]; write('mb.notes.v1', notes); }
+  }
+  // CO-59 : l'en-tête disparaît ; « Mon bureau » reçoit une fois le module Heure et date à la première place libre.
+  if (page === 'overview' && usesGrid(profile) && profile !== 'phone') {
+    const done = read('mb.clock-module.v1', {});
+    if (!done[profile]) {
+      if (!layouts[profile][page].some(w => w.type === 'clock') && layouts[profile][page].length < 40) layouts[profile][page].unshift({ ...newWidget('clock'), id: 'native-' + profile + '-overview-clock' });
+      // Les modules glissés dans l'ancien en-tête reviennent sur la page, à la première place libre.
+      const moved = homeDisplay.header.filter(m => !headerTypes[m.type] && Object.prototype.hasOwnProperty.call(modules, m.type));
+      if (moved.length) { for (const m of moved) { const { zone, x, y, ...widget } = m; if (layouts[profile][page].length < 40) layouts[profile][page].push({ size: 'normal', scope: 'all', ...widget }); } homeDisplay.header = homeDisplay.header.filter(m => !moved.includes(m)); saveDisplay(); }
+      write('mb.clock-module.v1', { ...done, [profile]: true }); write('mb.layouts.native.v1', layouts); syncAccount();
+    }
   }
   return layouts[profile][page];
 }
@@ -204,6 +215,20 @@ document.addEventListener('scroll', event => {
   if (Date.now() - lastGesture > 1500 && (settling || iframeFocus)) { el.scrollTop = Number(el.dataset.keptScroll || 0); return; }
   el.dataset.keptScroll = String(el.scrollTop);
 }, true);
+// CO-58 : une iframe intégrée (Excalidraw…) ne se charge qu'une fois sa tuile visible à plus de moitié, styles posés :
+// chargée d'avance, elle prenait le focus au démarrage et l'accueil s'ouvrait sur sa page au lieu de la première.
+const frameWatch = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+  if (document.body.dataset.designReady !== 'true') return;
+  for (const { target, isIntersecting, intersectionRatio } of entries) {
+    if (!isIntersecting || intersectionRatio < .5 || !target.dataset.src) continue;
+    awakeFrames.add(target.dataset.frame); target.src = target.dataset.src; target.removeAttribute('data-src'); frameWatch.unobserve(target);
+  }
+}, { threshold: [0, .5, 1] }) : null;
+function wakeFrames() {
+  const sleeping = $app.querySelectorAll('iframe[data-src]');
+  if (!frameWatch) { sleeping.forEach(f => { awakeFrames.add(f.dataset.frame); f.src = f.dataset.src; f.removeAttribute('data-src'); }); return; }
+  frameWatch.disconnect(); sleeping.forEach(f => frameWatch.observe(f));
+}
 function render(force = false) {
   if (homeEditor?.busy()) { pendingRender = true; return; }
   if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input, .radio-search input')) { pendingRender = true; return; }
@@ -216,13 +241,14 @@ function render(force = false) {
   const link = document.querySelector('#native-design'), href = (home ? 'design/home.css' : 'design/feedme.css') + (window.MB_ASSET_VERSION ? '?v=' + window.MB_ASSET_VERSION : '');
   if (link.getAttribute('href') !== href) {
     document.body.dataset.designReady = 'false'; link.dataset.loading = href;
-    link.onload = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; fitHomeGrid(); };
+    link.onload = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; fitHomeGrid(); wakeFrames(); };
     link.onerror = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; toast('Le style n’a pas pu se charger. Rechargez la page.'); };
     link.href = href;
   } else if (!link.dataset.loading) document.body.dataset.designReady = 'true';
   HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : '' }));
   fitHomeGrid(); alignClock();
   const grid = $app.querySelector('.dashboard'); if (grid) grid.scrollTop = scroll;
+  wakeFrames();
   if (searchFocused) { const input = document.querySelector('#global-search'); if (input) { input.focus(); input.setSelectionRange(caret, caret); } }
 }
 window.addEventListener('resize', fitHomeGrid);
@@ -407,6 +433,7 @@ async function action(button) {
     case 'accent': if (instrumentAccents.some(([c]) => c === id)) { write('mb.accent', id); render(true); settings(); } break;
     case 'theme': if (themes.includes(id)) { write('mb.theme', id); render(true); settings(); } break;
     case 'fullscreen': toggleFullscreen(); break;
+    case 'voice': document.querySelector('.voice-fab')?.click(); break;
     case 'close-modal': modal.close(); break;
     case 'detail': if (widget) detail(widget); break;
     case 'configure': if (widget) configure(widget); break;
@@ -645,20 +672,50 @@ async function originalControl(element) {
     const index = Number(arg?.split('|').pop()), key=arg?.split('|')[0], ev=(sources.moduleEvents?.[key] || nativeEvents(context(widget, true)))[index];
     if (ev) showModal(ev.title, ev.start.toLocaleString('fr-FR'), `<p class="article-description">${esc(ev.description || ev.location || ev.calName || '')}</p>`, 'event');
   } else if (act === 'weather-open') detail(widget);
-  else if (act === 'media-cmd' || act === 'media-vol' || act === 'media-source') {
+  else if (act === 'media-like') await toggleSpotifyLike(arg);
+  else if (act === 'media-cmd' || act === 'media-vol' || act === 'media-source' || act === 'media-seek' || act === 'media-mute') {
     const state = selected('media_player')[0]; if (!state) return;
     const service = { play_pause: 'media_play_pause', prev: 'media_previous_track', next: 'media_next_track' }[arg];
     if (act === 'media-source') await sources.action('media_player','select_source',state.entity_id,{source:element.value});
     else if (act === 'media-vol') await sources.action('media_player', 'volume_set', state.entity_id, { volume_level: Number(element.value) / 100 });
+    else if (act === 'media-seek') { delete element.dataset.dragging; await sources.action('media_player', 'media_seek', state.entity_id, { seek_position: Math.max(0, Number(element.value) || 0) }); }
+    else if (act === 'media-mute') {
+      // Spotify (via HA) ne gère pas « muet » : on descend à 0 et on se souvient du niveau pour le rétablir.
+      const level = Number(state.attributes.volume_level) || 0;
+      if (level > 0) mutedVolumes.set(state.entity_id, level);
+      await sources.action('media_player', 'volume_set', state.entity_id, { volume_level: level > 0 ? 0 : mutedVolumes.get(state.entity_id) || 0.5 });
+    }
     else if (arg === 'shuffle') await sources.action('media_player','shuffle_set',state.entity_id,{shuffle:!state.attributes.shuffle});
     else if (arg === 'repeat') await sources.action('media_player','repeat_set',state.entity_id,{repeat:({off:'all',all:'one',one:'off'})[state.attributes.repeat || 'off'] || 'off'});
     else if (service) await sources.action('media_player', service, state.entity_id);
     else toast('Ce réglage reste dans Cockpit.');
   }
 }
+const mutedVolumes = new Map();
+// Favori Spotify : l'intégration HA n'expose pas la bibliothèque, on passe par le compte Spotify relié à Cockpit.
+async function toggleSpotifyLike(id) {
+  if (!/^[A-Za-z0-9]{22}$/.test(id || '')) return;
+  const saved = sources.spotifySaved ||= {}, next = !saved[id];
+  saved[id] = next; sources.emit();
+  try { await sources.api('spotify/saved', { method: 'POST', body: JSON.stringify({ id, saved: next }) }); toast(next ? 'Ajouté à vos titres likés' : 'Retiré de vos titres likés'); }
+  catch (e) { saved[id] = !next; sources.emit(); toast('Favori Spotify indisponible : ' + e.message + ' (reliez Spotify dans les réglages de Cockpit).'); }
+}
+// Position des lecteurs : avance chaque seconde entre deux états HA, et suit le doigt pendant un glisser.
+function mediaTick(root = document) {
+  const now = Date.now();
+  root.querySelectorAll('[data-media-pos]').forEach(el => {
+    const seek = el.querySelector('.mp-seek'), dur = Number(el.dataset.dur) || 1;
+    const pos = seek?.dataset.dragging ? Number(seek.value) : Math.min(dur, Number(el.dataset.pos) + (el.dataset.playing === '1' ? (now - Number(el.dataset.at)) / 1000 : 0));
+    const fill = el.querySelector('.mp-bar i'); if (fill) fill.style.width = Math.min(100, pos / dur * 100).toFixed(2) + '%';
+    const cur = el.querySelector('[data-cur]'); if (cur && Number(el.dataset.dur) > 1) cur.textContent = HD.Modules.mmss(pos);
+    if (seek && !seek.dataset.dragging) seek.value = Math.round(pos);
+  });
+}
+document.addEventListener('input', event => { if (event.target.matches?.('.mp-seek')) { event.target.dataset.dragging = '1'; mediaTick(event.target.closest('[data-media-pos]').parentNode); } });
+setInterval(() => { if (!document.hidden) mediaTick(); }, 1000);
 document.addEventListener('click', event => { const el = event.target.closest('[data-act]:not(input):not(select):not(textarea)'); if (!el || el.disabled || el.dataset.action) return; event.preventDefault(); originalControl(el).catch(e => toast(e.message)); });
 document.addEventListener('change', event => { if (event.target.matches('input[data-act],select[data-act]')) originalControl(event.target).catch(e => toast(e.message)); });
-setInterval(() => { alignClock(); const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); document.querySelectorAll('[data-home-clock]').forEach(el => { const html = clockHTML(now, el.dataset.homeClock === 's'); if (el.innerHTML !== html) el.innerHTML = html; }); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);
+setInterval(() => { alignClock(); const now = new Date(); document.querySelectorAll('[data-system-clock]').forEach(el => el.textContent=now.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}).replace('/','.')+' · '+now.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})); clockModuleTick(document, now); document.querySelectorAll('[data-home-clock]').forEach(el => { const html = clockHTML(now, el.dataset.homeClock === 's'); if (el.innerHTML !== html) el.innerHTML = html; }); document.querySelectorAll('[data-clock]').forEach(el => el.textContent = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'})); }, 1000);
 
 setInterval(()=>{ if (!document.hidden && current().some(w=>w.type === 'cameras' && w.options?.mode === 'still')) render(); },10000);
 document.addEventListener('keydown',event=>{ if (['Enter',' '].includes(event.key) && event.target.matches('[role=button][data-act]')) { event.preventDefault(); originalControl(event.target).catch(e=>toast(e.message)); } });

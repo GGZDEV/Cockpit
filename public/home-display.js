@@ -38,6 +38,33 @@ const grad = (a,b,c) => `linear-gradient(160deg,${a} 0%,${b} 48%,${c} 100%) fixe
 export const backgrounds = [['halo','Halos',haloCSS()],['chaud','Chaud','#3d3946 linear-gradient(160deg,#7d6553 0%,#5e5049 38%,#4a4351 72%,#3d3946 100%) no-repeat fixed'],['nuit','Nuit',grad('#2F4A7A','#1B2740','#10141F')],['ocean','Océan',grad('#2E7C8A','#1A4A57','#0E242C')],['foret','Forêt',grad('#4F6B4A','#2E4234','#1A231D')],['aurore','Aurore',grad('#8A5A8F','#4E3866','#241B33')],['ardoise','Ardoise',grad('#5B6270','#3A3F48','#22252B')],['noir','Noir','#000000']];
 // Heure « 08:55 » avec des séparateurs balisés (colorés par le thème Instrument).
 export const clockHTML = (now, seconds = false) => now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit',...(seconds ? {second:'2-digit'} : {})}).split(':').join('<span class="clock-sep">:</span>');
+// CO-59 : module « Heure et date », qui remplace l'heure et la date de l'en-tête retiré. Les champs marqués
+// data-cm-* sont rafraîchis chaque seconde par app.js (clockModuleTick) sans redessiner la page.
+export const isoWeek = date => {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())), day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  return Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+};
+const two = n => String(n).padStart(2, '0');
+export const clockModuleParts = now => ({
+  day: now.toLocaleDateString('fr-FR', { weekday: 'long' }), week: 'S' + isoWeek(now),
+  hm: two(now.getHours()) + '<span class="clock-sep">:</span>' + two(now.getMinutes()), sec: two(now.getSeconds()),
+  date: now.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+});
+const sunTime = value => { const d = new Date(value || ''); return Number.isNaN(d.valueOf()) ? '' : d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+export function clockModuleHTML(now, sun) {
+  const p = clockModuleParts(now), rise = sunTime(sun?.attributes?.next_rising), set = sunTime(sun?.attributes?.next_setting);
+  return `<div class="clock-mod"><div class="mod-head"><h2 data-cm-day>${esc(p.day)}</h2><span class="muted small" data-cm-week>${esc(p.week)}</span></div><div class="cm-main"><time class="cm-time"><span class="cm-hm" data-cm-hm>${p.hm}</span><span class="cm-sec" data-cm-sec>${p.sec}</span></time><p class="cm-date" data-cm-date>${esc(p.date)}</p></div>${rise || set ? `<p class="cm-sun">${rise ? 'Lever ' + esc(rise) : ''}${rise && set ? ' · ' : ''}${set ? 'Coucher ' + esc(set) : ''}</p>` : ''}</div>`;
+}
+export function clockModuleTick(root, now = new Date()) {
+  const p = clockModuleParts(now);
+  for (const el of root.querySelectorAll('.clock-mod')) for (const [key, value] of Object.entries(p)) {
+    const field = el.querySelector('[data-cm-' + key + ']');
+    if (!field) continue;
+    if (key === 'hm') { if (field.innerHTML !== value) field.innerHTML = value; }
+    else if (field.textContent !== value) field.textContent = value;
+  }
+}
 export function applyDisplay(home) {
   if (!home) { document.body.style.removeProperty('background'); for (const p of ['--app-bg','--accent','--accent-soft','--accent-glow']) document.body.style.removeProperty(p); return; }
   const b = homeDisplay.bg;
@@ -101,6 +128,6 @@ export function homeHeader({ editing, sources, title, nativeTitle, phone = false
     const tools = editing ? `<span class="hitem-tools">${m.type === 'h-fullscreen' ? '' : `<button data-action="header-config" data-id="${esc(m.id)}" aria-label="Réglages de ${esc(label)}">${icon('settings')}</button>`}<button data-action="header-remove" data-id="${esc(m.id)}" aria-label="Retirer ${esc(label)} de l’en-tête">${icon('close')}</button></span>` : '';
     return `<div class="hitem ht-${esc(m.type)} ${(fonts.find(f=>f[0]===o.hFont) || [])[3] === 400 ? 'hf-regular' : ''} ${color(o.hColor) ? 'has-color' : ''}" data-hitem="${esc(m.id)}" data-mod="${esc(m.id)}" style="font-size:${base*scale}px;${color(o.hColor) ? '--hc:' + color(o.hColor) + ';' : ''}${family ? 'font-family:' + family + ';' : ''}"><div class="hitem-body" ${editing ? 'inert' : ''}>${body}</div>${tools}</div>`;
   }
-  const fixed = editing ? `<button class="btn-glass" data-action="background">${icon('sun')} Fond</button><button class="btn-glass" data-action="library">${icon('plus')} Module</button><button class="btn-solid" data-action="edit" aria-label="Terminer la personnalisation">${icon('check')} Terminé</button>` : `<button class="card hov round-btn" data-action="edit" aria-label="Personnaliser cette page">${icon('edit')}</button>`;
+  const fixed = editing ? `<button class="btn-glass" data-action="background">${icon('sun')} Fond</button><button class="btn-glass" data-action="library">${icon('plus')} Module</button><button class="btn-solid" data-action="edit" aria-label="Terminer la personnalisation">${icon('check')} Terminé</button>` : phone ? '' : `<button class="card hov round-btn" data-action="edit" aria-label="Personnaliser cette page">${icon('edit')}</button>`;
   return `<header class="page-head is-home ${editing ? 'is-editing' : ''}">${['left','center','right'].map(zone => `<div class="hzone hz-${zone}" data-hzone="${zone}">${titled && zone === 'left' ? `<h1 class="page-title">${esc(title)}</h1>` : ''}${homeDisplay.header.filter(m => m.zone === zone).map(item).join('')}${zone === 'right' && !phone ? `<span class="head-fixed">${fixed}</span>` : ''}</div>`).join('')}${phone ? `<span class="head-fixed">${fixed}</span>` : ''}</header>`;
 }

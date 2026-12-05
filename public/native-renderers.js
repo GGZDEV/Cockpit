@@ -4,8 +4,9 @@ import { proxmoxModel } from './proxmox.js';
 import { feedmeComponent } from './feedme-components.js';
 import { roomModel, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { esc, icon, num, safeUrl, spark } from './core.js';
+import { clockModuleHTML } from './home-display.js';
 
-const labels = { 'ha-todos':'Courses', 'feedme-weather':'Météo par ville', temperature:'Température', 'ha-media':'Spotify / musique', system: 'Système', quotas: 'Quotas IA', spotify: 'Spotify', radio: 'Radio', rss: 'Flux RSS', weather: 'Météo', rooms: 'Pièces', todos: 'Courses', notes: 'Notes', calendar: 'Agenda', agents: 'Agents', lights: 'Éclairage', climate: 'Thermostat', energy: 'Énergie', scenes: 'Scènes', sensors: 'Capteurs', server: 'Serveur Proxmox', updates: 'Mises à jour', boards: 'Boards', transit: 'Départs RER', cameras: 'Caméra', devices: 'Appareils', automations: 'Automatisations', guests: 'VM et conteneurs' };
+const labels = { clock: 'Heure', 'ha-todos':'Courses', 'feedme-weather':'Météo par ville', temperature:'Température', 'ha-media':'Spotify / musique', system: 'Système', quotas: 'Quotas IA', spotify: 'Spotify', radio: 'Radio', rss: 'Flux RSS', weather: 'Météo', rooms: 'Pièces', todos: 'Courses', notes: 'Notes', calendar: 'Agenda', agents: 'Agents', lights: 'Éclairage', climate: 'Thermostat', energy: 'Énergie', scenes: 'Scènes', sensors: 'Capteurs', server: 'Serveur Proxmox', updates: 'Mises à jour', boards: 'Boards', transit: 'Départs RER', cameras: 'Caméra', devices: 'Appareils', automations: 'Automatisations', guests: 'VM et conteneurs' };
 export const nativeTitle = type => labels[type] || type;
 const name = st => st.attributes.friendly_name || st.entity_id;
 const duration = ms => `${Math.floor((ms || 0) / 60000)}:${String(Math.floor((ms || 0) / 1000) % 60).padStart(2, '0')}`;
@@ -22,6 +23,19 @@ function indexFor(c) {
   const states = c.sources.data.states || [], registry = c.sources.registries;
   return HD.Model.buildIndex(registry ? { ...registry, states } : { states, areas: [], devices: [], entities: [] });
 }
+// État « liké » d'un titre Spotify, demandé une fois au compte Spotify de Cockpit (undefined tant qu'on ne sait pas).
+function spotifySaved(sources, id) {
+  const saved = sources.spotifySaved ||= {}, asked = sources.spotifySavedAsked ||= {};
+  if (saved[id] !== undefined || asked[id] >= 3 || asked[id] < 0 || typeof sources.api !== 'function' || sources.demo) return saved[id];
+  asked[id] = -(asked[id] || 0) - 1; // négatif = requête en cours
+  sources.api('spotify/saved?ids=' + encodeURIComponent(id)).then(d => {
+    const tries = -asked[id]; asked[id] = tries;
+    if (d?.saved && typeof d.saved[id] === 'boolean') { saved[id] = d.saved[id]; sources.emit(); }
+    else if (d?.pending) setTimeout(() => sources.emit(), 5000); // bibliothèque en cours d'indexation : on redemande
+    else asked[id] = 3;
+  }).catch(() => { asked[id] = 3; });
+  return saved[id];
+}
 function homeContext(c) {
   return {
     states: roomModel(c.sources).states, index: roomModel(c.sources).index, global: !c.room || c.widget.scope === 'all', roomName:c.room?.name,
@@ -31,6 +45,7 @@ function homeContext(c) {
     forecast: st => c.sources.forecastFor?.(st, 'daily'),
     calendar: (list,days)=>c.sources.calendarFor?.(list,days) || {raw:{},loading:false,error:null}, rememberEvents: (id,events)=>{ c.sources.moduleEvents ||= {}; c.sources.moduleEvents[id]=events; },
     cameraUrl:(st,live)=>c.sources.cameraUrl(st,live), proxmox:()=>proxmoxModel(c.sources), updQueue:()=>c.sources.updateQueue,
+    spotifySaved: id => spotifySaved(c.sources, id),
   };
 }
 function homeWeather(c) {
@@ -48,7 +63,7 @@ function homeWeather(c) {
     const hourlyFc = forecastFor(st, 'hourly');
     // Design « Météo »: 1×1 centered · x×1 a strip · 1×n a column · 2+×2+ complete. Each size its own selection.
     const tiny = w === 1 && h === 1, strip = h === 1 && w >= 2, narrow = w === 1 && h >= 2, big = w >= 2 && h >= 2;
-    const nHours = strip ? (w === 2 ? 3 : w === 3 ? 6 : 9) : narrow ? 4 : big ? (w === 2 ? 5 : w === 3 ? 7 : 9) : 0;
+    const nHours = strip ? (w === 2 ? 3 : w === 3 ? 6 : 9) : narrow ? 5 : big ? (w === 2 ? 5 : w === 3 ? 7 : 9) : 0;
     const nDays = tiny || strip ? 0 : h === 2 ? 3 : h === 3 ? 5 : 7;
     const upcoming = days.filter((f) => new Date(f.datetime).toDateString() === todayKey || new Date(f.datetime) > new Date());
     // Every upcoming day is rendered: the card shows as many as fit (see .wh-days), nDays stays the guaranteed minimum.
@@ -60,41 +75,44 @@ function homeWeather(c) {
     const t0 = todayFc || days[0];
     const n0 = (v) => esc(M.fmtNum(v, 0)) + '°';
     const range = t0 && t0.templow != null ? n0(t0.templow) + ' / ' + n0(t0.temperature) : '';
-    const minMax = t0 && t0.templow != null ? 'Min ' + n0(t0.templow) + ' · Max ' + n0(t0.temperature) : '';
     const cond = esc(M.WEATHER[st.state] || st.state);
     const temp = (size) => `<span class="wh-temp" style="font-size: ${size}px">${n0(a.temperature)}</span>`;
     const hum = a.humidity != null ? esc(M.fmtNum(a.humidity, 0)) + ' %' : null;
     const wind = a.wind_speed != null ? esc(M.fmtNum(a.wind_speed, 0)) + ' ' + esc(a.wind_speed_unit || 'km/h') : null;
-    const stat = (ic, color, label, v) => v == null ? '' : `<span class="wh-stat">${icon(ic, 18, 1.8).replace('stroke="currentColor"', `stroke="${color}"`)}<span class="stack"><span class="muted">${label}</span><b>${v}</b></span></span>`;
-    const stats = stat(IC.drop, '#8EC5FF', 'Humidité', hum) + stat(IC.wind, 'currentColor', 'Vent', wind);
-    const hoursHtml = (boxed) => hours.length ? `<span class="wh-hours${boxed ? ' is-boxed' : ''}">${hours.map((x) =>
-        `<span class="wh-hr"><span class="muted">${new Date(x.datetime).getHours()}h</span>${W.wxArt(x.condition || st.state, 22)}<b>${n0(x.temperature)}</b></span>`).join('')}</span>` : '';
+    // Maquette « Tuile météo » (CO-60) : pictos au trait monochromes, froid (≤ 0°) en bleu glacier.
+    const wx = (cond, size, sw = 1.6) => `<span class="wt-ic" role="img" aria-label="${esc(M.WEATHER[cond] || cond || '')}">${icon(W.wxIcon(cond), size, sw)}</span>`;
+    const coldCls = (v) => v != null && v <= 0 ? ' wt-cold' : '';
+    const hour0 = hourlyFc && hourlyFc.items ? hourlyFc.items.find((x) => Date.parse(x.datetime) > Date.now() - 60 * 60000) : null;
+    const rainP = [todayFc && todayFc.precipitation_probability, hour0 && hour0.precipitation_probability].find((v) => v != null);
+    const rain = rainP != null ? esc(M.fmtNum(rainP, 0)) + ' %' : null;
+    const feels = a.apparent_temperature != null ? a.apparent_temperature : a.feels_like;
+    const chip = (path, label, v) => v == null ? '' : `<span class="wt-chip" title="${label}">${icon(path, 18, 1.8)}<span class="muted">${label}</span><b class="wh-num">${v}</b></span>`;
+    const chips = chip(IC.wind, 'Vent', wind) + chip(IC.drop, 'Humidité', hum) + chip('M3 12a9 9 0 0 1 18 0z M12 12v6.5a2 2 0 0 1-4 0', 'Pluie', rain);
+    const hoursHtml = (boxed) => hours.length ? `<span class="wh-hours${boxed ? ' is-boxed' : ''}">${hours.map((x, i) =>
+        `<span class="wh-hr${i === 0 ? ' is-now' : ''}"><span class="muted">${i === 0 && Date.parse(x.datetime) <= Date.now() + 30 * 60000 ? 'Maint.' : new Date(x.datetime).getHours() + 'h'}</span>${wx(x.condition || st.state, 22)}<b>${n0(x.temperature)}</b></span>`).join('')}</span>` : '';
+    const pct = (v) => ((v - lo) / span) * 100;
     const daysHtml = next.length ? `<span class="wh-days${narrow ? ' is-narrow' : ''}">${next.map((f, i) => {
         const l = lowOf(f);
-        const left = ((l - lo) / span) * 100, width = Math.max(4, ((f.temperature - l) / span) * 100);
-        return `<span class="wh-day${i >= nDays ? ' is-extra' : ''}"><span>${esc(W.dayLabel(f.datetime, i))}</span><span class="muted wh-num">${n0(l)}</span>
-          <span class="wh-track"><i style="left: ${left.toFixed(1)}%; width: ${Math.min(100 - left, width).toFixed(1)}%"></i></span><b class="wh-num">${n0(f.temperature)}</b></span>`;
+        const left = pct(l), width = Math.max(4, pct(f.temperature) - left);
+        const isToday = new Date(f.datetime).toDateString() === todayKey;
+        const now = isToday && a.temperature != null ? Math.min(100, Math.max(0, pct(a.temperature))) : null;
+        return `<span class="wh-day${i >= nDays ? ' is-extra' : ''}${isToday ? ' is-today' : ''}"><span class="wh-dname">${esc(W.dayLabel(f.datetime, i))}</span>${wx(f.condition, 22)}<span class="muted wh-num${coldCls(l)}">${n0(l)}</span>
+          <span class="wh-track"><i class="${l < 0 ? 'wt-cold' : ''}" style="left: ${left.toFixed(1)}%; width: ${Math.min(100 - left, width).toFixed(1)}%"></i>${now != null ? `<em style="left: ${now.toFixed(1)}%"></em>` : ''}</span><b class="wh-num">${n0(f.temperature)}</b></span>`;
       }).join('')}</span>` : '';
-    const upd = st.last_updated ? ' · maj. ' + hhmm(new Date(st.last_updated)) : '';
+    const upd = st.last_updated ? 'Mis à jour ' + hhmm(new Date(st.last_updated)).replace(':', 'h') : '';
     const title = esc((m && m.title) || 'Météo');
-    const headHtml = (meta) => `<span class="mod-head"><h2>${title}</h2><span class="muted small">${meta}</span></span>`;
+    const headHtml = (meta) => `<span class="mod-head wt-head"><h2>${title}</h2><span class="wt-upd">${meta}</span></span>`;
     let inner;
     if (tiny) {
-      inner = `<span class="wh-tiny">${W.wxArt(st.state, 48)}${temp(44)}<b class="wh-cond">${cond}</b>${range ? `<span class="muted small wh-num">${range}</span>` : ''}</span>`;
+      inner = `<span class="wh-tiny">${wx(st.state, 44, 1.4)}${temp(44)}<b class="wh-cond">${cond}</b>${range ? `<span class="muted small wh-num">${range}</span>` : ''}</span>`;
     } else if (strip) {
-      inner = `<span class="wh-strip"><span class="wh-strip-now"><span class="h2">${title}</span><span class="wh-now">${W.wxArt(st.state, 44)}${temp(44)}</span>
+      inner = `<span class="wh-strip"><span class="wh-strip-now"><span class="h2">${title}</span><span class="wh-now">${wx(st.state, 40, 1.4)}${temp(44)}</span>
           <span class="muted small wh-num">${cond}${range ? ' · ' + range : ''}</span></span><span class="wh-sep" aria-hidden="true"></span>${hoursHtml(false)}</span>`;
-    } else if (narrow) {
-      inner = headHtml(esc(M.shortName(st))) + `<span class="wh-center"><span class="wh-now">${W.wxArt(st.state, 44)}${temp(44)}</span><b class="wh-cond">${cond}</b>${range ? `<span class="muted small wh-num">${range}</span>` : ''}</span>
-        ${hoursHtml(true)}
-        ${h >= 3 ? `<span class="wh-list">${hum != null ? `<span><span class="muted">Humidité</span><b>${hum}</b></span>` : ''}${wind != null ? `<span><span class="muted">Vent</span><b>${wind}</b></span>` : ''}</span>` : ''}
-        ${daysHtml}`;
     } else {
-      const statsText = w === 2 && h === 2 && (hum != null || wind != null) ? `<span class="muted small wh-num ell">${[hum != null ? 'Hum. ' + hum : '', wind != null ? 'Vent ' + wind : ''].filter(Boolean).join(' · ')}</span>` : '';
-      inner = headHtml(esc(M.shortName(st)) + upd) + `<span class="wh-big-now">${W.wxArt(st.state, 56)}${temp(56)}
-          <span class="stack wh-desc"><b class="wh-cond">${cond}</b>${minMax ? `<span class="muted small wh-num">${minMax}</span>` : ''}${statsText}</span>
-          ${w >= 3 ? `<span class="wh-stats is-inline">${stats}</span>` : ''}</span>
-        ${w === 2 && h >= 3 ? `<span class="wh-stats">${stats}</span>` : ''}
+      const lowHigh = t0 && t0.templow != null ? `<span class="wt-range wh-num"><span class="wt-lo">↓ ${n0(t0.templow)}</span><span>↑ ${n0(t0.temperature)}</span></span>` : '';
+      const side = `<span class="wt-side"><b class="wh-cond">${cond}</b>${lowHigh}${feels != null ? `<span class="muted wt-feels">Ressenti ${n0(feels)}</span>` : ''}</span>`;
+      inner = headHtml(esc(upd)) + `<span class="wt-main">${wx(st.state, 72, 1.4)}<span class="wh-temp wt-temp">${n0(a.temperature)}</span>${side}</span>
+        ${chips ? `<span class="wt-chips">${chips}</span>` : ''}
         ${hoursHtml(true)}${daysHtml}`;
     }
     return `<div class="hero-weather-content hero-card hero-weather wxv-${tiny ? 'tiny' : strip ? 'strip' : narrow ? 'narrow' : 'big'}" role="button" tabindex="0" data-act="weather-open" data-arg="${esc(st.entity_id)}" data-key="hero:wx" aria-label="Météo, prévisions détaillées">
@@ -184,6 +202,7 @@ export function nativeContent(c, fallback) {
     const m={id:c.widget.id,title:c.widget.title || 'Spotify',w:c.widget.width || (c.widget.size === 'wide' ? 2 : 1),h:c.widget.height || 2,options:c.widget.options || {}};
     return HD.Modules.types.media.render(m,list,homeContext(c));
   }
+  if (type === 'clock') return clockModuleHTML(new Date(), c.sources.states('sun')[0]);
   const component=feedmeComponent(c); if (component) return component;
   if (type === 'ha-todos') {
     const state=selected(c,c.sources.states('todo'))[0]; if (!state) return head('Courses')+`<div class="mod-empty"><p>Choisissez une liste Home Assistant.</p><button class="btn-glass" data-act="mod-config">Choisir une liste</button></div>`;

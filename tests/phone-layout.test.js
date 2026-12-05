@@ -52,7 +52,9 @@ test('on the phone the pencil and the edit buttons sit outside the scrolling rig
   const html = header();
   const right = html.slice(html.indexOf('hz-right'), html.lastIndexOf('<span class="head-fixed">'));
   assert.doesNotMatch(right, /head-fixed/, 'les boutons fixes ne défilent plus avec les pastilles');
-  assert.match(html, /<\/div><span class="head-fixed"><button[^>]*data-action="edit"[^<]*<i data-icon="edit"><\/i><\/button><\/span><\/header>$/);
+  // CO-62 : le crayon passe dans le dock du bas ; en personnalisation, Fond · Module · Terminé restent en tête.
+  assert.match(html, /<\/div><span class="head-fixed"><\/span><\/header>$/);
+  assert.match(header({ editing: true }), /<span class="head-fixed">[^]*data-action="background"[^]*data-action="edit"[^]*<\/span><\/header>$/);
   assert.doesNotMatch(html, /Plein écran/, 'iPhone : pas de plein écran possible, pas de pastille');
   assert.match(header({ editing: true }), /Plein écran/, 'en personnalisation, la pastille reste visible pour pouvoir la retirer');
   assert.match(header({ fullscreen: true }), /data-action="fullscreen"/, 'un téléphone qui sait passer en plein écran garde le bouton');
@@ -129,4 +131,14 @@ test('the weather card lists every upcoming day and clips the ones that do not f
   assert.match(js, /wh-day\$\{i >= nDays \? ' is-extra' : ''\}/);
   assert.match(css, /\.wh-days \{[^}]*flex-wrap: wrap;[^}]*overflow: hidden;/);
   assert.match(css, /@media \(max-width: 860px\), \(max-height: 620px\) \{ \.wh-day\.is-extra \{ display: none; \} \}/, 'les cartes à hauteur naturelle gardent leur nombre de jours');
+});
+
+test('the weather tile follows the « Tuile météo » mockup (CO-60)', () => {
+  const js = read('native-renderers.js'), css = read('design/home.css');
+  assert.match(js, /'Mis à jour ' \+ hhmm/);
+  assert.match(js, /chip\(IC\.wind, 'Vent', wind\) \+ chip\(IC\.drop, 'Humidité', hum\) \+ chip\([^)]*'Pluie', rain\)/);
+  assert.match(js, /Ressenti \$\{n0\(feels\)\}/);
+  assert.match(js, /'Maint\.'/);
+  assert.match(css, /\.wh-track em \{/, 'la température actuelle est marquée sur la barre du jour');
+  assert.doesNotMatch(js.slice(js.indexOf('function homeWeather'), js.indexOf('function homeRooms')), /class="wx-(range|lo|temp)"/, 'pas de collision avec les classes .wx-* existantes');
 });

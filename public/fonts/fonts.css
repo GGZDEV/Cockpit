@@ -7,5 +7,3 @@
 @font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:500;font-display:swap;src:url(barlow-condensed-500.woff2) format('woff2')}
 @font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(barlow-condensed-600.woff2) format('woff2')}
 @font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(barlow-condensed-700.woff2) format('woff2')}
-/* CO-65 : JetBrains Mono (SIL Open Font License 1.1, The JetBrains Mono Project Authors), sous-ensemble latin, pour la page JARVIS. */
-@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400 500;font-display:swap;src:url(jetbrains-mono-400.woff2) format('woff2')}

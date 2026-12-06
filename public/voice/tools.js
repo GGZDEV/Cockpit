@@ -36,8 +36,7 @@ export function serviceFor(domain, action, valeur) {
 
 const VERB = { allumer: 'allumer', eteindre: 'éteindre', basculer: 'basculer', ouvrir: 'ouvrir', fermer: 'fermer', arreter: 'arrêter', activer: 'activer', regler: 'régler' };
 
-// system() : modèle Proxmox de la page (nœuds, invités) — fourni par l’appelant pour ne pas lier ce module au DOM.
-export function createToolRunner({ sources, radio, tools, system = null, fetchImpl = fetch }) {
+export function createToolRunner({ sources, radio, tools, fetchImpl = fetch }) {
   const meta = new Map(tools.map(t => [t.name, t]));
   let pending = null; // { name, args, label, armed, heard }
 
@@ -46,7 +45,6 @@ export function createToolRunner({ sources, radio, tools, system = null, fetchIm
   const stateOf = id => (sources?.data?.states || []).find(s => s.entity_id === id);
   const roomOf = id => (sources?.data?.rooms || []).find(r => r.ids?.includes(id))?.name || '';
   const lists = () => ha().states('todo');
-  const spotifyData = () => { const d = sources?.data?.spotify; if (!d || d.connected === false || !sources.api) throw new Error('Spotify n’est pas connecté dans Cockpit.'); return d; };
   function pickList(wanted) {
     const all = lists(); if (!all.length) throw new Error('Aucune liste de courses dans Home Assistant.');
     if (wanted) { const hit = all.find(s => fold(name(s)).includes(fold(wanted)) || fold(s.entity_id).includes(fold(wanted))); if (hit) return hit; }
@@ -110,28 +108,6 @@ export function createToolRunner({ sources, radio, tools, system = null, fetchIm
     },
     radio_jouer: ({ recherche = '' }) => radio.play(recherche),
     radio_arreter: () => radio.stop(),
-    // CO-65 : Spotify via la connexion Spotify de Cockpit (mêmes commandes que le module du tableau de bord).
-    spotify_lecture() {
-      const d = spotifyData(), t = d.track || {};
-      if (!t.title) return { lecture: false, appareil: d.device?.name || '' };
-      return { lecture: !!d.playing, titre: t.title, artiste: t.artist || '', album: t.album || '', appareil: d.device?.name || '', position_s: Math.round((d.progressMs || 0) / 1000), duree_s: Math.round((t.durationMs || 0) / 1000) };
-    },
-    async spotify_commande({ action }) {
-      const command = { lecture: 'play', pause: 'pause', suivant: 'next', precedent: 'previous' }[action];
-      if (!command) throw new Error('Action Spotify inconnue : ' + action);
-      spotifyData();
-      await sources.api('spotify/command/' + command, { method: 'POST', body: '{}' });
-      await sources.refresh?.();
-      return { fait: true, ...client.spotify_lecture() };
-    },
-    // CO-65 : serveur Proxmox, tel que remonté par l’intégration Proxmox de Home Assistant.
-    serveur_etat() {
-      ha(); const m = system?.(); const node = m?.nodes?.[0];
-      if (!node) throw new Error('Aucun serveur Proxmox trouvé dans Home Assistant.');
-      const r = v => v == null ? null : Math.round(v);
-      return { serveur: node.name, cpu_pct: r(node.cpu), memoire_pct: r(node.mem), disque_pct: r(node.disk), uptime_s: node.uptime ?? null,
-        invites: (m.guests || []).map(g => ({ nom: g.name, type: g.kind, id: g.vmid, actif: !!g.running, cpu_pct: r(g.cpu), memoire_pct: r(g.mem) })) };
-    },
   };
 
   function label(tool, args) {

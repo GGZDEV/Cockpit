@@ -44,10 +44,6 @@ const TOOLS = [
   { name: 'courses_retirer', where: 'client', sensitive: true, description: 'Retire un article d’une liste de courses. Action sensible.', parameters: obj({ article: str('Article à retirer.'), liste: str('Nom de la liste (facultatif).') }, ['article']) },
   { name: 'radio_jouer', where: 'client', description: 'Lance une radio dans Cockpit (OpenRadio). Sans recherche : reprend la dernière station.', parameters: obj({ recherche: str('Nom ou style de station (ex. « France Inter », « jazz »).') }) },
   { name: 'radio_arreter', where: 'client', description: 'Arrête la radio de Cockpit.', parameters: obj() },
-  // CO-65 : Spotify (connexion Spotify de Cockpit) et serveur Proxmox (lu dans Home Assistant), côté client.
-  { name: 'spotify_lecture', where: 'client', description: 'Ce qui joue sur Spotify : titre, artiste, album, appareil, progression.', parameters: obj() },
-  { name: 'spotify_commande', where: 'client', description: 'Pilote la lecture Spotify en cours (lecture, pause, morceau suivant ou précédent).', parameters: obj({ action: { type: 'string', enum: ['lecture', 'pause', 'suivant', 'precedent'], description: 'Geste demandé.' } }, ['action']) },
-  { name: 'serveur_etat', where: 'client', description: 'État du serveur Proxmox (via Home Assistant) : CPU, mémoire, disque, conteneurs et machines virtuelles, uptime.', parameters: obj() },
   // Confirmation orale (client)
   { name: 'confirmer_action', where: 'client', description: 'Exécute l’action sensible en attente. À appeler uniquement après un « oui » explicite de l’utilisateur à ta question de confirmation.', parameters: obj() },
   { name: 'annuler_action', where: 'client', description: 'Abandonne l’action sensible en attente (l’utilisateur a dit non ou a changé d’avis).', parameters: obj() },
@@ -60,12 +56,12 @@ function instructions(now = new Date(), { language = 'fr-FR', extra = '', mode =
   return [
     'Tu es l’assistant généraliste de Cockpit, le tableau de bord personnel de l’utilisateur. Nous sommes le ' + date + ' (heure de Paris).',
     'Tu réponds à toutes ses questions du quotidien (culture, actualité, conseils, calculs, explications…) et à ses questions sur Cockpit, et tu agis sur Cockpit avec tes outils.',
-    'Cockpit regroupe : le tableau de bord et ses modules, la maison (Home Assistant : pièces, éclairage, chauffage, volets, scènes, météo, transports, listes de courses, serveur Proxmox), la radio, Spotify, la veille (flux RSS), les agents et l’espace Projets (projets et tâches confiés à des agents de développement).',
+    'Cockpit regroupe : le tableau de bord et ses modules, la maison (Home Assistant : pièces, éclairage, chauffage, volets, scènes, météo, transports, listes de courses), la radio, la veille (flux RSS), les agents et l’espace Projets (projets et tâches confiés à des agents de développement).',
     'Le développement et le travail technique sur un projet ne se font pas ici : ils ont lieu dans la conversation de la tâche concernée. Si l’utilisateur en demande, propose plutôt de créer une tâche dans le bon projet (projets_creer_tache) avec des consignes claires ; tu peux faire le point sur les projets.',
     mode === 'text'
       ? 'Réponds en ' + tongue + ', de façon claire et directe. Tu peux utiliser du markdown léger (paragraphes, listes, gras, blocs de code). Ne montre pas d’identifiants techniques sauf demande.'
       : 'Réponds toujours en ' + tongue + ', à l’oral : phrases courtes, naturelles, sans liste à puces, sans markdown, sans lire d’identifiants techniques (dis « la lumière du salon », pas « light.salon ») ni d’adresses web.',
-    'Utilise les outils pour toute information sur les projets, la maison, la météo, les transports, les courses, la radio, Spotify ou le serveur : n’invente jamais un état ou un résultat.',
+    'Utilise les outils pour toute information sur les projets, la maison, la météo, les transports, les courses ou la radio : n’invente jamais un état ou un résultat.',
     'Pour l’actualité, les faits récents ou tout ce dont tu n’es pas sûr, cherche avec web_rechercher (et web_lire pour approfondir une page) plutôt que de deviner. Deux ou trois recherches suffisent en général : réponds ensuite avec ce que tu as trouvé, en signalant une incertitude.' + (mode === 'text' ? ' Cite alors tes sources en fin de réponse sous forme de liens markdown.' : ' Mentionne brièvement la source.'),
     'Pour piloter un appareil, cherche d’abord son identifiant avec maison_rechercher.',
     'Actions sensibles (lancer, valider, déployer ou supprimer une tâche, allumer, éteindre ou régler un appareil, retirer un article) : l’outil te répond « confirmation_requise ». Pose alors une question de confirmation claire et brève, puis attends. Appelle confirmer_action seulement si l’utilisateur répond explicitement oui ; sinon appelle annuler_action. Ne confirme jamais à sa place.',

@@ -170,7 +170,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <button class="pj-card-open" data-pj="open-task" data-id="${esc(task.id)}" aria-label="Ouvrir ${esc(task.code)} ${esc(task.title)}"></button>
       <div class="pj-card-top"><span class="pj-code">${esc(task.code)}</span><span class="pj-grow"></span>${st.project === 'all' ? `<span class="pj-proj"><i style="background:${esc(p?.color || '#888')}"></i>${esc(p?.name || '')}</span>` : ''}${prioBars(task.priority)}</div>
       <h3>${esc(task.title)}</h3>
-      ${runBadge(task) ? `<div class="pj-tags">${runBadge(task)}</div>` : `<div class="pj-card-state"><span class="pj-dot d-${dotKind(task)}" aria-hidden="true"></span>${esc(taskMeta(task))}</div>`}
+      ${runBadge(task) ? `<div class="pj-tags">${runBadge(task)}</div>` : `<div class="pj-card-state"><span class="pj-dot d-${dotKind(task)}" aria-hidden="true"></span>${metaHTML(task)}</div>`}
       <div class="pj-card-foot"><span class="pj-who">${fmtTime(task.updatedAt || task.createdAt)}</span><span class="pj-grow"></span>${dueChip(task.due, done)}</div>
     </article>`;
   }
@@ -258,11 +258,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (isCancelled(task)) return 'Annulé · ' + who;
     return (run ? 'En pause' : 'Non lancé') + ' · ' + who;
   }
+  // État de la tâche en HTML : « Annulé » écrit en rouge.
+  const metaHTML = task => isCancelled(task) ? esc(taskMeta(task)).replace(/^Annulé/, '<b class="pj-cancelled">Annulé</b>') : esc(taskMeta(task));
   function chatSide() {
     const list = st.tasks.filter(matches).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     const visible = visibleProjects(), current = visible.find(p => p.id === st.project);
     const item = t => `<button type="button" class="pj-side-item ${st.chat === t.id ? 'is-active' : ''} ${deployFailed(t) ? 'is-deploy-failed' : ''} ${t.status === 'blocked' ? 'is-blocked' : ''}" ${deployFailed(t) ? `title="Déploiement échoué : ${esc(t.deployError.message)}"` : ''} data-pj="open-task" data-id="${esc(t.id)}" ${st.chat === t.id ? 'aria-current="page"' : ''}>
-      <span class="pj-dot d-${dotKind(t)}" aria-hidden="true"></span><span class="pj-side-text"><span class="pj-side-title">${esc(t.title)}</span><span class="pj-side-meta">${esc(t.code)} · ${esc(taskMeta(t))}</span></span></button>`;
+      <span class="pj-dot d-${dotKind(t)}" aria-hidden="true"></span><span class="pj-side-text"><span class="pj-side-title">${esc(t.title)}</span><span class="pj-side-meta">${esc(t.code)} · ${metaHTML(t)}</span></span></button>`;
     const groups = CHAT_GROUPS.map(g => {
       const items = list.filter(g.has), shown = g.id === 'done' && !st.allDone ? items.slice(0, 5) : items;
       return items.length ? `<section class="pj-side-group" aria-label="${g.label}"><h2 style="--gc:${g.color}">${g.label}<span>${items.length}</span></h2>${shown.map(item).join('')}
@@ -339,7 +341,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   // Tâche ouverte : en-tête (statut, avancement, actions), fil de messages, zone de saisie et contexte.
   function chatTask(task) {
-    const p = projectOf(task), [label, tone] = isCancelled(task) ? ['Annulé', 'is-draft'] : TASK_PILL[task.status] || TASK_PILL.todo, step = STEP_OF[task.status] ?? 0, banner = reviewBanner(task);
+    const p = projectOf(task), [label, tone] = isCancelled(task) ? ['Annulé', 'is-cancelled'] : TASK_PILL[task.status] || TASK_PILL.todo, step = STEP_OF[task.status] ?? 0, banner = reviewBanner(task);
     const steps = STEPS.map((s, i) => `${i ? '<li class="pj-step-sep" aria-hidden="true"></li>' : ''}<li class="${i < step ? 'is-past' : i === step ? 'is-now' : ''}" ${i === step ? 'aria-current="step"' : ''}>${i < step ? G.done : '<i aria-hidden="true"></i>'}${s}</li>`).join('');
     const stop = openRun(task) && isDirect(task) ? `<button class="button pj-stop" type="button" data-pj="stop-run" data-id="${esc(task.id)}">${G.stop} Arrêter</button>` : '';
     return `<header class="pj-chat-head">${menuButton}

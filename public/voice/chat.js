@@ -6,6 +6,7 @@ import { richText } from '../task-chat.js';
 import { createToolRunner } from './tools.js';
 import { openVoice } from './voice.js';
 import { radioControl } from '../radio.js';
+import { proxmoxModel } from '../proxmox.js';
 
 const ICON = {
   chat: '<path d="M4 5h16v11H8l-4 4z"/>', mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
@@ -22,6 +23,7 @@ const TOOL_LABEL = { web_rechercher: a => 'Recherche web : ' + (a.requete || '')
   projets_point: () => 'Point sur les projets', projets_lister: () => 'Liste des projets', projets_tache: a => 'Tâche ' + (a.tache || ''), projets_creer_tache: a => 'Création de tâche : ' + (a.titre || ''),
   maison_rechercher: a => 'Maison : ' + (a.texte || a.domaine || 'appareils'), maison_commande: () => 'Commande maison', meteo: () => 'Météo', transports: () => 'Prochains départs',
   courses_lire: () => 'Liste de courses', courses_ajouter: a => 'Courses : + ' + (a.article || ''), courses_retirer: a => 'Courses : − ' + (a.article || ''), radio_jouer: a => 'Radio ' + (a.recherche || ''), radio_arreter: () => 'Radio arrêtée',
+  spotify_lecture: () => 'Spotify', spotify_commande: a => 'Spotify : ' + ({ lecture: 'lecture', pause: 'pause', suivant: 'suivant', precedent: 'précédent' }[a.action] || a.action || ''), serveur_etat: () => 'État du serveur',
   confirmer_action: () => 'Confirmation', annuler_action: () => 'Annulation' };
 const SUGGESTIONS = [['sun', 'Quel temps fera-t-il demain ?'], ['folder', 'Fais le point sur mes projets'], ['globe', 'Quoi de neuf dans l’actualité aujourd’hui ?'], ['radio', 'Mets France Inter'], ['cart', 'Qu’y a-t-il sur ma liste de courses ?']];
 const uid = () => (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '');
@@ -84,7 +86,7 @@ export function attachAssistant({ sources, toast = () => {} }) {
     const runner = async () => {
       if (tools) return tools;
       toolDefs ||= (await api('GET', 'tools')).tools;
-      return tools = createToolRunner({ sources, radio: radioControl, tools: toolDefs });
+      return tools = createToolRunner({ sources, radio: radioControl, tools: toolDefs , system: () => proxmoxModel(sources) });
     };
     const save = () => api('PUT', 'conversations/' + conv.id, { title: conv.title, messages: conv.messages }).then(r => { conv.title = r.title; if (!closed) $('.ast-title').textContent = r.title; loadList(); }).catch(() => {});
     async function loadList() {

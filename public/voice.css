@@ -111,14 +111,62 @@ body[data-profile="phone"]:has(.pj-root.is-chat) .voice-fab{display:none}
 .ast-send{background:var(--accent,#3dd68c);color:var(--primary-ink,#0c0c0d)}
 .ast-send:hover{background:var(--accent,#3dd68c);filter:brightness(1.08)}
 .ast-mic{color:var(--accent,#3dd68c)}
-@media (max-width:820px){
-  .ast{grid-template-columns:minmax(0,1fr)}
-  .ast-side{position:absolute;z-index:2;inset:0 auto 0 0;width:min(300px,85vw);transform:translateX(-105%);transition:transform .2s ease;padding-top:calc(14px + env(safe-area-inset-top));box-shadow:8px 0 30px rgba(0,0,0,.4)}
-  .ast.side-open .ast-side{transform:none}
-  .ast-menu,.ast-new-icon{display:grid}
-  .ast-del{opacity:.7}
-  .ast-log{padding:14px 12px}
-}
+.ast-side-head{display:flex;align-items:center;gap:8px;padding:0 2px}
+.ast-side-head h2{flex:1;margin:0;font-size:15px;font-weight:600;color:var(--text-strong,var(--text,#fff))}
+.ast-search{display:flex;align-items:center;gap:6px;flex:0 1 130px;min-width:0;height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--border,#1f1f21);background:var(--field,#101011);color:var(--text-dim,#9a9a9f)}
+.ast-search svg{flex:none;width:16px;height:16px}
+.ast-search input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text,#ededed);font:inherit;font-size:13px}
+.ast-search:focus-within{border-color:var(--accent,#3dd68c)}
+.ast-scrim{display:none}
+.ast-suggestion svg{display:none}
+
+/* CO-64 : téléphone / écran étroit — présentation façon appli de chat mobile, aux couleurs du thème actif.
+   Boutons ronds flottants en haut, suggestions en liste au-dessus de la saisie, saisie en pilule,
+   tiroir des conversations qui pousse la discussion sur le côté. */
+.ast.is-compact{grid-template-columns:minmax(0,1fr);overflow:hidden}
+.ast.is-compact .ast-side{position:absolute;z-index:0;inset:0 auto 0 0;width:min(340px,80vw);box-sizing:border-box;border:0;background:var(--bg,#0c0c0d);padding:calc(16px + env(safe-area-inset-top)) 18px calc(16px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));gap:14px}
+.ast.is-compact .ast-side-head{padding:4px 0 6px}
+.ast.is-compact .ast-side-head h2{font-size:28px;font-weight:700;letter-spacing:-.01em}
+.ast.is-compact .ast-search{flex:0 1 44px;height:44px;padding:0 13px;background:var(--card,#141415);border-color:var(--border,#1f1f21);transition:flex-basis .2s ease}
+.ast.is-compact .ast-search svg{width:20px;height:20px;color:var(--text,#ededed)}
+.ast.is-compact .ast-search:focus-within,.ast.is-compact .ast-search:has(input:not(:placeholder-shown)){flex-basis:170px}
+.ast.is-compact .ast-search input{font-size:16px}
+.ast.is-compact .ast-list{flex:1;gap:0;margin:0 -8px}
+.ast.is-compact .ast-list li{border-radius:12px}
+.ast.is-compact .ast-list li:hover{background:none}
+.ast.is-compact .ast-list li.is-on{background:var(--surface-2,#1a1a1c)}
+.ast.is-compact .ast-conv{padding:13px 8px;font-size:17px;color:var(--text-strong,var(--text,#f4f4f5))}
+.ast.is-compact .ast-del{opacity:.55}
+.ast.is-compact .ast-empty-list{font-size:15px;padding:12px 8px}
+.ast.is-compact .ast-new{order:3;align-self:flex-start;gap:10px;height:52px;padding:0 22px;border-radius:999px;border:0;background:var(--accent,#3dd68c);color:var(--primary-ink,#0c0c0d);font-size:17px;font-weight:600;box-shadow:0 6px 20px color-mix(in srgb,var(--accent,#3dd68c) 30%,transparent)}
+.ast.is-compact .ast-new svg{width:22px;height:22px}
+.ast.is-compact .ast-main{position:relative;z-index:1;background:var(--bg,#0c0c0d);transition:transform .25s cubic-bezier(.2,.8,.2,1),border-radius .25s ease}
+.ast.is-compact.side-open .ast-main{transform:translateX(min(340px,80vw));border-radius:32px;overflow:hidden;box-shadow:-1px 0 0 var(--border,#1f1f21),-12px 0 40px rgba(0,0,0,.45);background:var(--surface-1,var(--card,#141415))}
+.ast.is-compact.side-open .ast-scrim{display:block;position:absolute;z-index:2;inset:0 0 0 min(340px,80vw)}
+.ast.is-compact .ast-top{gap:10px;padding:8px 14px 6px;border:0}
+.ast.is-compact .ast-top .ast-icon{width:46px;height:46px;background:var(--card,#141415);border-color:var(--border,#1f1f21);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.ast.is-compact .ast-top .ast-icon svg{width:22px;height:22px}
+.ast.is-compact .ast-menu,.ast.is-compact .ast-new-icon{display:grid}
+.ast.is-compact .ast-title{flex:0 1 auto;margin-right:auto;height:46px;line-height:46px;padding:0 18px;border-radius:999px;background:var(--card,#141415);border:1px solid var(--border,#1f1f21);font-size:16px;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.ast.is-compact .ast-close{margin-left:-2px}
+.ast.is-compact .ast-log{padding:12px 18px;gap:14px}
+.ast.is-compact .ast-msg{font-size:16.5px;line-height:1.55}
+.ast.is-compact .ast-user{max-width:82%;padding:10px 16px;border:0;border-radius:22px;background:var(--surface-2,#1a1a1c)}
+.ast.is-compact .ast-hello{flex:1;display:flex;flex-direction:column;margin:0;padding:0;max-width:none;text-align:left}
+.ast.is-compact .ast-hello h3{margin:auto 0;padding:24px 0;text-align:center;font-size:21px;font-weight:600;color:var(--text-dim,#9a9a9f)}
+.ast.is-compact .ast-hello p{display:none}
+.ast.is-compact .ast-suggest{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px}
+.ast.is-compact .ast-suggestion{gap:16px;padding:12px 4px;border:0;border-radius:12px;background:none;font-size:17px;white-space:normal;text-align:left;color:var(--text,#ededed)}
+.ast.is-compact .ast-suggestion:active{background:var(--surface-2,#1a1a1c)}
+.ast.is-compact .ast-suggestion svg{display:block;flex:none;width:24px;height:24px;color:var(--text-dim,#9a9a9f)}
+.ast.is-compact .ast-compose{width:auto;margin:4px 12px 10px;align-items:flex-end;gap:4px;min-height:58px;padding:7px 7px 7px 20px;border-radius:29px;background:var(--card,#141415);border-color:var(--border,#1f1f21);box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.ast.is-compact .ast-compose:focus-within{border-color:color-mix(in srgb,var(--accent,#3dd68c) 55%,var(--border,#1f1f21))}
+.ast.is-compact .ast-compose textarea{font-size:17px;padding:10px 0}
+.ast.is-compact .ast-mic{display:none}
+.ast.is-compact .ast-send{width:44px;height:44px}
+.ast.is-compact .ast-send svg{width:22px;height:22px;stroke-width:2.2}
+.ast.is-compact .ast-chips{gap:6px}
+@media (prefers-reduced-motion:reduce){.ast.is-compact .ast-main,.ast.is-compact .ast-search{transition:none}}
 /* CO-59 : sur tablette et bureau, le bouton de l’assistant prend la place de la LED de connexion, en bas du rail. */
 body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
 .rail>.rail-voice{order:3;flex:none;color:var(--accent,#3dd68c);border:1px solid color-mix(in srgb,var(--accent,#3dd68c) 35%,transparent)!important;background:color-mix(in srgb,var(--accent,#3dd68c) 10%,transparent)!important;border-radius:50%!important}

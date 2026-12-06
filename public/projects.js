@@ -74,6 +74,8 @@ const STEPS = ['Brouillon', 'En cours', 'À valider', 'Déployé', 'Terminé'];
 const STEP_OF = { todo: 0, doing: 1, blocked: 1, review: 2, deployed: 3, done: 4 };
 // Close : Terminé (dernière étape, après Déployé). Déploiement échoué : la tâche reste dans sa colonne, bordée de rouge.
 const isClosed = t => t.status === 'done';
+// Annulée (« Annuler » a retiré son travail de la production) : revenue « À faire », tant qu'aucun échange n'a été relancé depuis.
+const isCancelled = t => t.status === 'todo' && !!t.rolledBack && !openRun(t) && !t.runs?.some(r => !r.rewound && String(r.createdAt || '') > String(t.rolledBack.at || ''));
 // Largeur de la liste des tâches (vue conversations), réglable à la souris et mémorisée.
 const SIDE_W = 272, SIDE_MIN = 200, SIDE_MAX = 560;
 const sideWidth = w => Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, Number(w) || SIDE_W)));
@@ -253,6 +255,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (['failed', 'interrupted'].includes(run?.status)) return (run.status === 'failed' ? 'Échec' : 'Interrompue') + ' · à relancer';
     if (task.status === 'blocked') return run?.outcome === 'question' ? 'Bloqué · une question pour vous' : 'Bloqué';
     if (task.status === 'review') return run?.outcome === 'plan' ? 'Plan à relire' : 'Résultat prêt';
+    if (isCancelled(task)) return 'Annulé · ' + who;
     return (run ? 'En pause' : 'Non lancé') + ' · ' + who;
   }
   function chatSide() {
@@ -336,7 +339,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   // Tâche ouverte : en-tête (statut, avancement, actions), fil de messages, zone de saisie et contexte.
   function chatTask(task) {
-    const p = projectOf(task), [label, tone] = TASK_PILL[task.status] || TASK_PILL.todo, step = STEP_OF[task.status] ?? 0, banner = reviewBanner(task);
+    const p = projectOf(task), [label, tone] = isCancelled(task) ? ['Annulé', 'is-draft'] : TASK_PILL[task.status] || TASK_PILL.todo, step = STEP_OF[task.status] ?? 0, banner = reviewBanner(task);
     const steps = STEPS.map((s, i) => `${i ? '<li class="pj-step-sep" aria-hidden="true"></li>' : ''}<li class="${i < step ? 'is-past' : i === step ? 'is-now' : ''}" ${i === step ? 'aria-current="step"' : ''}>${i < step ? G.done : '<i aria-hidden="true"></i>'}${s}</li>`).join('');
     const stop = openRun(task) && isDirect(task) ? `<button class="button pj-stop" type="button" data-pj="stop-run" data-id="${esc(task.id)}">${G.stop} Arrêter</button>` : '';
     return `<header class="pj-chat-head">${menuButton}
@@ -734,7 +737,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   // « Annuler » : seulement pour une tâche dont le travail a été envoyé sur la branche de production.
   function rollbackButton(task) {
     if (!task.published?.commit || !task.direct?.branch) return '';
-    return `<button class="button pj-danger" data-pj="rollback-task" data-id="${esc(task.id)}" ${openRun(task) ? 'disabled' : ''} title="Retirer de la production tout ce que cette tâche a apporté et la remettre en brouillon">Annuler</button>`;
+    return `<button class="button pj-danger" data-pj="rollback-task" data-id="${esc(task.id)}" ${openRun(task) ? 'disabled' : ''} title="Retirer de la production tout ce que cette tâche a apporté et la remettre « À faire » au statut Annulé">Annuler</button>`;
   }
   async function openPanel(taskId) {
     const task = st.tasks.find(t => t.id === taskId); if (!task) return;
@@ -859,7 +862,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'rollback-task': {
           const t = st.tasks.find(x => x.id === idv), p = t && st.projects.find(x => x.id === t.projectId), dp = p ? deployOf(p) : { branch: 'main' };
           const manual = p && !dp.auto && dp.url;
-          if (!t || !confirm(`Annuler « ${t.title} » ?\n\nTout ce que cette tâche a fusionné dans ${dp.branch} sera retiré par un commit d’annulation, envoyé sur GitHub${dp.auto ? ' puis déployé automatiquement' : manual ? `, puis ${dp.url} sera redéployé` : ''}.\nLa tâche repasse en brouillon ; sa branche ${t.direct?.branch} est conservée.`)) break;
+          if (!t || !confirm(`Annuler « ${t.title} » ?\n\nTout ce que cette tâche a fusionné dans ${dp.branch} sera retiré par un commit d’annulation, envoyé sur GitHub${dp.auto ? ' puis déployé automatiquement' : manual ? `, puis ${dp.url} sera redéployé` : ''}.\nLa tâche repasse « À faire », au statut « Annulé » ; sa branche ${t.direct?.branch} est conservée.`)) break;
           el.disabled = true;
           const saved = await api('tasks/' + idv + '/rollback', 'POST', {}); upsert(saved);
           toast(`Tâche annulée : son travail est retiré de ${saved.rolledBack.branch} (${saved.rolledBack.commit.slice(0, 7)}).${dp.auto ? ' Déploiement automatique d’ici une minute.' : manual ? ' Déploiement lancé.' : ''}`);

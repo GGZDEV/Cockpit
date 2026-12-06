@@ -63,12 +63,14 @@ const VIEWS = ['chat', 'board', 'grid'];
 // Tableau : chaque colonne montre les tâches les plus récentes d’abord, 10 au plus ; le bouton + affiche le reste.
 const COL_LIMIT = 10;
 const CHAT_GROUPS = [
-  { id: 'run', label: 'En cours', color: '#ff9f43', has: t => ['doing', 'blocked'].includes(t.status) || (t.status === 'todo' && !!openRun(t)) },
-  { id: 'review', label: 'À valider', color: 'var(--accent)', has: t => t.status === 'review' },
+  { id: 'run', label: 'En cours', color: '#ff9f43', drop: 'doing', has: t => ['doing', 'blocked'].includes(t.status) || (t.status === 'todo' && !!openRun(t)) },
+  { id: 'review', label: 'À valider', color: 'var(--accent)', drop: 'review', has: t => t.status === 'review' },
   { id: 'deployed', label: 'Déployés · à vérifier', color: '#34c77b', has: t => t.status === 'deployed' && !openRun(t) },
-  { id: 'todo', label: 'Brouillons', color: 'var(--pj-muted)', has: t => t.status === 'todo' && !openRun(t) },
-  { id: 'done', label: 'Terminés', color: '#4c9dff', has: t => t.status === 'done' },
+  { id: 'todo', label: 'Brouillons', color: 'var(--pj-muted)', drop: 'todo', has: t => t.status === 'todo' && !openRun(t) },
+  { id: 'done', label: 'Terminés', color: '#4c9dff', drop: 'done', has: t => t.status === 'done' },
 ];
+// Glisser-déposer : « Déployé » se remplit seul après un déploiement réussi, on n'y dépose rien à la main.
+const DROPPABLE = ['todo', 'doing', 'review', 'done'];
 const TASK_PILL = { todo: ['Brouillon', 'is-draft'], doing: ['En cours', 'is-run'], blocked: ['Bloqué', 'is-block'], review: ['À valider', 'is-review'], done: ['Terminé', 'is-done'], deployed: ['Déployé', 'is-done'] };
 const STEPS = ['Brouillon', 'En cours', 'À valider', 'Déployé', 'Terminé'];
 const STEP_OF = { todo: 0, doing: 1, blocked: 1, review: 2, deployed: 3, done: 4 };
@@ -261,12 +263,15 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function chatSide() {
     const list = st.tasks.filter(matches).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     const visible = visibleProjects(), current = visible.find(p => p.id === st.project);
-    const item = t => `<button type="button" class="pj-side-item ${st.chat === t.id ? 'is-active' : ''} ${deployFailed(t) ? 'is-deploy-failed' : ''} ${t.status === 'blocked' ? 'is-blocked' : ''}" ${deployFailed(t) ? `title="Déploiement échoué : ${esc(t.deployError.message)}"` : ''} data-pj="open-task" data-id="${esc(t.id)}" ${st.chat === t.id ? 'aria-current="page"' : ''}>
+    const item = t => `<button type="button" class="pj-side-item ${st.chat === t.id ? 'is-active' : ''} ${deployFailed(t) ? 'is-deploy-failed' : ''} ${t.status === 'blocked' ? 'is-blocked' : ''}" ${deployFailed(t) ? `title="Déploiement échoué : ${esc(t.deployError.message)}"` : ''} data-pj="open-task" data-id="${esc(t.id)}" draggable="true" data-pj-task="${esc(t.id)}" ${st.chat === t.id ? 'aria-current="page"' : ''}>
       <span class="pj-dot d-${dotKind(t)}" aria-hidden="true"></span><span class="pj-side-text"><span class="pj-side-title">${esc(t.title)}</span><span class="pj-side-meta">${esc(t.code)} · ${esc(taskMeta(t))}</span></span></button>`;
     const groups = CHAT_GROUPS.map(g => {
       const items = list.filter(g.has), shown = g.id === 'done' && !st.allDone ? items.slice(0, 5) : items;
-      return items.length ? `<section class="pj-side-group" aria-label="${g.label}"><h2 style="--gc:${g.color}">${g.label}<span>${items.length}</span></h2>${shown.map(item).join('')}
-        ${shown.length < items.length ? '<button type="button" class="pj-side-more" data-pj="all-done">Voir toutes les tâches terminées</button>' : ''}</section>` : '';
+      // Groupe vide : masqué, sauf pendant un glisser-déposer où il devient une zone de dépôt.
+      if (!items.length && !g.drop) return '';
+      return `<section class="pj-side-group ${items.length ? '' : 'is-empty'}" aria-label="${g.label}" ${g.drop ? `data-pj-col="${g.drop}"` : ''} style="--gc:${g.color}"><h2 style="--gc:${g.color}">${g.label}<span>${items.length}</span></h2>${shown.map(item).join('')}
+        ${items.length ? '' : '<p class="pj-side-drop">Déposer ici</p>'}
+        ${shown.length < items.length ? '<button type="button" class="pj-side-more" data-pj="all-done">Voir toutes les tâches terminées</button>' : ''}</section>`;
     }).join('');
     const attention = st.tasks.filter(t => projectOf(t) && !projectOf(t).archived && needsMe(t) && !isClosed(t)).length;
     return `<nav class="pj-side" aria-label="Tâches">
@@ -274,7 +279,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <label class="pj-side-search">${icon('search')}<span class="sr-only">Rechercher une tâche</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
       <div class="pj-side-filters"><label class="pj-side-proj">${current ? `<i style="background:${esc(current.color || '#888')}"></i>` : ''}<span class="sr-only">Projet</span><select data-pj-pick="project">${[{ id: 'all', name: 'Tous les projets' }, ...visible].map(p => `<option value="${esc(p.id)}" ${st.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
         ${attention ? `<button type="button" class="pj-side-tab pj-attn" data-pj="attention" aria-pressed="${st.attention}">${G.alert} À traiter <span>${attention}</span></button>` : ''}</div>
-      <div class="pj-side-list">${groups || `<p class="pj-help">${st.tasks.length ? 'Aucune tâche ne correspond.' : 'Aucune tâche pour l’instant.'}</p>`}</div>
+      <div class="pj-side-list ${st.dragging ? 'is-drag' : ''}">${CHAT_GROUPS.some(g => list.some(g.has)) ? groups : `<p class="pj-help">${st.tasks.length ? 'Aucune tâche ne correspond.' : 'Aucune tâche pour l’instant.'}</p>`}</div>
       <footer class="pj-side-foot"><button type="button" class="icon-button" data-pj="view-set" data-id="board" aria-label="Afficher le tableau" title="Tableau des tâches">${G.board}</button>
         <button type="button" class="icon-button" data-pj="view-set" data-id="grid" aria-label="Afficher les projets" title="Vue des projets">${G.cards}</button>
         <span class="pj-grow"></span><button type="button" class="icon-button" data-pj="new-project" aria-label="Nouveau projet" title="Nouveau projet">${icon('folder')}</button></footer></nav>`;
@@ -798,7 +803,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     return sent;
   }
   async function move(taskId, status) {
-    const task = st.tasks.find(t => t.id === taskId); if (!task || task.status === status) return;
+    // Une tâche bloquée est affichée « En cours » : l'y redéposer ne la débloque pas.
+    const task = st.tasks.find(t => t.id === taskId); if (!task || colOf(task) === status) return;
     const previous = task.status; task.status = status; render(); updatePanel();
     try { upsert(await api('tasks/' + taskId, 'PATCH', { status })); if (openRun(task)) toast('Carte déplacée. L’agent continue son exécution : son résultat replacera la tâche.'); }
     catch (e) { task.status = previous; toast(e.message); }
@@ -1029,11 +1035,13 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
     finally { if (submit?.isConnected) submit.disabled = false; }
   });
 
-  // Glisser-déposer : change uniquement la colonne.
-  document.addEventListener('dragstart', event => { const cardEl = event.target.closest?.('[data-pj-task]'); if (!cardEl) return; st.dragging = cardEl.dataset.pjTask; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', st.dragging); cardEl.classList.add('is-dragging'); });
-  document.addEventListener('dragover', event => { if (!st.dragging) return; const col = event.target.closest?.('[data-pj-col]'); if (!col) return; event.preventDefault(); document.querySelectorAll('.pj-col.is-over').forEach(c => c !== col && c.classList.remove('is-over')); col.classList.add('is-over'); });
-  document.addEventListener('drop', event => { if (!st.dragging) return; const col = event.target.closest?.('[data-pj-col]'); event.preventDefault(); const taskId = st.dragging; st.dragging = null; document.querySelectorAll('.pj-col.is-over,.is-dragging').forEach(c => c.classList.remove('is-over', 'is-dragging')); if (col) move(taskId, col.dataset.pjCol); });
-  document.addEventListener('dragend', () => { st.dragging = null; document.querySelectorAll('.pj-col.is-over,.is-dragging').forEach(c => c.classList.remove('is-over', 'is-dragging')); });
+  // Glisser-déposer : change uniquement la colonne (tableau) ou la rubrique (liste des conversations).
+  const dropTarget = event => { const col = event.target.closest?.('[data-pj-col]'); return col && DROPPABLE.includes(col.dataset.pjCol) ? col : null; };
+  const endDrag = () => { st.dragging = null; document.querySelectorAll('[data-pj-col].is-over,.is-dragging,.pj-side-list.is-drag').forEach(c => c.classList.remove('is-over', 'is-dragging', 'is-drag')); };
+  document.addEventListener('dragstart', event => { const cardEl = event.target.closest?.('[data-pj-task]'); if (!cardEl) return; st.dragging = cardEl.dataset.pjTask; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', st.dragging); cardEl.classList.add('is-dragging'); cardEl.closest('.pj-side-list')?.classList.add('is-drag'); });
+  document.addEventListener('dragover', event => { if (!st.dragging) return; const col = dropTarget(event); document.querySelectorAll('[data-pj-col].is-over').forEach(c => c !== col && c.classList.remove('is-over')); if (!col) return; event.preventDefault(); event.dataTransfer.dropEffect = 'move'; col.classList.add('is-over'); });
+  document.addEventListener('drop', event => { if (!st.dragging) return; const col = dropTarget(event), taskId = st.dragging; event.preventDefault(); endDrag(); if (col) move(taskId, col.dataset.pjCol); });
+  document.addEventListener('dragend', endDrag);
   modal.addEventListener('close', () => { if (modal.open) return; modal.classList.remove('pj-drawer'); st.panel = null; schedule(); });
   const setSide = (handle, w) => { w = sideWidth(w); handle.closest('.pj-root').style.setProperty('--pj-side-w', w + 'px'); handle.setAttribute('aria-valuenow', w); return w; };
   document.addEventListener('pointerdown', event => {

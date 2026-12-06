@@ -19,6 +19,7 @@ function loadUI(api) {
   const sources = { feedmeFetch: async (route, options) => { const r = await api(route.replace(/^\/api\/projects\//, ''), options.method || 'GET', options.body && JSON.parse(options.body)); return { ok: r.status < 400, status: r.status, json: async () => r.body }; } };
   const ui = c.make({ sources, modal, showModal: (title, sub, html) => { shown = html; }, toast() {}, render() {}, isActive: () => true });
   const click = async (pj, id, extra = {}) => { await listeners.click({ target: { closest: () => ({ dataset: { pj, id, ...extra }, disabled: false }) }, preventDefault() {} }); await new Promise(r => setImmediate(r)); };
+  c.listeners = listeners;
   return { ui, shown: () => shown, c, click };
 }
 
@@ -67,6 +68,27 @@ test('Projects tab: the default view is a chat — tasks as conversations, new t
   assert.match(page, /data-pj="close-task"/); assert.doesNotMatch(page, /pj-chatbox-foot[^]*data-pj="close-task"/, 'Clore lives in the header only');
   await click('task-details', task.id); assert.match(shown(), /data-pj-form="edit-task"/);
   await click('chat-new'); assert.match(ui.html(), /data-pj-form="new-chat"/);
+});
+
+test('Projects tab: a task can be dragged from one sidebar section to another', async t => {
+  const { ui: api, project, create, task: get } = await setup(t);
+  const p = await project('alpha'), task = await create(p.id, { title: 'Glisser moi' });
+  const { ui, c } = loadUI(api);
+  ui.html(); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  const page = ui.html();
+  assert.match(page, new RegExp('data-pj="open-task" data-id="' + task.id + '" draggable="true" data-pj-task="' + task.id + '"'), 'sidebar items are draggable');
+  assert.match(page, /class="pj-side-group is-empty" aria-label="À valider" data-pj-col="review"/, 'empty sections stay in the page as hidden drop zones');
+  assert.doesNotMatch(page, /data-pj-col="deployed"/, '« Déployés » fills itself after a deployment: no manual drop');
+  const item = { dataset: { pjTask: task.id }, classList: { add() {} }, closest: () => null };
+  const zone = col => ({ dataset: { pjCol: col }, classList: { add() {}, remove() {} } });
+  const dt = { setData() {} };
+  c.listeners.dragstart({ target: { closest: s => s === '[data-pj-task]' ? item : null }, dataTransfer: dt });
+  let accepted = false; c.listeners.dragover({ target: { closest: () => zone('deployed') }, preventDefault() { accepted = true; }, dataTransfer: dt });
+  assert.equal(accepted, false, 'hovering « Déployé » does not accept the drop');
+  c.listeners.drop({ target: { closest: () => zone('review') }, preventDefault() {}, dataTransfer: dt });
+  await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  assert.equal((await get(task.id)).status, 'review');
+  assert.match(ui.html(), /<h2 style="--gc:[^"]+">À valider<span>1<\/span><\/h2>/);
 });
 
 test('Projects tab: a task with a work branch offers « Déployer » and « Clore » separately; « Clore » publishes nothing', async t => {

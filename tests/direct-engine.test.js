@@ -106,10 +106,17 @@ test('model: Sonnet 5.5 by default, adjustable per project and per task, never a
   assert.equal(arg(calls()[0].args, '--model'), 'claude-opus-5-5'); assert.equal(arg(calls()[0].args, '--effort'), 'medium');
   const t2 = await create(p.id, { model: 'claude-haiku-5-5' }); await launch(t2.id); await lastDone(t2.id);
   assert.equal(arg(calls()[1].args, '--model'), 'claude-haiku-5-5', 'the task wins');
+  assert.equal(arg(calls()[1].args, '--effort'), 'medium', 'no task effort: the project one');
+  const t4 = await create(p.id, { effort: 'max' }); await launch(t4.id); const d4 = await lastDone(t4.id);
+  assert.equal(arg(calls()[2].args, '--effort'), 'max', 'the task effort wins over the project one');
+  assert.equal(d4.runs[0].effort, 'max');
+  assert.equal((await ui('tasks/' + t4.id, 'PATCH', { effort: '--x' })).body.effort, '', 'an unknown effort is dropped');
+  assert.equal((await ui('tasks/' + t4.id, 'PATCH', { effort: 'minimal' })).body.effort, 'minimal');
+  assert.equal(harness.engineEffort('claude', 'minimal'), 'low'); assert.equal(harness.engineEffort('codex', 'max'), 'xhigh'); assert.equal(harness.engineEffort('codex', 'bad'), '');
   assert.equal((await ui('tasks/' + t2.id, 'PATCH', { model: '--dangerously-skip-permissions' })).body.model, '', 'a model name can never be an option');
   const q = await project('beta'); assert.equal(q.direct, undefined);
   const t3 = await create(q.id); await launch(t3.id); await lastDone(t3.id);
-  assert.equal(arg(calls()[2].args, '--model'), 'claude-sonnet-5-5');
+  assert.equal(arg(calls()[3].args, '--model'), 'claude-sonnet-5-5');
 });
 
 test('plan first is an option of the task (off by default): read-only plan, remarks revise it, then "execute" resumes the same session', async t => {

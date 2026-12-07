@@ -56,6 +56,7 @@ const G = {
   done: glyph('<path d="m5 12 5 5 9-10"/>'),
   target: glyph('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'),
   links: glyph('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+  clock: glyph('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   repo: glyph('<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8"/><path d="M18 10a6 6 0 0 1-6 6H8"/>'),
 };
 // Vue « conversations » : chaque tâche est un chat, regroupé par statut dans la barre latérale.
@@ -84,12 +85,24 @@ const sideWidth = w => Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, Number(w
 const deployFailed = t => !!t.deployError?.message;
 // Pas de colonne « Bloqué » : une tâche bloquée reste dans « En cours », bordée de rouge.
 const colOf = t => t.status === 'blocked' ? 'doing' : t.status;
+// CO-78 : heures du quota Claude et des lancements programmés, toujours affichées à l'heure de Paris.
+const TZ = 'Europe/Paris';
+const parisParts = d => Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(d).map(x => [x.type, x.value]));
+const parisDay = d => { const p = parisParts(d); return p.year + '-' + p.month + '-' + p.day; };
+const parisTime = iso => { const d = new Date(iso), p = parisParts(d); return p.hour + ':' + p.minute; };
+// « 23:00 », « demain 05:00 » ou « jeu. 11 déc. 05:00 ».
+function parisWhen(iso) {
+  const d = new Date(iso); if (!Number.isFinite(d.getTime())) return '';
+  const day = parisDay(d), today = parisDay(new Date()), tomorrow = parisDay(new Date(Date.now() + 86400000));
+  return (day === today ? '' : day === tomorrow ? 'demain ' : d.toLocaleDateString('fr-FR', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' }) + ' ') + parisTime(iso);
+}
+const parisLocalInput = d => { const p = parisParts(d); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
 
 export function createProjectsUI({ sources, modal, showModal, toast, render, isActive }) {
   const st = { loaded: false, loading: false, error: '', projects: [], tasks: [], engines: {}, capabilities: {}, agents: null, agentsError: '',
     view: VIEWS.includes(read('mb.projects.mode', 'chat')) ? read('mb.projects.mode', 'chat') : 'chat', project: read('mb.projects.filter', 'all'), search: '', attention: false,
     deployInfo: {}, deployConfig: null, deployChecked: new Set(), projectStatus: 'all', archived: false, filters: false, drawer: false, quickAdd: null, expanded: new Set(), panel: null, launching: new Set(), dragging: null,
-    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false };
+    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false, usage: null };
   let pollTimer;
   const pending = new WeakMap(); // formulaire -> fichiers choisis ou collés, envoyés à l'enregistrement
 
@@ -122,6 +135,28 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (!st.projects.some(p => p.id === st.project)) st.project = 'all';
     renderChat(); updatePanel(); schedule();
     refreshDeploys().then(() => schedule());
+    loadUsage();
+  }
+  // Quota Claude (lu par le serveur au plus une fois par minute) : seul le bandeau est redessiné.
+  let usageAt = 0;
+  async function loadUsage(force = false) {
+    if (!force && Date.now() - usageAt < 55000) return st.usage;
+    usageAt = Date.now();
+    try { st.usage = await api('usage' + (force ? '?refresh=1' : '')); } catch (e) { st.usage = { windows: [], error: e.message }; }
+    document.querySelectorAll('[data-pj-usage]').forEach(el => { el.outerHTML = usageHTML(); });
+    return st.usage;
+  }
+  function usageHTML() {
+    const u = st.usage;
+    if (!u) return '<div class="pj-usage is-loading" data-pj-usage><span class="pj-usage-name">Claude</span><span class="pj-help">Lecture du quota…</span></div>';
+    if (!u.windows?.length) return `<div class="pj-usage is-off" data-pj-usage title="${esc(u.error || '')}"><span class="pj-usage-top"><span class="pj-usage-name">Claude</span><button type="button" class="icon-button" data-pj="usage-refresh" aria-label="Relire le quota" title="Relire le quota">${icon('refresh')}</button></span><span class="pj-help">${esc(u.error || 'Quota indisponible.')}</span></div>`;
+    const win = w => { const used = Math.round(w.percent), tone = used >= 90 ? 'is-bad' : used >= 75 ? 'is-warn' : '';
+      const reset = w.resetsAt ? new Date(w.resetsAt).toLocaleString('fr-FR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+      return `<div class="pj-usage-win ${tone}" title="${esc(w.label)} : ${used} % utilisés${reset ? ' · remise à zéro ' + reset + ' (heure de Paris)' : ''}"><span class="pj-usage-label">${esc(w.label)}</span><b>${used} %</b>
+        <span class="pj-usage-meter" role="progressbar" aria-label="${esc(w.label)} : quota utilisé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><i style="width:${used}%"></i></span>
+        <span class="pj-usage-reset">${w.resetsAt ? 'reset ' + esc(parisWhen(w.resetsAt)) : 'disponible'}</span></div>`; };
+    return `<div class="pj-usage ${u.stale ? 'is-stale' : ''}" data-pj-usage><span class="pj-usage-top"><span class="pj-usage-name" title="${esc((u.plan ? 'Abonnement ' + u.plan + ' · ' : '') + 'heures de Paris' + (u.stale ? ' · ' + (u.error || 'valeur ancienne') : ''))}">Claude${u.plan ? ' ' + esc(u.plan) : ''}</span>
+      <button type="button" class="icon-button" data-pj="usage-refresh" aria-label="Relire le quota" title="Relire le quota${u.fetchedAt ? ' (lu à ' + esc(parisTime(u.fetchedAt)) + ')' : ''}">${icon('refresh')}</button></span>${u.windows.map(win).join('')}</div>`;
   }
   async function loadAgents(force = false) {
     if (st.agents && !force) return st.agents;
@@ -258,6 +293,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (task.status === 'blocked') return run?.outcome === 'question' ? 'Bloqué · une question pour vous' : 'Bloqué';
     if (task.status === 'review') return run?.outcome === 'plan' ? 'Plan à relire' : 'Résultat prêt';
     if (isCancelled(task)) return 'Annulé · ' + who;
+    if (task.schedule) return 'Programmée · ' + parisWhen(task.schedule.at);
     return (run ? 'En pause' : 'Non lancé') + ' · ' + who;
   }
   // État de la tâche en HTML : « Annulé » écrit en rouge.
@@ -276,7 +312,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         ${shown.length < items.length ? '<button type="button" class="pj-side-more" data-pj="all-done">Voir toutes les tâches terminées</button>' : ''}</section>`;
     }).join('');
     const attention = st.tasks.filter(t => projectOf(t) && !projectOf(t).archived && needsMe(t) && !isClosed(t)).length;
-    return `<nav class="pj-side" aria-label="Tâches">
+    return `<nav class="pj-side" aria-label="Tâches">${usageHTML()}
       <button type="button" class="pj-side-new ${st.chat ? '' : 'is-active'}" data-pj="chat-new" ${visible.length ? '' : 'disabled'}>${icon('plus')} Nouvelle tâche</button>
       <label class="pj-side-search">${icon('search')}<span class="sr-only">Rechercher une tâche</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
       <div class="pj-side-filters"><label class="pj-side-proj">${current ? `<i style="background:${esc(current.color || '#888')}"></i>` : ''}<span class="sr-only">Projet</span><select data-pj-pick="project">${[{ id: 'all', name: 'Tous les projets' }, ...visible].map(p => `<option value="${esc(p.id)}" ${st.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
@@ -315,7 +351,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           <details class="pj-compose-more" data-key="new-expected" ${st.drafts['new-expected'] ? 'open' : ''}><summary>${G.target} Résultat attendu</summary><textarea name="expected" rows="2" maxlength="4000" data-pj-draft="new-expected" placeholder="Une PR, un rapport, un fichier…">${esc(st.drafts['new-expected'] || '')}</textarea></details>
           <details class="pj-compose-more" data-key="new-links" ${st.drafts['new-links'] ? 'open' : ''}><summary>${G.links} Adresses utiles</summary><textarea name="links" rows="2" data-pj-draft="new-links" placeholder="Une par ligne, « libellé | adresse » possible">${esc(st.drafts['new-links'] || '')}</textarea></details>
           <div class="pj-compose-foot"><label class="icon-button pj-attach" title="Joindre des fichiers (captures, PDF, zip, textes · 10 Mo max)">${G.clip}<span class="sr-only">Joindre des fichiers</span><input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label>
-            <span class="pj-grow"></span><button class="button" type="submit" name="draft" value="1">Garder en brouillon</button><button class="button primary pj-launch" type="submit">Lancer ${G.up}</button></div>
+            <span class="pj-grow"></span><button class="button" type="submit" name="draft" value="1">Garder en brouillon</button><button class="button" type="submit" name="schedule" value="1" title="Lancer plus tard : au reset du quota Claude ou à une heure choisie">${G.clock} Programmer…</button><button class="button primary pj-launch" type="submit">Lancer ${G.up}</button></div>
         </form>
         <div class="pj-new-chips">${projectChips(p)}</div>
         ${drafts.length ? `<section class="pj-drafts" aria-label="Reprendre un brouillon"><h2>Reprendre un brouillon</h2><div>${drafts.map(t => `<button type="button" class="pj-draft-card" data-pj="open-task" data-id="${esc(t.id)}">
@@ -349,11 +385,14 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const p = projectOf(task), [label, tone] = isCancelled(task) ? ['Annulé', 'is-cancelled'] : TASK_PILL[task.status] || TASK_PILL.todo, step = STEP_OF[task.status] ?? 0, banner = reviewBanner(task);
     const steps = STEPS.map((s, i) => `${i ? '<li class="pj-step-sep" aria-hidden="true"></li>' : ''}<li class="${i < step ? 'is-past' : i === step ? 'is-now' : ''}" ${i === step ? 'aria-current="step"' : ''}>${i < step ? G.done : '<i aria-hidden="true"></i>'}${s}</li>`).join('');
     const stop = openRun(task) && isDirect(task) ? `<button class="button pj-stop" type="button" data-pj="stop-run" data-id="${esc(task.id)}">${G.stop} Arrêter</button>` : '';
+    const planned = task.schedule ? `<span class="pj-sched" title="Lancement programmé ${esc(new Date(task.schedule.at).toLocaleString('fr-FR', { timeZone: TZ, dateStyle: 'full', timeStyle: 'short' }))} (heure de Paris)">${G.clock}<button type="button" class="pj-link" data-pj="schedule-task" data-id="${esc(task.id)}">${esc(SCHEDULE_MODE[task.schedule.mode] || 'Programmée')} · ${esc(parisWhen(task.schedule.at))}</button><button type="button" class="icon-button" data-pj="unschedule-task" data-id="${esc(task.id)}" aria-label="Annuler le lancement programmé" title="Annuler le lancement programmé">${icon('close')}</button></span>`
+      : !openRun(task) && task.status !== 'done' ? `<button type="button" class="icon-button" data-pj="schedule-task" data-id="${esc(task.id)}" aria-label="Programmer le lancement" title="Programmer le lancement (reset du quota ou heure choisie)">${G.clock}</button>` : '';
+    const missed = task.scheduleResult && !task.scheduleResult.ok && !task.schedule ? `<div class="pj-banner is-bad" role="alert">${G.alert}<span>${esc(task.scheduleResult.message)}</span></div>` : '';
     return `<header class="pj-chat-head">${menuButton}
         <div class="pj-chat-title"><div><h1>${esc(task.title)}</h1><span class="pj-pill ${tone}"><i></i>${label}</span><span class="pj-code">${esc(task.code)}</span></div><ol class="pj-steps ${tone}" aria-label="Avancement">${steps}</ol></div>
-        <div class="pj-panel-actions">${stop}${banner ? '' : closeHTML(task)}<button type="button" class="icon-button" data-pj="task-details" data-id="${esc(task.id)}" aria-label="Détails de la tâche" title="Détails de la tâche">${G.dots}</button>
+        <div class="pj-panel-actions">${stop}${planned}${banner ? '' : closeHTML(task)}<button type="button" class="icon-button" data-pj="task-details" data-id="${esc(task.id)}" aria-label="Détails de la tâche" title="Détails de la tâche">${G.dots}</button>
           <button type="button" class="icon-button pj-chat-newbtn" data-pj="chat-new" aria-label="Nouvelle tâche" title="Nouvelle tâche">${G.compose}</button></div></header>
-      <div class="pj-chat-body"><div class="pj-chat-conv"><div class="pj-chat-thread"><div class="pj-thread" aria-live="polite">${threadHTML(task)}</div></div>
+      ${missed}<div class="pj-chat-body"><div class="pj-chat-conv"><div class="pj-chat-thread"><div class="pj-thread" aria-live="polite">${threadHTML(task)}</div></div>
         <div class="pj-chat-composer">${banner}${composerHTML(task, true)}</div></div>${contextHTML(task, p)}</div>`;
   }
   function chatHTML(error) {
@@ -370,6 +409,25 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         <span class="pj-help">Changer le statut ne lance ni n’arrête aucun agent.</span></div>
       <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}">${taskFields(task)}<p class="form-status pj-help" role="status"></p>
         <div class="pj-form-actions"><button class="button primary" type="submit">Enregistrer</button><button class="button pj-danger" type="button" data-pj="delete-task" data-id="${esc(task.id)}">Supprimer</button></div></form>`, 'pj-task-edit', true);
+  }
+
+  const SCHEDULE_MODE = { session: 'Reset 5 h', weekly: 'Reset semaine', time: 'Programmée' };
+  // Programmer : au reset de la session de 5 h, au reset hebdomadaire, ou à une heure choisie (heure de Paris).
+  async function scheduleDialog(taskId) {
+    const task = st.tasks.find(t => t.id === taskId); if (!task) return;
+    const u = await loadUsage(true), win = id => u?.windows?.find(w => w.id === id);
+    const s = task.schedule, mode = s?.mode || (win('session')?.resetsAt ? 'session' : 'time');
+    const next = new Date(Math.ceil((Date.now() + 3600000) / 3600000) * 3600000);
+    const option = (id, label) => { const w = win(id), ok = !!w?.resetsAt;
+      return `<label class="pj-sched-opt ${ok ? '' : 'is-off'}"><input type="radio" name="mode" value="${id}" ${mode === id && ok ? 'checked' : ''} ${ok ? '' : 'disabled'}><span><b>${label}</b><small>${ok ? `${Math.round(w.percent)} % utilisés · reset ${esc(parisWhen(w.resetsAt))} → lancement 2 min après` : esc(w ? 'Aucune fenêtre en cours : le quota est disponible.' : u?.error || 'Quota indisponible.')}</small></span></label>`; };
+    showModal('Programmer ' + task.code, 'Cockpit lancera la tâche lui-même à l’heure dite (heure de Paris), comme le bouton « Lancer ».', `<form class="pj-form" data-pj-form="schedule" data-id="${esc(task.id)}">
+        <fieldset class="pj-sched-opts"><legend class="sr-only">Quand lancer</legend>${option('session', 'Au reset de la session (5 h)')}${option('weekly', 'Au reset hebdomadaire')}
+          <label class="pj-sched-opt"><input type="radio" name="mode" value="time" ${mode === 'time' ? 'checked' : ''}><span><b>À une heure précise</b><small>Heure de Paris</small>
+            <input type="datetime-local" name="at" value="${esc(s?.mode === 'time' ? parisLocalInput(new Date(s.at)) : parisLocalInput(next))}" min="${esc(parisLocalInput(new Date()))}"></span></label></fieldset>
+        ${task.runs?.length ? `<label>Consigne de reprise (facultatif)<textarea name="note" rows="3" maxlength="8000" placeholder="Laisser vide pour relancer la tâche telle quelle">${esc(s?.note || '')}</textarea></label>` : ''}
+        <p class="form-status pj-help" role="status"></p>
+        <div class="pj-form-actions"><button class="button primary" type="submit">${G.clock} ${s ? 'Reprogrammer' : 'Programmer'}</button>${s ? `<button class="button pj-danger" type="button" data-pj="unschedule-task" data-id="${esc(task.id)}">Annuler la programmation</button>` : ''}</div></form>`, 'pj-schedule');
+    modal.querySelector('[name=at]')?.addEventListener('focus', () => { const r = modal.querySelector('[name=mode][value=time]'); if (r) r.checked = true; });
   }
 
   function html() {
@@ -389,7 +447,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       : `<div class="pj-filters"><div class="pj-chips" role="group" aria-label="Projet">${chips}${idleMenu}</div>
         ${attention ? `<button class="pj-chip pj-attn" data-pj="attention" aria-pressed="${st.attention}">${G.alert} À traiter <span>${attention}</span></button>` : ''}</div>${board()}`;
     return `<div class="pj-root" data-scroll="page:projects">
-      <header class="pj-head"><div><h1>Projets</h1><p>${esc(date.charAt(0).toUpperCase() + date.slice(1))} · ${active.length} tâche${active.length > 1 ? 's' : ''} · ${active.filter(t => t.status === 'doing').length} en cours${attention ? ` · <button type="button" class="pj-attn-text" data-pj="attention">${attention} tâche${attention > 1 ? 's attendent' : ' attend'} ta validation</button>` : ''}</p></div>
+      <header class="pj-head"><div><h1>Projets</h1><p>${esc(date.charAt(0).toUpperCase() + date.slice(1))} · ${active.length} tâche${active.length > 1 ? 's' : ''} · ${active.filter(t => t.status === 'doing').length} en cours${attention ? ` · <button type="button" class="pj-attn-text" data-pj="attention">${attention} tâche${attention > 1 ? 's attendent' : ' attend'} ta validation</button>` : ''}</p>${usageHTML()}</div>
         <div class="pj-actions"><label class="pj-search">${icon('search')}<span class="sr-only">Rechercher</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
           <button class="pj-round" data-pj="view-set" data-id="chat" aria-label="Afficher les conversations" title="Conversations">${G.chat}</button>
           <button class="pj-round" data-pj="view" aria-label="${st.view === 'grid' ? 'Afficher le tableau' : 'Afficher les projets'}" title="${st.view === 'grid' ? 'Tableau des tâches' : 'Vue des projets'}">${st.view === 'grid' ? G.board : G.cards}</button>
@@ -836,6 +894,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'drawer': st.drawer = !st.drawer; document.querySelector('.pj-root.is-chat')?.classList.toggle('is-drawer', st.drawer); break;
         case 'chat-new': st.chat = null; st.drawer = false; render(); globalThis.requestAnimationFrame?.(() => document.querySelector('#pj-new-input')?.focus()); break;
         case 'all-done': st.allDone = true; render(); break;
+        case 'usage-refresh': await loadUsage(true); break;
+        case 'schedule-task': await scheduleDialog(idv); break;
+        case 'unschedule-task': upsert(await api('tasks/' + idv + '/schedule', 'DELETE')); if (modal.open && modal.querySelector('[data-pj-form=schedule]')) modal.close(); toast('Lancement programmé annulé.'); render(); break;
         case 'task-details': await taskDetails(idv); break;
         case 'project-status': st.projectStatus = idv; render(); break;
         case 'toggle-archived': st.archived = !st.archived; render(); break;
@@ -988,6 +1049,10 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         const answers = Object.fromEntries((item.request.input?.questions || []).map((q,i) => [q.question, [...fd.getAll('choice' + i).filter(Boolean), String(fd.get('answer' + i) || '').trim()].filter(Boolean).join(', ')]));
         upsert(await api('tasks/' + task.id + '/respond', 'POST', { requestId: item.requestId, behavior: event.submitter?.value === 'deny' ? 'deny' : 'allow', answers }));
         render(); updatePanel();
+      } else if (kind === 'schedule') {
+        const saved = await api('tasks/' + form.dataset.id + '/schedule', 'POST', { mode: fd.get('mode'), at: fd.get('at'), note: String(fd.get('note') || '') });
+        upsert(saved); modal.close(); render();
+        toast(`${saved.code} sera lancée ${parisWhen(saved.schedule.at)} (heure de Paris). Cockpit doit rester démarré.`);
       } else if (kind === 'quick') {
         const projectId = String(fd.get('projectId') || ''); if (!projectId) throw new Error('Créez d’abord un projet.');
         upsert(await api('tasks', 'POST', { projectId, title: fd.get('title'), status: form.dataset.status })); st.quickAdd = null; render();
@@ -1007,6 +1072,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         for (const key of ['new', 'new-expected', 'new-links']) delete st.drafts[key];
         st.chat = task.id; renderChat(true);
         if (event.submitter?.name === 'draft') toast('Brouillon enregistré. Rien n’a été lancé.');
+        else if (event.submitter?.name === 'schedule') await scheduleDialog(task.id);
         else await launch(task.id, 'initial', '');
       } else if (kind === 'edit-task') {
         let saved = await api('tasks/' + form.dataset.id, 'PATCH', readTask(form)); upsert(saved);

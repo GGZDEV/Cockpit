@@ -60,7 +60,7 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
     + (canFullscreen ? menuItem('data-action="fullscreen"', icon('expand'), 'Plein écran', 'F') : '')
     + menuItem('data-action="settings"', dockIcon('x:cog'), esc(settingsItem.label || 'Réglages'), ',');
   const panel = usePanel ? `<div class="rail-menu" id="rail-menu" role="menu" aria-label="Réglages et outils" hidden>${panelEntries.map(panelEntry).join('')}${panelEntries.length ? '<hr class="rail-menu-sep">' : ''}${panelTools}</div>` : '';
-  const menuBtn = `<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn ${lookClass(settingsItem)}"${lookAttr(settingsItem)} data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu" aria-label="Réglages et outils" title="Réglages et outils">${dockIcon(settingsItem.icon || 'settings')}</button>`;
+  const menuBtn = `<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn ${lookClass(settingsItem)}"${lookAttr(settingsItem)} data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu" aria-label="Réglages et outils" title="Réglages et outils">${icon('menu')}</button>`; // CO-81 : toujours l’icône menu, quelle que soit celle de l’entrée Paramètres
   const railTools = usePanel ? voice + menuBtn
     : phoneTools ? railBtn('edit', editing ? 'check' : 'edit', editing ? 'Terminer la personnalisation' : 'Personnaliser cette page', editing ? ' is-on' : '')
     : headless && editing ? voice + railBtn('background', 'sun', 'Fond') + railBtn('library', 'plus', 'Ajouter un module') + railBtn('edit', 'check', 'Terminer la personnalisation', ' is-on')

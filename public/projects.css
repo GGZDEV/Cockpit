@@ -534,3 +534,21 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-sched-opt>span{display:grid;gap:4px;flex:1;min-width:0}
 .pj-sched-opt small{color:var(--ui-muted);font-size:12px}
 .pj-sched-opt input[type=datetime-local]{margin-top:4px;max-width:240px}
+
+/* CO-81 · Fix UI global */
+/* Quota Claude dans la ligne des filtres : une seule ligne de la hauteur des puces (36 px). */
+.pj-filters>.pj-usage{flex:0 1 auto;flex-wrap:nowrap;height:36px;box-sizing:border-box;padding:0 6px 0 12px;gap:16px;white-space:nowrap}
+.pj-filters>.pj-usage .pj-usage-win{flex:0 1 auto;display:flex;align-items:center;gap:8px}
+.pj-filters>.pj-usage .pj-usage-meter{width:64px;flex:none}
+.pj-filters>.pj-usage .pj-usage-reset{opacity:.8}
+.pj-filters>.pj-usage.is-off,.pj-filters>.pj-usage.is-loading{flex-wrap:nowrap}
+/* Statuts des cartes : toujours une pastille avec un point de la couleur de l'état. */
+.pj-tag.d-run i{background:#ff9f43}.pj-tag.d-block i{background:#ff6b6b}.pj-tag.d-review i,.pj-tag.is-ok i{background:#b48cff}
+.pj-tag.d-deployed i{background:#34c77b}.pj-tag.d-done i{background:#4c9dff}.pj-tag.d-draft i{background:none;box-shadow:inset 0 0 0 1.5px var(--pj-muted)}
+/* « À valider » en violet, distinct de « Déployé » (vert). */
+.pj-dot.d-review{background:#b48cff}
+.pj-pill.is-review{background:rgba(180,140,255,.16);color:#c9adff}
+.pj-steps.is-review{--step:#c9adff}
+/* Contexte du projet : dépôt + chemin, puis les états. */
+.pj-ctx-states{gap:6px 18px}
+.pj-ctx-state{display:inline-flex;align-items:center;gap:8px}

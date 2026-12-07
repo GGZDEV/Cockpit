@@ -32,7 +32,10 @@ test('Projects tab: engine labels, task form and project form show the direct en
   assert.match(page, /Claude Code/, 'the card names the engine instead of « Manuelle »'); assert.doesNotMatch(page, /Manuelle/); assert.match(page, new RegExp(task.code));
   await click('open-project', p.id); page = ui.html();
   assert.match(page, /pj-card-foot"><span class="pj-who">\d+ \S+ \d+:\d+<\/span>/, 'the board card shows its date, not the engine'); assert.doesNotMatch(page, /pj-av/);
-  assert.match(page, /CLAUDE\.md généré par Cockpit · \d+ car\./); assert.match(page, /Régénérer/);
+  assert.match(page, /Généré par Cockpit · \d+ caractères">CLAUDE\.md généré</); assert.match(page, /Régénérer/);
+  // CO-81 : statut en pastille, plus de priorité, dépôt et états sur deux lignes, Documentation à côté de Déployer.
+  assert.match(page, /<span class="pj-tag d-draft"><i><\/i>Non lancé/); assert.doesNotMatch(page, /pj-prio|pj-card-state|attendent? ta validation/);
+  assert.match(page, /pj-ctx-where"><a [^]*?<\/div><div class="pj-repo pj-ctx-states">/); assert.match(page, /data-pj="deploy" [^]*?data-pj="docs-github"/);
   // Fiche du projet : moteur (Claude Code choisi, recommandé), modèle (valeur par défaut en indication), secours.
   await click('edit-project', p.id);
   assert.match(shown(), /<option value="claude" selected>Claude Code · recommandé<\/option>/); assert.match(shown(), /<option value="openclaw" >OpenClaw<\/option>/);

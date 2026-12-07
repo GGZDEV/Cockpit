@@ -55,6 +55,8 @@ todos = todos.filter(t=>!['Explorer mon nouvel espace','Composer la vue de ma ta
 todos = todos.filter(t => typeof t?.id === 'string' && typeof t.title === 'string').slice(0, 1000);
 let tasks = cleanTasks(read(TASKS_KEY, [])); // CO-67 : module « To-do »
 let notes = read('mb.notes.v1', {}); if (!notes || typeof notes !== 'object' || Array.isArray(notes)) notes = {};
+// Lecteur d'article affiché à côté de la liste RSS (écran scindé) : un seul article ouvert à la fois.
+let reader = null;
 let readArticles = read('mb.read.v1', []), savedArticles = read('mb.saved.v1', []), hiddenSources = read('mb.hidden-sources.v1', []);
 if (!Array.isArray(readArticles)) readArticles=[]; if (!Array.isArray(savedArticles)) savedArticles=[]; if (!Array.isArray(hiddenSources)) hiddenSources=[];
 let favorites = read('mb.favorites.v1', []); if (!Array.isArray(favorites)) favorites = [];
@@ -150,7 +152,7 @@ function sourceLabel(provider) {
 }
 // Les modules adaptent leur contenu à l'ancienne grille 4 × 4 : sur la grille fine, deux cellules en font une.
 const coarse = widget => widget.half ? { ...widget, width: Math.max(1, Math.floor(spanWidth(widget) / 2)), height: Math.max(1, Math.floor((widget.height || 4) / 2)) } : widget;
-function context(widget, detail = false) { return { widget: profile === 'phone' ? { ...widget, width: 1, size: 'normal' } : coarse(widget), sources, query, todos, tasks, note: String(notes[widget.id] ?? ''), detail, home: usesGrid(profile), room:currentRoom(), favorites, readArticles, savedArticles, hiddenSources }; }
+function context(widget, detail = false) { return { widget: profile === 'phone' ? { ...widget, width: 1, size: 'normal' } : coarse(widget), sources, query, todos, tasks, note: String(notes[widget.id] ?? ''), detail, home: usesGrid(profile), room:currentRoom(), favorites, readArticles, savedArticles, hiddenSources, reader: reader?.widgetId === widget.id ? reader : null }; }
 function widgetHTML(widget, detail = false) {
   const m = modules[widget.type], home = usesGrid(profile), title = widget.title || nativeTitle(widget.type);
   let content;
@@ -493,7 +495,21 @@ async function action(button) {
     case 'temp': { const s = sources.states('climate').find(s => s.entity_id === id), t = Number(s?.attributes.temperature); if (!Number.isFinite(t)) throw new Error('Consigne indisponible.'); await sources.action('climate', 'set_temperature', id, { temperature: t + Number(button.dataset.step) }); break; }
     case 'chat': if (chat.messages.length && chat.id) chatView(); else if (sources.data.agents?.conversations?.[0]) await selectConversation(sources.data.agents.conversations[0].id); else chatView(); break;
     case 'conversation': await selectConversation(id); break;
-    case 'article': { const a = sources.data.articles?.find(a => a.id === id); if (!a) return; if (!readArticles.includes(id)) { readArticles.push(id); write('mb.read.v1',readArticles.slice(-5000)); render(true); } showModal(a.title, `${a.source} · ${a.category || 'Veille'}${a.demo ? ' · article fictif de démonstration' : ''}`, `<p class="article-description">${esc((a.description || '').replace(/<[^>]*>/g, ''))}</p>${a.link ? `<a class="button primary" target="_blank" rel="noopener noreferrer" href="${esc(safeUrl(a.link))}">Lire sur le site ${icon('arrow')}</a>` : '<p class="settings-help">Ce contenu illustre la présentation des articles. Connectez Cockpit pour retrouver vos vrais flux.</p>'}`, 'article'); break; }
+    case 'article': {
+      const a = sources.data.articles?.find(a => a.id === id); if (!a) return;
+      const widgetId = button.closest('[data-widget]')?.dataset.widget || current().find(w => w.type === 'rss')?.id;
+      if (!readArticles.includes(id)) { readArticles.push(id); write('mb.read.v1',readArticles.slice(-5000)); }
+      const opened = reader = { widgetId, id, article: a, status: a.link && !a.demo ? 'loading' : 'ready', data: null };
+      render(true); refreshDetail();
+      document.querySelector(`[data-widget="${CSS.escape(widgetId || '')}"] .rss-reader`)?.scrollTo(0, 0);
+      if (opened.status === 'loading') {
+        try { opened.data = await sources.api('articles/' + encodeURIComponent(id) + '/content'); opened.status = 'ready'; }
+        catch (e) { opened.status = 'error'; opened.error = e.message; }
+        if (reader === opened) { render(true); refreshDetail(); }
+      }
+      break;
+    }
+    case 'reader-close': reader = null; render(true); refreshDetail(); break;
     case 'board': { const b = sources.data.boards?.find(b => b.id === id); if (b) showModal(b.name, 'Votre collection Cockpit', `<div class="board-detail">${(b.items || []).map(a => `<article><h3>${esc(a.title)}</h3>${a.notes ? `<p>${esc(a.notes)}</p>` : ''}${a.link ? `<a class="text-button" href="${esc(safeUrl(a.link))}" target="_blank" rel="noopener noreferrer">Lire l’article ${icon('arrow')}</a>` : ''}</article>`).join('') || '<p>Cette collection est vide.</p>'}</div>`, 'board'); break; }
     case 'export': exportLayout(); break;
     case 'task-filter': { const w = findWidget(button.dataset.widgetId); if (w && taskFilters.includes(id)) { w.options = { ...(w.options || {}), filter: id }; persist(); render(true); refreshDetail(); } break; }
@@ -617,7 +633,7 @@ $app.addEventListener('dragover', event => { if (!dragged) return; event.prevent
 $app.addEventListener('drop', event => { event.preventDefault(); const target = event.target.closest('[data-widget]')?.dataset.widget, list = current(), from = list.findIndex(w => w.id === dragged), to = list.findIndex(w => w.id === target); if (from >= 0 && to >= 0) { const [w] = list.splice(from, 1); list.splice(to, 0, w); persist(); } dragged = null; render(true); });
 $app.addEventListener('dragend', () => { dragged = null; document.querySelectorAll('.dragging,.drop-target').forEach(el => el.classList.remove('dragging', 'drop-target')); });
 document.addEventListener('focusout', () => { if (pendingRender) setTimeout(() => { if (pendingRender) render(); }, 0); });
-document.addEventListener('keydown', event => { if ((event.key === '/' || (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey))) && !modal.open && !event.target.matches('input,textarea,select')) { event.preventDefault(); document.querySelector('#global-search')?.focus(); } });
+document.addEventListener('keydown', event => { if ((event.key === '/' || (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey))) && !modal.open && !event.target.matches('input,textarea,select')) { event.preventDefault(); document.querySelector('#global-search')?.focus(); } else if (event.key === 'Escape' && reader && !modal.open && !event.target.matches('input,textarea,select')) { reader = null; render(true); } });
 modal.addEventListener('click', event => { if (event.target === modal) { const r = modal.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) modal.close(); } });
 // Dock : glisser une ligne de la liste sur une autre la place à cet endroit.
 let dockDragged = null;

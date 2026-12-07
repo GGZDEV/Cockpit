@@ -641,6 +641,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   // Adresses utiles, priorité, échéance, critères et ressources ne sont plus saisis ici :
   // absents du formulaire, ils ne sont pas envoyés et gardent leur valeur côté serveur.
+  // Effort par tâche : prioritaire sur celui du projet ; « Minimal » (Codex) devient « Faible » pour Claude, « Maximum » (Claude) devient « Très élevé » pour Codex.
+  const TASK_EFFORTS = [['', 'Celui du projet'], ['minimal', 'Minimal'], ['low', 'Faible'], ['medium', 'Moyen'], ['high', 'Élevé'], ['xhigh', 'Très élevé'], ['max', 'Maximum']];
   function taskFields(task = {}, { withProject = false } = {}) {
     const openclaw = st.capabilities.engines?.openclaw !== false;
     return `${withProject ? `<div class="pj-two"><label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === (task.projectId || (st.project !== 'all' ? st.project : '')) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>${engineSelect(task)}</div>` : ''}
@@ -653,6 +655,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <details class="pj-more"><summary>Plus d’options <span class="muted">· ${esc(task.id && isDirect(task) ? ENGINE[engineOf(task)] : task.agent ? 'agent : ' + task.agent.name : 'moteur du projet')}</span></summary><div class="pj-form">
         <div class="pj-three">${withProject ? '' : engineSelect(task)}
           <label>Modèle<input name="model" maxlength="80" value="${esc(task.model || '')}" placeholder="Celui du projet"></label>
+          <label>Effort de réflexion<select name="effort">${TASK_EFFORTS.map(([v, l]) => `<option value="${v}" ${(task.effort || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label></div>
         <p class="pj-help">Claude Code et Codex travaillent sur le serveur Cockpit, dans un dossier à part pour cette tâche. Le plan préalable est facultatif : sans lui, le travail démarre tout de suite.</p>
         ${openclaw ? `<label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>${agentHelp()}
@@ -663,7 +666,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const option = form.elements.agent?.selectedOptions?.[0];
     const [connectionId, agentId] = value.split('|');
     return { title: fd.get('title'), instructions: fd.get('instructions'), expected: fd.get('expected'),
-      includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), planFirst: fd.has('planFirst'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
+      includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), effort: fd.get('effort') || '', planFirst: fd.has('planFirst'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
       ...(fd.has('projectId') ? { projectId: fd.get('projectId') } : {}) };
   }
   async function projectForm(p = {}) {
@@ -749,7 +752,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function runFacts(run, task) {
     if (!run.engine) return '';
     const m = run.metrics, d = task.direct || {};
-    const used = m ? [m.model, m.totalTokens != null ? fmtTokens(m.totalTokens) + ' jetons' : '', m.calls ? m.calls + ' appels' : '', run.durationMs ? Math.round(run.durationMs / 1000) + ' s' : ''].filter(Boolean).join(' · ') : '';
+    const used = m ? [m.model, run.effort ? 'effort ' + run.effort : '', m.totalTokens != null ? fmtTokens(m.totalTokens) + ' jetons' : '', m.calls ? m.calls + ' appels' : '', run.durationMs ? Math.round(run.durationMs / 1000) + ' s' : ''].filter(Boolean).join(' · ') : '';
     const resume = d.engine === 'claude' && d.sessionId && d.cwd ? `<p class="pj-help">Reprendre à la main : dans <code>${esc(d.cwd)}</code>, lancer <code>claude --resume ${esc(d.sessionId)}</code></p>` : '';
     return `${used ? `<p class="pj-help">${esc(used)}</p>` : ''}${resume}`;
   }

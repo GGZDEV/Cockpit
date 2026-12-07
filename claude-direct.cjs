@@ -32,7 +32,7 @@ const rule = entry => entry === '*' ? 'Bash' : /^[A-Za-z]+\(/.test(entry) ? entr
 // Arguments de `claude -p`. mode « plan » : lecture seule (option par tâche) ; mode « work » : le travail normal.
 // Les listes variables (--allowedTools, --add-dir…) sont toujours suivies d'une autre option ; la session est en dernier.
 // budgetUsd : plafond de cette exécution. flags : options reconnues par le binaire (null = toutes).
-function buildArgs({ mode = 'work', sessionId, fresh, settings, model, addDirs = [], budgetUsd, flags = null }) {
+function buildArgs({ mode = 'work', sessionId, fresh, settings, model, effort, addDirs = [], budgetUsd, flags = null }) {
   const s = h.directSettings(settings);
   const has = flag => !OPTIONAL_FLAGS.includes(flag) || !flags || flags.has(flag);
   // Travail : les mêmes outils que Claude Code sur le poste (web, sous-agents, liste de tâches…) ; plan : lecture seule.
@@ -49,7 +49,8 @@ function buildArgs({ mode = 'work', sessionId, fresh, settings, model, addDirs =
   const environment = applications.instructions();
   if (environment) args.push('--append-system-prompt', environment);
   args.push('--model', h.directSettings({ model: model || s.model }).model);
-  if (s.effort && has('--effort')) args.push('--effort', s.effort);
+  const level = h.engineEffort('claude', effort) || s.effort; // effort de la tâche, sinon celui du projet
+  if (level && has('--effort')) args.push('--effort', level);
   args.push(fresh ? '--session-id' : '--resume', sessionId);
   return args;
 }

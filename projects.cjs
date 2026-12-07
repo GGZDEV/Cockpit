@@ -163,6 +163,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if ('agent' in body) out.agent = cleanAgent(body.agent);
     if ('engine' in body) { if (ENGINES.includes(body.engine)) out.engine = body.engine; else delete out.engine; }
     if ('model' in body) out.model = /^(?!-)[\w.:\[\]-]{1,80}$/.test(body.model || '') ? body.model : '';
+    if ('effort' in body) out.effort = harness.TASK_EFFORTS.includes(body.effort) ? body.effort : '';
     if ('planFirst' in body) out.planFirst = body.planFirst === true;
     // « Déployé » n'est posé que par Cockpit, après un déploiement réussi qui contient le travail de la tâche (avant « Terminé »).
     if ('status' in body && body.status !== task.status) { if (body.status === 'deployed') throw new HttpError(400, 'La colonne « Déployé » se remplit seule après un déploiement réussi.'); if (!TASK_STATUS.includes(body.status)) throw new HttpError(400, 'Colonne inconnue.'); out.status = body.status; }
@@ -743,6 +744,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   const runBudget = (task, s) => Math.floor(Math.min(s.maxBudgetUsd, s.taskBudgetUsd - spent(task)) * 100) / 100;
   const asHttp = error => error instanceof harness.DirectError ? new HttpError(error.status, error.message) : error;
   const modelFor = (name, task, s, fallback) => !fallback && task.model ? task.model : name === 'codex' ? s.codexModel : s.model;
+  // Effort de la tâche (sinon celui du projet), traduit pour le moteur qui exécute — y compris un moteur de secours.
+  const effortFor = (name, task, s) => harness.engineEffort(name, task.effort) || (name === 'codex' ? s.codexEffort : s.effort);
 
   async function launchDirect(task, project, name, { launchKey, kind, note }) {
     const engine = engines[name], label = LABEL[name];
@@ -809,7 +812,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const sessionId = fresh ? (name === 'claude' ? id() : '') : d.sessionId;
     // Codex ne lit pas CLAUDE.md : le contenu est joint à la première demande.
     const rules = name === 'codex' && fresh ? (() => { try { return fs.readFileSync(path.join(d.cwd, claudemd.FILE), 'utf8').slice(0, 6000); } catch { return ''; } })() : '';
-    const run = { id: id(), engine: name, launchKey, kind, mode, note, agent: { name: LABEL[name] }, sessionId, fresh, budgetUsd, model: modelFor(name, task, s, !!fallback), status: 'pending', createdAt: now(), events: [],
+    const run = { id: id(), engine: name, launchKey, kind, mode, note, agent: { name: LABEL[name] }, sessionId, fresh, budgetUsd, model: modelFor(name, task, s, !!fallback), effort: effortFor(name, task, s), status: 'pending', createdAt: now(), events: [],
       ...(handoff ? { handoff } : {}), ...(fallback ? { fallback } : {}) };
     run.prompt = directBrief({ task, name, kind, mode, note, fresh, handoff, attachments, rules });
     event(run, 'requested', (fresh ? 'Nouvelle session ' : 'Reprise de la session ') + LABEL[name] + (mode === 'plan' ? ' · plan en lecture seule' : '') + (fallback ? ' · secours après ' + LABEL[fallback.from] : handoff ? ' · reprise (' + handoff.reason + ')' : ''));
@@ -865,7 +868,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     // Une session reprise annonce un coût cumulé : le plafond de cette exécution s'ajoute à ce qui est déjà dépensé.
     const costBefore = run.fresh ? 0 : Number(d.costTotal) || 0;
     const flags = run.engine === 'claude' ? await engine.flags() : null;
-    const args = engine.buildArgs({ mode: run.mode, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, budgetUsd: (run.budgetUsd ?? s.maxBudgetUsd) + costBefore, addDirs, flags });
+    const args = engine.buildArgs({ mode: run.mode, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, effort: run.effort, budgetUsd: (run.budgetUsd ?? s.maxBudgetUsd) + costBefore, addDirs, flags });
     const fallbackTo = allowFallback && s.fallback && s.fallback !== run.engine ? s.fallback : '';
     const before = fallbackTo ? await engine.gitState(d.cwd) : null; // preuve qu'aucune modification n'a eu lieu avant un secours
     run.tracking = 'live';
@@ -877,7 +880,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         if (run.engine === 'codex' && collector.state.sessionId) { run.sessionId = collector.state.sessionId; Object.assign(d, { sessionId: run.sessionId, engine: 'codex' }); }
         d.sent = [...new Set([...(run.fresh ? [] : d.sent || []), ...attachmentIds])];
         if (run.mode === 'work') Object.assign(d, { workStarted: true, planPending: false });
-        markStarted(task, run, label + ' a démarré' + (ev.model ? ' · ' + ev.model : ''));
+        markStarted(task, run, label + ' a démarré' + (ev.model ? ' · ' + ev.model : '') + (run.effort ? ' · effort ' + run.effort : ''));
       }
       else if (ev.kind === 'interaction') {
         run.interactions ||= [];

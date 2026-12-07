@@ -35,7 +35,7 @@ const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
 const text = (value, max) => String(value ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
 const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value);
-class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+class HttpError extends Error { constructor(status, message, code) { super(message); this.status = status; if (code) this.code = code; } }
 
 function cleanLinks(value) {
   if (!Array.isArray(value)) return [];
@@ -351,8 +351,13 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       const conflict = await git('diff', '--name-only', '--diff-filter=U').catch(() => '');
       await git('merge', '--abort').catch(() => {});
       if (undo) await git('reset', '-q', '--hard', 'HEAD~1').catch(() => {});
-      fail(conflict ? `La branche de la tâche entre en conflit avec ${prod} : rien n’a été publié. Demandez à l’agent de récupérer ${prod} dans sa branche.` : `La fusion dans ${prod} a échoué (${text(String(error.message || ''), 200)}) : rien n’a été publié.`);
+      if (!conflict) fail(`La fusion dans ${prod} a échoué (${text(String(error.message || ''), 200)}) : rien n’a été publié.`);
+      // Noté sur la tâche : la conversation l'affiche avec un bouton pour demander à l'agent de récupérer la branche de production.
+      task.mergeConflict = { at: now(), branch: prod, files: String(conflict).split('\n').map(f => f.trim()).filter(Boolean).slice(0, 20) };
+      save();
+      throw new HttpError(409, `La branche de la tâche entre en conflit avec ${prod} : rien n’a été publié. Demandez à l’agent de récupérer ${prod} dans sa branche. La tâche reste ouverte.`, 'merge-conflict');
     }
+    delete task.mergeConflict;
     await r.push(`La tâche est fusionnée dans ${prod}`);
     if (undo) { const back = new Set(task.rolledBack.merges || []); task.revertedMerges = (task.revertedMerges || []).filter(m => !back.has(m)); delete task.rolledBack; }
     const project = r.project;
@@ -1536,7 +1541,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       } catch (error) {
         const known = error instanceof HttpError || error instanceof AttachmentError;
         if (!known) log('Projets : ' + error.message);
-        return json(res, error.status || 500, { error: known ? error.message : 'Une erreur est survenue.' });
+        return json(res, error.status || 500, { error: known ? error.message : 'Une erreur est survenue.', ...(known && error.code ? { code: error.code } : {}) });
       }
     }
     let body = {};
@@ -1578,7 +1583,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     } catch (error) {
       error = asDeployHttp(error);
       if (!(error instanceof HttpError)) log('Projets : ' + error.message);
-      return json(res, error.status || 500, { error: error instanceof HttpError ? error.message : 'Une erreur est survenue.' });
+      return json(res, error.status || 500, { error: error instanceof HttpError ? error.message : 'Une erreur est survenue.', ...(error instanceof HttpError && error.code ? { code: error.code } : {}) });
     }
   }
   const allowedRoute = (method, pathname) => /^\/api\/projects\/(state|agents|deploy-config)$/.test(pathname) ? method === 'GET'
@@ -1609,7 +1614,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     } catch (error) {
       const known = error instanceof HttpError || error instanceof AttachmentError;
       if (!known) log('Projets (agent) : ' + error.message);
-      return json(res, error.status || 500, { error: known ? error.message : 'Une erreur est survenue.' });
+      return json(res, error.status || 500, { error: known ? error.message : 'Une erreur est survenue.', ...(known && error.code ? { code: error.code } : {}) });
     }
   }
   // CO-56 : l'assistant vocal réutilise l'API agents (lecture, création) et, après confirmation orale, les gestes de l'interface.

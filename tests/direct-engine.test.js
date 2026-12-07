@@ -470,6 +470,27 @@ test('closing refuses to publish over uncommitted changes in the local copy, and
   assert.equal(git(origin, 'log', '--format=%s', 'main'), 'init');
 });
 
+test('a branch in conflict with main is noted on the task (shown in its conversation) and cleared once published', async t => {
+  const { project, create, launch, lastDone, ui, root, dir } = await setup(t);
+  const local = path.join(root, 'alpha'), origin = path.join(dir, 'origin-alpha.git');
+  require('node:child_process').execFileSync('git', ['clone', '-q', '--bare', local, origin]);
+  git(local, 'remote', 'add', 'origin', origin);
+  const p = await project('alpha'), task = await create(p.id);
+  await launch(task.id); const done = await lastDone(task.id);
+  fs.writeFileSync(path.join(local, 'feature.txt'), 'autre version\n');
+  git(local, '-c', 'user.name=T', '-c', 'user.email=t@t', 'add', 'feature.txt');
+  git(local, '-c', 'user.name=T', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'concurrent');
+  const r = await ui('tasks/' + task.id + '/deploy', 'POST', {});
+  assert.equal(r.status, 409, JSON.stringify(r.body)); assert.equal(r.body.code, 'merge-conflict', r.body.error); assert.match(r.body.error, /entre en conflit avec main/);
+  const saved = (await ui('state')).body.tasks.find(x => x.id === task.id);
+  assert.equal(saved.mergeConflict.branch, 'main'); assert.deepEqual(saved.mergeConflict.files, ['feature.txt']);
+  assert.equal(git(local, 'status', '--porcelain'), '', 'merge aborted');
+  // L'agent récupère main et résout : la publication suivante passe et efface le conflit.
+  git(done.direct.cwd, '-c', 'user.name=T', '-c', 'user.email=t@t', 'merge', '-q', 'main', '-X', 'theirs', '-m', 'récupère main');
+  const ok = await ui('tasks/' + task.id + '/deploy', 'POST', {});
+  assert.equal(ok.status, 200, JSON.stringify(ok.body)); assert.equal(ok.body.mergeConflict, undefined);
+});
+
 test('Claude owns preparation and verification; project instructions refresh across the same session', async t => {
   let preparations = 0;
   const taskEnv = { plan: () => { preparations++; return null; }, testScript: () => true, baseline: async () => { preparations++; }, install: async () => { preparations++; } };

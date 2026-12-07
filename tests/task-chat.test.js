@@ -7,10 +7,10 @@ function load() {
   const c = { location: { href: 'http://localhost/' }, URL };
   vm.createContext(c);
   const source = file => fs.readFileSync('public/' + file, 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/\bexport /g, '');
-  vm.runInContext(source('core.js') + '\n' + source('task-chat.js') + '\nthis.api = { chatItems, composerMode, canClose, richText };', c);
+  vm.runInContext(source('core.js') + '\n' + source('task-chat.js') + '\nthis.api = { chatItems, composerMode, canClose, richText, conflictNote };', c);
   return c.api;
 }
-const { chatItems, composerMode, canClose, richText } = load();
+const { chatItems, composerMode, canClose, richText, conflictNote } = load();
 const agent = { connectionId: 'c1', agentId: 'cockpit', name: 'cockpit' };
 const run = (kind, extra) => ({ id: kind + Math.random(), kind, note: '', agent, status: 'succeeded', outcome: 'result', result: 'Fait', createdAt: '2026-10-30T10:00:00Z', endedAt: '2026-10-30T10:05:00Z', events: [], ...extra });
 
@@ -125,4 +125,14 @@ test('deploy markers sit after the deployed exchange; later exchanges are flagge
   items = chatItems({ ...base, runs: [r1, { ...r2, rewound: 'd1' }], deploys: [{ ...sent, status: 'deployed' }], rewinds: [{ at: '2026-10-30T12:00:00Z', deployId: 'd1', afterRunId: 'r2', reverted: ['m'] }] });
   assert.ok(items.filter(i => i.run?.id === 'r2').every(i => i.rewound)); assert.match(items.at(-1).text, /^Retour au déploiement aaaaaaa : les échanges ci-dessus sont annulés \(conversation, code et production\)$/);
   assert.equal(composerMode({ ...base, runs: [r1, { ...r2, status: 'failed', rewound: 'd1' }] }, { direct: true }).kind, 'reprise', 'a rewound failure does not ask for a retry');
+});
+
+test('a publication conflict with main shows in the conversation until the agent is relaunched', () => {
+  const conflict = { at: '2026-10-30T12:00:00Z', branch: 'main', files: ['public/app.js'] };
+  const task = { id: 't', status: 'review', agent, instructions: 'x', createdAt: '2026-10-30T09:00:00Z', mergeConflict: conflict, runs: [run('initial')] };
+  const last = chatItems(task).at(-1);
+  assert.equal(last.type, 'conflict'); assert.equal(last.branch, 'main'); assert.match(last.text, /conflit avec main/);
+  assert.match(conflictNote(conflict), /git merge origin\/main/); assert.match(conflictNote(conflict), /public\/app\.js/);
+  task.runs.push(run('reprise', { note: conflictNote(conflict), createdAt: '2026-10-30T12:01:00Z' }));
+  assert.equal(chatItems(task).some(i => i.type === 'conflict'), false);
 });

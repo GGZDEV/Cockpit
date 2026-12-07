@@ -2,10 +2,13 @@
 
 ## TV — page de Cockpit
 
-Page « TV » du dock (et onglet TV en profil Bureau) : barre latérale des chaînes (recherche, groupe, liste avec logo,
-numéro et programme en cours), vidéo au centre avec bandeau d'information, programme en cours et à suivre en dessous.
-Favoris, récents, reprise de la dernière chaîne, zapping, plein écran, image dans l'image. `public/tv.js` + `public/tv.css` ;
-le conteneur `#tv-root` porte `data-morph-keep` pour que les rafraîchissements de Cockpit ne recréent jamais la vidéo.
+Page « TV » du dock (et onglet TV en profil Bureau), en trois colonnes repliables : catégories (avec nombre de chaînes),
+chaînes (logo, programme en cours, barre d'avancement avec heures de début et de fin, étoile favori, bouton programme,
+tri A→Z), lecteur (barre de commandes : pause, chaîne ±, durée, « EN DIRECT », volume, favori, image dans l'image,
+plein écran) et, dessous, la frise du guide de la chaîne (règle horaire, repère « maintenant », échelle, hier/aujourd'hui/
+demain ; un programme cliqué affiche son résumé). Sous 1440 px les catégories deviennent un menu ; sur téléphone,
+lecteur puis chaînes. `public/tv.js` + `public/tv.css` ; le conteneur `#tv-root` porte `data-morph-keep` pour que les
+rafraîchissements de Cockpit ne recréent jamais la vidéo.
 L'ancienne adresse `/iptv.html` ouvre cette page.
 
 **Sources** (bouton réglages de la barre latérale) :
@@ -13,6 +16,13 @@ L'ancienne adresse `/iptv.html` ouvre cette page.
 - compte **Xtream Codes** (serveur, identifiant, mot de passe). Une liste `…/get.php?username=…&password=…` est reconnue
   comme Xtream : chaînes en direct, catégories, logos et guide viennent de l'API `player_api.php` (l'export M3U simple n'a
   ni groupes ni films/séries séparés). Si l'API ne répond pas, la liste M3U est lue telle quelle.
+
+**Guide des programmes** : heures XMLTV avec leur fuseau (`+0100`), affichées dans celui du navigateur. Les fournisseurs
+relient souvent une chaîne au guide d'une autre (ex. `FR:Canal+Foot.SD` → `Studio_Comedy.fr`). `repairGuideIds` donne à
+chaque variante (SD/HD/FHD/QHD/4K/H265) l'identifiant de guide qui ressemble à son nom (mêmes numéro et pays), et retire
+un identifiant manifestement étranger : mieux vaut « pas d'information » qu'un faux programme. Les identifiants sont
+comparés sans tenir compte de la casse (`CANALplusSPORT.fr` = `CanalPlusSport.fr`), et une chaîne sans identifiant peut
+trouver son guide par son nom. `?full=1` renvoie toute la fenêtre (hier → demain) d'une chaîne pour la frise.
 
 **Fonctionnement** (`iptv.cjs`, routes `/api/iptv/*`) :
 - Les sources sont enregistrées dans le dossier d'état (`$COCKPIT_STATE_DIR/iptv.json`, droits 0600). Les adresses

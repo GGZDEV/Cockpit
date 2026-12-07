@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { createServer } = require('../server');
-const { parseM3u, createXmltvParser, xmltvTime } = require('../iptv.cjs');
+const { parseM3u, createXmltvParser, xmltvTime, repairGuideIds } = require('../iptv.cjs');
 
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
 
@@ -85,4 +85,12 @@ test('IPTV API: add an M3U source, list channels, read the guide and relay HLS t
 
   assert.equal((await call(`/api/iptv/sources/${source.id}`, { method: 'DELETE' })).status, 200);
   assert.equal((await call(play.url)).status, 403, 'jetons d’une source supprimée inutilisables');
+});
+
+test('guide ids: variants borrow the matching guide, other channels\' guides are dropped, numbers and countries must match', () => {
+  const ch = [['FR:Canal+Foot.SD', 'Studio_Comedy.fr'], ['FR:Canal+Foot.HD', 'CanalPlusFoot.fr'], ['FR:Canal+Foot.4K', ''],
+    ['FR:Canal+360.HD', 'Studio_Comedy.fr'], ['FR:Studio Comedy HD', 'Studio_Comedy.fr'], ['beIN:Sport4.HD', 'beINSports1En.qa'],
+    ['FR:beINSport1.HD', 'Studio_Comedy.fr'], ['beIN:Sport1.SD', 'beINSports1.qa'], ['FR:TF1.SD', '']].map(([name, tvgId]) => ({ name, tvgId }));
+  repairGuideIds(ch);
+  assert.deepEqual(ch.map(c => c.tvgId), ['CanalPlusFoot.fr', 'CanalPlusFoot.fr', 'CanalPlusFoot.fr', '', 'Studio_Comedy.fr', 'beINSports1En.qa', '', 'beINSports1.qa', '']);
 });

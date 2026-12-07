@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 // Deux modes :
@@ -42,6 +42,14 @@ else {
       remote = localOrigin;
     }
     win = new BrowserWindow({ width: 1510, height: 1000, minWidth: 390, minHeight: 640, title: 'Cockpit', icon: path.join(__dirname, 'public', 'brand', 'icon.png'), backgroundColor: '#0c0c0d', autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload:path.join(__dirname,'desktop-preload.cjs') } });
+    // CO-74 : le plein écran quitte le rail de la page pour la barre de la fenêtre (F11 ; Échap pour sortir).
+    const toggleFullScreen = () => win.setFullScreen(!win.isFullScreen());
+    win.setMenu(Menu.buildFromTemplate([
+      { label: '⛶ Plein écran', accelerator: 'F11', click: toggleFullScreen },
+      { label: 'Affichage', submenu: [{ label: 'Plein écran', accelerator: 'F11', click: toggleFullScreen }, { type: 'separator' }, { role: 'reload', label: 'Recharger' }, { role: 'resetZoom', label: 'Taille réelle' }, { role: 'zoomIn', label: 'Zoom avant' }, { role: 'zoomOut', label: 'Zoom arrière' }, { type: 'separator' }, { role: 'toggleDevTools', label: 'Outils de développement' }] },
+    ]));
+    win.setAutoHideMenuBar(false); win.setMenuBarVisibility(true);
+    win.webContents.on('before-input-event', (event, input) => { if (input.type === 'keyDown' && input.key === 'Escape' && win.isFullScreen() && !input.isAutoRepeat) { win.webContents.executeJavaScript('!!document.fullscreenElement').then(page => { if (!page) win.setFullScreen(false); }).catch(() => {}); } });
     win.webContents.setWindowOpenHandler(({ url }) => { try { if (['https:', 'http:'].includes(new URL(url).protocol)) shell.openExternal(url); } catch {} return { action: 'deny' }; });
     win.webContents.on('will-navigate', (e, url) => { if (!origin || new URL(url).origin !== origin) e.preventDefault(); });
     // Plein écran autorisé (lecteur TV) ; tout le reste (micro, caméra, notifications web…) reste refusé.

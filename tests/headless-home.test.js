@@ -6,10 +6,10 @@ const pub = path.join(__dirname, '..', 'public');
 const read = file => fs.readFileSync(path.join(pub, file), 'utf8');
 const source = file => read(file).replace(/^import .*;\r?\n/gm, '').replace(/\bexport /g, '');
 
-function load(fullscreen = true) {
-  const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, window: {},
+function load(fullscreen = true, desktop = false) {
+  const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, window: desktop ? { metaDesktop: {} } : {},
     document: { documentElement: {}, fullscreenEnabled: fullscreen }, cockpitSymbol: '<svg></svg>', cockpitWordmark: '', nativeTitle: t => t,
-    defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
+    defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, lookClass: i => `dock-look${i?.style ? ' ds-' + i.style : ''}`, lookAttr: () => '', usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
   c.visibleDock = dock => dock;
   vm.createContext(c); vm.runInContext(source('home-display.js') + '\n' + source('shell.js') + '\nglobalThis.isoWeek = isoWeek;', c);
   return c;
@@ -17,33 +17,39 @@ function load(fullscreen = true) {
 const dock = [{ kind: 'page', id: 'overview' }, { kind: 'page', id: 'news' }, { kind: 'sep', id: 'sep-settings' }, { kind: 'settings', id: 'settings' }];
 const render = (c, opts) => c.shell({ profile: 'tablet', page: 'overview', pages: { overview: [], news: [], home: [], projects: [] }, profiles: {}, dock, sources: { status: {}, states: () => [], data: {} }, editing: false, room: null, rooms: [], list: [], widgetHTML: () => '', ...opts });
 
-test('the grid pages lose their header; fullscreen and edit sit at the bottom of the rail, before Paramètres', () => {
+const voiceBtn = '<button class="rail-btn rail-tool rail-voice dock-look" data-action="voice"[^>]*><svg[^]*?<\\/svg><\\/button>';
+test('the grid pages lose their header; assistant, edit and fullscreen sit at the bottom of the rail, before Paramètres', () => {
   const c = load();
   for (const page of ['overview', 'news']) {
     const html = render(c, { page });
     assert.doesNotMatch(html, /<header/, page);
     assert.match(html, /native-home-panel [^"]*is-headless/);
     assert.match(html, /rail has-tools/);
-    assert.match(html, /<span class="rail-push"[^>]*><\/span><button class="rail-btn rail-tool" data-action="fullscreen"[^>]*>.*?<\/button><button class="rail-btn rail-tool" data-action="edit"[^>]*>.*?<\/button><span class="rail-sep" role="separator"><\/span><button class="rail-btn" data-action="settings"/);
+    // CO-74 : de haut en bas — assistant (chat), personnaliser, plein écran, puis Paramètres tout en bas.
+    assert.match(html, new RegExp('<span class="rail-push"[^>]*></span>' + voiceBtn + '<button class="rail-btn rail-tool" data-action="edit"[^>]*>.*?</button><button class="rail-btn rail-tool" data-action="fullscreen"[^>]*>.*?</button><span class="rail-sep" role="separator"></span><button class="rail-btn dock-look" data-action="settings"'));
   }
   const rooms = render(c, { page: 'home', room: { id: 'r', name: 'Bureau', active: 0 }, rooms: [{ id: 'r', name: 'Bureau' }] });
   assert.doesNotMatch(rooms, /<header/); assert.match(rooms, /class="room-tabs"/, 'les onglets des pièces restent');
   const editing = render(c, { editing: true });
   for (const action of ['background', 'library', 'edit']) assert.match(editing, new RegExp(`rail-tool[^"]*" data-action="${action}"`));
+  assert.match(editing, /rail-voice[^"]*" data-action="dock-edit" data-id="voice"/, 'en personnalisation, l’assistant ouvre le réglage de son icône');
   assert.doesNotMatch(editing, /data-action="fullscreen"/);
   assert.doesNotMatch(render(load(false), {}), /data-action="fullscreen"/, 'pas de plein écran là où il est impossible');
+  assert.doesNotMatch(render(load(true, true), {}), /data-action="fullscreen"/, 'application Windows : le plein écran est dans la barre de la fenêtre');
+  const styled = render(c, { dock: [...dock, { kind: 'voice', id: 'voice', icon: 'x:message', style: 'fill', label: 'Chat' }] });
+  assert.match(styled, /rail-voice dock-look ds-fill is-plain" data-action="voice" aria-label="Ouvrir Chat"[^>]*><i data-icon="x:message">/);
 });
 
 test('Projets gets the same full-height rail (fullscreen only); the phone keeps its header', () => {
   const c = load();
   const projects = render(c, { page: 'projects', pageHTML: '<div class="pj"></div>' });
   assert.match(projects, /rail has-tools/);
-  assert.match(projects, /<span class="rail-push"[^>]*><\/span><button class="rail-btn rail-tool" data-action="fullscreen"[^>]*>.*?<\/button><span class="rail-sep"/);
+  assert.match(projects, new RegExp('<span class="rail-push"[^>]*></span>' + voiceBtn + '<button class="rail-btn rail-tool" data-action="fullscreen"[^>]*>.*?</button><span class="rail-sep"'));
   assert.doesNotMatch(projects, /data-action="edit"|<header/);
   const phone = render(c, { profile: 'phone' });
   assert.match(phone, /<header class="page-head is-home/);
   // CO-62 : sur téléphone, seul le crayon passe dans le dock, avant Paramètres ; l'en-tête ne le montre plus.
-  assert.match(phone, /<button class="rail-btn rail-tool" data-action="edit"[^>]*><i data-icon="edit"><\/i><\/button><span class="rail-sep" role="separator"><\/span><button class="rail-btn" data-action="settings"/);
+  assert.match(phone, /<button class="rail-btn rail-tool" data-action="edit"[^>]*><i data-icon="edit"><\/i><\/button><span class="rail-sep" role="separator"><\/span><button class="rail-btn dock-look" data-action="settings"/);
   assert.equal((phone.match(/data-action="edit"/g) || []).length, 1);
   const phoneEditing = render(c, { profile: 'phone', editing: true });
   assert.match(phoneEditing, /rail-tool is-on" data-action="edit"[^>]*><i data-icon="check">/);
@@ -70,7 +76,7 @@ test('the green connection LED is gone from the rail; the voice assistant button
   for (const page of ['overview', 'news', 'projects']) {
     const html = render(c, { page });
     assert.doesNotMatch(html, /native-rail-mode|status-dot/, page);
-    assert.match(html, /<span class="rail-spacer"><\/span><button class="rail-btn rail-voice" data-action="voice"[^>]*><svg[\s\S]*<\/svg><\/button><\/nav>/, page);
+    assert.match(html, new RegExp('<span class="rail-push"[^>]*></span>' + voiceBtn), page);
   }
   assert.doesNotMatch(render(c, { profile: 'phone' }), /rail-voice/, 'téléphone : le bouton flottant reste');
   assert.match(read('app.js'), /case 'voice': document\.querySelector\('\.voice-fab'\)\?\.click\(\); break;/);

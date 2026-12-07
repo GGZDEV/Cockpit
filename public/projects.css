@@ -172,13 +172,23 @@ dialog.pj-drawer{width:min(860px,calc(100vw - 24px));margin:12px 12px 12px auto;
 /* La zone de saisie reste en bas du panneau, même quand le fil est court. */
 dialog.pj-drawer[open]{display:flex;flex-direction:column}
 dialog.pj-drawer>.dialog-heading{flex:none}
-dialog.pj-drawer>.dialog-body{flex:1 0 auto;display:flex;flex-direction:column}
+dialog.pj-drawer>.dialog-body{flex:1 0 auto;display:flex;flex-direction:column;padding-bottom:0}
+/* Le bas du panneau ne bouge pas au défilement : la marge basse est portée par la zone collante elle-même,
+   sinon elle se décalerait de la marge du corps du dialogue en atteignant la fin du fil. */
+dialog.pj-drawer .pj-composer{padding-bottom:16px}
 .pj-panel{display:flex;flex-direction:column;gap:18px;flex:1}
 .pj-panel-bar{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
 .pj-panel-bar label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--ui-muted);width:200px}
 .pj-panel-actions{display:flex;align-items:center;gap:8px}
 .pj-close{border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent);font-weight:600}
 .pj-close:disabled{opacity:.5;cursor:not-allowed}
+/* « Déployer » à la couleur d'accentuation, « Annuler » (retrait de la production) en rouge. */
+.button.pj-ship{background:var(--accent);color:var(--ink,#0c0c0d);border-color:transparent;font-weight:600}
+.button.pj-ship:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 86%,#fff)}
+.button.pj-undo{background:var(--danger,#e5484d);color:#fff;border-color:transparent;font-weight:600}
+.button.pj-undo:hover:not(:disabled){background:color-mix(in srgb,var(--danger,#e5484d) 85%,#000)}
+.button.pj-ship:disabled,.button.pj-undo:disabled{opacity:.45;cursor:not-allowed}
+.pj-panel-actions{flex-wrap:wrap;justify-content:flex-end}.pj-panel-actions>.button{min-height:38px}
 .pj-closed{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#8ec5ff}
 .pj-closed .icon{width:15px;height:15px}
 .pj-details{border:1px solid var(--ui-line);border-radius:12px;padding:10px 14px}

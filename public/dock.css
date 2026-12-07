@@ -71,6 +71,9 @@ body[data-profile="phone"] .rail>.rail-sep{width:1px;height:24px;margin:0 2px}
 [data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-menu-btn{position:relative;flex:none;width:48px;height:48px;border-radius:14px!important}
 [data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-voice svg{width:22px;height:22px}
 .rail>.rail-voice:not(.is-plain){color:var(--accent,#3dd68c)!important}
+.rail-voice-dot,.voice-fab-dot{display:none}
+body.has-assistant-unread .rail-voice-dot,body.has-assistant-unread .voice-fab-dot{display:block}
+.voice-fab-dot{position:absolute;top:2px;right:2px;width:12px;height:12px;border-radius:50%;background:var(--accent,#3dd68c);box-shadow:0 0 0 3px var(--card,#151517)}
 .rail-voice-dot{position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:var(--accent,#3dd68c);box-shadow:0 0 0 3px var(--card,#151517)}
 .rail.has-tools>.rail-sep.rail-menu-sep{display:block!important;width:28px;height:1px;margin:6px auto;background:var(--border,rgba(255,255,255,.12))}
 .rail>.rail-menu-btn{border:1.5px solid transparent!important}

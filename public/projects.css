@@ -300,6 +300,14 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-side-group{display:flex;flex-direction:column;gap:2px}
 .pj-side-group h2{margin:0 0 4px;padding:0 8px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--gc)}
 .pj-side-group h2 span{color:var(--pj-muted);font-weight:500}
+/* Glisser-déposer d'une tâche d'une rubrique à l'autre */
+.pj-side-group{border-radius:10px;outline:1px dashed transparent;outline-offset:2px;transition:outline-color .15s,background .15s}
+.pj-side-group.is-empty,.pj-side-drop{display:none}
+.pj-side-list.is-drag .pj-side-group.is-empty{display:flex}
+.pj-side-list.is-drag .pj-side-drop{display:block;margin:0;padding:10px 8px;font-size:12px;color:var(--pj-muted)}
+.pj-side-list.is-drag .pj-side-group[data-pj-col]{outline-color:var(--pj-line)}
+.pj-side-group.is-over{outline-color:var(--gc)!important;background:color-mix(in srgb,var(--gc) 10%,transparent)}
+.pj-side-item.is-dragging{opacity:.45}
 .pj-side-item{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--pj-text);text-align:left;width:100%;box-sizing:border-box}
 .pj-side-item:hover{background:var(--pj-chip)}
 .pj-side-item.is-active{background:var(--surface-3,#1e1e22)}

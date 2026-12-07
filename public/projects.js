@@ -1,7 +1,7 @@
 // Onglet Projets : projets personnels, tableau Kanban et tâches confiées à Claude Code, Codex ou aux agents OpenClaw.
 // L'état réel (projets, tâches, exécutions) vit sur le serveur Cockpit : /api/projects/*.
 import { esc, icon, read, write, uid, safeUrl, timeoutSignal } from './core.js';
-import { chatItems, composerMode, canClose, richText } from './task-chat.js';
+import { chatItems, composerMode, canClose, richText, conflictNote } from './task-chat.js';
 
 const COLUMNS = [
   { id: 'todo', label: 'À faire', color: '#f5c542', ring: 'solid' },
@@ -92,7 +92,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   async function api(route, method = 'GET', body) {
     const response = await sources.feedmeFetch('/api/projects/' + route, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
     let data = {}; try { data = await response.json(); } catch { /* réponse vide */ }
-    if (!response.ok) throw new Error(data.error || (response.status === 404 ? 'Le service des projets n’est pas disponible. Relancez Cockpit.' : 'Service des projets indisponible.'));
+    if (!response.ok) throw Object.assign(new Error(data.error || (response.status === 404 ? 'Le service des projets n’est pas disponible. Relancez Cockpit.' : 'Service des projets indisponible.')), data.code ? { code: data.code } : {});
     return data;
   }
   const projectOf = task => st.projects.find(p => p.id === task.projectId);
@@ -643,6 +643,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       const text = x.status === 'sent' && !x.undone && p && deployActive(p) ? item.text.replace('déploiement en attente', 'déploiement en cours' + (p.deployState.last.step ? ' (' + p.deployState.last.step + ')' : '') + '…') : item.text;
       return `<p class="pj-sys pj-sys-deploy is-${esc(x.undone ? 'undone' : x.status)}${item.behind ? ' is-behind' : ''}"><span>${online ? G.launch : ''}${esc(text)}</span>${time}${online && url ? `<a class="pj-chip" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">Ouvrir</a>` : ''}${item.canRewind ? `<button type="button" class="pj-chip" data-pj="rewind-task" data-id="${esc(task.id)}" data-deploy="${esc(item.deploy.id)}" ${openRun(task) ? 'disabled' : ''} title="Revenir à ce déploiement : conversation, code de la tâche et production">Revenir ici</button>` : ''}</p>`;
     }
+    if (item.type === 'conflict') return `<div class="pj-sys pj-sys-conflict"><span>${esc(item.text)}${item.files.length ? `<small>Fichiers : ${esc(item.files.join(', '))}</small>` : ''}</span>${time}<button type="button" class="pj-chip" data-pj="fix-conflict" data-id="${esc(task.id)}" ${openRun(task) || st.launching.has(task.id) ? 'disabled' : ''}>${G.launch} Demander à l’agent de récupérer ${esc(item.branch)}</button></div>`;
     if (item.role === 'system') return `<p class="pj-sys${item.rewound ? ' is-rewound' : ''}"><span>${esc(item.text)}</span>${time}</p>`;
     if (item.rewound) return `<div class="is-rewound" title="Annulé par un retour à un déploiement précédent">${messageHTML({ ...item, rewound: false }, task)}</div>`;
     if (item.role === 'user') {
@@ -900,6 +901,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         }
         case 'retry-bootstrap': { setProject(await api('projects/' + idv + '/bootstrap', 'POST', {})); toast('Création relancée.'); setTimeout(refresh, 2000); break; }
         case 'quick-continue': await launch(idv, 'reprise', 'Oui, continue.', el); break;
+        case 'fix-conflict': { const t = st.tasks.find(x => x.id === idv); if (t?.mergeConflict) await launch(idv, 'reprise', conflictNote(t.mergeConflict), el); break; }
         case 'request-agent': {
           const p = st.projects.find(x => x.id === idv); if (!p) break;
           if (!confirm(`Demander à OpenClaw de créer un agent dédié à « ${p.name} » ?
@@ -915,7 +917,11 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         case 'drop-file': { const form = el.closest('form'); filesOf(form).splice(Number(idv), 1).forEach(forgetPreview); if (form.dataset.pjForm === 'new-chat') render(); else form.querySelector('.pj-pending').innerHTML = pendingHTML(filesOf(form)); break; }
         case 'delete-task': { const t = st.tasks.find(t => t.id === idv); if (!t || !confirm(`Supprimer définitivement « ${t.title} » et son historique ?`)) break; await api('tasks/' + idv, 'DELETE'); st.tasks = st.tasks.filter(x => x.id !== idv); if (st.chat === idv) st.chat = null; modal.close(); render(); break; }
       }
-    } catch (e) { toast(e.message); }
+    } catch (e) {
+      // Conflit de publication : noté dans la conversation de la tâche, avec le bouton pour relancer l'agent.
+      if (e.code === 'merge-conflict') { toast('Conflit avec la branche de production : rien n’a été publié. Voir la conversation de la tâche.'); refresh(); }
+      else toast(e.message);
+    }
   });
   // Ctrl+Entrée (ou Cmd+Entrée) envoie le message ; Entrée seule passe à la ligne.
   document.addEventListener('keydown', event => {

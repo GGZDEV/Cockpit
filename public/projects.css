@@ -217,6 +217,7 @@ dialog.pj-drawer>.dialog-body{flex:1 0 auto;display:flex;flex-direction:column}
 .pj-msg-more[open]>summary{margin-bottom:8px}
 .pj-msg-more .pj-events{color:var(--ui-text)}
 .pj-sys{align-self:center;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ui-muted);padding:3px 12px;border-radius:99px;background:var(--ui-hover)}
+.pj-sys-conflict{flex-wrap:wrap;justify-content:center;max-width:min(560px,100%);border-radius:14px;padding:10px 14px;text-align:center;color:var(--ui-text);background:color-mix(in srgb,var(--warn,#f5b83d) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn,#f5b83d) 45%,transparent)}.pj-sys-conflict small{display:block;margin-top:4px;color:var(--ui-muted);overflow-wrap:anywhere}.pj-sys-conflict .pj-chip{font-weight:600}
 .pj-sys time{opacity:.8}
 .pj-sys-deploy{border:1px solid var(--ui-border,rgba(127,127,127,.25))}.pj-sys-deploy .icon{width:12px;height:12px;vertical-align:-2px;margin-right:4px}
 .pj-sys-deploy.is-deployed{color:#34c77b;border-color:rgba(52,199,123,.4)}.pj-sys-deploy.is-failed{color:#ff8a8a;border-color:rgba(255,90,95,.4)}

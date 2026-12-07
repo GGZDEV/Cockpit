@@ -52,6 +52,10 @@ export function chatItems(task) {
     items.push(...deploys.filter(x => x.runId === run.id).map(deployItem), ...rewindsAfter(run.id));
   });
   if (task.rolledBack) items.push({ role: 'system', type: 'rollback', at: task.rolledBack.at, text: `Tâche annulée : son travail est retiré de ${task.rolledBack.branch} (${(task.rolledBack.commit || '').slice(0, 7)})` });
+  // Publication refusée pour conflit avec la branche de production : affiché tant qu'aucun échange n'a suivi.
+  const conflict = task.mergeConflict;
+  if (conflict && task.status !== 'done' && !runs.some(r => (r.createdAt || '') > conflict.at)) items.push({ role: 'system', type: 'conflict', at: conflict.at, branch: conflict.branch || 'main', files: conflict.files || [],
+    text: `Rien n’a été publié : la branche de la tâche entre en conflit avec ${conflict.branch || 'main'}.` });
   const waiting = runs.length ? between(runs.at(-1).createdAt, null) : [];
   if (waiting.length) items.push({ role: 'user', type: 'files', waiting: true, at: waiting[0].at, text: '', attachments: waiting });
   if (task.status === 'done' && !task.runs?.at(-1)?.accepted) items.push({ role: 'system', type: 'closed', at: task.acceptedAt || task.movedAt || task.updatedAt, text: 'Tâche close' });
@@ -113,4 +117,11 @@ export function richText(value) {
   if (code) html += `<pre><code>${esc(code.join('\n'))}</code></pre>`;
   flush(); closeList();
   return html;
+}
+
+// Consigne envoyée à l'agent par le bouton « Demander à l'agent de corriger » d'un conflit de publication.
+export function conflictNote(conflict) {
+  const branch = conflict?.branch || 'main', files = conflict?.files || [];
+  return `La publication a échoué : ta branche entre en conflit avec ${branch}${files.length ? ` (fichiers : ${files.join(', ')})` : ''}. `
+    + `Récupère ${branch} dans ta branche (git fetch origin puis git merge origin/${branch}), résous les conflits en conservant les deux intentions, relance les tests et committe la fusion.`;
 }

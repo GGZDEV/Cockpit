@@ -285,8 +285,8 @@ test('repository and worktree safety: ready copy under the projects folder, no s
 });
 
 test('directSettings, redact, verdict and fallback decision', () => {
-  const s = harness.directSettings({ model: '--bad', effort: 'nope', maxRuns: 999, timeoutMin: 0, fallback: 'openclaw', allowedBash: 'git status\n\nnpm test' });
-  assert.equal(s.model, 'claude-sonnet-5-5'); assert.equal(s.effort, ''); assert.equal(s.maxRuns, 30); assert.equal(s.timeoutMin, 1); assert.equal(s.fallback, ''); assert.deepEqual(s.allowedBash, ['git status', 'npm test']);
+  const s = harness.directSettings({ model: '--bad', effort: 'nope', maxRuns: 999, timeoutMin: -5, fallback: 'openclaw', allowedBash: 'git status\n\nnpm test' });
+  assert.equal(s.model, 'claude-sonnet-5-5'); assert.equal(s.effort, ''); assert.equal(s.maxRuns, 30); assert.equal(s.timeoutMin, 0); assert.equal(harness.directSettings({ timeoutMin: 30 }).timeoutMin, 0); assert.equal(harness.directSettings({ timeoutMin: 45 }).timeoutMin, 45); assert.equal(harness.directSettings({}).timeoutMin, 0); assert.equal(s.fallback, ''); assert.deepEqual(s.allowedBash, ['git status', 'npm test']);
   assert.equal(harness.redact('Authorization: Bearer abcdefghijklmnop and sk-ant-abcdefghijk'), 'Authorization: Bearer *** and sk-ant-***');
   assert.deepEqual(harness.verdict('Voilà\nSTATUT: TERMINÉ'), { status: 'done', body: 'Voilà' });
   assert.deepEqual(harness.verdict('Pas de marqueur'), { status: '', body: 'Pas de marqueur' });

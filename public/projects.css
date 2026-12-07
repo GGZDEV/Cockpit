@@ -188,7 +188,14 @@ dialog.pj-drawer .pj-composer{padding-bottom:16px}
 .button.pj-undo{background:var(--danger,#e5484d);color:#fff;border-color:transparent;font-weight:600}
 .button.pj-undo:hover:not(:disabled){background:color-mix(in srgb,var(--danger,#e5484d) 85%,#000)}
 .button.pj-ship:disabled,.button.pj-undo:disabled{opacity:.45;cursor:not-allowed}
-.pj-panel-actions{flex-wrap:wrap;justify-content:flex-end}.pj-panel-actions>.button{min-height:38px}
+.pj-panel-actions>.button{min-height:38px}
+/* Pied du panneau : Arrêter / Oui, continue à gauche, actions de la tâche à droite, toujours sur une ligne. */
+.pj-chatbox-foot.is-row{flex-wrap:nowrap;gap:8px}
+.pj-chatbox-foot.is-row .button,.pj-chatbox-foot.is-row .pj-chip{flex:none;min-height:38px;white-space:nowrap}
+.pj-chatbox-foot.is-row>.pj-panel-actions{flex:none}
+.pj-chatbox-foot.is-row>.pj-help{flex:1 1 auto;min-width:0}
+/* Modifiée depuis le dernier déploiement : liseré d'alerte sur « Redéployer ». */
+.button.pj-ship.is-behind{box-shadow:0 0 0 2px color-mix(in srgb,var(--warn,#ffb86b) 70%,transparent)}
 .pj-closed{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#8ec5ff}
 .pj-closed .icon{width:15px;height:15px}
 .pj-details{border:1px solid var(--ui-line);border-radius:12px;padding:10px 14px}
@@ -272,7 +279,9 @@ dialog.pj-drawer .pj-composer{padding-bottom:16px}
   .pj-panel-bar label{width:auto;flex:1 1 160px}
 }
 @media(max-width:550px){.pj-actions{width:100%}.pj-cta{flex:1;justify-content:center}.pj-seg{width:100%}.pj-seg button{flex:1;padding:0 8px}.pj-chatbox textarea{font-size:16px}
-  .pj-composer .pj-chatbox:not(.is-launch) .pj-send.primary{width:40px;min-width:40px;padding:0;font-size:0}}
+  .pj-composer .pj-chatbox:not(.is-launch) .pj-send.primary{width:40px;min-width:40px;padding:0;font-size:0}
+  .pj-chatbox-foot.is-row{gap:6px;overflow-x:auto;scrollbar-width:none}.pj-chatbox-foot.is-row .pj-panel-actions{gap:6px}
+  .pj-chatbox-foot.is-row .button,.pj-chatbox-foot.is-row .pj-chip{padding:0 10px;font-size:12px}}
 
 /* Déploiement et création d'un projet neuf */
 .pj-deploy{display:flex;flex-direction:column;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--pj-soft,var(--ui-line))}

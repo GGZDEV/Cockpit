@@ -5,8 +5,6 @@ import { homeHeader, fullscreenSupported } from './home-display.js';
 import { nativeTitle } from './native-renderers.js';
 import { usesGrid, visibleTabs } from './preferences.js';
 
-// CO-59 : la LED de connexion du rail laisse sa place au bouton de l'assistant vocal (même micro que le bouton flottant).
-const MIC = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 export function shell({ serverMode = false, profile, page, pages, profiles, dock = defaultDock(Object.keys(pages), serverMode), sources, unreadCount, editing, room, rooms, list, widgetHTML, pageHTML = '' }) {
   const now = new Date(), home = usesGrid(profile);
   // CO-74 : dans l’application Windows, le plein écran se trouve dans la barre de la fenêtre, plus dans la page.
@@ -39,21 +37,40 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
   // CO-62 : sur téléphone, le crayon « Personnaliser » quitte l'en-tête pour le dock du bas (Fond · Module restent en tête).
   const phoneTools = home && profile === 'phone' && !fullPage;
   const railBtn = (action, glyph, text, cls = '') => `<button class="rail-btn rail-tool${cls}" data-action="${action}" aria-label="${text}" title="${text}">${icon(glyph)}</button>`;
-  // CO-74 : bas du rail, de haut en bas : assistant (chat) · personnaliser · plein écran, puis Paramètres tout en bas.
+  // CO-74 : bas du rail — la tuile de l’assistant (chat), un filet, puis un bouton qui ouvre un panneau regroupant
+  // le groupe Paramètres du dock (liens…), Personnaliser la page (E), Plein écran (F) et Réglages (,).
   const voiceItem = dock.find(item => item.kind === 'voice') || { kind: 'voice', id: 'voice' }, voiceName = esc(voiceItem.label || 'Assistant');
-  const voiceGlyph = voiceItem.icon ? dockIcon(voiceItem.icon) : MIC, voiceCls = `rail-btn rail-tool rail-voice ${lookClass(voiceItem)}${voiceItem.style ? ' is-plain' : ''}`;
+  const voiceGlyph = dockIcon(voiceItem.icon || 'x:sparkles'), voiceCls = `rail-btn rail-voice ${lookClass(voiceItem)}${voiceItem.style ? ' is-plain' : ''}`;
   const voice = editing ? `<button class="${voiceCls}"${lookAttr(voiceItem)} data-action="dock-edit" data-id="voice" aria-label="Modifier ${voiceName}" title="Modifier ${voiceName}">${voiceGlyph}</button>`
-    : `<button class="${voiceCls}"${lookAttr(voiceItem)} data-action="voice" aria-label="Ouvrir ${voiceName.toLowerCase() === 'assistant' ? 'l’assistant' : voiceName}" title="${voiceName} (écrit et vocal)">${voiceGlyph}</button>`;
-  const fullscreen = canFullscreen ? railBtn('fullscreen', 'expand', 'Plein écran') : '';
-  const railTools = wideRail && fullPage ? voice + fullscreen : phoneTools ? railBtn('edit', editing ? 'check' : 'edit', editing ? 'Terminer la personnalisation' : 'Personnaliser cette page', editing ? ' is-on' : '')
-    : !headless ? '' : editing
-    ? voice + railBtn('background', 'sun', 'Fond') + railBtn('library', 'plus', 'Ajouter un module') + railBtn('edit', 'check', 'Terminer la personnalisation', ' is-on')
-    : voice + railBtn('edit', 'edit', 'Personnaliser cette page') + fullscreen;
-  // Les outils se posent avant le filet qui précède Paramètres ; .rail-push les repousse en bas du rail pleine hauteur.
-  const railItems = shown.map(dockEntry), settingsAt = shown.findIndex(item => item.kind === 'settings');
-  const at = settingsAt < 0 ? railItems.length : settingsAt > 0 && shown[settingsAt - 1].kind === 'sep' ? settingsAt - 1 : settingsAt;
+    : `<button class="${voiceCls}"${lookAttr(voiceItem)} data-action="voice" aria-label="Ouvrir ${voiceName.toLowerCase() === 'assistant' ? 'l’assistant' : voiceName}" title="${voiceName} (écrit et vocal)">${voiceGlyph}<span class="rail-voice-dot" aria-hidden="true"></span></button>`;
+  // Groupe Paramètres : du filet qui précède l’entrée Paramètres jusqu’au filet suivant ; il part dans le panneau.
+  const settingsAt = shown.findIndex(item => item.kind === 'settings');
+  let groupStart = settingsAt, groupEnd = settingsAt + 1;
+  if (settingsAt >= 0) { while (groupStart > 0 && shown[groupStart - 1].kind !== 'sep') groupStart--; if (groupStart > 0) groupStart--; while (groupEnd < shown.length && shown[groupEnd].kind !== 'sep') groupEnd++; }
+  const usePanel = wideRail && !editing;
+  const railList = usePanel && settingsAt >= 0 ? [...shown.slice(0, groupStart), ...shown.slice(groupEnd)] : shown;
+  const settingsItem = shown[settingsAt] || { kind: 'settings', id: 'settings' };
+  const kbd = key => `<kbd>${key}</kbd>`;
+  const menuItem = (attrs, glyph, text, key = '') => `<button type="button" class="rail-menu-item" role="menuitem" ${attrs}>${glyph.startsWith('<span') ? glyph : `<span>${glyph}</span>`}<span>${text}</span>${key ? kbd(key) : ''}</button>`;
+  const panelEntries = usePanel && settingsAt >= 0 ? shown.slice(groupStart, groupEnd).filter(item => item.kind !== 'sep' && item.kind !== 'settings') : [];
+  const panelEntry = item => item.kind === 'link'
+    ? `<a class="rail-menu-item" role="menuitem" href="${esc(item.href)}"${item.newTab ? ' target="_blank" rel="noopener noreferrer"' : ''}><span class="${lookClass(item)}"${lookAttr(item)}>${dockIcon(item.icon)}</span><span>${esc(item.label)}</span></a>`
+    : menuItem(`data-action="page" data-id="${esc(item.id)}"`, `<span class="${lookClass(item)}"${lookAttr(item)}>${dockIcon(item.icon || pageIcon(item.id))}</span>`, esc(dockLabel(item)));
+  const panelTools = (headless ? menuItem('data-action="edit"', icon('edit'), 'Personnaliser la page', 'E') : '')
+    + (canFullscreen ? menuItem('data-action="fullscreen"', icon('expand'), 'Plein écran', 'F') : '')
+    + menuItem('data-action="settings"', dockIcon('x:cog'), esc(settingsItem.label || 'Réglages'), ',');
+  const panel = usePanel ? `<div class="rail-menu" id="rail-menu" role="menu" aria-label="Réglages et outils" hidden>${panelEntries.map(panelEntry).join('')}${panelEntries.length ? '<hr class="rail-menu-sep">' : ''}${panelTools}</div>` : '';
+  const menuBtn = `<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn ${lookClass(settingsItem)}"${lookAttr(settingsItem)} data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu" aria-label="Réglages et outils" title="Réglages et outils">${dockIcon(settingsItem.icon || 'settings')}</button>`;
+  const railTools = usePanel ? voice + menuBtn
+    : phoneTools ? railBtn('edit', editing ? 'check' : 'edit', editing ? 'Terminer la personnalisation' : 'Personnaliser cette page', editing ? ' is-on' : '')
+    : headless && editing ? voice + railBtn('background', 'sun', 'Fond') + railBtn('library', 'plus', 'Ajouter un module') + railBtn('edit', 'check', 'Terminer la personnalisation', ' is-on')
+    : wideRail && editing ? voice : '';
+  // Les outils se posent avant le groupe Paramètres (ou en fin de rail quand il part dans le panneau) ;
+  // .rail-push les repousse en bas du rail pleine hauteur.
+  const railItems = railList.map(dockEntry);
+  const at = usePanel ? railItems.length : settingsAt < 0 ? railItems.length : settingsAt > 0 && shown[settingsAt - 1].kind === 'sep' ? settingsAt - 1 : settingsAt;
   if (wideRail || phoneTools) railItems.splice(at, 0, '<span class="rail-push" aria-hidden="true"></span>' + railTools);
-  const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${wideRail ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span></nav>`;
+  const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${wideRail ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span></nav>${panel}`;
   if (page === 'projects' && home) return `${rail()}<main class="panel native-home-panel projects-panel">${pageHTML}</main>`;
   if (page === 'tv' && home) return `${rail()}<main class="panel native-home-panel tv-panel">${pageHTML}</main>`;
   if (home) {

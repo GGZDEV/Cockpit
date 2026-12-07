@@ -126,7 +126,17 @@ function layoutList() {
 }
 function findWidget(id) { return current().find(w => w.id === id) || homeDisplay.header.find(w => w.id === id); }
 function persist() { syncAccount(); saveDisplay(); if (!write('mb.layouts.native.v1', layouts)) toast('Le navigateur ne peut pas enregistrer la disposition.'); }
-function toast(message) { const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('show'), 4200); }
+// Le toast passe dans la couche supérieure (popover) : sinon une fenêtre modale ouverte le recouvre de son fond flouté.
+function toast(message) {
+  const el = document.querySelector('#toast'); el.textContent = message;
+  clearTimeout(toast.timer); clearTimeout(toast.hideTimer);
+  if (el.showPopover) { try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch {} }
+  requestAnimationFrame(() => el.classList.add('show'));
+  toast.timer = setTimeout(() => {
+    el.classList.remove('show');
+    toast.hideTimer = setTimeout(() => { try { if (el.hidePopover && el.matches(':popover-open')) el.hidePopover(); } catch {} }, 250);
+  }, Math.min(12000, Math.max(4200, message.length * 60)));
+}
 function sourceLabel(provider) {
   if (provider === 'local') return '<span class="source-chip">Local</span>';
   if (sources.demo) return '<span class="source-chip">Démo</span>';

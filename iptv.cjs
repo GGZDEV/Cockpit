@@ -143,7 +143,15 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
     await fs.promises.chmod(file + '.tmp', 0o600); await fs.promises.rename(file + '.tmp', file);
   }
   const find = id => load().find(s => s.id === id);
-  const view = s => ({ id: s.id, name: s.name, type: s.type, host: new URL(s.type === 'xtream' ? s.server : s.url).host, epg: !!(s.epg || s.type === 'xtream') });
+  // Une liste « get.php?username=…&password=… » vient d'un serveur Xtream Codes : son API donne les groupes, logos et guide
+  // que l'export M3U simple (type=m3u) ne contient pas.
+  const asXtream = s => {
+    if (s.type === 'xtream') return s;
+    const u = httpUrl(s.url), user = u?.searchParams.get('username'), pass = u?.searchParams.get('password');
+    if (!u || !/\/get\.php$/i.test(u.pathname) || !user || !pass) return s;
+    return { ...s, type: 'xtream', server: u.origin + u.pathname.replace(/\/get\.php$/i, ''), username: user, password: pass, fromM3u: true };
+  };
+  const view = s => ({ id: s.id, name: s.name, type: asXtream(s).type, host: new URL(s.type === 'xtream' ? s.server : s.url).host, epg: !!(s.epg || asXtream(s).type === 'xtream') });
   const hostsOf = s => new Set([s.url, s.server, s.epg].map(httpUrl).filter(Boolean).map(u => u.hostname.replace(/^\[|\]$/g, '').toLowerCase()));
 
   // -- jetons signés
@@ -168,24 +176,34 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
   async function channelsOf(s, force = false) {
     const cached = lists.get(s.id);
     if (cached && !force && now() - cached.at < LIST_TTL) return cached;
-    let channels, epg = s.epg || '';
-    if (s.type === 'xtream') {
-      const x = xtreamBase(s), ua = s.userAgent || UA;
-      const [cats, streams] = await Promise.all(['get_live_categories', 'get_live_streams'].map(async a => JSON.parse(await download(x.api + '&action=' + a, { limit: MAX_PLAYLIST, userAgent: ua }))));
-      const names = new Map((Array.isArray(cats) ? cats : []).map(c => [String(c.category_id), text(c.category_name, 80)]));
-      channels = (Array.isArray(streams) ? streams : []).filter(c => c && c.stream_id != null).map(c => ({
-        name: text(c.name, 120) || 'Chaîne', group: names.get(String(c.category_id)) || 'Sans groupe', logo: text(c.stream_icon, 1000),
-        tvgId: text(c.epg_channel_id, 200), tvgName: '', num: c.num != null ? String(c.num).slice(0, 8) : '',
-        url: x.base + '/live/' + encodeURIComponent(s.username) + '/' + encodeURIComponent(s.password) + '/' + encodeURIComponent(c.stream_id) + '.m3u8',
-      }));
-      epg ||= x.base + '/xmltv.php?' + x.q;
-    } else {
+    let channels = null, epg = s.epg || '', groups = null;
+    const xs = asXtream(s);
+    if (xs.type === 'xtream') {
+      try {
+        const x = xtreamBase(xs), ua = xs.userAgent || UA;
+        const [cats, streams] = await Promise.all(['get_live_categories', 'get_live_streams'].map(async a => JSON.parse(await download(x.api + '&action=' + a, { limit: MAX_PLAYLIST, userAgent: ua }))));
+        if (!Array.isArray(streams)) throw Object.assign(new Error('Réponse Xtream invalide.'), { status: 502 });
+        const names = new Map((Array.isArray(cats) ? cats : []).map(c => [String(c.category_id), text(c.category_name, 80) || 'Sans groupe']));
+        const live = (id, ext) => x.base + '/live/' + encodeURIComponent(xs.username) + '/' + encodeURIComponent(xs.password) + '/' + encodeURIComponent(id) + ext;
+        channels = streams.filter(c => c && c.stream_id != null).map(c => ({
+          name: text(c.name, 120) || 'Chaîne', group: names.get(String(c.category_id)) || 'Sans groupe', logo: text(c.stream_icon, 1000),
+          tvgId: text(c.epg_channel_id, 200), tvgName: '', num: c.num != null ? String(c.num).slice(0, 8) : '',
+          url: live(c.stream_id, '.ts'), alt: live(c.stream_id, '.m3u8'),
+        }));
+        // Groupes dans l'ordre du fournisseur ; ceux sans chaîne sont omis.
+        const used = new Set(channels.map(c => c.group));
+        groups = [...new Set([...names.values(), 'Sans groupe'])].filter(g => used.has(g));
+        epg ||= x.base + '/xmltv.php?' + x.q;
+      } catch (e) { if (!xs.fromM3u) throw e; channels = null; } // API absente : on lit la liste M3U telle quelle
+    }
+    if (!channels) {
       const parsed = parseM3u(await download(s.url, { limit: MAX_PLAYLIST, userAgent: s.userAgent || UA }));
       channels = parsed.channels; epg ||= httpUrl(parsed.epg)?.href || '';
     }
+    groups ||= [...new Set(channels.map(c => c.group))];
     const seen = new Set();
     for (const c of channels) { let id = hash(c.url + '\n' + c.name, 16); while (seen.has(id)) id = hash(id, 16); seen.add(id); c.id = id; }
-    const entry = { at: now(), channels, byId: new Map(channels.map(c => [c.id, c])), epg };
+    const entry = { at: now(), channels, groups, byId: new Map(channels.map(c => [c.id, c])), epg };
     lists.set(s.id, entry);
     return entry;
   }
@@ -209,7 +227,7 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
   }
 
   // -- relais des flux
-  function relay(target, sourceId, allowLocal, req, res, hops = 5) {
+  function relay(target, sourceId, allowLocal, req, res, hops = 5, retries = 4) {
     let url; try { url = new URL(target); } catch { return fail(res, 502); }
     if (!['http:', 'https:'].includes(url.protocol)) return fail(res, 502);
     const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase(), local = allowLocal.has(host);
@@ -226,7 +244,14 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
     const upstream = (url.protocol === 'https:' ? https : http).request(url, { method: 'GET', lookup, agent: false, timeout: 15000, headers }, response => {
       if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
         response.resume();
-        return hops > 0 ? relay(new URL(response.headers.location, url).href, sourceId, allowLocal, req, res, hops - 1) : fail(res, 502);
+        return hops > 0 ? relay(new URL(response.headers.location, url).href, sourceId, allowLocal, req, res, hops - 1, retries) : fail(res, 502);
+      }
+      // Fournisseur limité à une connexion : la chaîne précédente peut encore être comptée quelques instants après un zapping.
+      if ([429, 456, 458, 503, 509].includes(response.statusCode) && retries > 0) {
+        response.resume();
+        const timer = setTimeout(() => { if (!res.destroyed && !res.writableEnded) relay(target, sourceId, allowLocal, req, res, hops, retries - 1); }, 1000);
+        res.once('close', () => clearTimeout(timer));
+        return;
       }
       if (![200, 206].includes(response.statusCode)) { response.resume(); return fail(res, 502); }
       const type = String(response.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
@@ -326,8 +351,7 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
       if (req.method !== 'GET') return json(res, 405, { error: 'Opération indisponible.' });
       const list = await channelsOf(s);
       if (m[2] === 'channels') {
-        const groups = [...new Set(list.channels.map(c => c.group))];
-        return json(res, 200, { epg: !!list.epg, groups, channels: list.channels.map(c => ({ id: c.id, name: c.name, group: c.group, num: c.num, logo: logo(s.id, c.logo) })) });
+        return json(res, 200, { epg: !!list.epg, groups: list.groups, channels: list.channels.map(c => ({ id: c.id, name: c.name, group: c.group, num: c.num, logo: logo(s.id, c.logo) })) });
       }
       if (m[2] === 'epg') {
         if (!list.epg) return json(res, 200, { programmes: {} });
@@ -340,7 +364,7 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
       if (!c) return json(res, 404, { error: 'Chaîne introuvable.' });
       const ext = (new URL(c.url).pathname.match(/\.(\w+)$/) || [])[1]?.toLowerCase();
       const kind = ext === 'm3u8' || ext === 'm3u' ? 'hls' : ['mp4', 'mkv', 'webm', 'avi', 'mov', 'mp3', 'aac'].includes(ext) ? 'file' : 'ts';
-      return json(res, 200, { url: sign(s.id, c.url), kind });
+      return json(res, 200, { url: sign(s.id, c.url), kind, ...(c.alt ? { alt: sign(s.id, c.alt), altKind: 'hls' } : {}) });
     } catch (e) {
       if (res.headersSent) return res.end();
       return json(res, e.status === 413 || e.status === 400 ? e.status : 502, { error: e.status === 400 || e.status === 413 ? e.message : 'La source TV ne répond pas.' });

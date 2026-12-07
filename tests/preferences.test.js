@@ -31,7 +31,7 @@ test('the phone is its own screen: tablet look, separate tabs, chosen by default
   const {api}=preferences();
   assert.deepEqual(Array.from(api.screenOrder),['desktop','tablet','phone','compact']);
   assert.equal(api.usesGrid('phone'),true);
-  assert.deepEqual(Array.from(api.visibleTabs('phone')),['overview','agents','projects','home','news','system']);
+  assert.deepEqual(Array.from(api.visibleTabs('phone')),['overview','agents','projects','home','news','tv','system']);
   assert.equal(api.setTabs('phone',['home','overview']),true);
   assert.deepEqual(Array.from(api.visibleTabs('phone')),['overview','home']);
   assert.ok(api.visibleTabs('tablet').includes('news'),'masquer un onglet sur le téléphone ne touche pas la tablette');

@@ -1,14 +1,18 @@
 # TV en direct et application Windows (CO-72)
 
-## TV en direct — `/iptv.html`
+## TV — page de Cockpit
 
-Lecteur de chaînes façon « guide TV » intégré à Cockpit : groupes, liste des chaînes avec programme en cours,
-lecteur avec bandeau d'information, guide des programmes (en cours et à suivre), favoris, récents, recherche,
-zapping au clavier, plein écran et image dans l'image. Lien « TV en direct » 📺 proposé une fois dans le dock (mode serveur).
+Page « TV » du dock (et onglet TV en profil Bureau) : barre latérale des chaînes (recherche, groupe, liste avec logo,
+numéro et programme en cours), vidéo au centre avec bandeau d'information, programme en cours et à suivre en dessous.
+Favoris, récents, reprise de la dernière chaîne, zapping, plein écran, image dans l'image. `public/tv.js` + `public/tv.css` ;
+le conteneur `#tv-root` porte `data-morph-keep` pour que les rafraîchissements de Cockpit ne recréent jamais la vidéo.
+L'ancienne adresse `/iptv.html` ouvre cette page.
 
-**Sources** (bouton ⚙ de la page) :
+**Sources** (bouton réglages de la barre latérale) :
 - liste **M3U/M3U8** (adresse), avec guide XMLTV éventuel (`url-tvg` de la liste ou adresse saisie, `.xml` ou `.xml.gz`) ;
-- compte **Xtream Codes** (serveur, identifiant, mot de passe) : chaînes en direct et guide `xmltv.php`.
+- compte **Xtream Codes** (serveur, identifiant, mot de passe). Une liste `…/get.php?username=…&password=…` est reconnue
+  comme Xtream : chaînes en direct, catégories, logos et guide viennent de l'API `player_api.php` (l'export M3U simple n'a
+  ni groupes ni films/séries séparés). Si l'API ne répond pas, la liste M3U est lue telle quelle.
 
 **Fonctionnement** (`iptv.cjs`, routes `/api/iptv/*`) :
 - Les sources sont enregistrées dans le dossier d'état (`$COCKPIT_STATE_DIR/iptv.json`, droits 0600). Les adresses
@@ -18,9 +22,11 @@ zapping au clavier, plein écran et image dans l'image. Lien « TV en direct » 
   Cela évite le blocage du contenu HTTP dans une page HTTPS et les refus CORS.
 - Les adresses du réseau local ne sont relayées que pour l'hôte configuré dans la source (ex. un Tvheadend local).
 - Le contenu relayé qui n'est pas un média est servi en `application/octet-stream` avec `CSP: sandbox`.
-- Lecture : HLS par `public/vendor/hls.min.js` (hls.js 1.7.4), MPEG-TS par `public/vendor/mpegts.min.js`
-  (mpegts.js 1.8.2), fichiers par le lecteur natif. Les deux bibliothèques (Apache-2.0) sont chargées à la demande.
-  Si une adresse sans extension échoue dans un format, l'autre est tenté une fois.
+- Lecture : MPEG-TS par `public/vendor/mpegts.min.js` (mpegts.js 1.8.2), HLS par `public/vendor/hls.min.js` (hls.js 1.7.4),
+  fichiers par le lecteur natif ; bibliothèques Apache-2.0 chargées à la demande. Xtream : flux `.ts`, puis `.m3u8` si échec,
+  puis l'autre lecteur. L'adresse passée à mpegts.js est absolue (il lit depuis un worker).
+- Fournisseurs limités à une connexion : pendant un zapping, la chaîne précédente reste comptée quelques instants ; le relais
+  réessaie alors (jusqu'à 4 fois, 1 s d'écart) sur une réponse 429/456/458/503/509.
 
 **Clavier** : ↑/↓ dans la liste puis Entrée ; sur le lecteur ou en plein écran ↑/↓ (ou Page/Chaîne ±) pour zapper ;
 chiffres pour aller à un numéro ; `F` plein écran ; `M` muet ; `I` bandeau d'information.

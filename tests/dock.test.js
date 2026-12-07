@@ -15,7 +15,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 test('the default dock lists the pages, plus the server links only in server mode', () => {
   const api = dock();
   assert.deepEqual(plain(api.defaultDock(pages)).map(i => i.id), [...pages, 'sep-settings', 'settings']);
-  assert.deepEqual(plain(api.defaultDock(pages, true)).map(i => i.id), [...pages, 'godseye', 'worldmonitor', 'radio', 'excalidraw', 'tv', 'sep-settings', 'settings']);
+  assert.deepEqual(plain(api.defaultDock(pages, true)).map(i => i.id), [...pages, 'godseye', 'worldmonitor', 'radio', 'excalidraw', 'sep-settings', 'settings']);
   assert.deepEqual(plain(api.sanitizeDock(null, pages, true)), plain(api.defaultDock(pages, true)));
 });
 
@@ -91,8 +91,8 @@ test('a new built-in link is offered once to saved docks and stays removed after
   const saved = api.sanitizeDock([{ kind: 'page', id: 'home' }, { kind: 'link', id: 'radio', ...api.builtinLinks.radio }], pages, true);
   const first = plain(api.offerNewLinks(saved, null, true));
   assert.equal(first.changed, true);
-  assert.deepEqual(first.dock.map(i => i.id).slice(-4), ['excalidraw', 'tv', 'sep-settings', 'settings']);
-  assert.equal(first.dock.findIndex(i => i.id === 'tv') + 1, first.dock.findIndex(i => i.id === 'sep-settings'));
+  assert.deepEqual(first.dock.map(i => i.id).slice(-3), ['excalidraw', 'sep-settings', 'settings']);
+  assert.equal(first.dock.findIndex(i => i.id === 'excalidraw') + 1, first.dock.findIndex(i => i.id === 'sep-settings'));
   assert.ok(first.offered.includes('excalidraw'));
   const removed = first.dock.filter(i => i.id !== 'excalidraw');
   assert.equal(plain(api.offerNewLinks(removed, first.offered, true)).changed, false);

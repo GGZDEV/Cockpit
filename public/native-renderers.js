@@ -6,7 +6,7 @@ import { roomModel, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { esc, icon, num, safeUrl, spark } from './core.js';
 import { clockModuleHTML } from './home-display.js';
 
-const labels = { clock: 'Heure', 'ha-todos':'Courses', 'feedme-weather':'Météo par ville', temperature:'Température', 'ha-media':'Spotify / musique', system: 'Système', quotas: 'Quotas IA', spotify: 'Spotify', radio: 'Radio', rss: 'Flux RSS', weather: 'Météo', rooms: 'Pièces', todos: 'Courses', notes: 'Notes', calendar: 'Agenda', agents: 'Agents', lights: 'Éclairage', climate: 'Thermostat', energy: 'Énergie', scenes: 'Scènes', sensors: 'Capteurs', server: 'Serveur Proxmox', updates: 'Mises à jour', boards: 'Boards', transit: 'Départs RER', cameras: 'Caméra', devices: 'Appareils', automations: 'Automatisations', guests: 'VM et conteneurs' };
+const labels = { clock: 'Heure', 'ha-todos':'Courses', 'feedme-weather':'Météo par ville', temperature:'Température', 'ha-media':'Spotify / musique', system: 'Système', quotas: 'Quotas IA', spotify: 'Spotify', radio: 'Radio', rss: 'Flux RSS', weather: 'Météo', rooms: 'Pièces', todos: 'Courses', todo: 'To-do', notes: 'Notes', calendar: 'Agenda', agents: 'Agents', lights: 'Éclairage', climate: 'Thermostat', energy: 'Énergie', scenes: 'Scènes', sensors: 'Capteurs', server: 'Serveur Proxmox', updates: 'Mises à jour', boards: 'Boards', transit: 'Départs RER', cameras: 'Caméra', devices: 'Appareils', automations: 'Automatisations', guests: 'VM et conteneurs' };
 export const nativeTitle = type => labels[type] || type;
 const name = st => st.attributes.friendly_name || st.entity_id;
 const duration = ms => `${Math.floor((ms || 0) / 60000)}:${String(Math.floor((ms || 0) / 1000) % 60).padStart(2, '0')}`;

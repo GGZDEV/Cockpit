@@ -30,8 +30,6 @@
 .pj-chip span{font-size:12px;opacity:.75}
 .pj-chip .icon{width:15px;height:15px}
 .pj-chip[aria-pressed="true"]{background:var(--surface-3,#232323);color:var(--pj-text);border-color:var(--pj-line)}
-.pj-attn{color:#ffb86b;border-color:rgba(255,184,107,.35)}
-.pj-attn[aria-pressed="true"]{background:rgba(255,184,107,.14);color:#ffcf9a}
 .pj-banner{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1px solid var(--pj-line);font-size:13px}
 .pj-banner.is-bad{border-color:rgba(255,90,95,.45);background:rgba(255,90,95,.08)}
 .pj-banner span{flex:1}
@@ -508,7 +506,7 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 
 /* CO-78 : quota Claude en entête (heures de Paris) et lancements programmés */
 .pj-usage{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 10px;border:1px solid var(--pj-soft);border-radius:10px;background:var(--pj-chip);font-size:12px;color:var(--pj-muted)}
-.pj-head .pj-usage{margin-top:10px;max-width:560px}
+.pj-filters>.pj-usage{margin-left:auto;flex:0 1 520px;padding:6px 10px}
 .pj-usage-name{font-weight:700;color:var(--pj-text);white-space:nowrap}
 .pj-usage-top{display:flex;align-items:center;gap:4px}
 .pj-usage .icon-button{width:26px;height:26px;min-height:0}

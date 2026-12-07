@@ -250,7 +250,6 @@ body[data-theme="instrument"] .pj-chip i{width:7px;height:7px}
 body[data-theme="instrument"] .pj-chip-menu{position:relative;gap:8px;cursor:pointer}
 body[data-theme="instrument"] .pj-chip-menu .icon{width:12px;height:12px;transform:rotate(90deg)}
 body[data-theme="instrument"] .pj-chip-menu select{position:absolute;inset:0;opacity:0;cursor:pointer}
-body[data-theme="instrument"] .pj-filters .pj-attn{margin-left:auto;border-color:rgba(245,165,36,.55);color:var(--warn);background:transparent}
 
 /* Contexte du projet : identité à gauche, panneau Déploiement à droite séparé par un filet. */
 body[data-theme="instrument"] .pj-context{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0;border-radius:8px;background:var(--card);border:1px solid var(--border);align-items:stretch}

@@ -18,7 +18,8 @@ const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const DEFAULT_BASH = ['*'];
 // Ancienne liste par défaut (préfixes git/npm/node seulement) : un projet qui l'a encore enregistrée passe au nouveau défaut.
 const LEGACY_BASH = ['git status', 'git diff', 'git log', 'git show', 'git add', 'git commit', 'git rev-parse', 'git branch', 'git ls-files', 'npm test', 'npm run test', 'npm run lint', 'npm run build', 'node --test', 'node --check'];
-const DEFAULTS = Object.freeze({ model: DEFAULT_MODEL, effort: '', maxBudgetUsd: 5, taskBudgetUsd: 20, timeoutMin: 30, maxRuns: 10, web: false, allowedBash: DEFAULT_BASH,
+const LEGACY_TIMEOUT_MIN = 30;
+const DEFAULTS = Object.freeze({ model: DEFAULT_MODEL, effort: '', maxBudgetUsd: 5, taskBudgetUsd: 20, timeoutMin: 0, maxRuns: 10, web: false, allowedBash: DEFAULT_BASH,
   fallback: '', codexModel: '', codexEffort: '' });
 const MARKER = /^\s*\**\s*STATUT\s*:\s*(TERMIN[ÉE]E?|BLOQU[ÉE]E?|[ÉE]CHEC)\s*\**\s*$/gim;
 
@@ -35,7 +36,8 @@ function directSettings(input = {}, previous = {}) {
   return {
     model: modelName(v.model) || DEFAULT_MODEL, effort: EFFORTS.includes(v.effort) ? v.effort : '', web: v.web === true,
     maxBudgetUsd: num(v.maxBudgetUsd, 0.1, 100, DEFAULTS.maxBudgetUsd), taskBudgetUsd: num(v.taskBudgetUsd, 0.1, 500, DEFAULTS.taskBudgetUsd),
-    timeoutMin: Math.round(num(v.timeoutMin, 1, 180, DEFAULTS.timeoutMin)), maxRuns: Math.round(num(v.maxRuns, 1, 30, DEFAULTS.maxRuns)),
+    // 0 = sans limite de durée (défaut). L'ancien défaut de 30 min, encore enregistré par d'anciens projets, passe à « sans limite ».
+    timeoutMin: (m => m === LEGACY_TIMEOUT_MIN ? 0 : m)(Math.round(num(v.timeoutMin, 0, 1440, DEFAULTS.timeoutMin))), maxRuns: Math.round(num(v.maxRuns, 1, 30, DEFAULTS.maxRuns)),
     allowedBash: (b => b.length && b.join('\n') !== LEGACY_BASH.join('\n') ? b : DEFAULT_BASH)(lines(v.allowedBash, 40, 200)),
     fallback: ENGINES.includes(v.fallback) ? v.fallback : '',
     codexModel: modelName(v.codexModel), codexEffort: CODEX_EFFORTS.includes(v.codexEffort) ? v.codexEffort : '',
@@ -191,7 +193,7 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
       let child, timer, stderr = '', buffer = '', timedOut = false, settled = false;
       const pending = new Map();
       let remaining = timeoutMs, armedAt = Date.now();
-      const arm = () => { armedAt = Date.now(); timer = setTimeout(() => { timedOut = true; stop(child); }, remaining); };
+      const arm = () => { armedAt = Date.now(); if (timeoutMs > 0) timer = setTimeout(() => { timedOut = true; stop(child); }, remaining); };
       const pause = () => { clearTimeout(timer); remaining = Math.max(1, remaining - (Date.now() - armedAt)); };
       const write = value => child.stdin.write(JSON.stringify(value) + '\n');
       const done = value => { if (settled) return; settled = true; clearTimeout(timer); active.delete(runId); resolve({ collector, stderr: redact(stderr.slice(-4000)), timedOut, durationMs: Date.now() - started, ...value }); };

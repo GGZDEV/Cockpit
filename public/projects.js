@@ -739,13 +739,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const state = !last ? (task.deployment ? 'Déployée pour essai' : task.deployError ? 'Déploiement échoué' : 'Envoyée, déploiement en attente')
       : behind ? 'Modifiée depuis le dernier déploiement' : last.status === 'deployed' ? 'Déployée pour essai' : last.status === 'failed' ? 'Déploiement échoué' : projectOf(task) && deployActive(projectOf(task)) ? 'Déploiement en cours…' : 'Envoyée, déploiement en attente';
     const note = live ? `<span class="pj-help${behind ? ' is-warn' : ''}" title="${esc(task.published.branch + ' · ' + task.published.commit.slice(0, 7))}">${state}</span>` : task.rolledBack ? '<span class="pj-help">Travail retiré de la production</span>' : '';
-    return `${note}<button class="${live ? plain : main}" data-pj="deploy-task" data-id="${id}" ${off} title="${esc(canClose(task) ? 'Fusionner la branche, l’envoyer sur GitHub et déployer, sans clore la tâche' : title)}">${G.launch} ${live ? 'Redéployer' : 'Déployer'}</button>
+    return `${note}<button class="button pj-ship" data-pj="deploy-task" data-id="${id}" ${off} title="${esc(canClose(task) ? 'Fusionner la branche, l’envoyer sur GitHub et déployer, sans clore la tâche' : title)}">${G.launch} ${live ? 'Redéployer' : 'Déployer'}</button>
       <button class="${live ? main : plain}" data-pj="close-task" data-publish="0" data-id="${id}" ${off} title="${esc(canClose(task) ? title + (live ? ' : la version déployée est conservée' : ', sans fusionner ni déployer sa branche') : title)}">${icon('check')} Clore</button>${rollbackButton(task)}`;
   }
   // « Annuler » : seulement pour une tâche dont le travail a été envoyé sur la branche de production.
   function rollbackButton(task) {
     if (!task.published?.commit || !task.direct?.branch) return '';
-    return `<button class="button pj-danger" data-pj="rollback-task" data-id="${esc(task.id)}" ${openRun(task) ? 'disabled' : ''} title="Retirer de la production tout ce que cette tâche a apporté et la remettre « À faire » au statut Annulé">Annuler</button>`;
+    return `<button class="button pj-undo" data-pj="rollback-task" data-id="${esc(task.id)}" ${openRun(task) ? 'disabled' : ''} title="Retirer de la production tout ce que cette tâche a apporté et la remettre « À faire » au statut Annulé">Annuler</button>`;
   }
   async function openPanel(taskId) {
     const task = st.tasks.find(t => t.id === taskId); if (!task) return;

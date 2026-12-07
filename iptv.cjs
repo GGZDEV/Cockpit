@@ -56,6 +56,51 @@ function parseM3u(body) {
   return { channels, epg };
 }
 
+// ---- Correspondance chaîne → guide ------------------------------------------------------------------------
+// Les fournisseurs relient parfois une variante d'une chaîne au guide d'une autre (ex. « FR:Canal+Foot.SD » → Studio_Comedy.fr)
+// ou ne relient pas les variantes 4K. Les variantes d'une même chaîne (SD, HD, FHD, QHD, 4K…) prennent alors l'identifiant de
+// guide qui ressemble le plus à leur nom, s'il est nettement meilleur que le leur.
+const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\+/g, 'plus').replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+function baseName(name) {
+  const n = String(name || '').replace(/^\s*[A-Z]{2,3}\s*[:|]\s*/, '')
+    .replace(/[\s._-]*\b(?:fhd|qhd|qsd|uhd|hd|sd|lq|hq|4k|8k|hevc|h26[45]|\d{3,4}p|backup|multi|vip|raw|50fps|60fps)\b/gi, ' ');
+  return norm(n);
+}
+const guideName = id => norm(String(id || '').replace(/\.[a-z]{2,3}$/i, ''));
+function similarity(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  let best = 0;
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (a[i + k] && a[i + k] === b[j + k]) k++; if (k > best) best = k; }
+  return best / Math.max(a.length, b.length);
+}
+const digits = v => (String(v).match(/\d+/g) || []).join(',');
+const country = name => (String(name || '').match(/^\s*([A-Z]{2,3})\s*[:|]/) || [])[1]?.toLowerCase() || '';
+const guideCountry = id => (String(id || '').match(/\.([a-z]{2,3})$/i) || [])[1]?.toLowerCase() || '';
+// Note de ressemblance entre une chaîne et un identifiant de guide : 0 si les numéros ou le pays diffèrent.
+function guideScore(c, base, id) {
+  const g = guideName(id);
+  if (!g || digits(base) !== digits(g)) return 0;
+  const cc = country(c.name), gc = guideCountry(id);
+  if (cc && gc && cc !== gc && !(cc === 'uk' && gc === 'gb')) return 0;
+  return similarity(base, g);
+}
+function repairGuideIds(channels) {
+  const groups = new Map();
+  for (const c of channels) { const b = baseName(c.name); if (b) (groups.get(b) || groups.set(b, []).get(b)).push(c); }
+  for (const [base, list] of groups) {
+    const ids = [...new Set(list.map(c => c.tvgId).filter(Boolean))];
+    for (const c of list) {
+      if (guideScore(c, base, c.tvgId) >= 0.5) continue;
+      let best = '', bestScore = 0.6;
+      for (const id of ids) { const sc = guideScore(c, base, id); if (sc > bestScore) { best = id; bestScore = sc; } }
+      // Identifiant d'une tout autre chaîne (ex. Studio_Comedy.fr sur Canal+ Foot) : mieux vaut aucun programme qu'un faux.
+      if (best) c.tvgId = best; else if (c.tvgId && similarity(base, guideName(c.tvgId)) < 0.3) { c.tvgName = c.tvgName || c.name; c.tvgId = ''; }
+    }
+  }
+  return channels;
+}
+
 // ---- Analyse XMLTV (en flux, fenêtre de temps limitée) --------------------------------------------------------
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const decode = s => String(s).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENTITIES[e] ?? m);
@@ -201,6 +246,7 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
       channels = parsed.channels; epg ||= httpUrl(parsed.epg)?.href || '';
     }
     groups ||= [...new Set(channels.map(c => c.group))];
+    repairGuideIds(channels);
     const seen = new Set();
     for (const c of channels) { let id = hash(c.url + '\n' + c.name, 16); while (seen.has(id)) id = hash(id, 16); seen.add(id); c.id = id; }
     const entry = { at: now(), channels, groups, byId: new Map(channels.map(c => [c.id, c])), epg };
@@ -211,7 +257,7 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
     const cached = guides.get(s.id);
     if (cached && now() - cached.at < EPG_TTL) return cached.data;
     if (cached?.pending) return cached.pending;
-    const from = now() - 3 * 3600 * 1000, to = now() + 36 * 3600 * 1000;
+    const from = now() - 26 * 3600 * 1000, to = now() + 50 * 3600 * 1000; // hier, aujourd'hui, demain
     const pending = (async () => {
       const parser = createXmltvParser({ from, to });
       await download(list.epg, { limit: MAX_EPG, userAgent: s.userAgent || UA, timeout: 180000, onChunk: c => parser.write(c) });
@@ -220,10 +266,36 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
     guides.set(s.id, { at: 0, pending });
     try { return await pending; } catch (e) { guides.delete(s.id); throw e; }
   }
-  function guideFor(data, c) {
-    const id = data.programmes.has(c.tvgId) ? c.tvgId : data.names.get((c.tvgName || c.name).toLowerCase());
-    const t = now();
-    return (data.programmes.get(id) || []).filter(p => p.stop > t).slice(0, 8);
+  // Identifiant de guide d'une chaîne : le sien (casse ignorée), sinon un nom affiché ou un identifiant du guide qui lui
+  // ressemble vraiment (mêmes numéro et pays) ; jamais celui d'une autre chaîne.
+  const resolved = new WeakMap();
+  function guideIdFor(data, c) {
+    let cache = resolved.get(data);
+    if (!cache) {
+      cache = new Map(); resolved.set(data, cache);
+      data.index = new Map([...data.programmes.keys()].map(id => [norm(id), id]));
+    }
+    if (cache.has(c.id)) return cache.get(c.id);
+    const base = baseName(c.name);
+    let id = data.programmes.has(c.tvgId) ? c.tvgId : data.index.get(norm(c.tvgId)) || '';
+    if (!id) {
+      const named = data.names.get((c.tvgName || c.name).toLowerCase());
+      if (named && guideScore(c, base, named) >= 0.5) id = data.programmes.has(named) ? named : data.index.get(norm(named)) || '';
+    }
+    if (!id) {
+      let best = 0;
+      const head = base.slice(0, 3);
+      for (const key of data.programmes.keys()) { if (!head || guideName(key).slice(0, 3) !== head) continue; const sc = guideScore(c, base, key); if (sc >= 0.8 && sc > best) { best = sc; id = key; } }
+    }
+    cache.set(c.id, id);
+    return id;
+  }
+  function guideFor(data, c, full = false) {
+    const id = guideIdFor(data, c);
+    const list = data.programmes.get(id) || [], t = now();
+    // Doublons qui se chevauchent (même titre, débuts proches) : le premier suffit.
+    const clean = list.filter((p, i) => !(i && p.title === list[i - 1].title && p.start < list[i - 1].stop));
+    return full ? clean : clean.filter(p => p.stop > t).slice(0, 8);
   }
 
   // -- relais des flux
@@ -355,9 +427,10 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
       }
       if (m[2] === 'epg') {
         if (!list.epg) return json(res, 200, { programmes: {} });
-        const ids = String(url.searchParams.get('ids') || '').split(',').filter(id => CHANNEL_ID.test(id)).slice(0, 300);
+        const full = url.searchParams.get('full') === '1';
+        const ids = String(url.searchParams.get('ids') || '').split(',').filter(id => CHANNEL_ID.test(id)).slice(0, full ? 3 : 300);
         const data = await guideOf(s, list), programmes = {};
-        for (const id of ids) { const c = list.byId.get(id); if (c) { const p = guideFor(data, c); if (p.length) programmes[id] = p; } }
+        for (const id of ids) { const c = list.byId.get(id); if (c) { const p = guideFor(data, c, full); if (p.length) programmes[id] = p; } }
         return json(res, 200, { programmes });
       }
       const c = CHANNEL_ID.test(m[3]) && list.byId.get(m[3]);
@@ -378,4 +451,4 @@ function fail(res, status) {
   res.end(status === 403 ? 'Flux refusé.' : 'Flux indisponible.');
 }
 
-module.exports = { handles, createIptv, parseM3u, createXmltvParser, xmltvTime, PREFIX };
+module.exports = { handles, createIptv, repairGuideIds, baseName, parseM3u, createXmltvParser, xmltvTime, PREFIX };

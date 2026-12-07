@@ -18,6 +18,7 @@ const codex = require('./codex-direct.cjs');
 const harness = require('./direct-harness.cjs');
 const taskEnvironment = require('./task-env.cjs');
 const claudemd = require('./project-claudemd.cjs');
+const projectDocs = require('./project-docs.cjs');
 const deploy = require('./project-deploy.cjs');
 const bootstrap = require('./project-bootstrap.cjs');
 const { createDeployerClient, DeployerError, HTTP: DEPLOY_HTTP } = require('./deployer-client.cjs');
@@ -233,6 +234,21 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       { id: id(), projectId: project.id, code: project.key + '-' + project.seq, createdAt: now(), runs: [], order: Date.now() });
     store.tasks.push(task); save(); return task;
   }
+  // CO-76 · « Documenter sur GitHub » : prépare la tâche de documentation du projet (une seule ouverte à la fois). Le lancement, la
+  // validation et la publication restent ceux d'une tâche ordinaire : « Clore » fusionne et pousse sur GitHub, Deployer suit ses réglages.
+  async function requestDocs(pid) {
+    const project = findProject(pid);
+    if (!githubRepo(project.context?.repository)) throw new HttpError(400, 'Ce projet n’a pas de dépôt GitHub à documenter.');
+    if (project.workspace?.status !== 'ready') throw new HttpError(409, 'La copie locale du dépôt n’est pas prête : réessayez après le clonage.');
+    const open = store.tasks.find(t => t.id === project.docs?.taskId && t.status !== 'done');
+    if (open) return { task: open, created: false };
+    const previous = project.docs || {};
+    const head = workspaces.git ? await workspaces.git(['-C', project.workspace.path, 'rev-parse', 'HEAD']).then(out => String(out).trim(), () => '') : '';
+    const task = createTask({ projectId: project.id, agent: project.agent || null, ...projectDocs.docsTask(project, previous.last || {}) });
+    project.docs = { taskId: task.id, code: task.code, requestedAt: now(), ...(previous.last ? { last: previous.last } : {}), ...(/^[0-9a-f]{7,40}$/i.test(head) ? { base: head } : {}) };
+    project.updatedAt = now(); save();
+    return { task, created: true };
+  }
   // Un changement de colonne reste un geste manuel : il ne lance, n'arrête et ne modifie aucune exécution.
   function updateTask(tid, body) {
     const task = findTask(tid);
@@ -270,6 +286,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     // Ordre des colonnes : … À valider → Déployé (pour essai) → Terminé. Clore est la dernière étape.
     Object.assign(task, { status: 'done', acceptedAt: now(), question: '', updatedAt: now() });
     if (published) { task.published = published; if (published.recipeError) task.deployError = published.recipeError; else delete task.deployError; delete task.deployCheck; }
+    // Documentation close : son commit devient le point de départ de la prochaine mise à jour (« depuis le commit … »).
+    const docsOf = store.projects.find(p => p.id === task.projectId && p.docs?.taskId === task.id);
+    if (docsOf) { const commit = published?.commit || docsOf.docs.base || ''; docsOf.docs = { last: { at: now(), ...(commit ? { commit } : {}), code: task.code } }; docsOf.updatedAt = now(); }
     save(); return task;
   }
   // File d'attente par copie locale : plusieurs tâches closes coup sur coup sont publiées l'une après l'autre,
@@ -1613,6 +1632,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         case 'PATCH projects/:id': return json(res, 200, updateProject(a, body));
         case 'POST projects/:id/clone': return json(res, 200, retryWorkspace(findProject(a)));
         case 'POST projects/:id/claude-md': return json(res, 200, await regenerateClaudeMd(a));
+        case 'POST projects/:id/docs': return json(res, 200, await requestDocs(a));
         case 'POST tasks/:id/respond': return json(res, 200, respondInteraction(a, body));
         case 'POST tasks/:id/stop': return json(res, 200, stop(a));
         case 'POST projects/:id/agent-request': return json(res, 202, await requestAgent(a));
@@ -1636,7 +1656,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     : /^\/api\/projects\/projects\/[\w-]+\/deploy$/.test(pathname) ? ['GET', 'POST'].includes(method)
     : /^\/api\/projects\/(projects|tasks)$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/projects\/[\w-]+$/.test(pathname) ? method === 'PATCH'
-    : /^\/api\/projects\/projects\/[\w-]+\/(clone|agent-request|claude-md|bootstrap|deploy-register|deploy-public)$/.test(pathname) ? method === 'POST'
+    : /^\/api\/projects\/projects\/[\w-]+\/(clone|agent-request|claude-md|docs|bootstrap|deploy-register|deploy-public)$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments\/[\w-]+$/.test(pathname) ? ['GET', 'DELETE'].includes(method)
     : /^\/api\/projects\/tasks\/[\w-]+$/.test(pathname) ? ['PATCH', 'DELETE'].includes(method)

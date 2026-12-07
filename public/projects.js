@@ -338,7 +338,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const p = visible.find(x => x.id === st.project) || visible[0], engine = ENGINE[p.engine || 'claude'], caps = st.capabilities.engines || {};
     const drafts = st.tasks.filter(t => t.projectId === p.id && t.status === 'todo' && !t.runs?.length).slice(0, 4);
     return `<header class="pj-chat-head">${menuButton}<div class="pj-crumbs"><span>${esc(p.name)}</span><span class="pj-status s-${p.status}" title="Statut du projet">${PROJECT_STATUS[p.status] || PROJECT_STATUS.prep}</span><span aria-hidden="true">/</span><b>Nouvelle tâche</b><span class="pj-pill is-draft"><i></i>Brouillon</span></div>
-        <button class="button pj-edit-project" data-pj="edit-project" data-id="${esc(p.id)}" title="Projet et contexte">${icon('edit')} <span>Projet et contexte</span></button></header>
+        <span class="pj-head-actions">${docsButton(p, 'button pj-edit-project')}<button class="button pj-edit-project" data-pj="edit-project" data-id="${esc(p.id)}" title="Projet et contexte">${icon('edit')} <span>Projet et contexte</span></button></span></header>
       <div class="pj-chat-scroll"><div class="pj-new">
         <div class="pj-new-hero"><span class="pj-new-mark" aria-hidden="true">${G.prompt}</span><h1>Que doit faire ${esc(engine)} sur ${esc(p.name)} ?</h1>
           <p>Écrivez la tâche comme un message. Elle reste en brouillon tant que vous n’avez pas cliqué sur « Lancer ».</p></div>
@@ -462,13 +462,17 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     return `<p class="pj-repo">${r?.status === 'failed' ? `<span class="pj-ws s-failed">Agent non créé</span><span class="pj-help is-bad">${esc(r.error || '')}</span>` : '<span class="pj-help">Aucun agent dédié.</span>'}
       <button class="button" type="button" data-pj="request-agent" data-id="${esc(p.id)}">${icon('plus')} ${r?.status === 'failed' ? 'Redemander l’agent' : 'Créer l’agent OpenClaw'}</button></p>`;
   }
+  // CO-76 · « Documenter sur GitHub » : visible dès que la copie locale d'un dépôt GitHub est prête.
+  const canDocument = p => isGithub(p.context?.repository || '') && p.workspace?.status === 'ready';
+  const docsButton = (p, cls = 'button') => canDocument(p) ? `<button class="${cls}" type="button" data-pj="docs-github" data-id="${esc(p.id)}" title="Rédiger ou mettre à jour README, doc technique et captures, puis les publier sur GitHub à la clôture de la tâche">${icon('book')} <span>${st.tasks.some(t => t.id === p.docs?.taskId && t.status !== 'done') ? 'Documentation en cours' : 'Documenter sur GitHub'}</span></button>` : '';
   function workspaceHTML(p) {
     const repo = p.context?.repository, w = p.workspace;
     if (!repo) return '';
     const link = isGithub(repo) ? `<a href="${esc(safeUrl(repo))}" target="_blank" rel="noopener noreferrer">${icon('link')} ${esc(repo.replace('https://github.com/', ''))}</a>` : esc(repo);
     const state = w ? `<span class="pj-ws s-${esc(w.status)}">${WORKSPACE[w.status] || ''}</span>${w.status === 'ready' ? `<code>${esc(w.path)}</code>` : ''}${w.status === 'failed' ? `<span class="pj-help is-bad">${esc(w.error || '')}</span><button class="button" data-pj="retry-clone" data-id="${esc(p.id)}">${icon('refresh')} Réessayer</button>` : ''}` : '';
     const md = p.claudeMd, mdLine = md ? `<span class="pj-ws s-ready">CLAUDE.md ${md.status === 'generated' ? 'généré par Cockpit' : 'déjà présent, laissé tel quel'} · ${md.chars} car.</span>${md.status === 'generated' ? `<button class="button" type="button" data-pj="regen-claude-md" data-id="${esc(p.id)}">${icon('refresh')} Régénérer</button>` : ''}` : '';
-    return `<div class="pj-repo">${link}${state}</div>${mdLine ? `<div class="pj-repo">${mdLine}</div>` : ''}`;
+    const last = p.docs?.last, docsLine = canDocument(p) ? `<div class="pj-repo"><span class="pj-help">${last ? 'Documentation mise à jour le ' + esc(fmtTime(last.at)) + (last.code ? ' (' + esc(last.code) + ')' : '') : 'Aucune documentation générée par Cockpit.'}</span>${docsButton(p)}</div>` : '';
+    return `<div class="pj-repo">${link}${state}</div>${mdLine ? `<div class="pj-repo">${mdLine}</div>` : ''}${docsLine}`;
   }
   // ----- Déploiement et création d'un projet neuf ---------------------------------------------
   const deployOf = p => ({ url: '', auto: false, branch: 'main', type: '', config: {}, buildCmd: '', testCmd: '', publicDomain: '', publicUpstream: '', ...(p.deployment || {}) });
@@ -964,6 +968,16 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         }
         case 'reopen': await move(idv, 'todo'); break;
         case 'stop-run': { el.disabled = true; upsert(await api('tasks/' + idv + '/stop', 'POST', {})); toast('Arrêt demandé : la session et le dossier de travail sont conservés.'); updatePanel(); break; }
+        case 'docs-github': {
+          el.disabled = true;
+          const { task, created } = await api('projects/' + idv + '/docs', 'POST', {}); upsert(task);
+          await refresh();
+          if (modal.open) modal.close();
+          if (st.view === 'chat') { st.chat = task.id; st.drawer = false; renderChat(true); } else { render(); await openPanel(task.id); }
+          if (created) { if (await launch(task.id, 'initial', '')) toast('Documentation lancée. Validez le résultat puis « Clore » : README, doc et captures seront poussés sur GitHub.'); }
+          else toast('Une tâche de documentation est déjà ouverte : ' + task.code + '.');
+          break;
+        }
         case 'regen-claude-md': { const saved = await api('projects/' + idv + '/claude-md', 'POST', {}); const i = st.projects.findIndex(x => x.id === saved.id); if (i >= 0) st.projects[i] = saved; toast('CLAUDE.md régénéré.'); render(); break; }
         case 'retry-clone': { const saved = await api('projects/' + idv + '/clone', 'POST', {}); const i = st.projects.findIndex(p => p.id === saved.id); if (i >= 0) st.projects[i] = saved; toast('Nouveau clonage lancé.'); render(); setTimeout(refresh, 4000); break; }
         case 'deploy': {

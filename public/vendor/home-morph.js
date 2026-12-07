@@ -25,6 +25,8 @@ window.HD = window.HD || {};
       if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
       return;
     }
+    // Contenu géré par son propre module (lecteur TV…) : le rendu ne le touche pas.
+    if (a.hasAttribute('data-morph-keep') && b.hasAttribute('data-morph-keep')) return;
     syncAttrs(a, b);
     const tag = a.nodeName;
     const focused = a === document.activeElement;

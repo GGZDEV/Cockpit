@@ -12,6 +12,7 @@ const extra = {
   pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  tv: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4M8 22h8"/>',
   radio: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 10-5M6 12h4m-4 4h4"/><circle cx="15" cy="14" r="3"/>',
   headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
@@ -104,7 +105,6 @@ export const builtinLinks = {
   worldmonitor: { label: 'World Monitor', href: '/worldmonitor.html', icon: 'e:🛰️', newTab: false },
   radio: { label: 'OpenRadio', href: '/openradio.html', icon: 'e:📻', newTab: false },
   excalidraw: { label: 'Excalidraw', href: '/excalidraw.html', icon: 'e:✏️', newTab: false },
-  tv: { label: 'TV en direct', href: '/iptv.html', icon: 'e:📺', newTab: false },
 };
 // Liens d’origine déjà connus de tout dock enregistré ; les suivants y sont proposés une seule fois.
 const initialLinks = ['godseye', 'worldmonitor', 'radio'];

@@ -420,6 +420,9 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col.is-rows{overflow:hidden}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-rows{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-col-head{position:sticky;top:0;z-index:1}
+/* CO-79 : l'en-tête collant reçoit le fond de la colonne et recouvre sa marge haute (14 px),
+   sinon les cartes défilent par transparence au-dessus et derrière le titre. */
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-col:not(.is-folded)>.pj-col-head{top:-14px;margin:-14px -14px 0;padding:14px 14px 8px;background:var(--card)}
 
 /* =====================================================================================
    CO-59 : plus d'en-tête sur la grille (hors Projets) ; les modules prennent toute la page,

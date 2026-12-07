@@ -1,3 +1,4 @@
+import { TASKS_KEY, cleanTasks, addTask, updateTask, removeTask, clearDoneTasks, taskFilters } from './todo.js';
 import { esc, icon, uid, read, write, safeUrl } from './core.js';
 import { proxmoxModel } from './proxmox.js';
 import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
@@ -52,6 +53,7 @@ let todos = read('mb.todos.v1', []);
 if (!Array.isArray(todos)) todos = [];
 todos = todos.filter(t=>!['Explorer mon nouvel espace','Composer la vue de ma tablette'].includes(t?.title));
 todos = todos.filter(t => typeof t?.id === 'string' && typeof t.title === 'string').slice(0, 1000);
+let tasks = cleanTasks(read(TASKS_KEY, [])); // CO-67 : module « To-do »
 let notes = read('mb.notes.v1', {}); if (!notes || typeof notes !== 'object' || Array.isArray(notes)) notes = {};
 let readArticles = read('mb.read.v1', []), savedArticles = read('mb.saved.v1', []), hiddenSources = read('mb.hidden-sources.v1', []);
 if (!Array.isArray(readArticles)) readArticles=[]; if (!Array.isArray(savedArticles)) savedArticles=[]; if (!Array.isArray(hiddenSources)) hiddenSources=[];
@@ -61,13 +63,14 @@ let pendingRender, dragged, lastFocus, homeEditor, homeCells = new Map();
 const projectsUI = createProjectsUI({ sources, modal, showModal: (...a) => showModal(...a), toast: m => toast(m), render: () => render(true), isActive: () => page === 'projects' });
 attachAssistant({ sources, toast: m => toast(m) }); // CO-56 : assistant général, écrit et vocal
 
-const syncAccount=accountSync(sources,()=>({layouts,notes,todos,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme(),themeVersion}),data=>{
+const syncAccount=accountSync(sources,()=>({layouts,notes,todos,tasks,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme(),themeVersion}),data=>{
   if (data.feedmePreferences) importFeedmePreferences(data.feedmePreferences);
   sources.roomPreferences=data.rooms || null; write('mb.rooms.v1',sources.roomPreferences);
   layouts=cleanLayouts(data.layouts); notes={}; for (const [id,value] of Object.entries(data.notes || {})) if (/^[\w-]{1,80}$/.test(id) && typeof value==='string') notes[id]=value.slice(0,20000);
   todos=Array.isArray(data.todos) ? data.todos.filter(t=>typeof t?.id==='string' && typeof t.title==='string').slice(0,1000) : [];
   if (data.homeDisplay) importDisplay(data.homeDisplay); if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(pages),serverMode); write('mb.dock.v1',dock); } if (themes.includes(data.theme) && data.themeVersion >= themeVersion) write('mb.theme',data.theme);
-  write('mb.layouts.native.v1',layouts); write('mb.notes.v1',notes); write('mb.todos.v1',todos);
+  if (Array.isArray(data.tasks)) tasks=cleanTasks(data.tasks);
+  write('mb.layouts.native.v1',layouts); write('mb.notes.v1',notes); write('mb.todos.v1',todos); write(TASKS_KEY,tasks);
 },message=>toast(message));
 function cleanLayouts(data) {
   const result = {};
@@ -125,6 +128,8 @@ function layoutList() {
   return layouts[profile][page];
 }
 function findWidget(id) { return current().find(w => w.id === id) || homeDisplay.header.find(w => w.id === id); }
+function refreshDetail() { if (dialogType === 'detail' && modal.open) { const w = current().find(w => w.id === detailId); if (w) detail(w); } }
+function saveTasks(next) { tasks = next; if (!write(TASKS_KEY, tasks)) toast('Le navigateur ne peut pas enregistrer vos tâches.'); syncAccount(); render(true); refreshDetail(); }
 function persist() { syncAccount(); saveDisplay(); if (!write('mb.layouts.native.v1', layouts)) toast('Le navigateur ne peut pas enregistrer la disposition.'); }
 function toast(message) { const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('show'), 4200); }
 function sourceLabel(provider) {
@@ -135,7 +140,7 @@ function sourceLabel(provider) {
 }
 // Les modules adaptent leur contenu à l'ancienne grille 4 × 4 : sur la grille fine, deux cellules en font une.
 const coarse = widget => widget.half ? { ...widget, width: Math.max(1, Math.floor(spanWidth(widget) / 2)), height: Math.max(1, Math.floor((widget.height || 4) / 2)) } : widget;
-function context(widget, detail = false) { return { widget: profile === 'phone' ? { ...widget, width: 1, size: 'normal' } : coarse(widget), sources, query, todos, note: String(notes[widget.id] ?? ''), detail, home: usesGrid(profile), room:currentRoom(), favorites, readArticles, savedArticles, hiddenSources }; }
+function context(widget, detail = false) { return { widget: profile === 'phone' ? { ...widget, width: 1, size: 'normal' } : coarse(widget), sources, query, todos, tasks, note: String(notes[widget.id] ?? ''), detail, home: usesGrid(profile), room:currentRoom(), favorites, readArticles, savedArticles, hiddenSources }; }
 function widgetHTML(widget, detail = false) {
   const m = modules[widget.type], home = usesGrid(profile), title = widget.title || nativeTitle(widget.type);
   let content;
@@ -231,7 +236,7 @@ function wakeFrames() {
 }
 function render(force = false) {
   if (homeEditor?.busy()) { pendingRender = true; return; }
-  if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input, .radio-search input')) { pendingRender = true; return; }
+  if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input, [data-form="task"] input, .radio-search input')) { pendingRender = true; return; }
   pendingRender = false;
   if (!visibleTabs(profile).includes(page)) { page = visibleTabs(profile)[0]; write('mb.page',page); }
   const active = document.activeElement, searchFocused = active?.id === 'global-search', caret = searchFocused ? active.selectionStart : 0;
@@ -392,7 +397,7 @@ async function sendMessage(text) {
   finally { chat.sending = false; chat.controller = null; if (dialogType === 'chat' && modal.open) { chatView(); updateChat(); } else toast(chat.error || 'La réponse de votre agent est arrivée.'); }
 }
 function exportLayout() {
-  const blob = new Blob([JSON.stringify({ version: 1, theme: selectedTheme(), tabs: tabPreferences, dock, homeDisplay, feedmePreferences:feedmePreferences(), layouts, notes, todos }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ version: 1, theme: selectedTheme(), tabs: tabPreferences, dock, homeDisplay, feedmePreferences:feedmePreferences(), layouts, notes, todos, tasks }, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'metaboard-mon-espace.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 async function action(button) {
@@ -481,6 +486,10 @@ async function action(button) {
     case 'article': { const a = sources.data.articles?.find(a => a.id === id); if (!a) return; if (!readArticles.includes(id)) { readArticles.push(id); write('mb.read.v1',readArticles.slice(-5000)); render(true); } showModal(a.title, `${a.source} · ${a.category || 'Veille'}${a.demo ? ' · article fictif de démonstration' : ''}`, `<p class="article-description">${esc((a.description || '').replace(/<[^>]*>/g, ''))}</p>${a.link ? `<a class="button primary" target="_blank" rel="noopener noreferrer" href="${esc(safeUrl(a.link))}">Lire sur le site ${icon('arrow')}</a>` : '<p class="settings-help">Ce contenu illustre la présentation des articles. Connectez Cockpit pour retrouver vos vrais flux.</p>'}`, 'article'); break; }
     case 'board': { const b = sources.data.boards?.find(b => b.id === id); if (b) showModal(b.name, 'Votre collection Cockpit', `<div class="board-detail">${(b.items || []).map(a => `<article><h3>${esc(a.title)}</h3>${a.notes ? `<p>${esc(a.notes)}</p>` : ''}${a.link ? `<a class="text-button" href="${esc(safeUrl(a.link))}" target="_blank" rel="noopener noreferrer">Lire l’article ${icon('arrow')}</a>` : ''}</article>`).join('') || '<p>Cette collection est vide.</p>'}</div>`, 'board'); break; }
     case 'export': exportLayout(); break;
+    case 'task-filter': { const w = findWidget(button.dataset.widgetId); if (w && taskFilters.includes(id)) { w.options = { ...(w.options || {}), filter: id }; persist(); render(true); refreshDetail(); } break; }
+    case 'task-star': { const t = tasks.find(t => t.id === id); if (t) saveTasks(updateTask(tasks, id, { important: !t.important })); break; }
+    case 'task-delete': { const t = tasks.find(t => t.id === id); if (!t) return; saveTasks(removeTask(tasks, id)); toast(`« ${t.title.slice(0, 60)} » supprimée.`); break; }
+    case 'task-clear': { const n = tasks.filter(t => t.done).length; if (n && confirm(`Effacer ${n} tâche${n > 1 ? 's' : ''} terminée${n > 1 ? 's' : ''} ?`)) saveTasks(clearDoneTasks(tasks)); break; }
     case 'todo-clear': todos = todos.filter(t => !t.done); write('mb.todos.v1', todos); syncAccount(); render(true); if (dialogType === 'detail' && modal.open) { const w = current().find(w => w.id === detailId); if (w) detail(w); } break;
     case 'ha-todo-clear': { if (!sources.states('todo').some(s => s.entity_id === id)) return; await sources.action('todo', 'remove_completed_items', id); const slot = sources.todoCache?.[id]; if (slot) { slot.items = await sources.ha.listTodo(id); sources.emit(); } break; }
     case 'copy-todos': {
@@ -550,6 +559,7 @@ document.addEventListener('change', async event => {
       image.onerror = () => { URL.revokeObjectURL(url); toast('Cette photo ne peut pas être ouverte.'); }; image.src = url;
     } catch (e) { toast(e.message); }
   }
+  if (el.dataset.action === 'task-check' && tasks.some(t => t.id === el.dataset.id)) saveTasks(updateTask(tasks, el.dataset.id, { done: el.checked }));
   if (el.dataset.action === 'todo-check') { const t = todos.find(t => t.id === el.dataset.id); if (t) { t.done = el.checked; write('mb.todos.v1', todos); syncAccount(); render(true); if (dialogType === 'detail' && modal.open) { const w = current().find(w => w.id === detailId); if (w) detail(w); } } }
   if (el.id === 'import-layout' && el.files?.[0]) {
     try {
@@ -564,7 +574,8 @@ document.addEventListener('change', async event => {
       if (themes.includes(data.theme)) write('mb.theme', data.theme);
       for (const [k, v] of Object.entries(data.notes || {})) if (/^[\w-]{1,80}$/.test(k) && typeof v === 'string') notes[k] = v.slice(0, 20000);
       todos = Array.isArray(data.todos) ? data.todos.filter(t => typeof t?.title === 'string').slice(0, 1000).map(t => ({ id: uid(), title: t.title.slice(0, 200), done: !!t.done })) : [];
-      persist(); write('mb.notes.v1', notes); write('mb.todos.v1', todos); syncAccount(); modal.close(); render(true); toast('Votre espace a été importé.');
+      if (Array.isArray(data.tasks)) tasks = cleanTasks(data.tasks);
+      persist(); write('mb.notes.v1', notes); write('mb.todos.v1', todos); write(TASKS_KEY, tasks); syncAccount(); modal.close(); render(true); toast('Votre espace a été importé.');
     } catch (e) { toast(e.message); }
   }
 });
@@ -574,6 +585,7 @@ document.addEventListener('submit', async event => {
     if (form.dataset.form === 'legacy-page') { const target=String(fd.get('target')),original=String(fd.get('original')); if (!pages[target] || target==='home') throw Error('Vue invalide.'); const widgets=importedPageWidgets(sources,original,profile); if (!widgets) throw Error('Page introuvable.'); if (!confirm('Remplacer cette vue Cockpit par la page originale choisie ?')) return; layouts[profile] ||= {}; layouts[profile][target]=widgets; for (const w of widgets) if (w.importedNote != null) {notes[w.id]=w.importedNote;delete w.importedNote;} write('mb.notes.v1',notes);page=target;write('mb.page',page);persist();modal.close();render(true); }
     if (form.dataset.form === 'ha-todo') { await sources.action('todo','add_item',form.dataset.entity,{item:String(fd.get('title')).trim()}); form.reset(); const state=sources.states('todo').find(s=>s.entity_id===form.dataset.entity); if (state && sources.todoCache?.[state.entity_id]) { const items=await sources.ha.listTodo(state.entity_id); sources.todoCache[state.entity_id].items=items; sources.emit(); } }
     if (form.dataset.form === 'rooms') { const order=[...form.querySelectorAll('[data-room-pref]')].map(e=>e.dataset.roomPref),visible=fd.getAll('visibleRoom'),hidden=Object.fromEntries(order.map(id=>[id,!visible.includes(id)])),names=Object.fromEntries([...fd].filter(([k,v])=>k.startsWith('name:') && String(v).trim()).map(([k,v])=>[k.slice(5),String(v).trim().slice(0,80)])); sources.roomPreferences={order,hidden,names}; write('mb.rooms.v1',sources.roomPreferences); syncAccount(); modal.close(); sources.emit(); }
+    if (form.dataset.form === 'task') { const next = addTask(tasks, { title: fd.get('title'), due: fd.get('due') }, uid()); if (next === tasks) return toast(String(fd.get('title')).trim() ? 'Limite de 1000 tâches atteinte.' : 'Écrivez d’abord la tâche.'); saveTasks(next); form.querySelector('[name=title]')?.focus(); }
     if (form.dataset.form === 'todo') { const title = String(fd.get('title')).trim(); if (!title) return; todos.push({ id: uid(), title: title.slice(0, 200), done: false }); write('mb.todos.v1', todos); syncAccount(); form.reset(); render(true); if (modal.open && dialogType === 'detail') { const w = current().find(w => w.id === detailId); if (w) detail(w); } }
     if (form.dataset.form === 'configure') { const w = findWidget(form.dataset.id); if (!w) return; if (w.type === 'system') w.metrics = fd.getAll('metric').filter(k=>['cpu','ram','gpu','vram'].includes(k)); if (fd.has('accent')) w.accent = color(fd.get('accent')); if (fd.has('title')) w.title = String(fd.get('title')).trim().slice(0,80); if (fd.has('width')) { w.width = Math.max(1,Math.min(gridCols,Number(fd.get('width')) || 1)); w.size = w.width >= 8 ? 'full' : w.width >= 4 ? 'wide' : 'normal'; } if (fd.has('size')) w.size = String(fd.get('size')); commitEntityChoice(w,fd); w.options ||= {}; for (const k of ['group','view','mode','fit','direction','device','kind']) if (fd.has(k)) w.options[k]=String(fd.get(k)); for (const k of ['tLo','tHi','tHot','days']) if (fd.has(k) && Number.isFinite(Number(fd.get(k)))) w.options[k]=Number(fd.get(k)); if (form.querySelector('[name=tempColors]')) w.options.tempColors=fd.has('tempColors'); if (form.querySelector('[name=traffic]')) w.options.traffic=fd.has('traffic'); if (fd.has('roomPicker')) w.options.rooms=fd.getAll('rooms'); if (fd.has('scope')) w.scope=fd.get('scope') === 'all' ? 'all' : 'room'; if (fd.has('height')) w.height = Math.max(1,Math.min(maxHeight(profile),Math.round(Number(fd.get('height'))) || 2)); if (profile === 'tablet' && current().includes(w)) placeModule(current(), w.id); persist(); modal.close(); render(true); }
     if (form.dataset.form === 'rss-options') { const w=findWidget(form.dataset.id); if (w) { w.descriptions=fd.has('descriptions'); persist(); modal.close(); render(true); } }

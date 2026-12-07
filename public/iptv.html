@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0a"><title>TV en direct — Cockpit</title>
+  <link rel="icon" href="/brand/icon-192.png"><link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/iptv.css">
+</head>
+<body>
+  <header class="tv-top">
+    <a class="tv-back" href="/" aria-label="Retour à Cockpit">←</a>
+    <h1>TV</h1>
+    <label class="sr-only" for="tv-source">Source</label>
+    <select id="tv-source" hidden></select>
+    <label class="sr-only" for="tv-search">Chercher une chaîne</label>
+    <input id="tv-search" type="search" placeholder="Chercher une chaîne…" autocomplete="off" maxlength="80">
+    <span class="tv-clock" id="tv-clock" aria-hidden="true"></span>
+    <button class="tv-icon" id="tv-manage" type="button" aria-label="Gérer les sources" title="Sources">⚙</button>
+  </header>
+
+  <div class="tv-layout" id="tv-layout">
+    <nav class="tv-groups" aria-label="Groupes de chaînes"><ul id="tv-groups"></ul></nav>
+    <section class="tv-list" aria-label="Chaînes">
+      <div class="tv-list-head"><span id="tv-group-title">Chaînes</span><span id="tv-count"></span></div>
+      <ul id="tv-channels" role="listbox" aria-label="Chaînes" tabindex="0"></ul>
+      <p class="tv-empty" id="tv-empty" hidden></p>
+    </section>
+    <main class="tv-stage">
+      <div class="tv-player" id="tv-player" tabindex="-1">
+        <video id="tv-video" playsinline autoplay></video>
+        <div class="tv-status" id="tv-status" aria-live="polite"></div>
+        <div class="tv-osd" id="tv-osd">
+          <div class="tv-osd-main">
+            <img id="tv-osd-logo" alt="">
+            <div><div class="tv-osd-name" id="tv-osd-name"></div><div class="tv-osd-prog" id="tv-osd-prog"></div><div class="tv-bar"><i id="tv-osd-bar"></i></div></div>
+          </div>
+          <div class="tv-osd-actions">
+            <button type="button" class="tv-icon" data-act="prev" aria-label="Chaîne précédente">▲</button>
+            <button type="button" class="tv-icon" data-act="next" aria-label="Chaîne suivante">▼</button>
+            <button type="button" class="tv-icon" data-act="mute" aria-label="Couper le son" id="tv-mute">🔊</button>
+            <input type="range" min="0" max="100" id="tv-volume" aria-label="Volume">
+            <button type="button" class="tv-icon" data-act="fav" aria-label="Ajouter aux favoris" id="tv-fav">☆</button>
+            <button type="button" class="tv-icon" data-act="pip" aria-label="Image dans l’image" id="tv-pip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/></svg></button>
+            <button type="button" class="tv-icon" data-act="full" aria-label="Plein écran"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+          </div>
+        </div>
+        <div class="tv-zap" id="tv-zap" hidden></div>
+      </div>
+      <section class="tv-info" id="tv-info" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <dialog id="tv-sources" aria-labelledby="tv-sources-title">
+    <form method="dialog" class="tv-dialog-head"><h2 id="tv-sources-title">Sources TV</h2><button class="tv-icon" aria-label="Fermer">✕</button></form>
+    <ul id="tv-source-list" class="tv-source-list"></ul>
+    <form id="tv-add" class="tv-add">
+      <fieldset class="tv-kind"><legend>Ajouter une source</legend>
+        <label><input type="radio" name="type" value="m3u" checked> Liste M3U</label>
+        <label><input type="radio" name="type" value="xtream"> Xtream Codes</label>
+      </fieldset>
+      <label>Nom <input name="name" maxlength="60" placeholder="Ma TV"></label>
+      <div data-kind="m3u"><label>Adresse de la liste <input name="url" type="url" placeholder="https://…/playlist.m3u"></label></div>
+      <div data-kind="xtream" hidden>
+        <label>Serveur <input name="server" type="url" placeholder="http://fournisseur:8080"></label>
+        <label>Identifiant <input name="username" autocomplete="off"></label>
+        <label>Mot de passe <input name="password" type="password" autocomplete="new-password"></label>
+      </div>
+      <label>Guide des programmes XMLTV <small>(facultatif)</small> <input name="epg" type="url" placeholder="https://…/guide.xml.gz"></label>
+      <p class="tv-note">Les identifiants restent sur le serveur Cockpit ; les flux sont relayés par lui.</p>
+      <p class="tv-error" id="tv-add-error" role="alert"></p>
+      <button class="tv-primary" type="submit">Ajouter</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="/iptv.js"></script>
+</body>
+</html>

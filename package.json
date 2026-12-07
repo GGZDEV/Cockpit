@@ -11,7 +11,8 @@
     "deploy:tablet:server": "node scripts/publish-tablet.js --serveur",
     "export:tablet": "node scripts/export-tablet.js",
     "agents:openclaw-skill": "node scripts/openclaw-skill.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "build:windows": "node scripts/build-windows.js"
   },
   "productName": "Cockpit"
 }

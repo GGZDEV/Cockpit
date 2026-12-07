@@ -104,6 +104,7 @@ export const builtinLinks = {
   worldmonitor: { label: 'World Monitor', href: '/worldmonitor.html', icon: 'e:🛰️', newTab: false },
   radio: { label: 'OpenRadio', href: '/openradio.html', icon: 'e:📻', newTab: false },
   excalidraw: { label: 'Excalidraw', href: '/excalidraw.html', icon: 'e:✏️', newTab: false },
+  tv: { label: 'TV en direct', href: '/iptv.html', icon: 'e:📺', newTab: false },
 };
 // Liens d’origine déjà connus de tout dock enregistré ; les suivants y sont proposés une seule fois.
 const initialLinks = ['godseye', 'worldmonitor', 'radio'];

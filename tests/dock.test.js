@@ -6,7 +6,7 @@ function dock() {
   const context = { esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), iconNames: ['home','grid','rss','chat','kanban','server','link','settings'], icon: name => `<svg data-icon="${name}"></svg>`, HD: { IC: { gear: 'M1 1h2' } } };
   context.globalThis = context;
   const source = fs.readFileSync(require.resolve('../public/dock.js'), 'utf8').replace(/^import .*;\r?\n/m, '').replace(/export /g, '');
-  vm.runInNewContext(source + '\nthis.api={sanitizeDock,defaultDock,visibleDock,moveDockItem,iconLibrary,dockIcon,validIcon,validHref,builtinLinks,offerNewLinks};', context);
+  vm.runInNewContext(source + '\nthis.api={sanitizeDock,defaultDock,visibleDock,moveDockItem,iconLibrary,dockIcon,validIcon,validHref,builtinLinks,offerNewLinks,lookClass,lookAttr,iconStyles};', context);
   return context.api;
 }
 const pages = ['overview','home','news','agents','projects'];
@@ -98,4 +98,23 @@ test('a new built-in link is offered once to saved docks and stays removed after
   assert.equal(plain(api.offerNewLinks(removed, first.offered, true)).changed, false);
   assert.equal(plain(api.offerNewLinks(saved, null, false)).changed, false);
   assert.equal(plain(api.offerNewLinks(api.defaultDock(pages, true), null, true)).dock.filter(i => i.id === 'excalidraw').length, 1);
+});
+
+// CO-74 : roue crantée, icône de l’assistant et styles d’icône (duo, plein, pastille, sans couleur, couleur).
+test('icons get a style and a colour; the assistant entry keeps its look but never shows among the pages', () => {
+  const api = dock();
+  assert.ok(api.validIcon('x:gear') && api.validIcon('x:message'));
+  assert.ok(api.iconLibrary().some(e => e.ref === 'x:gear' && e.search.includes('roue crantée')));
+  const saved = [{ kind: 'settings', id: 'settings', icon: 'x:gear', style: 'fill', color: '#FF8800' }, { kind: 'voice', id: 'voice', icon: 'x:message', style: 'tile', label: 'Chat' },
+    { kind: 'page', id: 'news', style: 'bogus', color: 'red;}' }, { kind: 'link', id: 'voice', href: '/x' }];
+  const out = plain(api.sanitizeDock(saved, pages, false));
+  assert.deepEqual(out[0], { kind: 'settings', id: 'settings', icon: 'x:gear', style: 'fill', color: '#ff8800' });
+  assert.deepEqual(out[1], { kind: 'voice', id: 'voice', icon: 'x:message', label: 'Chat', style: 'tile' });
+  assert.deepEqual(out[2], { kind: 'page', id: 'news' }, 'style et couleur invalides ignorés');
+  assert.equal(out.filter(i => i.id === 'voice').length, 1);
+  assert.ok(!api.visibleDock(out, pages).some(i => i.kind === 'voice'));
+  assert.equal(api.lookClass(out[0]), 'dock-look ds-fill has-color');
+  assert.equal(api.lookAttr(out[0]), ' style="--dock-color:#ff8800"');
+  assert.equal(api.lookAttr({ color: '#fff"><script>' }), '');
+  assert.deepEqual(plain(api.iconStyles).map(s => s[1]), ['Trait', 'Duo', 'Plein', 'Pastille', 'Sans couleur']);
 });

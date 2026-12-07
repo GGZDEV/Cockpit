@@ -46,3 +46,22 @@ body[data-profile="phone"] .rail>.rail-sep{width:1px;height:24px;margin:0 2px}
 .dock-icon-choice .icon{width:20px;height:20px}
 .dock-icon-choice[hidden],.dock-icon-group[hidden]{display:none}
 @media (max-width:720px){.dock-editor{grid-template-columns:1fr}}
+
+/* CO-74 : styles d’icône du dock — duo, plein, pastille, sans couleur — et couleur choisie (--dock-color). */
+.rail .dock-look.ds-duo svg,.dock-look.ds-duo svg{fill:currentColor;fill-opacity:.28}
+.rail .dock-look.ds-fill svg,.dock-look.ds-fill svg{fill:currentColor;fill-opacity:1}
+.dock-look.ds-mono svg,.dock-look.ds-mono .dock-emoji,.dock-look.ds-mono.dock-emoji{filter:grayscale(1);opacity:.85}
+.rail .dock-look.has-color:not(.ds-tile):not(.ds-mono),.dock-look.has-color:not(.ds-tile):not(.ds-mono){color:var(--dock-color)!important}
+.dock-look.ds-tile>svg,.dock-look.ds-tile>.dock-emoji{box-sizing:content-box;width:18px;height:18px;padding:5px;border-radius:8px;background:var(--dock-color,var(--accent,#0a84ff));color:#fff;font-size:16px}
+.dock-look.ds-tile>.dock-emoji{background:color-mix(in srgb,var(--dock-color,var(--accent,#0a84ff)) 30%,transparent)}
+/* Assistant personnalisé : la pastille verte d’origine laisse place au style choisi. */
+.rail>.rail-voice.is-plain{border:0!important;background:none!important;border-radius:8px!important}
+.rail>.rail-voice.has-color{--accent:var(--dock-color)}
+.dock-row-fixed .dock-row-main{cursor:pointer}
+.dock-styles{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 14px}
+.dock-style-choice{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:3px 10px 3px 4px;border:1px solid var(--ui-line,rgba(255,255,255,.12));border-radius:10px;background:rgba(255,255,255,.03);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.dock-style-choice.is-on{border-color:var(--accent,#0a84ff);background:color-mix(in srgb,var(--accent,#0a84ff) 14%,transparent)}
+.dock-style-choice>span{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px}
+.dock-style-choice .icon{width:18px;height:18px}
+.dock-color{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.dock-color input{width:30px;height:30px;padding:0;border:0;background:none;cursor:pointer}

@@ -60,9 +60,16 @@ const extra = {
   bed: '<path d="M3 19V6m0 8h18v5M3 11h6V8h8a4 4 0 0 1 4 4v2"/>',
   dumbbell: '<path d="M6 7v10M3 9v6m15-8v10m3-8v6M6 12h12"/>',
   graduation: '<path d="m2 9 10-5 10 5-10 5zm4 2v5c3 2.5 9 2.5 12 0v-5m4-2v6"/>',
+  // CO-74 : roue crantée, bulle de discussion et robot (bouton de l’assistant).
+  gear: '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  cog: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  message: '<path d="M21 12a8.5 8.5 0 0 1-12.3 7.6L3 21l1.4-5.4A8.5 8.5 0 1 1 21 12Z"/>',
+  messages: '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>',
+  bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4m-2 0h4M2 13v3m20-3v3M9 13v2m6-2v2"/>',
+  sparkles: '<path d="M10 3 8.5 8.5 3 10l5.5 1.5L10 17l1.5-5.5L17 10l-5.5-1.5zM18 15l-.8 2.2L15 18l2.2.8L18 21l.8-2.2L21 18l-2.2-.8z"/>',
 };
 // Mots-clés français pour la recherche (les noms techniques restent cherchables).
-const words = { home: 'maison accueil', grid: 'grille pièces', rss: 'flux veille', chat: 'agents discussion', kanban: 'projets tableau', server: 'système serveur', settings: 'réglages', calendar: 'agenda', note: 'notes', book: 'livre lecture', music: 'musique', camera: 'caméra photo', folder: 'dossier', clock: 'horloge heure', bulb: 'lumière', thermo: 'température', bolt: 'énergie éclair', cloud: 'nuage météo', sun: 'soleil', star: 'étoile favori', heart: 'cœur', user: 'personne profil', users: 'groupe famille', mail: 'courriel', bell: 'cloche notification', map: 'carte', pin: 'lieu position', globe: 'monde terre', compass: 'boussole', headphones: 'casque audio', mic: 'micro', image: 'photo', newspaper: 'journal actualité', gamepad: 'jeu manette', cart: 'courses panier', gift: 'cadeau', wallet: 'portefeuille argent', briefcase: 'travail', chart: 'graphique statistiques', pie: 'camembert', terminal: 'console', cpu: 'processeur', database: 'base données', battery: 'batterie', layers: 'calques', list: 'liste', inbox: 'boîte réception', tag: 'étiquette', shield: 'sécurité bouclier', key: 'clé', eye: 'œil voir', help: 'aide question', flag: 'drapeau', trophy: 'trophée', rocket: 'fusée', wrench: 'outil clé', palette: 'couleurs', leaf: 'feuille nature', flame: 'feu flamme', wind: 'vent', umbrella: 'parapluie pluie', car: 'voiture', plane: 'avion voyage', coffee: 'café', cutlery: 'repas cuisine', bed: 'lit chambre', dumbbell: 'sport', graduation: 'école études', train: 'transport' };
+const words = { home: 'maison accueil', grid: 'grille pièces', rss: 'flux veille', chat: 'agents discussion', kanban: 'projets tableau', server: 'système serveur', settings: 'réglages', calendar: 'agenda', note: 'notes', book: 'livre lecture', music: 'musique', camera: 'caméra photo', folder: 'dossier', clock: 'horloge heure', bulb: 'lumière', thermo: 'température', bolt: 'énergie éclair', cloud: 'nuage météo', sun: 'soleil', star: 'étoile favori', heart: 'cœur', user: 'personne profil', users: 'groupe famille', mail: 'courriel', bell: 'cloche notification', map: 'carte', pin: 'lieu position', globe: 'monde terre', compass: 'boussole', headphones: 'casque audio', mic: 'micro', image: 'photo', newspaper: 'journal actualité', gamepad: 'jeu manette', cart: 'courses panier', gift: 'cadeau', wallet: 'portefeuille argent', briefcase: 'travail', chart: 'graphique statistiques', pie: 'camembert', terminal: 'console', cpu: 'processeur', database: 'base données', battery: 'batterie', layers: 'calques', list: 'liste', inbox: 'boîte réception', tag: 'étiquette', shield: 'sécurité bouclier', key: 'clé', eye: 'œil voir', help: 'aide question', flag: 'drapeau', trophy: 'trophée', rocket: 'fusée', wrench: 'outil clé', gear: 'roue crantée engrenage réglages paramètres', cog: 'roue crantée engrenage réglages paramètres', message: 'chat bulle discussion message assistant', messages: 'chat bulles discussion messages assistant', bot: 'robot assistant ia chat', sparkles: 'étincelles ia magie assistant', palette: 'couleurs', leaf: 'feuille nature', flame: 'feu flamme', wind: 'vent', umbrella: 'parapluie pluie', car: 'voiture', plane: 'avion voyage', coffee: 'café', cutlery: 'repas cuisine', bed: 'lit chambre', dumbbell: 'sport', graduation: 'école études', train: 'transport' };
 export const emojiGroups = {
   'Maison et vie': '🏠 🏡 🏢 🛋️ 🛏️ 🚪 🪟 🛁 🚿 🧺 🍳 🍽️ ☕ 🍷 🍺 🧃 🍎 🥖 🛒 🧹 🔑 🔒 💡 🕯️ 🔌 🔋 🌡️ 🧯 🪴 🐶 🐱 👶 👨‍👩‍👧 ❤️ 🎂 🎁',
   'Travail et outils': '💼 📁 📂 🗂️ 📋 📌 📎 ✏️ 🖊️ 📝 📒 📓 📚 📖 🗓️ 📅 ⏰ ⏱️ 🧮 📊 📈 📉 🧾 💰 💳 🏦 ⚙️ 🛠️ 🔧 🔨 🧰 🧪 🔬 🧠 🎯 ✅ ☑️ 🏷️',
@@ -73,6 +80,12 @@ export const emojiGroups = {
   'Symboles': '⭐ ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 ⚠️ ⛔ 🚫 ✔️ ❌ ❓ ❗ ➕ ➖ ♻️ ⚛️ ☮️ ☯️ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 🔶 🔷 💠 🔆 🏁',
 };
 
+// CO-74 : style d’une icône du dock (trait par défaut, duo, plein, pastille, sans couleur) et couleur facultative.
+export const iconStyles = [['', 'Trait'], ['duo', 'Duo'], ['fill', 'Plein'], ['tile', 'Pastille'], ['mono', 'Sans couleur']];
+export const validColor = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+const lookOf = item => ({ ...(iconStyles.some(([id]) => id && id === item.style) ? { style: item.style } : {}), ...(validColor(item.color) ? { color: item.color.toLowerCase() } : {}) });
+export const lookClass = item => item ? `dock-look${item.style ? ' ds-' + item.style : ''}${item.color ? ' has-color' : ''}` : 'dock-look';
+export const lookAttr = item => item?.color && validColor(item.color) ? ` style="--dock-color:${item.color}"` : '';
 const hdIcons = () => globalThis.HD?.IC || {};
 const svg = inner => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 // Bibliothèque : chaque entrée { ref, search, group }.
@@ -129,12 +142,15 @@ export function sanitizeDock(value, pageIds, serverMode = false) {
   for (let item of value.slice(0, 80)) {
     if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !/^[\w-]{1,60}$/.test(item.id) || seen.has(item.id)) continue;
     if (item.kind === 'link' && legacyLinks[item.id] === item.href) item = { ...item, ...builtinLinks[item.id] };
-    const ico = validIcon(item.icon) ? { icon: item.icon } : {}, label = text(item.label);
-    if (item.kind === 'settings' && item.id === 'settings') out.push({ kind: 'settings', id: 'settings', ...ico, ...(label ? { label } : {}) });
+    const ico = validIcon(item.icon) ? { icon: item.icon } : {}, label = text(item.label), look = lookOf(item);
+    if (item.kind === 'settings' && item.id === 'settings') out.push({ kind: 'settings', id: 'settings', ...ico, ...(label ? { label } : {}), ...look });
     else if (item.id === 'settings') continue;
-    else if (item.kind === 'page' && pageIds.includes(item.id)) out.push({ kind: 'page', id: item.id, ...ico, ...(label ? { label } : {}) });
+    // Bouton de l’assistant (chat) : toujours en bas du rail ; l’entrée ne garde que son nom, son icône et son style.
+    else if (item.kind === 'voice' && item.id === 'voice') out.push({ kind: 'voice', id: 'voice', ...ico, ...(label ? { label } : {}), ...look });
+    else if (item.id === 'voice') continue;
+    else if (item.kind === 'page' && pageIds.includes(item.id)) out.push({ kind: 'page', id: item.id, ...ico, ...(label ? { label } : {}), ...look });
     else if (item.kind === 'sep' && !pageIds.includes(item.id)) out.push({ kind: 'sep', id: item.id });
-    else if (item.kind === 'link' && !pageIds.includes(item.id) && validHref(item.href) && (serverMode || !builtinLinks[item.id])) out.push({ kind: 'link', id: item.id, label: label || 'Lien', href: item.href, icon: ico.icon || 'link', newTab: item.newTab === true });
+    else if (item.kind === 'link' && !pageIds.includes(item.id) && validHref(item.href) && (serverMode || !builtinLinks[item.id])) out.push({ kind: 'link', id: item.id, label: label || 'Lien', href: item.href, icon: ico.icon || 'link', newTab: item.newTab === true, ...look });
     else continue;
     seen.add(item.id);
   }
@@ -146,7 +162,7 @@ export function sanitizeDock(value, pageIds, serverMode = false) {
 export function visibleDock(items, visiblePages) {
   const out = [];
   for (const item of items) {
-    if ((item.kind === 'page' && !visiblePages.includes(item.id)) || (item.kind === 'link' && !item.href)) continue;
+    if ((item.kind === 'page' && !visiblePages.includes(item.id)) || (item.kind === 'link' && !item.href) || item.kind === 'voice') continue;
     if (item.kind === 'sep' && (!out.length || out[out.length - 1].kind === 'sep')) continue;
     out.push(item);
   }

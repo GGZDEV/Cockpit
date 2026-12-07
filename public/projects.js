@@ -577,33 +577,34 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       ${known ? `<option value="${esc(key(selected))}" data-name="${esc(selected.name)}" selected>${esc(selected.name)} · introuvable</option>` : ''}`;
   }
   const agentHelp = () => st.agentsError ? `<p class="pj-help is-bad">${esc(st.agentsError)}</p>` : !(st.agents || []).some(a => a.agentId) ? '<p class="pj-help">Aucun agent OpenClaw trouvé. Les connexions se règlent dans les réglages des agents Cockpit.</p>' : '';
-  const prioritySelect = value => `<select name="priority">${Object.entries(PRIORITY).map(([v, [label]]) => `<option value="${v}" ${Number(value) === Number(v) ? 'selected' : ''}>${label}</option>`).join('')}</select>`;
+  function engineSelect(task) {
+    return `<label>Moteur<select name="engine"><option value="">Celui du projet</option>${Object.entries(ENGINE).map(([v, l]) => `<option value="${v}" ${task.engine === v ? 'selected' : ''}${st.capabilities.engines?.[v] === false ? ' disabled' : ''}>${l}${st.capabilities.engines?.[v] === false ? ' (indisponible sur ce serveur)' : ''}</option>`).join('')}</select></label>`;
+  }
+  // Adresses utiles, priorité, échéance, critères et ressources ne sont plus saisis ici :
+  // absents du formulaire, ils ne sont pas envoyés et gardent leur valeur côté serveur.
   function taskFields(task = {}, { withProject = false } = {}) {
-    return `${withProject ? `<label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === (task.projectId || (st.project !== 'all' ? st.project : '')) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
+    const openclaw = st.capabilities.engines?.openclaw !== false;
+    return `${withProject ? `<div class="pj-two"><label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === (task.projectId || (st.project !== 'all' ? st.project : '')) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>${engineSelect(task)}</div>` : ''}
       <label>Titre<input name="title" maxlength="200" required value="${esc(task.title || '')}"></label>
       <label>Description de la tâche<textarea name="instructions" rows="5" maxlength="20000" placeholder="Ce qu’il faut faire. Le contexte du projet et son dépôt sont joints automatiquement.">${esc(task.instructions || '')}</textarea></label>
       <label>Résultat attendu<textarea name="expected" rows="2" maxlength="4000" placeholder="Une PR, un rapport, un fichier…">${esc(task.expected || '')}</textarea></label>
       <div class="pj-files"><span class="pj-files-head">${G.clip} Pièces jointes <small>captures (collez-les avec Ctrl+V), PDF, zip, textes · 10 Mo max</small></span>
         <div data-pj-atts="${esc(task.id || '')}">${task.id ? attachmentsHTML(task) : ''}</div><ul class="pj-atts pj-pending"></ul>
         <label class="button pj-pick">${icon('plus')} Ajouter des fichiers<input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label></div>
-      <label>Adresses utiles (une par ligne, « libellé | adresse » possible)<textarea name="links" rows="2" placeholder="https://…">${esc(linksText(task.links))}</textarea></label>
       <details class="pj-more"><summary>Plus d’options <span class="muted">· ${esc(task.id && isDirect(task) ? ENGINE[engineOf(task)] : task.agent ? 'agent : ' + task.agent.name : 'moteur du projet')}</span></summary><div class="pj-form">
-        <div class="pj-three"><label>Moteur<select name="engine"><option value="">Celui du projet</option>${Object.entries(ENGINE).map(([v, l]) => `<option value="${v}" ${task.engine === v ? 'selected' : ''}${st.capabilities.engines?.[v] === false ? ' disabled' : ''}>${l}${st.capabilities.engines?.[v] === false ? ' (indisponible sur ce serveur)' : ''}</option>`).join('')}</select></label>
+        <div class="pj-three">${withProject ? '' : engineSelect(task)}
           <label>Modèle<input name="model" maxlength="80" value="${esc(task.model || '')}" placeholder="Celui du projet"></label>
           <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label></div>
         <p class="pj-help">Claude Code et Codex travaillent sur le serveur Cockpit, dans un dossier à part pour cette tâche. Le plan préalable est facultatif : sans lui, le travail démarre tout de suite.</p>
-        <div class="pj-three">${st.capabilities.engines?.openclaw !== false ? `<label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>` : ''}<label>Priorité${prioritySelect(task.priority || 0)}</label><label>Échéance<input type="date" name="due" value="${esc(task.due || '')}"></label></div>
-        ${st.capabilities.engines?.openclaw !== false ? agentHelp() : ''}
-        <label>Critères de réussite<textarea name="criteria" rows="2" maxlength="4000" placeholder="Comment vérifier que c’est réussi">${esc(task.criteria || '')}</textarea></label>
-        <label>Ressources de la tâche<textarea name="resources" rows="2" maxlength="12000" placeholder="Chemins, extraits utiles…">${esc(task.resources || '')}</textarea></label>
-        ${st.capabilities.engines?.openclaw !== false ? `<label class="pj-check"><input type="checkbox" name="includeContext" ${task.includeContext === false ? '' : 'checked'}> Transmettre le contexte du projet à l’agent OpenClaw (Claude Code et Codex le lisent dans CLAUDE.md)</label>` : ''}</div></details>`;
+        ${openclaw ? `<label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>${agentHelp()}
+        <label class="pj-check"><input type="checkbox" name="includeContext" ${task.includeContext === false ? '' : 'checked'}> Transmettre le contexte du projet à l’agent OpenClaw (Claude Code et Codex le lisent dans CLAUDE.md)</label>` : ''}</div></details>`;
   }
   function readTask(form) {
     const fd = new FormData(form), value = String(fd.get('agent') || '');
     const option = form.elements.agent?.selectedOptions?.[0];
     const [connectionId, agentId] = value.split('|');
-    return { title: fd.get('title'), instructions: fd.get('instructions'), expected: fd.get('expected'), criteria: fd.get('criteria'), resources: fd.get('resources'), links: parseLinks(fd.get('links')),
-      priority: Number(fd.get('priority')), due: fd.get('due') || '', includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), planFirst: fd.has('planFirst'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
+    return { title: fd.get('title'), instructions: fd.get('instructions'), expected: fd.get('expected'),
+      includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), planFirst: fd.has('planFirst'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
       ...(fd.has('projectId') ? { projectId: fd.get('projectId') } : {}) };
   }
   async function projectForm(p = {}) {

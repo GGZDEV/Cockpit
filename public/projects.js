@@ -699,7 +699,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function composerHTML(task, inline = false) {
     const direct = isDirect(task), m = composerMode(task, { busy: st.launching.has(task.id), direct }), agent = esc(assignee(task)?.name || 'l’agent');
     // « Clore la tâche » reste sous la zone de saisie : visible quelle que soit la longueur du fil.
-    const foot = (left = '') => `<div class="pj-chatbox-foot">${left}<span class="pj-grow"></span>${inline ? '' : `<div class="pj-panel-actions">${closeHTML(task)}</div>`}</div>`;
+    // Panneau : une seule ligne de boutons, sans texte d'aide (les états passent dans les infobulles).
+    const foot = (left = '') => `<div class="pj-chatbox-foot${inline ? '' : ' is-row'}">${left}<span class="pj-grow"></span>${inline ? '' : `<div class="pj-panel-actions">${closeHTML(task, true)}</div>`}</div>`;
     if (m.mode === 'manual') return foot('<p class="pj-help">Tâche manuelle : aucun agent ne répond ici. Choisissez un agent dans « Détails de la tâche » pour lui confier le travail.</p>');
     const interaction = openRun(task)?.interactions?.[0];
     if (interaction) {
@@ -721,18 +722,23 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <button class="button primary pj-send" type="submit" ${busy ? 'disabled' : ''}>${inline ? G.up : G.launch} ${busy ? (st.launching.has(task.id) ? 'Envoi…' : 'En cours') : m.label}</button>
       ${m.alt ? `<button class="button pj-send" type="submit" name="alt" value="${esc(m.alt.kind)}">${m.alt.label}</button>` : ''}</form>
       ${foot(`${m.quick ? `<button class="pj-chip" type="button" data-pj="quick-continue" data-id="${esc(task.id)}">${G.launch} Oui, continue</button>` : ''}
-        ${busy && direct && openRun(task) && !inline ? `<button class="button" type="button" data-pj="stop-run" data-id="${esc(task.id)}">Arrêter</button>` : ''}<span class="pj-help">${busy ? (direct ? `${agent} travaille : la session et le dossier sont conservés si vous l’arrêtez.` : esc(st.capabilities.interruptReason || 'L’arrêt n’est pas disponible avec cette connexion.')) : `Ctrl+Entrée pour envoyer · ${agent} garde le fil de la tâche${isClosed(task) ? ' · la tâche sera rouverte' : ''}`}</span>`)}`;
+        ${busy && direct && openRun(task) && !inline ? `<button class="button" type="button" data-pj="stop-run" data-id="${esc(task.id)}" title="${agent} travaille : la session et le dossier sont conservés si vous l’arrêtez.">Arrêter</button>` : ''}${inline ? `<span class="pj-help">${busy ? (direct ? `${agent} travaille : la session et le dossier sont conservés si vous l’arrêtez.` : esc(st.capabilities.interruptReason || 'L’arrêt n’est pas disponible avec cette connexion.')) : `Ctrl+Entrée pour envoyer · ${agent} garde le fil de la tâche${isClosed(task) ? ' · la tâche sera rouverte' : ''}`}</span>` : ''}`)}`;
   }
-  function closeHTML(task) {
-    if (isClosed(task)) return `${deployFailed(task) ? `<span class="pj-help is-bad">Déploiement échoué : ${esc(task.deployError.message)}</span>` : ''}<span class="pj-closed">${icon('check')} Tâche close</span><button class="button" data-pj="reopen" data-id="${esc(task.id)}">Rouvrir</button>${rollbackButton(task)}`;
+  // quiet : boutons seuls (pied du panneau) ; l'état de la tâche et du déploiement passe dans l'infobulle.
+  function closeHTML(task, quiet = false) {
+    if (isClosed(task)) {
+      const failed = deployFailed(task) ? `Déploiement échoué : ${task.deployError.message}` : '';
+      if (quiet) return `<button class="button" data-pj="reopen" data-id="${esc(task.id)}" title="${esc(['Tâche close', failed].filter(Boolean).join(' · '))}">Rouvrir</button>${rollbackButton(task)}`;
+      return `${failed ? `<span class="pj-help is-bad">${esc(failed)}</span>` : ''}<span class="pj-closed">${icon('check')} Tâche close</span><button class="button" data-pj="reopen" data-id="${esc(task.id)}">Rouvrir</button>${rollbackButton(task)}`;
+    }
     const run = lastRun(task), pendingResult = run?.status === 'succeeded' && run.outcome === 'result' && !run.accepted;
     const title = !canClose(task) ? 'Attendez la réponse de l’agent' : pendingResult ? 'Accepter le résultat de l’agent et passer la tâche en Terminé' : 'Passer la tâche en Terminé';
     if (!task.direct?.branch) return `<button class="button pj-close" data-pj="close-task" data-id="${esc(task.id)}" ${canClose(task) ? '' : 'disabled'} title="${title}">${icon('check')} Clore la tâche</button>`;
-    return closeButtons(task, 'button', 'button pj-close', title);
+    return closeButtons(task, 'button', 'button pj-close', title, quiet);
   }
   // Tâche avec une branche de travail : « Déployer » (fusion, GitHub, déploiement) sans clore, pour vérifier en production ;
   // « Clore » ensuite (ne publie rien de plus) ; « Annuler » retire de la production tout ce que la tâche y a apporté.
-  function closeButtons(task, plain, main, title = '') {
+  function closeButtons(task, plain, main, title = '', quiet = false) {
     const off = canClose(task) ? '' : 'disabled', id = esc(task.id), live = !!task.published?.commit;
     // « Déployée pour essai » seulement si un déploiement a réellement réussi ; un échange ultérieur non déployé est signalé.
     const last = (task.deploys || []).filter(x => !x.rewound && !x.undone).at(-1), runs = (task.runs || []).filter(r => !r.rewound);
@@ -740,7 +746,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const state = !last ? (task.deployment ? 'Déployée pour essai' : task.deployError ? 'Déploiement échoué' : 'Envoyée, déploiement en attente')
       : behind ? 'Modifiée depuis le dernier déploiement' : last.status === 'deployed' ? 'Déployée pour essai' : last.status === 'failed' ? 'Déploiement échoué' : projectOf(task) && deployActive(projectOf(task)) ? 'Déploiement en cours…' : 'Envoyée, déploiement en attente';
     const note = live ? `<span class="pj-help${behind ? ' is-warn' : ''}" title="${esc(task.published.branch + ' · ' + task.published.commit.slice(0, 7))}">${state}</span>` : task.rolledBack ? '<span class="pj-help">Travail retiré de la production</span>' : '';
-    return `${note}<button class="button pj-ship" data-pj="deploy-task" data-id="${id}" ${off} title="${esc(canClose(task) ? 'Fusionner la branche, l’envoyer sur GitHub et déployer, sans clore la tâche' : title)}">${G.launch} ${live ? 'Redéployer' : 'Déployer'}</button>
+    const status = live ? `${state} (${task.published.branch} · ${task.published.commit.slice(0, 7)})` : task.rolledBack ? 'Travail retiré de la production' : '';
+    const tip = (canClose(task) ? 'Fusionner la branche, l’envoyer sur GitHub et déployer, sans clore la tâche' : title) + (quiet && status ? ' · ' + status : '');
+    return `${quiet ? '' : note}<button class="button pj-ship${quiet && behind ? ' is-behind' : ''}" data-pj="deploy-task" data-id="${id}" ${off} title="${esc(tip)}">${G.launch} ${live ? 'Redéployer' : 'Déployer'}</button>
       <button class="${live ? main : plain}" data-pj="close-task" data-publish="0" data-id="${id}" ${off} title="${esc(canClose(task) ? title + (live ? ' : la version déployée est conservée' : ', sans fusionner ni déployer sa branche') : title)}">${icon('check')} Clore</button>${rollbackButton(task)}`;
   }
   // « Annuler » : seulement pour une tâche dont le travail a été envoyé sur la branche de production.

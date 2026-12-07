@@ -42,6 +42,37 @@ function parseFeed(xml, feed) {
     return { id: crypto.createHash('sha1').update(feed.url + '\n' + key).digest('hex').slice(0, 20), title, link: /^https?:\/\//i.test(link) ? link : '', description, pubDate: Number.isNaN(date.getTime()) ? null : date.toISOString(), source, category: feed.category || '' };
   }) };
 }
+// Mode lecture : on extrait du HTML de l'article des blocs de texte simples (jamais de HTML brut renvoyé au navigateur).
+const BLOCK = /<(p|h2|h3|h4|li|blockquote|pre)\b[^>]*>([\s\S]*?)<\/\1\s*>|<img\b([^>]*)>/gi;
+const attr = (attrs, name) => decode((attrs.match(new RegExp(`\\s${name}\\s*=\\s*["']([^"']+)["']`, 'i')) || [])[1] || '');
+const meta = (html, prop) => { const m = html.match(new RegExp(`<meta\\b[^>]*(?:property|name)=["']${prop}["'][^>]*>`, 'i')); return m ? attr(m[0], 'content') : ''; };
+function absolute(value, base) { try { const u = new URL(value, base); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } }
+function readable(html, base) {
+  html = String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|svg|iframe|form|nav|header|footer|aside|button|select|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+  const pick = tagName => [...html.matchAll(new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\/${tagName}\\s*>`, 'gi'))].map(m => m[1]).sort((a, b) => b.length - a.length)[0];
+  const root = pick('article') || pick('main') || pick('body') || html;
+  const blocks = [], seen = new Set(); let size = 0;
+  for (const m of root.matchAll(BLOCK)) {
+    if (blocks.length >= 250 || size > 120000) break;
+    if (m[3] !== undefined) {
+      const src = absolute(attr(m[3], 'data-src') || attr(m[3], 'src'), base);
+      if (src && !/^data:/i.test(src) && !/\b(?:pixel|logo|avatar|icon|tracking)\b/i.test(src) && !seen.has(src)) { seen.add(src); blocks.push({ type: 'img', src, alt: attr(m[3], 'alt').slice(0, 300) }); }
+      continue;
+    }
+    const value = text(m[2]); if (!value || seen.has(value)) continue;
+    seen.add(value);
+    blocks.push({ type: m[1].toLowerCase(), text: value }); size += value.length;
+  }
+  // Repli : certains sites ne livrent le texte que dans les données structurées JSON-LD.
+  if (blocks.filter(b => b.type === 'p').length < 2) {
+    for (const m of html.matchAll(/"articleBody"\s*:\s*("(?:[^"\\]|\\.)*")/g)) {
+      let body = ''; try { body = JSON.parse(m[1]); } catch { continue; }
+      const paragraphs = text(body).length > 200 ? String(body).split(/\n+/).map(p => text(p)).filter(Boolean) : [];
+      if (paragraphs.length) return paragraphs.slice(0, 250).map(p => ({ type: 'p', text: p }));
+    }
+  }
+  return blocks;
+}
 function feedUrl(value) {
   let url; try { url = new URL(String(value || '').trim()); } catch { throw new RssError(400, 'Adresse du flux invalide.'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new RssError(400, 'Utilisez une adresse HTTP ou HTTPS.');
@@ -87,6 +118,28 @@ function createRss({ dataDir = path.join(__dirname, 'data'), fetchImpl = fetch, 
     return feeds.flatMap(f => cache.get(f.url)?.articles || []).filter(a => !seen.has(a.id) && seen.add(a.id))
       .sort((a, b) => (b.pubDate || '').localeCompare(a.pubDate || ''));
   }
+  const contents = new Map(); // id -> { at, value }
+  async function content(id) {
+    if (!/^[a-f0-9]{20}$/.test(id)) throw new RssError(404, 'Article introuvable.');
+    const article = (await articles()).find(a => a.id === id);
+    if (!article) throw new RssError(404, 'Article introuvable.');
+    const base = { id, title: article.title, source: article.source, link: article.link, pubDate: article.pubDate, description: article.description, image: '', blocks: [] };
+    if (!article.link) return base;
+    const cached = contents.get(id); if (cached && Date.now() - cached.at < 60 * 60 * 1000) return cached.value;
+    let value;
+    try {
+      const response = await fetchImpl(article.link, { headers: { Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'User-Agent': 'Mozilla/5.0 (compatible; Cockpit/1.0; +lecteur RSS)' }, redirect: 'follow', signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const html = await response.text();
+      if (html.length > MAX_BYTES) throw new Error('page trop volumineuse');
+      const url = response.url || article.link;
+      value = { ...base, image: absolute(meta(html, 'og:image'), url), blocks: readable(html, url) };
+      if (value.image && value.blocks[0]?.src === value.image) value.blocks.shift();
+    } catch (error) { value = { ...base, error: 'Le site n’a pas pu être lu (' + (error.message || 'injoignable') + ').' }; }
+    if (contents.size >= 60) contents.delete(contents.keys().next().value);
+    contents.set(id, { at: Date.now(), value });
+    return value;
+  }
   const list = () => feeds.map(f => ({ ...f, count: cache.get(f.url)?.articles.length ?? null, error: cache.get(f.url)?.error || '' }));
   async function add({ url, category }) {
     const href = feedUrl(url);
@@ -103,7 +156,8 @@ function createRss({ dataDir = path.join(__dirname, 'data'), fetchImpl = fetch, 
     save(); return list();
   }
   const ROUTES = { 'GET /api/articles': () => articles(), 'POST /api/articles/refresh': async () => { await refresh(true); return { ok: true }; }, 'GET /api/feeds': async () => { await refresh(); return list(); }, 'POST /api/feeds': add, 'DELETE /api/feeds': remove };
-  const handles = (method, pathname) => !!ROUTES[method + ' ' + pathname];
+  const CONTENT = /^\/api\/articles\/([a-f0-9]{20})\/content$/;
+  const handles = (method, pathname) => !!ROUTES[method + ' ' + pathname] || method === 'GET' && CONTENT.test(pathname);
   async function handle(req, res, pathname, json) {
     try {
       let body = {};
@@ -112,9 +166,10 @@ function createRss({ dataDir = path.join(__dirname, 'data'), fetchImpl = fetch, 
         for await (const chunk of req) { size += chunk.length; if (size > 64 * 1024) throw new RssError(413, 'Requête trop longue.'); chunks.push(chunk); }
         try { body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}; } catch { throw new RssError(400, 'Requête invalide.'); }
       }
-      json(res, 200, await ROUTES[req.method + ' ' + pathname](body || {}));
+      const match = req.method === 'GET' && pathname.match(CONTENT);
+      json(res, 200, match ? await content(match[1]) : await ROUTES[req.method + ' ' + pathname](body || {}));
     } catch (error) { json(res, error.status || 500, { error: error.status ? error.message : 'La veille est indisponible.' }); }
   }
-  return { handles, handle, articles, list, add, remove, refresh };
+  return { handles, handle, articles, content, list, add, remove, refresh };
 }
-module.exports = { createRss, parseFeed, DEFAULT_FEEDS };
+module.exports = { createRss, parseFeed, readable, DEFAULT_FEEDS };

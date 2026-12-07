@@ -43,3 +43,31 @@ test('serves articles and manages feeds without the PC service', async t => {
   assert.deepEqual((await removed.json()).map(f => f.url), ['https://atom.test/feed']);
   assert.equal((await fetch(origin + '/api/feedme/spotify/status', { headers })).status, 503);
 });
+
+test('extracts a readable article for the split-screen reader', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-rss-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const page = `<html><head><meta property="og:image" content="/une.jpg"><script>alert(1)</script></head><body><nav><p>Menu</p></nav>
+    <article><h1>Titre</h1><p>Premier <a href="/x">paragraphe</a> &amp; suite.</p><img src="javascript:alert(1)"><img data-src="/photo.png" alt="Photo"><h2>Intertitre</h2><blockquote><p>Citation</p></blockquote><p>Premier paragraphe &amp; suite.</p><p onclick="x()"><b>Fin</b></p></article></body></html>`;
+  const fetchImpl = async url => url === 'https://blog.test/feed' ? new Response(RSS) : url === 'https://blog.test/1' ? new Response(page) : new Response('', { status: 404 });
+  const rss = createRss({ dataDir: dir, fetchImpl, defaults: [{ url: 'https://blog.test/feed', category: 'Tech' }] });
+  const [first, second] = await rss.articles();
+  const content = await rss.content(first.id);
+  assert.equal(content.image, 'https://blog.test/une.jpg');
+  assert.deepEqual(content.blocks, [
+    { type: 'p', text: 'Premier paragraphe & suite.' },
+    { type: 'img', src: 'https://blog.test/photo.png', alt: 'Photo' },
+    { type: 'h2', text: 'Intertitre' },
+    { type: 'blockquote', text: 'Citation' },
+    { type: 'p', text: 'Fin' }
+  ]);
+  assert.deepEqual((await rss.content(second.id)).blocks, []);
+  await assert.rejects(rss.content('0'.repeat(20)), { status: 404 });
+  const server = createServer({ serverMode: true, allowedHosts: ['127.0.0.1'], webPassword: 'secret', rss, projects: { allowedRoute: () => false }, stateDir: dir });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const origin = 'http://127.0.0.1:' + server.address().port, headers = { Authorization: 'Basic ' + Buffer.from('cockpit:secret').toString('base64') };
+  const response = await fetch(origin + '/api/feedme/articles/' + first.id + '/content', { headers });
+  assert.equal(response.status, 200); assert.equal((await response.json()).blocks.length, 5);
+  assert.equal((await fetch(origin + '/api/feedme/articles/zzz/content', { headers })).status, 405);
+});

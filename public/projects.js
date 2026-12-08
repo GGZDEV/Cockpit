@@ -327,6 +327,17 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   // Téléphone : la liste des tâches devient un tiroir ouvert par ce bouton (masqué sur grand écran, où la liste reste à gauche).
   const menuButton = `<button type="button" class="icon-button pj-chat-menu" data-pj="drawer" aria-label="Liste des tâches" title="Liste des tâches">${G.menu}</button>`;
+  // Compositeur : modèle et effort de la tâche ; la première option rappelle le réglage du projet.
+  const claudeModels = () => st.capabilities.claudeModels?.models || [{ id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }, { id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'claude-haiku-5-5', name: 'Haiku 5.5' }];
+  function composeModel(p) {
+    const models = claudeModels(), current = p.direct?.model || st.capabilities.directDefaults?.model || 'claude-sonnet-5-5';
+    const label = models.find(m => m.id === current)?.name || current;
+    return `<label class="pj-pick-chip pj-pick-model" title="Modèle (par défaut : celui du projet)"><span class="sr-only">Modèle</span><select name="model"><option value="">${esc(label)}</option>${models.filter(m => m.id !== current).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`;
+  }
+  function composeEffort(p) {
+    const current = TASK_EFFORTS.find(([v]) => v && v === p.direct?.effort);
+    return `<label class="pj-pick-chip pj-pick-effort" title="Effort de réflexion (par défaut : celui du projet)"><span class="sr-only">Effort de réflexion</span><select name="effort"><option value="">Effort : ${esc(current ? current[1].toLowerCase() : 'par défaut')}</option>${TASK_EFFORTS.filter(([v]) => v && v !== current?.[0]).map(([v, l]) => `<option value="${v}">Effort : ${esc(l.toLowerCase())}</option>`).join('')}</select></label>`;
+  }
   // Nouvelle tâche = nouveau chat : le message devient les consignes, rien ne démarre sans « Lancer ».
   function chatNew() {
     const visible = visibleProjects();
@@ -340,7 +351,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           <p>Écrivez la tâche comme un message. Elle reste en brouillon tant que vous n’avez pas cliqué sur « Lancer ».</p></div>
         <form class="pj-compose" data-pj-form="new-chat" id="pj-new-chat">
           <div class="pj-compose-top"><label class="pj-pick-chip"><i style="background:${esc(p.color || '#888')}"></i><span class="sr-only">Projet</span><select name="projectId" data-pj-pick="project">${visible.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-            <label class="pj-pick-chip pj-pick-engine" title="Moteur (par défaut : celui du projet)"><span class="sr-only">Moteur</span><select name="engine"><option value="">${esc(engine)}</option>${Object.entries(ENGINE).filter(([v]) => v !== (p.engine || 'claude')).map(([v, l]) => `<option value="${v}" ${caps[v] === false ? 'disabled' : ''}>${l}</option>`).join('')}</select></label></div>
+            <label class="pj-pick-chip pj-pick-engine" title="Moteur (par défaut : celui du projet)"><span class="sr-only">Moteur</span><select name="engine"><option value="">${esc(engine)}</option>${Object.entries(ENGINE).filter(([v]) => v !== (p.engine || 'claude')).map(([v, l]) => `<option value="${v}" ${caps[v] === false ? 'disabled' : ''}>${l}</option>`).join('')}</select></label>
+            ${composeModel(p)}${composeEffort(p)}</div>
           <label class="sr-only" for="pj-new-input">Message à ${esc(engine)}</label>
           <textarea id="pj-new-input" name="instructions" rows="5" maxlength="20000" data-pj-draft="new" placeholder="Décrivez ce qu’il faut faire… Le contexte du projet et son dépôt sont joints automatiquement. Collez des captures avec Ctrl+V.">${esc(st.drafts.new || '')}</textarea>
           <ul class="pj-atts pj-pending">${pendingHTML(st.newFiles)}</ul>
@@ -403,7 +415,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     await loadAgents();
     showModal(task.code + ' · ' + task.title, 'Consignes, pièces jointes et moteur. Enregistrer ne lance rien.', `<div class="pj-panel-bar"><label>Statut<select data-pj-move="${esc(task.id)}">${COLUMNS.map(c => `<option value="${c.id}" ${colOf(task) === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
         <span class="pj-help">Changer le statut ne lance ni n’arrête aucun agent.</span></div>
-      <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}">${taskFields(task)}<p class="form-status pj-help" role="status"></p>
+      <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}" data-project="${esc(task.projectId || '')}">${taskFields(task)}<p class="form-status pj-help" role="status"></p>
         <div class="pj-form-actions"><button class="button primary" type="submit">Enregistrer</button><button class="button pj-danger" type="button" data-pj="delete-task" data-id="${esc(task.id)}">Supprimer</button></div></form>`, 'pj-task-edit', true);
   }
 
@@ -647,23 +659,31 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   // Effort par tâche : prioritaire sur celui du projet ; « Minimal » (Codex) devient « Faible » pour Claude, « Maximum » (Claude) devient « Très élevé » pour Codex.
   const TASK_EFFORTS = [['', 'Celui du projet'], ['minimal', 'Minimal'], ['low', 'Faible'], ['medium', 'Moyen'], ['high', 'Élevé'], ['xhigh', 'Très élevé'], ['max', 'Maximum']];
   const effortSelect = task => `<label>Effort de réflexion<select name="effort">${TASK_EFFORTS.map(([v, l]) => `<option value="${v}" ${(task.effort || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  // Modèle de la tâche : la liste de Claude Code (lue sur le poste) ; un nom saisi auparavant reste proposé.
+  function modelSelect(task) {
+    const models = claudeModels();
+    const list = task.model && !models.some(m => m.id === task.model) ? [...models, { id: task.model, name: task.model }] : models;
+    return `<label>Modèle<select name="model"><option value="">Celui du projet</option>${list.map(m => `<option value="${esc(m.id)}" ${task.model === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
+  }
+  // L'agent OpenClaw ne sert qu'au moteur OpenClaw (choisi sur la tâche, ou celui du projet).
+  const usesOpenclaw = (engine, projectId) => (engine || st.projects.find(p => p.id === projectId)?.engine || 'openclaw') === 'openclaw';
+  function syncOpenclaw(form) {
+    const box = form.querySelector('[data-pj-openclaw]'); if (!box) return;
+    box.hidden = !usesOpenclaw(form.elements.engine?.value, form.elements.projectId?.value || form.dataset.project);
+  }
   function taskFields(task = {}, { withProject = false } = {}) {
     const openclaw = st.capabilities.engines?.openclaw !== false;
-    return `${withProject ? `<div class="pj-three"><label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === (task.projectId || (st.project !== 'all' ? st.project : '')) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>${engineSelect(task)}${effortSelect(task)}</div>` : ''}
+    const projectId = task.projectId || (st.project !== 'all' ? st.project : '');
+    return `<div class="pj-row">${withProject ? `<label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}${engineSelect(task)}${modelSelect(task)}${effortSelect(task)}</div>
       <label>Titre<input name="title" maxlength="200" required value="${esc(task.title || '')}"></label>
       <label>Description de la tâche<textarea name="instructions" rows="5" maxlength="20000" placeholder="Ce qu’il faut faire. Le contexte du projet et son dépôt sont joints automatiquement.">${esc(task.instructions || '')}</textarea></label>
       <label>Résultat attendu<textarea name="expected" rows="2" maxlength="4000" placeholder="Une PR, un rapport, un fichier…">${esc(task.expected || '')}</textarea></label>
       <div class="pj-files"><span class="pj-files-head">${G.clip} Pièces jointes <small>captures (collez-les avec Ctrl+V), PDF, zip, textes · 10 Mo max</small></span>
         <div data-pj-atts="${esc(task.id || '')}">${task.id ? attachmentsHTML(task) : ''}</div><ul class="pj-atts pj-pending"></ul>
         <label class="button pj-pick">${icon('plus')} Ajouter des fichiers<input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label></div>
-      <details class="pj-more"><summary>Plus d’options <span class="muted">· ${esc(task.id && isDirect(task) ? ENGINE[engineOf(task)] : task.agent ? 'agent : ' + task.agent.name : 'moteur du projet')}</span></summary><div class="pj-form">
-        ${withProject ? '' : `<div class="pj-two">${engineSelect(task)}${effortSelect(task)}</div>`}
-        <div class="pj-two">
-          <label>Modèle<input name="model" maxlength="80" value="${esc(task.model || '')}" placeholder="Celui du projet"></label>
-          <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label></div>
-        <p class="pj-help">Claude Code et Codex travaillent sur le serveur Cockpit, dans un dossier à part pour cette tâche. Le plan préalable est facultatif : sans lui, le travail démarre tout de suite.</p>
-        ${openclaw ? `<label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>${agentHelp()}
-        <label class="pj-check"><input type="checkbox" name="includeContext" ${task.includeContext === false ? '' : 'checked'}> Transmettre le contexte du projet à l’agent OpenClaw (Claude Code et Codex le lisent dans CLAUDE.md)</label>` : ''}</div></details>`;
+      <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label>
+      ${openclaw ? `<div class="pj-form" data-pj-openclaw ${usesOpenclaw(task.engine, projectId) ? '' : 'hidden'}><label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>${agentHelp()}
+        <label class="pj-check"><input type="checkbox" name="includeContext" ${task.includeContext === false ? '' : 'checked'}> Transmettre le contexte du projet à l’agent OpenClaw</label></div>` : ''}`;
   }
   function readTask(form) {
     const fd = new FormData(form), value = String(fd.get('agent') || '');
@@ -830,7 +850,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <div class="pj-panel-bar"><label>Colonne<select data-pj-move="${esc(task.id)}">${COLUMNS.map(c => `<option value="${c.id}" ${colOf(task) === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
         <span class="pj-help">Déplacer la carte ne lance ni n’arrête aucun agent.</span></div>
       <details class="pj-details" ${task.agent ? '' : 'open'}><summary>Détails de la tâche <span class="muted">· consignes, pièces jointes, agent</span></summary>
-        <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}">${taskFields(task)}
+        <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}" data-project="${esc(task.projectId || '')}">${taskFields(task)}
         <div class="pj-form-actions"><button class="button primary" type="submit">Enregistrer</button><button class="button pj-danger" type="button" data-pj="delete-task" data-id="${esc(task.id)}">Supprimer</button></div></form></details>
       <div class="pj-thread" data-pj-part="thread" aria-live="polite">${parts.thread}</div>
       <div class="pj-composer" data-pj-part="composer">${parts.composer}</div></div>`, 'pj-task', true);
@@ -1042,6 +1062,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
     if (el.matches('input[name=repoMode]')) { const fresh = el.form.elements.repoMode.value === 'new'; el.form.querySelector('[data-pj-newrepo]').hidden = !fresh; el.form.elements.repository.disabled = fresh; }
     // Nouvelle tâche : changer de projet reprend l'agent de ce projet.
     if (el.matches('[data-pj-form=task] select[name=projectId]')) { const p = st.projects.find(x => x.id === el.value); const sel = el.form.elements.agent; if (sel) sel.innerHTML = agentOptions(p?.agent || null); }
+    if (el.matches('[data-pj-form=task] select[name=projectId], [data-pj-form$=task] select[name=engine]')) syncOpenclaw(el.form);
   });
   // Coller une capture d'écran dans une tâche l'ajoute aux pièces jointes.
   document.addEventListener('paste', event => {
@@ -1083,7 +1104,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         const instructions = String(fd.get('instructions') || '').trim(); if (!instructions) throw new Error('Écrivez d’abord ce qu’il faut faire.');
         const projectId = String(fd.get('projectId') || ''), project = st.projects.find(p => p.id === projectId); if (!project) throw new Error('Créez d’abord un projet.');
         const line = instructions.split('\n').find(l => l.trim()).trim().replace(/^#+\s*/, ''), title = line.length > 80 ? line.slice(0, 79).trimEnd() + '…' : line;
-        const task = await api('tasks', 'POST', { projectId, title, instructions, expected: String(fd.get('expected') || ''), links: parseLinks(fd.get('links')), engine: fd.get('engine') || '', agent: project.agent || null }); upsert(task);
+        const task = await api('tasks', 'POST', { projectId, title, instructions, expected: String(fd.get('expected') || ''), links: parseLinks(fd.get('links')), engine: fd.get('engine') || '', model: String(fd.get('model') || ''), effort: String(fd.get('effort') || ''), agent: project.agent || null }); upsert(task);
         try { const withFiles = await uploadPending(form, task.id); if (withFiles) upsert(withFiles); }
         catch (e) { toast('Tâche créée, mais ' + e.message); }
         for (const key of ['new', 'new-expected', 'new-links']) delete st.drafts[key];

@@ -56,6 +56,7 @@ const G = {
   target: glyph('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'),
   links: glyph('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   clock: glyph('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  gauge: glyph('<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 3.5-5"/>'),
   repo: glyph('<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8"/><path d="M18 10a6 6 0 0 1-6 6H8"/>'),
 };
 // Vue « conversations » : chaque tâche est un chat, regroupé par statut dans la barre latérale.
@@ -102,7 +103,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const st = { loaded: false, loading: false, error: '', projects: [], tasks: [], engines: {}, capabilities: {}, agents: null, agentsError: '',
     view: VIEWS.includes(read('mb.projects.mode', 'chat')) ? read('mb.projects.mode', 'chat') : 'chat', project: read('mb.projects.filter', 'all'), search: '',
     deployInfo: {}, deployConfig: null, deployChecked: new Set(), projectStatus: 'all', archived: false, filters: false, drawer: false, quickAdd: null, expanded: new Set(), panel: null, launching: new Set(), dragging: null,
-    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false, usage: null };
+    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false, usage: null, usageOpen: false };
   let pollTimer;
   const pending = new WeakMap(); // formulaire -> fichiers choisis ou collés, envoyés à l'enregistrement
 
@@ -144,7 +145,22 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     usageAt = Date.now();
     try { st.usage = await api('usage' + (force ? '?refresh=1' : '')); } catch (e) { st.usage = { windows: [], error: e.message }; }
     document.querySelectorAll('[data-pj-usage]').forEach(el => { el.outerHTML = usageHTML(); });
+    document.querySelectorAll('[data-pj-usage-btn]').forEach(el => { el.outerHTML = usageButton(); });
     return st.usage;
+  }
+  // Vue « conversations » : le quota tient dans un petit bouton du pied de la liste, qui ouvre un panneau.
+  function usageButton() {
+    const ws = st.usage?.windows || [], max = ws.length ? Math.max(...ws.map(w => Math.round(w.percent))) : null;
+    const tone = max == null ? '' : max >= 90 ? 'is-bad' : max >= 75 ? 'is-warn' : '';
+    const label = 'Utilisation de Claude' + (max == null ? '' : ' : ' + ws.map(w => w.label + ' ' + Math.round(w.percent) + ' %').join(', '));
+    return `<button type="button" class="pj-usage-btn ${tone} ${st.usageOpen ? 'is-open' : ''}" data-pj="usage-toggle" data-pj-usage-btn aria-expanded="${st.usageOpen ? 'true' : 'false'}" aria-controls="pj-usage-pop" aria-label="${esc(label)}" title="${esc(label)}">${G.gauge}${max == null ? '' : `<span>${max} %</span>`}</button>`;
+  }
+  const usagePop = () => `<div class="pj-usage-pop" id="pj-usage-pop" role="dialog" aria-label="Utilisation de Claude" ${st.usageOpen ? '' : 'hidden'}>${usageHTML()}</div>`;
+  function toggleUsage(open = !st.usageOpen) {
+    st.usageOpen = open;
+    document.querySelectorAll('.pj-usage-pop').forEach(el => { el.hidden = !open; });
+    document.querySelectorAll('[data-pj-usage-btn]').forEach(el => { el.classList.toggle('is-open', open); el.setAttribute('aria-expanded', String(open)); });
+    if (open) loadUsage();
   }
   function usageHTML() {
     const u = st.usage;
@@ -312,11 +328,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     return `<nav class="pj-side" aria-label="Tâches">
       <button type="button" class="pj-side-new ${st.chat ? '' : 'is-active'}" data-pj="chat-new" ${visible.length ? '' : 'disabled'}>${icon('plus')} Nouvelle tâche</button>
       <label class="pj-side-search">${icon('search')}<span class="sr-only">Rechercher une tâche</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
-      <div class="pj-side-filters"><label class="pj-side-proj">${current ? `<i style="background:${esc(current.color || '#888')}"></i>` : ''}<span class="sr-only">Projet</span><select data-pj-pick="project">${[{ id: 'all', name: 'Tous les projets' }, ...visible].map(p => `<option value="${esc(p.id)}" ${st.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>${usageHTML()}
+      <div class="pj-side-filters"><label class="pj-side-proj">${current ? `<i style="background:${esc(current.color || '#888')}"></i>` : ''}<span class="sr-only">Projet</span><select data-pj-pick="project">${[{ id: 'all', name: 'Tous les projets' }, ...visible].map(p => `<option value="${esc(p.id)}" ${st.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
       <div class="pj-side-list ${st.dragging ? 'is-drag' : ''}">${CHAT_GROUPS.some(g => list.some(g.has)) ? groups : `<p class="pj-help">${st.tasks.length ? 'Aucune tâche ne correspond.' : 'Aucune tâche pour l’instant.'}</p>`}</div>
       <footer class="pj-side-foot"><button type="button" class="icon-button" data-pj="view-set" data-id="board" aria-label="Afficher le tableau" title="Tableau des tâches">${G.board}</button>
         <button type="button" class="icon-button" data-pj="view-set" data-id="grid" aria-label="Afficher les projets" title="Vue des projets">${G.cards}</button>
-        <span class="pj-grow"></span><button type="button" class="icon-button" data-pj="new-project" aria-label="Nouveau projet" title="Nouveau projet">${icon('folder')}</button></footer></nav>`;
+        <span class="pj-grow"></span>${usageButton()}<button type="button" class="icon-button" data-pj="new-project" aria-label="Nouveau projet" title="Nouveau projet">${icon('folder')}</button>${usagePop()}</footer></nav>`;
   }
   function projectChips(p) {
     const repo = p.context?.repository, w = p.workspace, d = deployOf(p);
@@ -910,6 +926,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
 
   document.addEventListener('click', async event => {
+    // Clic en dehors du panneau d’utilisation : il se referme.
+    if (st.usageOpen && !event.target.closest?.('.pj-usage-pop,[data-pj-usage-btn]')) toggleUsage(false);
     const el = event.target.closest('[data-pj]'); if (!el || el.disabled) return;
     event.preventDefault();
     const idv = el.dataset.id;
@@ -922,6 +940,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'chat-new': st.chat = null; st.drawer = false; render(); globalThis.requestAnimationFrame?.(() => document.querySelector('#pj-new-input')?.focus()); break;
         case 'all-done': st.allDone = true; render(); break;
         case 'usage-refresh': await loadUsage(true); break;
+        case 'usage-toggle': toggleUsage(); break;
         case 'schedule-task': await scheduleDialog(idv); break;
         case 'unschedule-task': upsert(await api('tasks/' + idv + '/schedule', 'DELETE')); if (modal.open && modal.querySelector('[data-pj-form=schedule]')) modal.close(); toast('Lancement programmé annulé.'); render(); break;
         case 'task-details': await taskDetails(idv); break;
@@ -1040,6 +1059,10 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
       if (e.code === 'merge-conflict') { toast('Conflit avec la branche de production : rien n’a été publié. Voir la conversation de la tâche.'); refresh(); }
       else toast(e.message);
     }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !st.usageOpen) return;
+    toggleUsage(false); document.querySelector('[data-pj-usage-btn]')?.focus();
   });
   // Ctrl+Entrée (ou Cmd+Entrée) envoie le message ; Entrée seule passe à la ligne.
   document.addEventListener('keydown', event => {

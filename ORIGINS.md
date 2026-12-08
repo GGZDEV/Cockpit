@@ -78,4 +78,4 @@ Les composants FeedMe sont copiés sous `public/integrations/feedme/`, avec adap
 
 ## Style de réponse caveman — 6 novembre 2026
 
-`claude-caveman.md` reprend `skills/caveman/SKILL.md` de [caveman](https://github.com/juliusbrussee/caveman) v4.0.1 (commit `4bf8898`, Apache-2.0, © Julius Brussee). Modifications : en-tête YAML et section « Persistence » (commandes `/caveman`, suivi par hooks) retirés, remplacés par « toujours actif » ; mention de `/caveman-compress` retirée. `claude-direct.cjs` passe ce texte à chaque appel `claude -p` via `--append-system-prompt`.
+`claude-caveman.md` reprend `skills/caveman/SKILL.md` de [caveman](https://github.com/juliusbrussee/caveman) v4.0.1 (commit `4bf8898`, Apache-2.0, © Julius Brussee). Modifications : en-tête YAML et section « Persistence » (commandes `/caveman`, suivi par hooks) retirés, remplacés par « toujours actif » ; mention de `/caveman-compress` retirée. Ce texte était passé à chaque appel `claude -p` via `--append-system-prompt`. **Retiré le 13 novembre 2026** : `claude-direct.cjs` ne l’utilise plus (voir [docs/DIRECT-ENGINES.md](docs/DIRECT-ENGINES.md)) ; le fichier reste dans le dépôt pour mémoire.

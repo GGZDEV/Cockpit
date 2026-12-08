@@ -232,20 +232,56 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       { id: id(), projectId: project.id, code: project.key + '-' + project.seq, createdAt: now(), runs: [], order: Date.now() });
     store.tasks.push(task); save(); return task;
   }
-  // CO-76 · « Documenter sur GitHub » : prépare la tâche de documentation du projet (une seule ouverte à la fois). Le lancement, la
-  // validation et la publication restent ceux d'une tâche ordinaire : « Clore » fusionne et pousse sur GitHub, Deployer suit ses réglages.
+  // CO-76 · « Documenter sur GitHub » : un clic (confirmé dans l'interface) lance directement la rédaction de la documentation, sans
+  // tâche visible au tableau ; dès que l'agent rend un résultat, Cockpit le publie tout seul (fusion dans la branche de production puis
+  // envoi sur GitHub, exactement comme « Clore »), puis note la date. Une seule rédaction à la fois par projet.
+  const docsTaskOf = project => store.tasks.find(t => t.hidden === 'docs' && t.id === project.docs?.taskId) || null;
+  const docsBusy = task => !!task && (!!openRun(task) || launching.has(task.id) || !!task.docsPublishing);
+  function docsView(project) {
+    const d = project.docs; if (!d) return null;
+    const task = docsTaskOf(project);
+    return { ...(d.last ? { last: d.last } : {}), running: docsBusy(task), ...(d.error ? { error: d.error } : {}), ...(d.startedAt ? { startedAt: d.startedAt } : {}) };
+  }
   async function requestDocs(pid) {
     const project = findProject(pid);
     if (!githubRepo(project.context?.repository)) throw new HttpError(400, 'Ce projet n’a pas de dépôt GitHub à documenter.');
     if (project.workspace?.status !== 'ready') throw new HttpError(409, 'La copie locale du dépôt n’est pas prête : réessayez après le clonage.');
-    const open = store.tasks.find(t => t.id === project.docs?.taskId && t.status !== 'done');
-    if (open) return { task: open, created: false };
-    const previous = project.docs || {};
+    const previous = docsTaskOf(project);
+    if (docsBusy(previous)) throw new HttpError(409, 'La documentation est déjà en cours de rédaction.');
+    // Une tentative précédente (terminée ou échouée) ne sert plus : seule la date de la dernière publication est gardée.
+    store.tasks = store.tasks.filter(t => !(t.hidden === 'docs' && t.projectId === project.id));
+    const last = project.docs?.last;
+    project.docsSeq = (project.docsSeq || 0) + 1;
+    const task = taskInput({ links: [], priority: 0, due: '', resources: '', ...projectDocs.docsTask(project, last || {}, { today: now().slice(0, 10) }) },
+      { id: id(), projectId: project.id, code: project.key + '-DOC' + project.docsSeq, hidden: 'docs', status: 'todo', agent: project.agent || null, createdAt: now(), runs: [], order: Date.now() });
+    store.tasks.push(task);
     const head = workspaces.git ? await workspaces.git(['-C', project.workspace.path, 'rev-parse', 'HEAD']).then(out => String(out).trim(), () => '') : '';
-    const task = createTask({ projectId: project.id, agent: project.agent || null, ...projectDocs.docsTask(project, previous.last || {}) });
-    project.docs = { taskId: task.id, code: task.code, requestedAt: now(), ...(previous.last ? { last: previous.last } : {}), ...(/^[0-9a-f]{7,40}$/i.test(head) ? { base: head } : {}) };
+    project.docs = { ...(last ? { last } : {}), taskId: task.id, startedAt: now(), ...(/^[0-9a-f]{7,40}$/i.test(head) ? { base: head } : {}) };
     project.updatedAt = now(); save();
-    return { task, created: true };
+    try { await launch(task.id, { launchKey: 'docs-' + task.id, kind: 'initial' }); }
+    catch (error) {
+      store.tasks = store.tasks.filter(t => t !== task);
+      project.docs = { ...(last ? { last } : {}), error: text(error.message, 400) }; save();
+      throw error;
+    }
+    return { project: { id: project.id, docs: docsView(project) } };
+  }
+  // Fin d'exécution d'une rédaction : résultat → publication automatique ; question ou échec → message sur le projet.
+  function docsSettled(task) {
+    if (task.hidden !== 'docs') return;
+    const project = store.projects.find(p => p.id === task.projectId);
+    if (!project || project.docs?.taskId !== task.id) return;
+    const run = task.runs.at(-1), last = project.docs.last;
+    const stopWith = error => { project.docs = { ...(last ? { last } : {}), taskId: task.id, error: text(error, 600) }; project.updatedAt = now(); save(); };
+    if (run?.status !== 'succeeded' || run.outcome !== 'result')
+      return stopWith(run?.outcome === 'question' ? 'L’agent a besoin d’une précision : ' + (run.result || '') : 'Rédaction interrompue : ' + (run?.error || 'erreur inconnue'));
+    task.docsPublishing = true; save();
+    setImmediate(() => accept(task.id).then(done => {
+      delete task.docsPublishing;
+      const commit = done.published?.commit || project.docs?.base || '';
+      project.docs = { last: { at: now(), code: task.code, ...(commit ? { commit } : {}) }, taskId: task.id };
+      project.updatedAt = now(); save();
+    }, error => { delete task.docsPublishing; stopWith('Publication sur GitHub impossible : ' + error.message); }));
   }
   // Un changement de colonne reste un geste manuel : il ne lance, n'arrête et ne modifie aucune exécution.
   function updateTask(tid, body) {
@@ -284,9 +320,6 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     // Ordre des colonnes : … À valider → Déployé (pour essai) → Terminé. Clore est la dernière étape.
     Object.assign(task, { status: 'done', acceptedAt: now(), question: '', updatedAt: now() });
     if (published) { task.published = published; if (published.recipeError) task.deployError = published.recipeError; else delete task.deployError; delete task.deployCheck; }
-    // Documentation close : son commit devient le point de départ de la prochaine mise à jour (« depuis le commit … »).
-    const docsOf = store.projects.find(p => p.id === task.projectId && p.docs?.taskId === task.id);
-    if (docsOf) { const commit = published?.commit || docsOf.docs.base || ''; docsOf.docs = { last: { at: now(), ...(commit ? { commit } : {}), code: task.code } }; docsOf.updatedAt = now(); }
     save(); return task;
   }
   // File d'attente par copie locale : plusieurs tâches closes coup sur coup sont publiées l'une après l'autre,
@@ -642,11 +675,11 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       event(run, 'result', match ? 'Résultat reçu · à valider' : 'Résultat reçu (sans statut explicite de l’agent) · à valider');
       task.status = 'review';
     }
-    task.updatedAt = now(); save();
+    task.updatedAt = now(); save(); docsSettled(task);
   }
   function fail(task, run, status, message) {
     run.status = status; run.error = message; run.endedAt = now(); delete run.liveText; delete run.tracking;
-    event(run, status, status === 'interrupted' ? 'Exécution interrompue' : 'Échec'); task.status = 'blocked'; task.updatedAt = now(); save();
+    event(run, status, status === 'interrupted' ? 'Exécution interrompue' : 'Échec'); task.status = 'blocked'; task.updatedAt = now(); save(); docsSettled(task);
   }
   function markStarted(task, run, message) {
     if (run.status !== 'pending') return;
@@ -1391,6 +1424,13 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     Object.assign(run, { status: 'interrupted', error: `Cockpit a redémarré pendant l’exécution. La session ${LABEL[run.engine]} et le worktree sont conservés : « Relancer » reprend.`, endedAt: now() });
     delete run.interactions; delete run.tracking; delete run.liveText; event(run, 'interrupted', 'Exécution interrompue par un redémarrage de Cockpit'); task.status = 'blocked';
   }
+  // Rédaction de documentation coupée par un redémarrage (exécution ou publication) : signalée sur le projet, le bouton reste utilisable.
+  for (const project of store.projects) {
+    const task = store.tasks.find(t => t.hidden === 'docs' && t.id === project.docs?.taskId);
+    if (!task || (!task.docsPublishing && task.runs.at(-1)?.status !== 'interrupted')) continue;
+    delete task.docsPublishing;
+    if (!project.docs.error && !(project.docs.last?.code === task.code)) project.docs.error = 'Rédaction interrompue par un redémarrage de Cockpit : relancez la documentation.';
+  }
 
   // Création interrompue par un redémarrage : reprenable (chaque étape sait ce qui est déjà fait).
   for (const project of store.projects) if (project.bootstrap?.status === 'running') Object.assign(project.bootstrap, { status: 'failed', error: 'Cockpit a redémarré pendant la création du projet. « Réessayer » reprend où elle s’était arrêtée.', at: now() });
@@ -1398,7 +1438,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   function snapshot() {
     const byId = new Map(store.projects.map(p => [p.id, p]));
     // engineByTask : moteur qui traitera chaque tâche (celui de la tâche, sinon celui du projet).
-    return { projects: store.projects, tasks: store.tasks, deployInfo: Object.fromEntries(store.projects.map(p => [p.id, { missing: setupNote(p) || deploy.missingText(p), active: deployActive(p) }])), engineByTask: Object.fromEntries(store.tasks.map(t => [t.id, engineOf(t, byId.get(t.projectId))])),
+    const shown = store.tasks.some(t => t.hidden) ? store.tasks.filter(t => !t.hidden) : store.tasks; // rédactions de documentation : jamais au tableau
+    return { projects: store.projects.map(p => p.docs ? { ...p, docs: docsView(p) } : p), tasks: shown, deployInfo: Object.fromEntries(store.projects.map(p => [p.id, { missing: setupNote(p) || deploy.missingText(p), active: deployActive(p) }])), engineByTask: Object.fromEntries(shown.map(t => [t.id, engineOf(t, byId.get(t.projectId))])),
       capabilities: { ...CAPABILITIES, deploy: { ...deployer.describe(), types: deploy.TYPES, publicSuffix: deploy.PUBLIC_SUFFIX() }, direct: directEnabled, engines: { claude: engines.claude.enabled, codex: engines.codex.enabled, ...(!openclawEnabled ? { openclaw: false } : {}) }, directDefaults: harness.directSettings({}), claudeModels: engines.claude.modelCatalog?.() || null }, now: now() };
   }
 
@@ -1439,7 +1480,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     return { url: d.url, auto: d.auto, branch: d.branch, type: d.type, registered: st.registered?.status || 'none', last: st.last ? { status: st.last.status, trigger: st.last.trigger, commit: st.last.commit, at: st.last.finishedAt || st.last.createdAt } : null, ...(d.publicDomain ? { publicDomain: d.publicDomain, publicDomainStatus: st.subdomain?.status || '' } : {}) };
   }
   function viewProject(p) {
-    const tasks = store.tasks.filter(t => t.projectId === p.id), count = s => tasks.filter(t => t.status === s).length;
+    const tasks = store.tasks.filter(t => t.projectId === p.id && !t.hidden), count = s => tasks.filter(t => t.status === s).length;
     return { id: p.id, key: p.key, name: p.name, status: p.status, priority: p.priority, due: p.due || '', description: p.description || '', archived: !!p.archived, context: p.context || {},
       agent: p.agent ? p.agent.agentId + ' (' + p.agent.name + ')' : null, engine: p.engine || 'openclaw',
       claudeMd: p.claudeMd ? { status: p.claudeMd.status, chars: p.claudeMd.chars } : null,
@@ -1470,7 +1511,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         const includeArchived = query.get('archived') === '1';
         const project = query.get('project') ? agentProject(query.get('project')) : null;
         return { projects: store.projects.filter(p => (includeArchived || !p.archived) && (!project || p === project)).map(viewProject),
-          tasks: store.tasks.filter(t => (!project || t.projectId === project.id) && (query.get('status') ? t.status === word(query.get('status'), TASK_WORDS, TASK_STATUS) : true)).map(viewTask) };
+          tasks: store.tasks.filter(t => !t.hidden && (!project || t.projectId === project.id) && (query.get('status') ? t.status === word(query.get('status'), TASK_WORDS, TASK_STATUS) : true)).map(viewTask) };
       }
       case 'GET agents': return { agents: (await agents()).map(a => ({ agentId: a.agentId, name: a.name, available: a.available, connection: a.connectionName, ...(a.reason ? { reason: a.reason } : {}) })) };
       case 'GET tasks/:ref': return viewTask(agentTask(ref));
@@ -1481,7 +1522,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         const here = norm(query.get('path'));
         const project = store.projects.filter(p => p.workspace?.path && (here === norm(p.workspace.path) || here.startsWith(norm(p.workspace.path) + path.sep))).sort((a, b) => b.workspace.path.length - a.workspace.path.length)[0];
         if (!project) throw new HttpError(404, 'Aucun projet Cockpit n’a ce dossier. Projets avec un dossier local : ' + (store.projects.filter(p => p.workspace?.path && !p.archived).map(p => p.key + ' → ' + p.workspace.path).join(', ') || 'aucun') + '.');
-        return { project: viewProject(project), tasks: store.tasks.filter(t => t.projectId === project.id && t.status !== 'done').map(viewTask) };
+        return { project: viewProject(project), tasks: store.tasks.filter(t => !t.hidden && t.projectId === project.id && t.status !== 'done').map(viewTask) };
       }
       case 'POST projects': {
         const input = pick(body, ['name', 'description', 'status', 'priority', 'due', 'key', 'context', 'engine']);
@@ -1586,7 +1627,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         case 'PATCH projects/:id': return json(res, 200, updateProject(a, body));
         case 'POST projects/:id/clone': return json(res, 200, retryWorkspace(findProject(a)));
         case 'POST projects/:id/claude-md': return json(res, 200, await regenerateClaudeMd(a));
-        case 'POST projects/:id/docs': return json(res, 200, await requestDocs(a));
+        case 'POST projects/:id/docs': return json(res, 202, await requestDocs(a));
         case 'POST tasks/:id/respond': return json(res, 200, respondInteraction(a, body));
         case 'POST tasks/:id/stop': return json(res, 200, stop(a));
         case 'POST projects/:id/agent-request': return json(res, 202, await requestAgent(a));

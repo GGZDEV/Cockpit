@@ -103,6 +103,16 @@ L'identifiant côté service (`slug`) vient du nom du projet, est figé à la pr
 L'accès des agents (`/agent/v1/`) ne reçoit que la **lecture** (`deploy`, `newRepository` dans `state`) ; déployer, activer l'automatique, régler un déploiement ou valider
 un nom public leur est refusé (403). La compétence OpenClaw générée (`npm run agents:openclaw-skill`) le dit.
 
+## Documenter sur GitHub (CO-76)
+
+Bouton « Documenter sur GitHub » (en-tête d'une nouvelle tâche, fiche du projet), visible quand la copie locale d'un dépôt GitHub est prête.
+Après confirmation, Cockpit lance tout de suite le moteur du projet avec une consigne fixe (`project-docs.cjs`) : README, `docs/`
+(architecture, configuration, exploitation), captures dans `docs/screenshots/`, CHANGELOG, et la ligne « Documentation à jour au <date> ».
+Aucune tâche n'apparaît au tableau (tâche interne `hidden: 'docs'`, code `<CLÉ>-DOC<n>`). Dès que l'agent rend son résultat, Cockpit publie
+seul, comme « Clore » : fusion dans la branche de production puis envoi sur GitHub ; Deployer suit ensuite les réglages du projet.
+Le projet garde `docs.last` (date, commit) : la mise à jour suivante repart de `git log <commit>..HEAD`. Une question, un échec ou un
+redémarrage est affiché sur le projet (« Documentation non publiée ») et le bouton reste utilisable. API : `POST /api/projects/projects/:id/docs`.
+
 ## Mode automatique
 
 Cockpit enregistre `auto: true` ; le service sonde GitHub chaque minute et déploie quand la branche de production reçoit un nouveau commit. Cockpit relit l'état

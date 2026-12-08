@@ -229,6 +229,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         <div class="pj-ctx-facts">${workspaceHTML(project)}${bootstrapHTML(project)}</div></div>
         ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
     // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Terminé » en liste compacte.
+    // CO-81 : en-tête fixe, seules les cartes défilent (.pj-col-body), comme les lignes de « Terminé » (.pj-rows).
     const row = t => `<button type="button" class="pj-row" data-pj="open-task" data-id="${esc(t.id)}" draggable="true" data-pj-task="${esc(t.id)}"><span class="pj-code">${esc(t.code)}</span><span class="pj-row-title">${esc(t.title)}</span><span class="pj-row-date">${fmtTime(t.updatedAt || t.createdAt)}</span></button>`;
     const ROW_LIMIT = 40; // la colonne défile dans sa hauteur ; au-delà, lien « Voir les N tâches »
     return `${context}<div class="pj-board-scroll"><div class="pj-board">${COLUMNS.map(col => {
@@ -237,9 +238,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       return `<section class="pj-col ${folded ? 'is-folded' : ''} ${rows ? 'is-rows' : ''}" data-pj-col="${col.id}" aria-label="${col.label}" style="--col:${col.color}">
         <header class="pj-col-head"><span class="pj-ring r-${col.ring}"></span><h2>${col.label}</h2><span class="pj-count">${tasks.length}</span><span class="pj-grow"></span>
           <button class="icon-button" data-pj="quick-add" data-id="${col.id}" aria-label="Ajouter une tâche dans ${col.label}" ${visibleProjects().length ? '' : 'disabled'}>${icon('plus')}</button></header>
+        ${folded || rows ? '' : '<div class="pj-col-body">'}
         ${st.quickAdd === col.id ? quickAdd(col.id) : ''}
         ${folded ? '' : rows ? `<div class="pj-rows">${shown.map(row).join('')}</div>` : shown.map(card).join('') || `<div class="pj-empty-col">${col.id === 'review' ? 'Aucun résultat à valider' : 'Aucune tâche'}</div>`}
         ${tasks.length > limit && !st.expanded.has(col.id) ? `<button class="pj-col-more" data-pj="col-more" data-id="${col.id}" aria-label="Afficher les ${tasks.length - limit} autres tâches de ${col.label}">${rows ? `Voir les ${tasks.length} tâches ${col.label.toLowerCase()}es` : `${icon('plus')} ${tasks.length - limit}`}</button>` : ''}
+        ${folded || rows ? '' : '</div>'}
       </section>`;
     }).join('')}</div></div>`;
   }

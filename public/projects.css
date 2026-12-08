@@ -552,3 +552,4 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 /* Contexte du projet : dépôt + chemin, puis les états. */
 .pj-ctx-states{gap:6px 18px}
 .pj-ctx-state{display:inline-flex;align-items:center;gap:8px}
+.pj-col-body{display:flex;flex-direction:column;gap:10px}

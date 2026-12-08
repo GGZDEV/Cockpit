@@ -106,8 +106,8 @@ un nom public leur est refusé (403). La compétence OpenClaw générée (`npm r
 ## Mode automatique
 
 Cockpit enregistre `auto: true` ; le service sonde GitHub chaque minute et déploie quand la branche de production reçoit un nouveau commit. Cockpit relit l'état
-(toutes les minutes en tâche de fond, toutes les 15 s pendant un déploiement). **Les moteurs directs ne poussent jamais** (règle du `CLAUDE.md`) : une tâche terminée ne
-déclenche donc un déploiement qu'une fois son commit arrivé sur la branche de production de GitHub (fusion et push faits par l'utilisateur).
+(toutes les minutes en tâche de fond, toutes les 15 s pendant un déploiement). **Les moteurs directs ne poussent jamais** (`git push` leur est interdit) : une tâche terminée ne
+déclenche donc un déploiement qu'une fois son commit arrivé sur la branche de production de GitHub, c'est-à-dire après le clic sur « Déployer » de la tâche (fusion et push faits par Cockpit).
 
 ## Retour arrière de cette fonctionnalité
 

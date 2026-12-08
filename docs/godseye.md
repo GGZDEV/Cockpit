@@ -55,4 +55,5 @@ Rollback: remove the Cockpit service drop-in and restart Cockpit; stop/disable
 - CT104 rootfs expanded online from 20 GiB to 40 GiB; config backup on Proxmox:
   `/root/ct104-before-disk-20261111.conf`. CT113 Deployer remains 8 GiB with ~6.7 GiB
   free at installation. Deployer orchestrates publication; a custom deployment
-  recipe may target another host (Cockpit itself targets CT104).
+  recipe may target another host. Since the 2026-11-12 migration, Cockpit and
+  the companion apps are hosted on CT113 (see [APPLICATIONS.md](APPLICATIONS.md)).

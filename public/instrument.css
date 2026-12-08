@@ -416,14 +416,11 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .projects-panel>.pj-root:not(.is-chat){min-height:100%;box-sizing:border-box}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat)>.pj-board-scroll{flex:1 1 0;min-height:420px;display:flex;padding-bottom:0}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-board{flex:1;min-height:0;height:100%}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col{min-height:0;overflow-y:auto;scrollbar-width:thin}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col.is-rows{overflow:hidden}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-rows{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-col-head{position:sticky;top:0;z-index:1}
-/* CO-79 : l'en-tête collant reçoit le fond de la colonne et recouvre sa marge haute (14 px),
-   sinon les cartes défilent par transparence au-dessus et derrière le titre.
-   CO-81 : collé à top:0 (bord haut de la zone de défilement) ; à -14 px, le titre d'une colonne défilée remontait de 14 px. */
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-col:not(.is-folded)>.pj-col-head{top:0;margin:-14px -14px 0;padding:14px 14px 8px;background:var(--card)}
+/* CO-81 : la colonne ne défile plus ; son en-tête reste statique (plus de « sticky », qui décalait le titre des colonnes
+   défilées selon le navigateur) et seules les cartes (.pj-col-body) ou les lignes (.pj-rows) défilent dessous. */
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col{min-height:0;overflow:hidden}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) :is(.pj-col-body,.pj-rows){flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col-body{margin:0 -14px -14px;padding:0 14px 14px}
 
 /* =====================================================================================
    CO-59 : plus d'en-tête sur la grille (hors Projets) ; les modules prennent toute la page,

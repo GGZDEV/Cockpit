@@ -674,7 +674,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function taskFields(task = {}, { withProject = false } = {}) {
     const openclaw = st.capabilities.engines?.openclaw !== false;
     const projectId = task.projectId || (st.project !== 'all' ? st.project : '');
-    return `<div class="pj-row">${withProject ? `<label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}${engineSelect(task)}${modelSelect(task)}${effortSelect(task)}</div>
+    return `<div class="pj-picks">${withProject ? `<label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}${engineSelect(task)}${modelSelect(task)}${effortSelect(task)}</div>
       <label>Titre<input name="title" maxlength="200" required value="${esc(task.title || '')}"></label>
       <label>Description de la tâche<textarea name="instructions" rows="5" maxlength="20000" placeholder="Ce qu’il faut faire. Le contexte du projet et son dépôt sont joints automatiquement.">${esc(task.instructions || '')}</textarea></label>
       <label>Résultat attendu<textarea name="expected" rows="2" maxlength="4000" placeholder="Une PR, un rapport, un fichier…">${esc(task.expected || '')}</textarea></label>

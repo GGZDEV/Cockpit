@@ -116,7 +116,11 @@
 .pj-form label.pj-check{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:var(--ui-text)}
 .pj-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .pj-three{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
-.pj-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.pj-picks{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;align-items:end}
+.pj-picks select{text-overflow:ellipsis}
+/* CO-73 : flèche des listes dessinée par Cockpit, un peu en retrait du bord (la flèche native colle au bord droit). */
+.pj-form select,.pj-panel-bar select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:10px 6px}
+.pj-form select,.pj-panel-bar select{background-position:right 14px center;padding-right:34px!important}
 .pj-form-actions{display:flex;flex-wrap:wrap;gap:8px}
 .pj-help{font-size:12px;line-height:1.6;color:var(--ui-muted)}
 .pj-help.is-bad{color:#ff8a8a}.pj-help.is-warn{color:#ffb86b}
@@ -273,6 +277,7 @@ dialog.pj-drawer .pj-composer{padding-bottom:16px}
   .pj-search{flex:1 1 180px}.pj-search input{width:100%}
   .pj-board{grid-template-columns:repeat(5,minmax(260px,82vw))}
   .pj-two,.pj-three{grid-template-columns:1fr}
+  .pj-picks{grid-auto-flow:row;grid-template-columns:1fr 1fr}
   dialog.pj-drawer{margin:auto;height:auto;max-height:94dvh}
   .pj-msg{max-width:96%}
   .pj-panel-bar label{width:auto;flex:1 1 160px}
@@ -554,3 +559,5 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-ctx-states{gap:6px 18px}
 .pj-ctx-state{display:inline-flex;align-items:center;gap:8px}
 .pj-col-body{display:flex;flex-direction:column;gap:10px}
+/* CO-73 : même flèche pour les puces du compositeur (déclaré après leur fond transparent). */
+.pj-pick-chip select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:10px 6px;background-position:right 6px center;padding-right:22px}

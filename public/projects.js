@@ -643,9 +643,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   // absents du formulaire, ils ne sont pas envoyés et gardent leur valeur côté serveur.
   // Effort par tâche : prioritaire sur celui du projet ; « Minimal » (Codex) devient « Faible » pour Claude, « Maximum » (Claude) devient « Très élevé » pour Codex.
   const TASK_EFFORTS = [['', 'Celui du projet'], ['minimal', 'Minimal'], ['low', 'Faible'], ['medium', 'Moyen'], ['high', 'Élevé'], ['xhigh', 'Très élevé'], ['max', 'Maximum']];
+  const effortSelect = task => `<label>Effort de réflexion<select name="effort">${TASK_EFFORTS.map(([v, l]) => `<option value="${v}" ${(task.effort || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
   function taskFields(task = {}, { withProject = false } = {}) {
     const openclaw = st.capabilities.engines?.openclaw !== false;
-    return `${withProject ? `<div class="pj-two"><label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === (task.projectId || (st.project !== 'all' ? st.project : '')) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>${engineSelect(task)}</div>` : ''}
+    return `${withProject ? `<div class="pj-three"><label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === (task.projectId || (st.project !== 'all' ? st.project : '')) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>${engineSelect(task)}${effortSelect(task)}</div>` : ''}
       <label>Titre<input name="title" maxlength="200" required value="${esc(task.title || '')}"></label>
       <label>Description de la tâche<textarea name="instructions" rows="5" maxlength="20000" placeholder="Ce qu’il faut faire. Le contexte du projet et son dépôt sont joints automatiquement.">${esc(task.instructions || '')}</textarea></label>
       <label>Résultat attendu<textarea name="expected" rows="2" maxlength="4000" placeholder="Une PR, un rapport, un fichier…">${esc(task.expected || '')}</textarea></label>
@@ -653,9 +654,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         <div data-pj-atts="${esc(task.id || '')}">${task.id ? attachmentsHTML(task) : ''}</div><ul class="pj-atts pj-pending"></ul>
         <label class="button pj-pick">${icon('plus')} Ajouter des fichiers<input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label></div>
       <details class="pj-more"><summary>Plus d’options <span class="muted">· ${esc(task.id && isDirect(task) ? ENGINE[engineOf(task)] : task.agent ? 'agent : ' + task.agent.name : 'moteur du projet')}</span></summary><div class="pj-form">
-        <div class="pj-three">${withProject ? '' : engineSelect(task)}
+        ${withProject ? '' : `<div class="pj-two">${engineSelect(task)}${effortSelect(task)}</div>`}
+        <div class="pj-two">
           <label>Modèle<input name="model" maxlength="80" value="${esc(task.model || '')}" placeholder="Celui du projet"></label>
-          <label>Effort de réflexion<select name="effort">${TASK_EFFORTS.map(([v, l]) => `<option value="${v}" ${(task.effort || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label></div>
         <p class="pj-help">Claude Code et Codex travaillent sur le serveur Cockpit, dans un dossier à part pour cette tâche. Le plan préalable est facultatif : sans lui, le travail démarre tout de suite.</p>
         ${openclaw ? `<label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>${agentHelp()}

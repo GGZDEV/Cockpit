@@ -184,7 +184,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     clearTimeout(pollTimer);
     const panelOpen = modal.open && modal.querySelector('[data-pj-panel]');
     if (!isActive() && !panelOpen) return;
-    const running = st.tasks.some(t => openRun(t) || awaitingDeploy(t)) || st.projects.some(p => deployActive(p) || bootstrapBusy(p));
+    const running = st.tasks.some(t => openRun(t) || awaitingDeploy(t)) || st.projects.some(p => deployActive(p) || bootstrapBusy(p) || p.docs?.running);
     pollTimer = setTimeout(() => { if (!document.hidden) refresh(); else schedule(); }, running ? 2500 : 20000);
   }
 
@@ -339,6 +339,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     return [repo ? `<span class="pj-mini">${G.repo}${esc(isGithub(repo) ? repo.replace(/^https:\/\/github\.com\//i, '').replace(/(\.git)?\/?$/, '') : repo)}</span>` : '<span class="pj-mini">Aucun dépôt</span>',
       w ? `<span class="pj-mini ${w.status === 'ready' ? 'is-ok' : w.status === 'failed' ? 'is-bad' : ''}"><i></i>${WORKSPACE[w.status] || ''}</span>` : '',
       p.claudeMd ? '<span class="pj-mini is-ok">CLAUDE.md à jour</span>' : '',
+      p.docs?.running ? '<span class="pj-mini"><i></i>Documentation en cours</span>' : p.docs?.error ? `<span class="pj-mini is-bad" title="${esc(p.docs.error)}">Documentation non publiée</span>` : p.docs?.last ? `<span class="pj-mini is-ok">Doc à jour au ${esc(docsDate(p.docs.last.at))}</span>` : '',
       d.url ? `<span class="pj-mini">Déploiement ${d.auto ? 'auto' : 'manuel'} → ${esc(d.url.replace(/^https:\/\//, ''))}</span>` : ''].join('');
   }
   // Téléphone : la liste des tâches devient un tiroir ouvert par ce bouton (masqué sur grand écran, où la liste reste à gauche).
@@ -484,11 +485,14 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     return `<p class="pj-repo">${r?.status === 'failed' ? `<span class="pj-ws s-failed">Agent non créé</span><span class="pj-help is-bad">${esc(r.error || '')}</span>` : '<span class="pj-help">Aucun agent dédié.</span>'}
       <button class="button" type="button" data-pj="request-agent" data-id="${esc(p.id)}">${icon('plus')} ${r?.status === 'failed' ? 'Redemander l’agent' : 'Créer l’agent OpenClaw'}</button></p>`;
   }
-  // CO-76 · « Documenter sur GitHub » : visible dès que la copie locale d'un dépôt GitHub est prête.
+  // CO-76 · « Documenter sur GitHub » : visible dès que la copie locale d'un dépôt GitHub est prête. Un clic, une confirmation, et Cockpit
+  // fait rédiger puis publie la documentation tout seul ; la date de la dernière publication s'affiche à côté.
   const canDocument = p => isGithub(p.context?.repository || '') && p.workspace?.status === 'ready';
-  const docsButton = (p, cls = 'button') => canDocument(p) ? `<button class="${cls}" type="button" data-pj="docs-github" data-id="${esc(p.id)}" title="Rédiger ou mettre à jour README, doc technique et captures, puis les publier sur GitHub à la clôture de la tâche">${icon('book')} <span>${docsBusy(p) ? 'Documentation en cours' : 'Documenter sur GitHub'}</span></button>` : '';
+  const docsDate = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); };
+  const docsButton = (p, cls = 'button') => !canDocument(p) ? '' : p.docs?.running
+    ? `<button class="${cls}" type="button" disabled title="La documentation est en cours de rédaction ; elle sera publiée sur GitHub automatiquement">${icon('refresh')} <span>Documentation en cours…</span></button>`
+    : `<button class="${cls}" type="button" data-pj="docs-github" data-id="${esc(p.id)}" title="${p.docs?.last ? 'Documentation à jour au ' + esc(docsDate(p.docs.last.at)) + ' · ' : ''}Rédiger README, doc technique et captures, puis les publier sur GitHub">${icon('book')} <span>Documenter sur GitHub</span></button>`;
   // CO-81 : deux lignes — dépôt et chemin, puis les états (copie locale, CLAUDE.md, documentation).
-  const docsBusy = p => st.tasks.find(t => t.id === p.docs?.taskId && t.status !== 'done');
   function workspaceHTML(p) {
     const repo = p.context?.repository, w = p.workspace;
     if (!repo) return '';
@@ -496,9 +500,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const where = `<div class="pj-repo pj-ctx-where">${link}${w?.status === 'ready' ? `<code>${esc(w.path)}</code>` : ''}</div>`;
     const ws = w ? `<span class="pj-ws s-${esc(w.status)}">${WORKSPACE[w.status] || ''}</span>${w.status === 'failed' ? `<span class="pj-help is-bad">${esc(w.error || '')}</span><button class="button" data-pj="retry-clone" data-id="${esc(p.id)}">${icon('refresh')} Réessayer</button>` : ''}` : '';
     const md = p.claudeMd, mdState = md ? `<span class="pj-ws s-ready" title="${md.status === 'generated' ? 'Généré par Cockpit' : 'Déjà présent dans le dépôt, laissé tel quel'} · ${md.chars} caractères">CLAUDE.md ${md.status === 'generated' ? 'généré' : 'présent'}</span>${md.status === 'generated' ? `<button class="button" type="button" data-pj="regen-claude-md" data-id="${esc(p.id)}">${icon('refresh')} Régénérer</button>` : ''}` : '';
-    const last = p.docs?.last, busy = docsBusy(p);
-    const docState = !canDocument(p) ? '' : busy ? `<span class="pj-ws s-cloning">Documentation en cours (${esc(busy.code)})</span>`
-      : last ? `<span class="pj-ws s-ready">Documentation du ${esc(fmtTime(last.at))}${last.code ? ' (' + esc(last.code) + ')' : ''}</span>` : '<span class="pj-ws">Pas de documentation</span>';
+    const d = p.docs || {};
+    const docState = !canDocument(p) ? '' : d.running ? '<span class="pj-ws s-cloning">Documentation en cours · publication automatique sur GitHub</span>'
+      : d.error ? `<span class="pj-ws s-failed" title="${esc(d.error)}">Documentation non publiée</span><span class="pj-help is-bad">${esc(d.error)}</span>`
+      : d.last ? `<span class="pj-ws s-ready">Documentation à jour au ${esc(docsDate(d.last.at))}</span>` : '<span class="pj-ws">Pas de documentation</span>';
     const states = [ws, mdState, docState].filter(Boolean).map(x => `<span class="pj-ctx-state">${x}</span>`).join('');
     return where + (states ? `<div class="pj-repo pj-ctx-states">${states}</div>` : '');
   }
@@ -1011,13 +1016,12 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'reopen': await move(idv, 'todo'); break;
         case 'stop-run': { el.disabled = true; upsert(await api('tasks/' + idv + '/stop', 'POST', {})); toast('Arrêt demandé : la session et le dossier de travail sont conservés.'); updatePanel(); break; }
         case 'docs-github': {
+          const p = st.projects.find(x => x.id === idv); if (!p) break;
+          if (!confirm(`Documenter « ${p.name} » sur GitHub ?\n\nL’agent rédige ou met à jour le README, la documentation technique, les captures d’écran et le CHANGELOG, puis Cockpit publie tout seul sur GitHub (branche ${deployOf(p).branch}).`)) break;
           el.disabled = true;
-          const { task, created } = await api('projects/' + idv + '/docs', 'POST', {}); upsert(task);
-          await refresh();
-          if (modal.open) modal.close();
-          if (st.view === 'chat') { st.chat = task.id; st.drawer = false; renderChat(true); } else { render(); await openPanel(task.id); }
-          if (created) { if (await launch(task.id, 'initial', '')) toast('Documentation lancée. Validez le résultat puis « Clore » : README, doc et captures seront poussés sur GitHub.'); }
-          else toast('Une tâche de documentation est déjà ouverte : ' + task.code + '.');
+          const { project } = await api('projects/' + idv + '/docs', 'POST', {});
+          p.docs = project.docs; render(); schedule();
+          toast('Documentation lancée : elle sera publiée sur GitHub automatiquement, avec sa date.');
           break;
         }
         case 'regen-claude-md': { const saved = await api('projects/' + idv + '/claude-md', 'POST', {}); const i = st.projects.findIndex(x => x.id === saved.id); if (i >= 0) st.projects[i] = saved; toast('CLAUDE.md régénéré.'); render(); break; }

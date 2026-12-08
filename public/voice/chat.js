@@ -54,11 +54,26 @@ export function attachAssistant({ sources, toast = () => {} }) {
   fab.className = 'voice-fab'; fab.type = 'button'; fab.innerHTML = svg('chat');
   fab.setAttribute('aria-label', 'Ouvrir l’assistant'); fab.title = 'Assistant (écrit et vocal)';
   fab.addEventListener('click', () => open());
+  fab.insertAdjacentHTML('beforeend', '<span class="voice-fab-dot" aria-hidden="true"></span>');
   document.body.append(fab);
-  let view = null;
-  function open() { if (!view) view = createView(); }
+  let view = null, unreadId = '';
+  function open() { if (view) return; view = createView(unreadId); markRead(); }
+  // CO-74 : pastille « non lu » (rail et bouton flottant) seulement quand une réponse de l’assistant est plus récente
+  // que la dernière lecture, commune aux appareils ; vérifiée au chargement, au retour sur l’onglet et chaque minute.
+  async function checkUnread() {
+    if (typeof document.hidden === 'boolean' && document.hidden) return;
+    try {
+      const { conversations = [], readAt = '' } = await api('GET', 'conversations');
+      const fresh = view ? null : conversations.filter(c => c.lastReplyAt && c.lastReplyAt > readAt).sort((a, b) => b.lastReplyAt.localeCompare(a.lastReplyAt))[0];
+      unreadId = fresh?.id || '';
+      document.body.classList.toggle('has-assistant-unread', !!fresh);
+    } catch { /* hors ligne : on garde l’état affiché */ }
+  }
+  function markRead() { document.body.classList.remove('has-assistant-unread'); unreadId = ''; api('POST', 'read').catch(() => {}); }
+  checkUnread(); setInterval(checkUnread, 60000);
+  document.addEventListener('visibilitychange', checkUnread);
 
-  function createView() {
+  function createView(resumeId = '') {
     const root = document.createElement('div');
     root.className = 'ast'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Assistant Cockpit');
     root.innerHTML = `<aside class="ast-side" aria-label="Conversations"><button type="button" class="button ast-new">${svg('plus')} Nouvelle conversation</button><ol class="ast-list"></ol></aside>
@@ -107,7 +122,8 @@ export function attachAssistant({ sources, toast = () => {} }) {
       const t = await runner();
       try {
         const STEPS = 8;
-        for (let step = 0; step < STEPS && !closed; step++) {
+        // Fermer l’assistant ne coupe plus la réponse : elle se termine, s’enregistre et allume la pastille « non lu ».
+        for (let step = 0; step < STEPS; step++) {
           const live = document.createElement('div'); live.className = 'ast-msg ast-bot ast-live'; live.innerHTML = '<span class="ast-dots"><i></i><i></i><i></i></span>'; log.append(live); log.scrollTop = log.scrollHeight;
           let text = '', frame = 0;
           const out = await streamChat(apiMessages(conv.messages), controller.signal, delta => {
@@ -129,7 +145,7 @@ export function attachAssistant({ sources, toast = () => {} }) {
         log.querySelector('.ast-live')?.remove();
         if (error.name !== 'AbortError') conv.messages.push({ role: 'assistant', content: '⚠ ' + error.message, at: new Date().toISOString() });
         render();
-      } finally { setBusy(null); log.querySelector('.ast-live')?.remove(); save(); }
+      } finally { setBusy(null); log.querySelector('.ast-live')?.remove(); await save(); if (closed) checkUnread(); }
     }
     async function send(text) {
       text = text.trim(); if (!text || busy) return;
@@ -169,13 +185,15 @@ export function attachAssistant({ sources, toast = () => {} }) {
       if (pick && !busy) { try { const c = await api('GET', 'conversations/' + pick.dataset.id); conv = { id: c.id, title: c.title, messages: c.messages || [] }; tools?.cancel(); showPending(); render(); loadList(); root.classList.remove('side-open'); } catch (e) { toast(e.message); } }
     });
     function close() {
-      if (closed) return; closed = true; busy?.abort();
+      if (closed) return; closed = true; markRead();
       document.removeEventListener('keydown', onKey); root.remove(); document.body.classList.remove('ast-open'); view = null; previousFocus?.focus?.();
     }
     const onKey = event => { if (event.key === 'Escape' && !document.querySelector('.voice-overlay')) close(); };
     document.addEventListener('keydown', onKey);
     $('.ast-close').addEventListener('click', close);
     render(); loadList(); input.focus();
+    // Ouvert depuis la pastille : on reprend la conversation qui a une réponse non lue.
+    if (resumeId) api('GET', 'conversations/' + resumeId).then(c => { if (closed || busy || conv.messages.length) return; conv = { id: c.id, title: c.title, messages: c.messages || [] }; render(); loadList(); }).catch(() => {});
     return { close };
   }
 }

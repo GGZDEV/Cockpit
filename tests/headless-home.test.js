@@ -18,7 +18,7 @@ const dock = [{ kind: 'page', id: 'overview' }, { kind: 'page', id: 'news' }, { 
 const render = (c, opts) => c.shell({ profile: 'tablet', page: 'overview', pages: { overview: [], news: [], home: [], projects: [] }, profiles: {}, dock, sources: { status: {}, states: () => [], data: {} }, editing: false, room: null, rooms: [], list: [], widgetHTML: () => '', ...opts });
 
 const voiceBtn = '<button class="rail-btn rail-voice dock-look" data-action="voice"[^>]*><i data-icon="x:sparkles"></i><span class="rail-voice-dot"[^>]*></span></button>';
-const menuBtn = '<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn dock-look" data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu"[^>]*><i data-icon="settings"></i></button>';
+const menuBtn = '<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn dock-look" data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu"[^>]*><i data-icon="menu"></i></button>';
 const panelOf = html => (html.match(/<div class="rail-menu"[^]*?<\/div>/) || [''])[0];
 const panelActions = html => [...panelOf(html).matchAll(/data-action="([\w-]+)"/g)].map(m => m[1]);
 test('the grid pages lose their header; the assistant tile and a menu button sit at the bottom of the rail', () => {

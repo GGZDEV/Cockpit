@@ -253,13 +253,13 @@ body[data-theme="instrument"] .pj-chip-menu select{position:absolute;inset:0;opa
 
 /* Contexte du projet : identité à gauche, panneau Déploiement à droite séparé par un filet. */
 body[data-theme="instrument"] .pj-context{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0;border-radius:8px;background:var(--card);border:1px solid var(--border);align-items:stretch}
-body[data-theme="instrument"] .pj-context.has-deploy{grid-template-columns:minmax(0,1fr) 400px}
+body[data-theme="instrument"] .pj-context.has-deploy{grid-template-columns:minmax(0,1fr) 460px}
 body[data-theme="instrument"] .pj-context>div{flex:none}
 body[data-theme="instrument"] .pj-ctx-main{padding:18px 22px;gap:10px}
 body[data-theme="instrument"] .pj-ctx-head{display:flex;align-items:center;gap:12px}
 body[data-theme="instrument"] .pj-ctx-head h2{font:600 26px/1.2 var(--font);color:var(--text-strong)}
 body[data-theme="instrument"] .pj-ctx-main>p{font-size:15px;color:var(--text-soft)}
-body[data-theme="instrument"] .pj-ctx-facts{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
+body[data-theme="instrument"] .pj-ctx-facts{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 body[data-theme="instrument"] .pj-ctx-facts .pj-repo{gap:6px 20px}
 body[data-theme="instrument"] .pj-ctx-deploy{padding:18px 22px;border-left:1px solid var(--border)}
 body[data-theme="instrument"] .pj-ctx-deploy .pj-deploy{display:flex;flex-direction:column;gap:10px}
@@ -296,7 +296,7 @@ body[data-theme="instrument"] .pj-col.is-folded .pj-col-head .icon-button{order:
 /* Cartes de tâche */
 body[data-theme="instrument"] .pj-card{padding:14px;gap:8px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border-strong);box-shadow:none}
 body[data-theme="instrument"] .pj-card:hover{border-color:#3a3a40}
-body[data-theme="instrument"] .pj-card.needs-me{border-color:var(--border-strong);box-shadow:inset 3px 0 0 var(--accent)}
+body[data-theme="instrument"] .pj-card.needs-me{border-color:var(--border-strong);box-shadow:inset 3px 0 0 var(--col,var(--accent))}
 body[data-theme="instrument"] .pj-card h3{font:600 17px/1.3 var(--font);color:var(--text-strong)}
 body[data-theme="instrument"] .pj-code{font:400 12px var(--mono);letter-spacing:.04em;color:var(--text-dim)}
 body[data-theme="instrument"] .pj-card-state{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-soft)}
@@ -416,13 +416,11 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .projects-panel>.pj-root:not(.is-chat){min-height:100%;box-sizing:border-box}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat)>.pj-board-scroll{flex:1 1 0;min-height:420px;display:flex;padding-bottom:0}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-board{flex:1;min-height:0;height:100%}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col{min-height:0;overflow-y:auto;scrollbar-width:thin}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col.is-rows{overflow:hidden}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-rows{flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-col-head{position:sticky;top:0;z-index:1}
-/* CO-79 : l'en-tête collant reçoit le fond de la colonne et recouvre sa marge haute (14 px),
-   sinon les cartes défilent par transparence au-dessus et derrière le titre. */
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-col:not(.is-folded)>.pj-col-head{top:-14px;margin:-14px -14px 0;padding:14px 14px 8px;background:var(--card)}
+/* CO-81 : la colonne ne défile plus ; son en-tête reste statique (plus de « sticky », qui décalait le titre des colonnes
+   défilées selon le navigateur) et seules les cartes (.pj-col-body) ou les lignes (.pj-rows) défilent dessous. */
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col{min-height:0;overflow:hidden}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) :is(.pj-col-body,.pj-rows){flex:1 1 0;min-height:0;overflow-y:auto;scrollbar-width:thin}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .pj-root:not(.is-chat) .pj-col-body{margin:0 -14px -14px;padding:0 14px 14px}
 
 /* =====================================================================================
    CO-59 : plus d'en-tête sur la grille (hors Projets) ; les modules prennent toute la page,

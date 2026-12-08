@@ -144,11 +144,16 @@ function conversations(stateDir) {
   const dir = stateDir ? path.join(stateDir, 'assistant-conversations') : null;
   const fileOf = id => { if (!dir) throw Object.assign(new Error('Aucun dossier d’état.'), { status: 500 }); return path.join(dir, id + '.json'); };
   const load = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+  // CO-74 : date de la dernière réponse écrite de l’assistant, comparée à la dernière lecture (commune aux appareils).
+  const lastReply = c => { const m = [...(c.messages || [])].reverse().find(x => x.role === 'assistant' && x.content); return m ? { lastReplyAt: String(m.at || c.updatedAt || '') } : {}; };
+  const readFile = () => dir && path.join(dir, '..', 'assistant-read.json');
   return {
+    readAt() { if (!dir) return ''; const r = load(readFile()); return typeof r?.readAt === 'string' ? r.readAt : ''; },
+    markRead(at = new Date().toISOString()) { if (!dir) return ''; fs.mkdirSync(path.dirname(readFile()), { recursive: true, mode: 0o700 }); fs.writeFileSync(readFile(), JSON.stringify({ readAt: at }), { mode: 0o600 }); return at; },
     list() {
       if (!dir) return [];
       let names = []; try { names = fs.readdirSync(dir).filter(n => /^[\w-]+\.json$/.test(n)); } catch {}
-      return names.map(n => load(path.join(dir, n))).filter(Boolean).map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt })).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 300);
+      return names.map(n => load(path.join(dir, n))).filter(Boolean).map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, ...lastReply(c) })).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 300);
     },
     get(id) { const c = load(fileOf(id)); if (!c) throw Object.assign(new Error('Conversation introuvable.'), { status: 404 }); return c; },
     save(id, body) {
@@ -218,7 +223,8 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
       catch (error) { line({ t: 'err', v: error.status ? error.message : 'Une erreur est survenue.' }); }
       return res.end();
     }
-    if (route === 'GET conversations') return json(res, 200, { conversations: chats.list() });
+    if (route === 'GET conversations') return json(res, 200, { conversations: chats.list(), readAt: chats.readAt() });
+    if (route === 'POST read') return json(res, 200, { readAt: chats.markRead() });
     { const m = /^(GET|PUT|DELETE) conversations\/([\w-]{8,64})$/.exec(route);
       if (m) {
         if (m[1] === 'GET') return json(res, 200, chats.get(m[2]));

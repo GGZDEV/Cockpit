@@ -11,6 +11,13 @@ const ENGINES = ['claude', 'codex'];
 const ENGINE_LABEL = { claude: 'Claude Code', codex: 'Codex', openclaw: 'OpenClaw' };
 const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 const CODEX_EFFORTS = ['', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+// Effort choisi pour une tâche : commun aux deux moteurs, ramené au niveau le plus proche que le moteur connaît.
+const TASK_EFFORTS = ['', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+function engineEffort(engine, value) {
+  if (!TASK_EFFORTS.includes(value) || !value) return '';
+  if (engine === 'codex') return value === 'max' ? 'xhigh' : value;
+  return value === 'minimal' ? 'low' : value;
+}
 // Modèle par défaut de Claude Code : réglable par projet et par tâche.
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 // Commandes que Claude peut lancer sans demander (préfixes). « * » : toutes, comme Claude Code sur le poste de l'utilisateur ;
@@ -248,4 +255,4 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
 }
 
 module.exports = { createHarness, gitRunner, maxParallelFromEnv, directSettings, resolveProgram, killTree, insideDir, verdict, redact, childEnv, unavailability, fallbackDecision,
-  clip, DirectError, ENGINES, ENGINE_LABEL, DEFAULTS, DEFAULT_BASH, DEFAULT_MODEL, CODEX_EFFORTS, MARKER };
+  clip, DirectError, ENGINES, ENGINE_LABEL, DEFAULTS, DEFAULT_BASH, DEFAULT_MODEL, CODEX_EFFORTS, TASK_EFFORTS, engineEffort, MARKER };

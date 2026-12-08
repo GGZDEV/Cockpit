@@ -19,13 +19,14 @@ const FORBIDDEN = '--dangerously-bypass-approvals-and-sandbox';
 // Arguments de Codex. Le bac à sable est imposé en ligne de commande (la configuration de CODEX_HOME est ignorée) :
 // --sandbox pour une nouvelle session, -c sandbox_mode=… pour une reprise (exec resume n'a pas d'option --sandbox).
 // /tmp et TMPDIR ne sont pas inscriptibles : Codex n'écrit que dans le worktree de la tâche.
-function buildArgs({ mode = 'work', sessionId, fresh, settings, model }) {
+function buildArgs({ mode = 'work', sessionId, fresh, settings, model, effort }) {
   const s = h.directSettings(settings);
   const sandbox = mode === 'plan' ? 'read-only' : 'workspace-write';
   const common = ['--json', '--ignore-user-config', '--ignore-rules', '-c', 'approval_policy="never"', '-c', 'web_search="disabled"',
     '-c', 'sandbox_workspace_write.network_access=false', '-c', 'sandbox_workspace_write.exclude_slash_tmp=true', '-c', 'sandbox_workspace_write.exclude_tmpdir_env_var=true'];
   if (model || s.codexModel) common.push('--model', model || s.codexModel);
-  if (s.codexEffort) common.push('-c', `model_reasoning_effort="${s.codexEffort}"`);
+  const level = h.engineEffort('codex', effort) || s.codexEffort; // effort de la tâche, sinon celui du projet
+  if (level) common.push('-c', `model_reasoning_effort="${level}"`);
   if (fresh) return ['exec', ...common, '--sandbox', sandbox, '-'];
   if (!SESSION.test(String(sessionId || ''))) throw new h.DirectError(409, 'Identifiant de session Codex invalide : relancez l’analyse.');
   return ['exec', 'resume', ...common, '-c', `sandbox_mode="${sandbox}"`, sessionId, '-'];

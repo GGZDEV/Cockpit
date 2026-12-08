@@ -88,7 +88,8 @@ body[data-profile="phone"] .pj-filters,body[data-profile="phone"] .pj-root>.pj-c
 body[data-profile="phone"] .pj-filters::-webkit-scrollbar,body[data-profile="phone"] .pj-root>.pj-chips::-webkit-scrollbar,body[data-profile="phone"] .pj-board-scroll::-webkit-scrollbar{display:none}
 body[data-profile="phone"] .pj-filters>*,body[data-profile="phone"] .pj-chips>*{flex:none}
 body[data-profile="phone"] .pj-filters .pj-chips{flex-wrap:nowrap}
-body[data-profile="phone"] .pj-filters>.pj-attn{order:-1}
+body[data-profile="phone"] .pj-filters>.pj-usage{order:-1;margin-left:0;width:auto}
+body[data-profile="phone"] .pj-filters>.pj-usage .pj-usage-reset{display:none}
 body[data-profile="phone"] .pj-seg{width:auto;padding:3px}
 body[data-profile="phone"] .pj-seg button{flex:none;height:32px;padding:0 12px;font-size:13px}
 body[data-profile="phone"] .pj-chip{height:38px;padding:0 12px;font-size:13px}

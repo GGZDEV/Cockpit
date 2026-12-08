@@ -6,10 +6,10 @@ const pub = path.join(__dirname, '..', 'public');
 const read = file => fs.readFileSync(path.join(pub, file), 'utf8');
 const source = file => read(file).replace(/^import .*;\r?\n/gm, '').replace(/\bexport /g, '');
 
-function load(fullscreen = true) {
-  const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, window: {},
+function load(fullscreen = true, desktop = false) {
+  const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, window: desktop ? { metaDesktop: {} } : {},
     document: { documentElement: {}, fullscreenEnabled: fullscreen }, cockpitSymbol: '<svg></svg>', cockpitWordmark: '', nativeTitle: t => t,
-    defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
+    defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, lookClass: i => `dock-look${i?.style ? ' ds-' + i.style : ''}`, lookAttr: () => '', usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
   c.visibleDock = dock => dock;
   vm.createContext(c); vm.runInContext(source('home-display.js') + '\n' + source('shell.js') + '\nglobalThis.isoWeek = isoWeek;', c);
   return c;
@@ -17,33 +17,52 @@ function load(fullscreen = true) {
 const dock = [{ kind: 'page', id: 'overview' }, { kind: 'page', id: 'news' }, { kind: 'sep', id: 'sep-settings' }, { kind: 'settings', id: 'settings' }];
 const render = (c, opts) => c.shell({ profile: 'tablet', page: 'overview', pages: { overview: [], news: [], home: [], projects: [] }, profiles: {}, dock, sources: { status: {}, states: () => [], data: {} }, editing: false, room: null, rooms: [], list: [], widgetHTML: () => '', ...opts });
 
-test('the grid pages lose their header; fullscreen and edit sit at the bottom of the rail, before Paramètres', () => {
+const voiceBtn = '<button class="rail-btn rail-voice dock-look" data-action="voice"[^>]*><i data-icon="x:sparkles"></i><span class="rail-voice-dot"[^>]*></span></button>';
+const menuBtn = '<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn dock-look" data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu"[^>]*><i data-icon="menu"></i></button>';
+const panelOf = html => (html.match(/<div class="rail-menu"[^]*?<\/div>/) || [''])[0];
+const panelActions = html => [...panelOf(html).matchAll(/data-action="([\w-]+)"/g)].map(m => m[1]);
+test('the grid pages lose their header; the assistant tile and a menu button sit at the bottom of the rail', () => {
   const c = load();
   for (const page of ['overview', 'news']) {
     const html = render(c, { page });
     assert.doesNotMatch(html, /<header/, page);
     assert.match(html, /native-home-panel [^"]*is-headless/);
     assert.match(html, /rail has-tools/);
-    assert.match(html, /<span class="rail-push"[^>]*><\/span><button class="rail-btn rail-tool" data-action="fullscreen"[^>]*>.*?<\/button><button class="rail-btn rail-tool" data-action="edit"[^>]*>.*?<\/button><span class="rail-sep" role="separator"><\/span><button class="rail-btn" data-action="settings"/);
+    // CO-74 : tuile de l’assistant, filet, bouton du panneau ; le panneau regroupe Personnaliser (E), Plein écran (F), Réglages (,).
+    assert.match(html, new RegExp('<span class="rail-push"[^>]*></span>' + voiceBtn + menuBtn + '<span class="rail-spacer"></span></nav><div class="rail-menu" id="rail-menu" role="menu"[^>]*hidden>'));
+    assert.deepEqual(panelActions(html), ['edit', 'fullscreen', 'settings']);
+    assert.match(panelOf(html), /Personnaliser la page<\/span><kbd>E<\/kbd>[^]*Plein écran<\/span><kbd>F<\/kbd>[^]*Réglages<\/span><kbd>,<\/kbd>/);
+    assert.doesNotMatch(html.slice(0, html.indexOf('</nav>')), /data-action="(settings|edit|fullscreen)"/, 'plus dans le rail');
   }
   const rooms = render(c, { page: 'home', room: { id: 'r', name: 'Bureau', active: 0 }, rooms: [{ id: 'r', name: 'Bureau' }] });
   assert.doesNotMatch(rooms, /<header/); assert.match(rooms, /class="room-tabs"/, 'les onglets des pièces restent');
   const editing = render(c, { editing: true });
   for (const action of ['background', 'library', 'edit']) assert.match(editing, new RegExp(`rail-tool[^"]*" data-action="${action}"`));
-  assert.doesNotMatch(editing, /data-action="fullscreen"/);
-  assert.doesNotMatch(render(load(false), {}), /data-action="fullscreen"/, 'pas de plein écran là où il est impossible');
+  assert.match(editing, /rail-voice[^"]*" data-action="dock-edit" data-id="voice"/, 'en personnalisation, l’assistant ouvre le réglage de son icône');
+  assert.doesNotMatch(editing, /data-action="fullscreen"|rail-menu/);
+  assert.match(editing, /data-action="dock-edit" data-id="settings"/, 'en personnalisation, Paramètres revient dans le rail pour être réglé');
+  assert.deepEqual(panelActions(render(load(false), {})), ['edit', 'settings'], 'pas de plein écran là où il est impossible');
+  assert.deepEqual(panelActions(render(load(true, true), {})), ['edit', 'settings'], 'application Windows : le plein écran est dans la barre de la fenêtre');
+  // Le groupe Paramètres du dock (ici un lien GitHub) part dans le haut du panneau, avant un filet.
+  const grouped = render(c, { dock: [...dock, { kind: 'link', id: 'gh', label: 'GitHub', href: 'https://github.com/', icon: 'x:code', newTab: true }, { kind: 'sep', id: 'sep-2' }, { kind: 'page', id: 'projects' }] });
+  assert.match(panelOf(grouped), /^<div[^>]*><a class="rail-menu-item" role="menuitem" href="https:\/\/github.com\/" target="_blank"[^]*GitHub<\/span><\/a><hr class="rail-menu-sep">/);
+  assert.match(grouped.slice(0, grouped.indexOf('</nav>')), /data-id="projects"/, 'au-delà du filet suivant, les entrées restent dans le rail');
+  assert.doesNotMatch(grouped.slice(0, grouped.indexOf('</nav>')), /github/);
+  const styled = render(c, { dock: [...dock, { kind: 'voice', id: 'voice', icon: 'x:message', style: 'fill', label: 'Chat' }] });
+  assert.match(styled, /rail-voice dock-look ds-fill is-plain" data-action="voice" aria-label="Ouvrir Chat"[^>]*><i data-icon="x:message">/);
 });
 
-test('Projets gets the same full-height rail (fullscreen only); the phone keeps its header', () => {
+test('Projets gets the same full-height rail (no Personnaliser in its panel); the phone keeps its header', () => {
   const c = load();
   const projects = render(c, { page: 'projects', pageHTML: '<div class="pj"></div>' });
   assert.match(projects, /rail has-tools/);
-  assert.match(projects, /<span class="rail-push"[^>]*><\/span><button class="rail-btn rail-tool" data-action="fullscreen"[^>]*>.*?<\/button><span class="rail-sep"/);
+  assert.match(projects, new RegExp('<span class="rail-push"[^>]*></span>' + voiceBtn + menuBtn));
+  assert.deepEqual(panelActions(projects), ['fullscreen', 'settings']);
   assert.doesNotMatch(projects, /data-action="edit"|<header/);
   const phone = render(c, { profile: 'phone' });
   assert.match(phone, /<header class="page-head is-home/);
   // CO-62 : sur téléphone, seul le crayon passe dans le dock, avant Paramètres ; l'en-tête ne le montre plus.
-  assert.match(phone, /<button class="rail-btn rail-tool" data-action="edit"[^>]*><i data-icon="edit"><\/i><\/button><span class="rail-sep" role="separator"><\/span><button class="rail-btn" data-action="settings"/);
+  assert.match(phone, /<button class="rail-btn rail-tool" data-action="edit"[^>]*><i data-icon="edit"><\/i><\/button><span class="rail-sep" role="separator"><\/span><button class="rail-btn dock-look" data-action="settings"/);
   assert.equal((phone.match(/data-action="edit"/g) || []).length, 1);
   const phoneEditing = render(c, { profile: 'phone', editing: true });
   assert.match(phoneEditing, /rail-tool is-on" data-action="edit"[^>]*><i data-icon="check">/);
@@ -70,7 +89,7 @@ test('the green connection LED is gone from the rail; the voice assistant button
   for (const page of ['overview', 'news', 'projects']) {
     const html = render(c, { page });
     assert.doesNotMatch(html, /native-rail-mode|status-dot/, page);
-    assert.match(html, /<span class="rail-spacer"><\/span><button class="rail-btn rail-voice" data-action="voice"[^>]*><svg[\s\S]*<\/svg><\/button><\/nav>/, page);
+    assert.match(html, new RegExp('<span class="rail-push"[^>]*></span>' + voiceBtn), page);
   }
   assert.doesNotMatch(render(c, { profile: 'phone' }), /rail-voice/, 'téléphone : le bouton flottant reste');
   assert.match(read('app.js'), /case 'voice': document\.querySelector\('\.voice-fab'\)\?\.click\(\); break;/);

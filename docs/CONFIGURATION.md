@@ -1,0 +1,102 @@
+# Configuration
+
+Cockpit se configure uniquement par variables d’environnement. En mode serveur, elles sont lues dans `~/.config/cockpit/web.env` (fichier hors du dépôt, référencé par l’unité systemd ; modèle : [`deploy/cockpit-web.env.example`](../deploy/cockpit-web.env.example)). Aucune valeur secrète ne doit figurer dans le dépôt : les secrets sont donnés par des fichiers (`*_FILE`) en mode 0600.
+
+Les réglages de l’assistant (fournisseur, modèles, voix, clés) se font de préférence dans **Paramètres › Assistant** ; les variables ci-dessous servent de valeurs par défaut.
+
+## Serveur web
+
+| Variable | Rôle |
+| --- | --- |
+| `PORT` | Port d’écoute (défaut 3888) |
+| `HOST` | Adresse d’écoute (défaut `127.0.0.1` en mode local, `0.0.0.0` en mode serveur) |
+| `COCKPIT_SERVER_MODE` | `1` = mode serveur web permanent (mot de passe, OpenClaw et services PC désactivés) |
+| `COCKPIT_ALLOWED_HOSTS` | Noms/IP autorisés dans l’en-tête `Host`, séparés par des virgules |
+| `COCKPIT_WEB_PASSWORD_FILE` | Fichier du mot de passe du site (**obligatoire** en mode serveur) |
+| `COCKPIT_WEB_PASSWORD` | Mot de passe fourni directement (alternative au fichier, déconseillée) |
+| `COCKPIT_STATE_DIR` | Dossier d’état hors du clone (défaut `~/.config/cockpit`) |
+
+## Projets et moteurs
+
+| Variable | Rôle |
+| --- | --- |
+| `COCKPIT_WORKSPACES` | Dossier des copies locales des dépôts (défaut : dossier parent de Cockpit) |
+| `COCKPIT_CLAUDE_WORKTREES` | Dossier des worktrees de tâches (défaut `<COCKPIT_WORKSPACES>/.cockpit-worktrees`) |
+| `COCKPIT_DIRECT` | `0` désactive les moteurs directs Claude Code et Codex (actifs par défaut) |
+| `COCKPIT_CODEX_DIRECT` | `0` désactive seulement Codex |
+| `COCKPIT_MAX_PARALLEL` | Exécutions simultanées (1 à 8, défaut 2) |
+| `COCKPIT_CLAUDE_BIN` | Chemin du CLI Claude Code (défaut `claude`) |
+| `COCKPIT_CODEX_BIN` | Chemin du CLI Codex |
+| `COCKPIT_CODEX_HOME` | `CODEX_HOME` dédié à Cockpit (défaut `~/.cockpit/codex-home`) |
+| `CLAUDE_CONFIG_DIR` | Dossier de configuration Claude ; sert à lire le quota de l’abonnement (`.credentials.json`) |
+| `COCKPIT_APPLICATIONS` | `1` = contexte d’hébergement « Applications » (réseau et Docker local pour les tâches Claude, mise en ligne automatique) ; voir [APPLICATIONS.md](APPLICATIONS.md) |
+| `COCKPIT_CHROMIUM` | Chemin de Chromium pour `scripts/visual-check.cjs` (défaut `/usr/bin/chromium`) |
+| `COCKPIT_VISUAL_DIR`, `COCKPIT_VISUAL_MIN_MB` | Dossier de sortie des captures (posé par Cockpit pour une exécution) et mémoire minimale requise |
+
+## Déploiement et GitHub
+
+| Variable | Rôle |
+| --- | --- |
+| `COCKPIT_DEPLOYER_URL` | Adresse de l’API Deployer |
+| `COCKPIT_DEPLOYER_TOKEN_FILE` | Fichier du jeton d’API Deployer (sans jeton, le bouton Déployer est désactivé) |
+| `COCKPIT_DEPLOYER_TOKEN` | Jeton fourni directement (alternative au fichier) |
+| `COCKPIT_GITHUB_TOKEN` | Jeton facultatif transmis au GitHub CLI pour créer un dépôt, si `gh` n’est pas déjà connecté |
+| `COCKPIT_PUBLIC_DOMAIN_SUFFIX` | Seul suffixe accepté pour un nom public (défaut `.ggz.ovh`) |
+
+## Applications intégrées
+
+| Variable | Rôle |
+| --- | --- |
+| `COCKPIT_GODSEYE_PORT` | Port local de God’s Eye View (active son proxy en mode serveur) |
+| `COCKPIT_WORLDMONITOR_HOST`, `COCKPIT_WORLDMONITOR_UPSTREAM` | Nom public et adresse interne de World Monitor |
+| `COCKPIT_OPENRADIO_HOST`, `COCKPIT_OPENRADIO_UPSTREAM` | Nom public et adresse interne d’OpenRadio (sinon renvoi vers openradio.space) |
+| `COCKPIT_EXCALIDRAW_HOST`, `COCKPIT_EXCALIDRAW_UPSTREAM` | Nom public et adresse interne d’Excalidraw (sinon message d’indisponibilité) |
+
+## Assistant écrit et vocal
+
+| Variable | Rôle |
+| --- | --- |
+| `GEMINI_API_KEY` / `GEMINI_API_KEY_FILE` | Clé Gemini (jamais envoyée au navigateur : jeton éphémère) |
+| `OPENAI_API_KEY`, `COCKPIT_CHAT_API_KEY`, `COCKPIT_STT_API_KEY`, `COCKPIT_TTS_API_KEY` (ou `*_FILE`) | Clés des autres fournisseurs |
+| `COCKPIT_VOICE_PROVIDER` | Fournisseur vocal par défaut : `gemini`, `openai` ou `chat` |
+| `GEMINI_LIVE_MODEL`, `GEMINI_LIVE_VOICE`, `GEMINI_LIVE_API_VERSION` | Réglages par défaut de Gemini Live |
+| `OPENAI_REALTIME_MODEL`, `OPENAI_REALTIME_VOICE`, `OPENAI_BASE_URL` | Réglages par défaut d’OpenAI Realtime |
+| `COCKPIT_TEXT_ENGINE`, `COCKPIT_TEXT_MODEL` | Moteur (`gemini` ou `chat`) et modèle de la conversation écrite |
+| `COCKPIT_CHAT_BASE_URL`, `COCKPIT_CHAT_MODEL` | Serveur compatible OpenAI (Ollama, LM Studio…) |
+| `COCKPIT_SEARCH_ENGINE`, `COCKPIT_SEARXNG_URL` | Moteur de recherche web et adresse SearXNG |
+
+Les clés saisies dans les Paramètres ont priorité sur ces variables. Détails : [ASSISTANT-VOCAL.md](ASSISTANT-VOCAL.md).
+
+## Publication tablette, clients et passerelles
+
+| Variable | Rôle |
+| --- | --- |
+| `COCKPIT_PUBLIC_SOURCE` | Export propre des fichiers publics d’un commit pour `npm run deploy:tablet` |
+| `COCKPIT_URL` | Application Windows : adresse du Cockpit hébergé (sinon demandée au premier lancement) |
+| `COCKPIT_TOKEN`, `COCKPIT_CLIENT` | Serveur MCP : clé d’accès agent et nom du client (`claude` ou `codex`) |
+| `BACKEND_DIR`, `AGENTS_DATA_DIR`, `HA_ORIGIN`, `AGENTS_HOST`, `AGENTS_PORT` | Passerelle agents autonome `agents-hub.cjs` (voir [agents-server.md](agents-server.md)) |
+| `ELECTRON_VERSION`, `ELECTRON_BUILDER_VERSION` | Versions utilisées par `npm run build:windows` |
+
+## Fichiers de configuration du dépôt
+
+| Fichier | Rôle |
+| --- | --- |
+| `deploy/cockpit-web.env.example` | Modèle de `web.env` (valeurs d’exemple, aucun secret) |
+| `deploy/cockpit-web.service.in` | Modèle de l’unité systemd, complété par `scripts/install-web-service.sh` |
+| `deploy/cockpit-agents.service` | Unité de la passerelle agents autonome |
+| `deploy/config.json` | Cible de la publication tablette (dépôt HomeDashboard, sous-dossier `metaboard`) |
+| `public/runtime.json` | Adresses HA/relais propres à chaque machine (réécrit au démarrage en mode local) |
+| `deploy/<application>/application.json` | Recettes Deployer des applications compagnons |
+
+## Fichiers secrets (hors dépôt)
+
+| Fichier | Contenu |
+| --- | --- |
+| `~/.config/cockpit/web-password` | Mot de passe du site |
+| `~/.config/cockpit/deployer-token` | Jeton d’API Deployer |
+| `~/.config/cockpit/session-secret` | Secret de signature des sessions (créé par le serveur) |
+| `~/.config/cockpit/ha-session.json` | Jeton Home Assistant mémorisé |
+| `~/.config/cockpit/voice-settings.json`, `iptv.json` | Réglages et clés de l’assistant, sources TV |
+| `data/agent-access.json` | Clés des agents |
+
+Les authentifications `gh`, `claude` et `codex` restent dans leurs emplacements habituels ; Cockpit ne les copie pas.

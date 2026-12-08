@@ -6,12 +6,11 @@ import { chatItems, composerMode, canClose, richText, conflictNote } from './tas
 const COLUMNS = [
   { id: 'todo', label: 'À faire', color: '#f5c542', ring: 'solid' },
   { id: 'doing', label: 'En cours', color: '#ff9f43', ring: 'half' },
-  { id: 'review', label: 'À valider', color: 'var(--accent)', ring: 'solid' },
+  { id: 'review', label: 'À valider', color: '#b48cff', ring: 'solid' },
   { id: 'deployed', label: 'Déployé', color: '#34c77b', ring: 'fill' },
   { id: 'done', label: 'Terminé', color: '#4c9dff', ring: 'fill' },
 ];
 const PROJECT_STATUS = { prep: 'À préparer', active: 'Actif', paused: 'En pause', done: 'Terminé' };
-const PRIORITY = { 0: ['Sans priorité', 0, '#85858a'], 1: ['Priorité basse', 1, '#9a9a9f'], 2: ['Priorité moyenne', 2, '#f5c542'], 3: ['Priorité haute', 3, '#ff9f43'], 4: ['Urgent', 3, '#ff5a5a'] };
 const RUN_STATUS = { pending: 'En attente de démarrage', started: 'Démarrée', succeeded: 'Réussie', failed: 'Échouée', interrupted: 'Interrompue' };
 const RUN_KIND = { initial: 'Lancement', reprise: 'Reprise', answer: 'Réponse à une question', retry: 'Relance', execute: 'Exécution du plan' };
 const ENGINE = { claude: 'Claude Code', codex: 'Codex', openclaw: 'OpenClaw' };
@@ -56,6 +55,8 @@ const G = {
   done: glyph('<path d="m5 12 5 5 9-10"/>'),
   target: glyph('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'),
   links: glyph('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+  clock: glyph('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  gauge: glyph('<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 3.5-5"/>'),
   repo: glyph('<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8"/><path d="M18 10a6 6 0 0 1-6 6H8"/>'),
 };
 // Vue « conversations » : chaque tâche est un chat, regroupé par statut dans la barre latérale.
@@ -64,10 +65,10 @@ const VIEWS = ['chat', 'board', 'grid'];
 const COL_LIMIT = 10;
 const CHAT_GROUPS = [
   { id: 'run', label: 'En cours', color: '#ff9f43', drop: 'doing', has: t => ['doing', 'blocked'].includes(t.status) || (t.status === 'todo' && !!openRun(t)) },
-  { id: 'review', label: 'À valider', color: 'var(--accent)', drop: 'review', has: t => t.status === 'review' },
+  { id: 'review', label: 'À valider', color: '#b48cff', drop: 'review', has: t => t.status === 'review' },
   { id: 'deployed', label: 'Déployés · à vérifier', color: '#34c77b', has: t => t.status === 'deployed' && !openRun(t) },
-  { id: 'todo', label: 'Brouillons', color: 'var(--pj-muted)', drop: 'todo', has: t => t.status === 'todo' && !openRun(t) },
-  { id: 'done', label: 'Terminés', color: '#4c9dff', drop: 'done', has: t => t.status === 'done' },
+  { id: 'todo', label: 'Brouillons', color: 'var(--pj-muted)', drop: 'todo', has: t => t.status === 'todo' && !openRun(t) && !isCancelled(t) },
+  { id: 'done', label: 'Terminés', color: '#4c9dff', drop: 'done', has: t => t.status === 'done' || isCancelled(t) },
 ];
 // Glisser-déposer : « Déployé » se remplit seul après un déploiement réussi, on n'y dépose rien à la main.
 const DROPPABLE = ['todo', 'doing', 'review', 'done'];
@@ -83,13 +84,26 @@ const SIDE_W = 272, SIDE_MIN = 200, SIDE_MAX = 560;
 const sideWidth = w => Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, Number(w) || SIDE_W)));
 const deployFailed = t => !!t.deployError?.message;
 // Pas de colonne « Bloqué » : une tâche bloquée reste dans « En cours », bordée de rouge.
-const colOf = t => t.status === 'blocked' ? 'doing' : t.status;
+// CO-81 : une tâche annulée (retirée de la production) se range dans « Terminé ».
+const colOf = t => t.status === 'blocked' ? 'doing' : isCancelled(t) ? 'done' : t.status;
+// CO-78 : heures du quota Claude et des lancements programmés, toujours affichées à l'heure de Paris.
+const TZ = 'Europe/Paris';
+const parisParts = d => Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(d).map(x => [x.type, x.value]));
+const parisDay = d => { const p = parisParts(d); return p.year + '-' + p.month + '-' + p.day; };
+const parisTime = iso => { const d = new Date(iso), p = parisParts(d); return p.hour + ':' + p.minute; };
+// « 23:00 », « demain 05:00 » ou « jeu. 11 déc. 05:00 ».
+function parisWhen(iso) {
+  const d = new Date(iso); if (!Number.isFinite(d.getTime())) return '';
+  const day = parisDay(d), today = parisDay(new Date()), tomorrow = parisDay(new Date(Date.now() + 86400000));
+  return (day === today ? '' : day === tomorrow ? 'demain ' : d.toLocaleDateString('fr-FR', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' }) + ' ') + parisTime(iso);
+}
+const parisLocalInput = d => { const p = parisParts(d); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
 
 export function createProjectsUI({ sources, modal, showModal, toast, render, isActive }) {
   const st = { loaded: false, loading: false, error: '', projects: [], tasks: [], engines: {}, capabilities: {}, agents: null, agentsError: '',
-    view: VIEWS.includes(read('mb.projects.mode', 'chat')) ? read('mb.projects.mode', 'chat') : 'chat', project: read('mb.projects.filter', 'all'), search: '', attention: false,
+    view: VIEWS.includes(read('mb.projects.mode', 'chat')) ? read('mb.projects.mode', 'chat') : 'chat', project: read('mb.projects.filter', 'all'), search: '',
     deployInfo: {}, deployConfig: null, deployChecked: new Set(), projectStatus: 'all', archived: false, filters: false, drawer: false, quickAdd: null, expanded: new Set(), panel: null, launching: new Set(), dragging: null,
-    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false };
+    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false, usage: null, usageOpen: false };
   let pollTimer;
   const pending = new WeakMap(); // formulaire -> fichiers choisis ou collés, envoyés à l'enregistrement
 
@@ -122,6 +136,43 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (!st.projects.some(p => p.id === st.project)) st.project = 'all';
     renderChat(); updatePanel(); schedule();
     refreshDeploys().then(() => schedule());
+    loadUsage();
+  }
+  // Quota Claude (lu par le serveur au plus une fois par minute) : seul le bandeau est redessiné.
+  let usageAt = 0;
+  async function loadUsage(force = false) {
+    if (!force && Date.now() - usageAt < 55000) return st.usage;
+    usageAt = Date.now();
+    try { st.usage = await api('usage' + (force ? '?refresh=1' : '')); } catch (e) { st.usage = { windows: [], error: e.message }; }
+    document.querySelectorAll('[data-pj-usage]').forEach(el => { el.outerHTML = usageHTML(); });
+    document.querySelectorAll('[data-pj-usage-btn]').forEach(el => { el.outerHTML = usageButton(); });
+    return st.usage;
+  }
+  // Vue « conversations » : le quota tient dans un petit bouton du pied de la liste, qui ouvre un panneau.
+  function usageButton() {
+    const ws = st.usage?.windows || [], max = ws.length ? Math.max(...ws.map(w => Math.round(w.percent))) : null;
+    const tone = max == null ? '' : max >= 90 ? 'is-bad' : max >= 75 ? 'is-warn' : '';
+    const label = 'Utilisation de Claude' + (max == null ? '' : ' : ' + ws.map(w => w.label + ' ' + Math.round(w.percent) + ' %').join(', '));
+    return `<button type="button" class="pj-usage-btn ${tone} ${st.usageOpen ? 'is-open' : ''}" data-pj="usage-toggle" data-pj-usage-btn aria-expanded="${st.usageOpen ? 'true' : 'false'}" aria-controls="pj-usage-pop" aria-label="${esc(label)}" title="${esc(label)}">${G.gauge}${max == null ? '' : `<span>${max} %</span>`}</button>`;
+  }
+  const usagePop = () => `<div class="pj-usage-pop" id="pj-usage-pop" role="dialog" aria-label="Utilisation de Claude" ${st.usageOpen ? '' : 'hidden'}>${usageHTML()}</div>`;
+  function toggleUsage(open = !st.usageOpen) {
+    st.usageOpen = open;
+    document.querySelectorAll('.pj-usage-pop').forEach(el => { el.hidden = !open; });
+    document.querySelectorAll('[data-pj-usage-btn]').forEach(el => { el.classList.toggle('is-open', open); el.setAttribute('aria-expanded', String(open)); });
+    if (open) loadUsage();
+  }
+  function usageHTML() {
+    const u = st.usage;
+    if (!u) return '<div class="pj-usage is-loading" data-pj-usage><span class="pj-usage-name">Claude</span><span class="pj-help">Lecture du quota…</span></div>';
+    if (!u.windows?.length) return `<div class="pj-usage is-off" data-pj-usage title="${esc(u.error || '')}"><span class="pj-usage-top"><span class="pj-usage-name">Claude</span><button type="button" class="icon-button" data-pj="usage-refresh" aria-label="Relire le quota" title="Relire le quota">${icon('refresh')}</button></span><span class="pj-help">${esc(u.error || 'Quota indisponible.')}</span></div>`;
+    const win = w => { const used = Math.round(w.percent), tone = used >= 90 ? 'is-bad' : used >= 75 ? 'is-warn' : '';
+      const reset = w.resetsAt ? new Date(w.resetsAt).toLocaleString('fr-FR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+      return `<div class="pj-usage-win ${tone}" title="${esc(w.label)} : ${used} % utilisés${reset ? ' · remise à zéro ' + reset + ' (heure de Paris)' : ''}"><span class="pj-usage-label">${esc(w.label)}</span><b>${used} %</b>
+        <span class="pj-usage-meter" role="progressbar" aria-label="${esc(w.label)} : quota utilisé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><i style="width:${used}%"></i></span>
+        <span class="pj-usage-reset">${w.resetsAt ? 'reset ' + esc(parisWhen(w.resetsAt)) : 'disponible'}</span></div>`; };
+    return `<div class="pj-usage ${u.stale ? 'is-stale' : ''}" data-pj-usage><span class="pj-usage-top"><span class="pj-usage-name" title="${esc((u.plan ? 'Abonnement ' + u.plan + ' · ' : '') + 'heures de Paris' + (u.stale ? ' · ' + (u.error || 'valeur ancienne') : ''))}">Claude${u.plan ? ' ' + esc(u.plan) : ''}</span>
+      <button type="button" class="icon-button" data-pj="usage-refresh" aria-label="Relire le quota" title="Relire le quota${u.fetchedAt ? ' (lu à ' + esc(parisTime(u.fetchedAt)) + ')' : ''}">${icon('refresh')}</button></span>${u.windows.map(win).join('')}</div>`;
   }
   async function loadAgents(force = false) {
     if (st.agents && !force) return st.agents;
@@ -142,7 +193,6 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const q = st.search.trim().toLowerCase(), p = projectOf(task);
     if (!p || p.archived) return false;
     if (st.project !== 'all' && task.projectId !== st.project) return false;
-    if (st.attention && !needsMe(task)) return false;
     return !q || [task.title, task.code, task.instructions, p.name, assignee(task)?.name].some(v => String(v || '').toLowerCase().includes(q));
   }
   function needsMe(task) { const run = lastRun(task); return task.status === 'review' || task.status === 'deployed' || task.status === 'blocked' || (run && ['failed', 'interrupted'].includes(run.status) && task.status !== 'done'); }
@@ -157,10 +207,6 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (run.outcome === 'result' && task.status === 'review' && !run.accepted) return '<span class="pj-tag is-ok"><i></i>Résultat à valider</span>';
     return '';
   }
-  function prioBars(priority) {
-    const [label, n, color] = PRIORITY[priority] || PRIORITY[0];
-    return `<span class="pj-prio" role="img" aria-label="${label}">${[5, 8, 12].map((h, i) => `<span style="height:${h}px;background:${i < n ? color : 'var(--pj-off)'}"></span>`).join('')}</span>`;
-  }
   function dueChip(due, done) {
     if (!due) return '';
     const t = today(), state = done ? '' : due < t ? 'is-late' : due === t ? 'is-today' : '';
@@ -170,9 +216,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const p = projectOf(task), done = isClosed(task);
     return `<article class="pj-card ${needsMe(task) && !done ? 'needs-me' : ''} ${done ? 'is-done' : ''} ${deployFailed(task) ? 'is-deploy-failed' : ''} ${task.status === 'blocked' ? 'is-blocked' : ''}" ${task.status === 'blocked' ? 'title="Bloqué"' : ''} ${deployFailed(task) ? `title="Déploiement échoué : ${esc(task.deployError.message)}"` : ''} draggable="true" data-pj-task="${esc(task.id)}">
       <button class="pj-card-open" data-pj="open-task" data-id="${esc(task.id)}" aria-label="Ouvrir ${esc(task.code)} ${esc(task.title)}"></button>
-      <div class="pj-card-top"><span class="pj-code">${esc(task.code)}</span><span class="pj-grow"></span>${st.project === 'all' ? `<span class="pj-proj"><i style="background:${esc(p?.color || '#888')}"></i>${esc(p?.name || '')}</span>` : ''}${prioBars(task.priority)}</div>
+      <div class="pj-card-top"><span class="pj-code">${esc(task.code)}</span><span class="pj-grow"></span>${st.project === 'all' ? `<span class="pj-proj">${esc(p?.name || '')}</span>` : ''}</div>
       <h3>${esc(task.title)}</h3>
-      ${runBadge(task) ? `<div class="pj-tags">${runBadge(task)}</div>` : `<div class="pj-card-state"><span class="pj-dot d-${dotKind(task)}" aria-hidden="true"></span>${metaHTML(task)}</div>`}
+      <div class="pj-tags">${runBadge(task) || `<span class="pj-tag d-${task.status === 'deployed' && !deployFailed(task) ? 'deployed' : dotKind(task)}"><i></i>${metaHTML(task)}</span>`}</div>
       <div class="pj-card-foot"><span class="pj-who">${fmtTime(task.updatedAt || task.createdAt)}</span><span class="pj-grow"></span>${dueChip(task.due, done)}</div>
     </article>`;
   }
@@ -193,12 +239,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const deploy = project ? deployHTML(project) : '';
     const context = project ? `<section class="pj-context ${deploy ? 'has-deploy' : ''}" aria-label="Contexte du projet">
         <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span><span class="pj-grow"></span>
-          <button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
+          ${deploy ? '' : docsButton(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
         ${project.description ? `<p>${esc(project.description)}</p>` : ''}${project.context?.objective ? `<p class="muted"><b>Objectif :</b> ${esc(project.context.objective)}</p>` : ''}
         ${project.agent || project.agentRequest ? agentLine(project) : ''}
         <div class="pj-ctx-facts">${workspaceHTML(project)}${bootstrapHTML(project)}</div></div>
         ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
     // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Terminé » en liste compacte.
+    // CO-81 : en-tête fixe, seules les cartes défilent (.pj-col-body), comme les lignes de « Terminé » (.pj-rows).
     const row = t => `<button type="button" class="pj-row" data-pj="open-task" data-id="${esc(t.id)}" draggable="true" data-pj-task="${esc(t.id)}"><span class="pj-code">${esc(t.code)}</span><span class="pj-row-title">${esc(t.title)}</span><span class="pj-row-date">${fmtTime(t.updatedAt || t.createdAt)}</span></button>`;
     const ROW_LIMIT = 40; // la colonne défile dans sa hauteur ; au-delà, lien « Voir les N tâches »
     return `${context}<div class="pj-board-scroll"><div class="pj-board">${COLUMNS.map(col => {
@@ -207,9 +254,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       return `<section class="pj-col ${folded ? 'is-folded' : ''} ${rows ? 'is-rows' : ''}" data-pj-col="${col.id}" aria-label="${col.label}" style="--col:${col.color}">
         <header class="pj-col-head"><span class="pj-ring r-${col.ring}"></span><h2>${col.label}</h2><span class="pj-count">${tasks.length}</span><span class="pj-grow"></span>
           <button class="icon-button" data-pj="quick-add" data-id="${col.id}" aria-label="Ajouter une tâche dans ${col.label}" ${visibleProjects().length ? '' : 'disabled'}>${icon('plus')}</button></header>
+        ${folded || rows ? '' : '<div class="pj-col-body">'}
         ${st.quickAdd === col.id ? quickAdd(col.id) : ''}
         ${folded ? '' : rows ? `<div class="pj-rows">${shown.map(row).join('')}</div>` : shown.map(card).join('') || `<div class="pj-empty-col">${col.id === 'review' ? 'Aucun résultat à valider' : 'Aucune tâche'}</div>`}
         ${tasks.length > limit && !st.expanded.has(col.id) ? `<button class="pj-col-more" data-pj="col-more" data-id="${col.id}" aria-label="Afficher les ${tasks.length - limit} autres tâches de ${col.label}">${rows ? `Voir les ${tasks.length} tâches ${col.label.toLowerCase()}es` : `${icon('plus')} ${tasks.length - limit}`}</button>` : ''}
+        ${folded || rows ? '' : '</div>'}
       </section>`;
     }).join('')}</div></div>`;
   }
@@ -220,7 +269,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     return `<article class="pj-pcard ${p.archived ? 'is-archived' : ''}" style="--pc:${esc(p.color || '#3dd68c')}">
       <header><span class="pj-pdot"></span><h3><button class="pj-link" data-pj="open-project" data-id="${esc(p.id)}">${esc(p.name)}</button></h3><span class="pj-status s-${p.status}">${PROJECT_STATUS[p.status]}</span></header>
       <p class="pj-pdesc">${esc(p.description || 'Pas de description')}</p>
-      <div class="pj-pmeta">${p.priority ? prioBars(p.priority) + `<span>${PRIORITY[p.priority][0]}</span>` : ''}${dueChip(p.due, p.status === 'done')}<span class="muted">${esc(p.key)}</span></div>
+      <div class="pj-pmeta">${dueChip(p.due, p.status === 'done')}<span class="muted">${esc(p.key)}</span></div>
       ${deploySummary(p)}
       <div class="pj-progress" role="progressbar" aria-label="Progression" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
       <div class="pj-pstats"><span>${done}/${tasks.length} terminées · ${pct} %</span><span class="pj-grow"></span>
@@ -233,7 +282,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const q = st.search.trim().toLowerCase();
     const list = st.projects.filter(p => !!p.archived === st.archived && (st.projectStatus === 'all' || p.status === st.projectStatus) &&
       (!q || [p.name, p.description, p.key].some(v => String(v || '').toLowerCase().includes(q))))
-      .sort((a, b) => ['active', 'prep', 'paused', 'done'].indexOf(a.status) - ['active', 'prep', 'paused', 'done'].indexOf(b.status) || (b.priority || 0) - (a.priority || 0));
+      .sort((a, b) => ['active', 'prep', 'paused', 'done'].indexOf(a.status) - ['active', 'prep', 'paused', 'done'].indexOf(b.status)); 
     const filters = `<div class="pj-chips" role="group" aria-label="Statut du projet">${[['all', 'Tous'], ...Object.entries(PROJECT_STATUS)].map(([id, label]) => `<button class="pj-chip" data-pj="project-status" data-id="${id}" aria-pressed="${st.projectStatus === id}">${label}</button>`).join('')}
       <button class="pj-chip" data-pj="toggle-archived" aria-pressed="${st.archived}">${G.archive} Archivés</button></div>`;
     if (!st.projects.length) return `<div class="pj-empty"><h2>Aucun projet pour l’instant</h2><p>Un projet regroupe vos tâches et le contexte que vos agents recevront : objectif, consignes, ressources, dépôt…</p><button class="button primary" data-pj="new-project">${icon('plus')} Créer un projet</button></div>`;
@@ -258,6 +307,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (task.status === 'blocked') return run?.outcome === 'question' ? 'Bloqué · une question pour vous' : 'Bloqué';
     if (task.status === 'review') return run?.outcome === 'plan' ? 'Plan à relire' : 'Résultat prêt';
     if (isCancelled(task)) return 'Annulé · ' + who;
+    if (task.schedule) return 'Programmée · ' + parisWhen(task.schedule.at);
     return (run ? 'En pause' : 'Non lancé') + ' · ' + who;
   }
   // État de la tâche en HTML : « Annulé » écrit en rouge.
@@ -275,16 +325,14 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         ${items.length ? '' : '<p class="pj-side-drop">Déposer ici</p>'}
         ${shown.length < items.length ? '<button type="button" class="pj-side-more" data-pj="all-done">Voir toutes les tâches terminées</button>' : ''}</section>`;
     }).join('');
-    const attention = st.tasks.filter(t => projectOf(t) && !projectOf(t).archived && needsMe(t) && !isClosed(t)).length;
     return `<nav class="pj-side" aria-label="Tâches">
       <button type="button" class="pj-side-new ${st.chat ? '' : 'is-active'}" data-pj="chat-new" ${visible.length ? '' : 'disabled'}>${icon('plus')} Nouvelle tâche</button>
       <label class="pj-side-search">${icon('search')}<span class="sr-only">Rechercher une tâche</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
-      <div class="pj-side-filters"><label class="pj-side-proj">${current ? `<i style="background:${esc(current.color || '#888')}"></i>` : ''}<span class="sr-only">Projet</span><select data-pj-pick="project">${[{ id: 'all', name: 'Tous les projets' }, ...visible].map(p => `<option value="${esc(p.id)}" ${st.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-        ${attention ? `<button type="button" class="pj-side-tab pj-attn" data-pj="attention" aria-pressed="${st.attention}">${G.alert} À traiter <span>${attention}</span></button>` : ''}</div>
+      <div class="pj-side-filters"><label class="pj-side-proj">${current ? `<i style="background:${esc(current.color || '#888')}"></i>` : ''}<span class="sr-only">Projet</span><select data-pj-pick="project">${[{ id: 'all', name: 'Tous les projets' }, ...visible].map(p => `<option value="${esc(p.id)}" ${st.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
       <div class="pj-side-list ${st.dragging ? 'is-drag' : ''}">${CHAT_GROUPS.some(g => list.some(g.has)) ? groups : `<p class="pj-help">${st.tasks.length ? 'Aucune tâche ne correspond.' : 'Aucune tâche pour l’instant.'}</p>`}</div>
       <footer class="pj-side-foot"><button type="button" class="icon-button" data-pj="view-set" data-id="board" aria-label="Afficher le tableau" title="Tableau des tâches">${G.board}</button>
         <button type="button" class="icon-button" data-pj="view-set" data-id="grid" aria-label="Afficher les projets" title="Vue des projets">${G.cards}</button>
-        <span class="pj-grow"></span><button type="button" class="icon-button" data-pj="new-project" aria-label="Nouveau projet" title="Nouveau projet">${icon('folder')}</button></footer></nav>`;
+        <span class="pj-grow"></span>${usageButton()}<button type="button" class="icon-button" data-pj="new-project" aria-label="Nouveau projet" title="Nouveau projet">${icon('folder')}</button>${usagePop()}</footer></nav>`;
   }
   function projectChips(p) {
     const repo = p.context?.repository, w = p.workspace, d = deployOf(p);
@@ -296,6 +344,17 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   // Téléphone : la liste des tâches devient un tiroir ouvert par ce bouton (masqué sur grand écran, où la liste reste à gauche).
   const menuButton = `<button type="button" class="icon-button pj-chat-menu" data-pj="drawer" aria-label="Liste des tâches" title="Liste des tâches">${G.menu}</button>`;
+  // Compositeur : modèle et effort de la tâche ; la première option rappelle le réglage du projet.
+  const claudeModels = () => st.capabilities.claudeModels?.models || [{ id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }, { id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'claude-haiku-5-5', name: 'Haiku 5.5' }];
+  function composeModel(p) {
+    const models = claudeModels(), current = p.direct?.model || st.capabilities.directDefaults?.model || 'claude-sonnet-5-5';
+    const label = models.find(m => m.id === current)?.name || current;
+    return `<label class="pj-pick-chip pj-pick-model" title="Modèle (par défaut : celui du projet)"><span class="sr-only">Modèle</span><select name="model"><option value="">${esc(label)}</option>${models.filter(m => m.id !== current).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`;
+  }
+  function composeEffort(p) {
+    const current = TASK_EFFORTS.find(([v]) => v && v === p.direct?.effort);
+    return `<label class="pj-pick-chip pj-pick-effort" title="Effort de réflexion (par défaut : celui du projet)"><span class="sr-only">Effort de réflexion</span><select name="effort"><option value="">Effort : ${esc(current ? current[1].toLowerCase() : 'par défaut')}</option>${TASK_EFFORTS.filter(([v]) => v && v !== current?.[0]).map(([v, l]) => `<option value="${v}">Effort : ${esc(l.toLowerCase())}</option>`).join('')}</select></label>`;
+  }
   // Nouvelle tâche = nouveau chat : le message devient les consignes, rien ne démarre sans « Lancer ».
   function chatNew() {
     const visible = visibleProjects();
@@ -309,14 +368,15 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           <p>Écrivez la tâche comme un message. Elle reste en brouillon tant que vous n’avez pas cliqué sur « Lancer ».</p></div>
         <form class="pj-compose" data-pj-form="new-chat" id="pj-new-chat">
           <div class="pj-compose-top"><label class="pj-pick-chip"><i style="background:${esc(p.color || '#888')}"></i><span class="sr-only">Projet</span><select name="projectId" data-pj-pick="project">${visible.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-            <label class="pj-pick-chip pj-pick-engine" title="Moteur (par défaut : celui du projet)"><span class="sr-only">Moteur</span><select name="engine"><option value="">${esc(engine)}</option>${Object.entries(ENGINE).filter(([v]) => v !== (p.engine || 'claude')).map(([v, l]) => `<option value="${v}" ${caps[v] === false ? 'disabled' : ''}>${l}</option>`).join('')}</select></label></div>
+            <label class="pj-pick-chip pj-pick-engine" title="Moteur (par défaut : celui du projet)"><span class="sr-only">Moteur</span><select name="engine"><option value="">${esc(engine)}</option>${Object.entries(ENGINE).filter(([v]) => v !== (p.engine || 'claude')).map(([v, l]) => `<option value="${v}" ${caps[v] === false ? 'disabled' : ''}>${l}</option>`).join('')}</select></label>
+            ${composeModel(p)}${composeEffort(p)}</div>
           <label class="sr-only" for="pj-new-input">Message à ${esc(engine)}</label>
           <textarea id="pj-new-input" name="instructions" rows="5" maxlength="20000" data-pj-draft="new" placeholder="Décrivez ce qu’il faut faire… Le contexte du projet et son dépôt sont joints automatiquement. Collez des captures avec Ctrl+V.">${esc(st.drafts.new || '')}</textarea>
           <ul class="pj-atts pj-pending">${pendingHTML(st.newFiles)}</ul>
           <details class="pj-compose-more" data-key="new-expected" ${st.drafts['new-expected'] ? 'open' : ''}><summary>${G.target} Résultat attendu</summary><textarea name="expected" rows="2" maxlength="4000" data-pj-draft="new-expected" placeholder="Une PR, un rapport, un fichier…">${esc(st.drafts['new-expected'] || '')}</textarea></details>
           <details class="pj-compose-more" data-key="new-links" ${st.drafts['new-links'] ? 'open' : ''}><summary>${G.links} Adresses utiles</summary><textarea name="links" rows="2" data-pj-draft="new-links" placeholder="Une par ligne, « libellé | adresse » possible">${esc(st.drafts['new-links'] || '')}</textarea></details>
           <div class="pj-compose-foot"><label class="icon-button pj-attach" title="Joindre des fichiers (captures, PDF, zip, textes · 10 Mo max)">${G.clip}<span class="sr-only">Joindre des fichiers</span><input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label>
-            <span class="pj-grow"></span><button class="button" type="submit" name="draft" value="1">Garder en brouillon</button><button class="button primary pj-launch" type="submit">Lancer ${G.up}</button></div>
+            <span class="pj-grow"></span><button class="button" type="submit" name="draft" value="1">Garder en brouillon</button><button class="button" type="submit" name="schedule" value="1" title="Lancer plus tard : au reset du quota Claude ou à une heure choisie">${G.clock} Programmer…</button><button class="button primary pj-launch" type="submit">Lancer ${G.up}</button></div>
         </form>
         <div class="pj-new-chips">${projectChips(p)}</div>
         ${drafts.length ? `<section class="pj-drafts" aria-label="Reprendre un brouillon"><h2>Reprendre un brouillon</h2><div>${drafts.map(t => `<button type="button" class="pj-draft-card" data-pj="open-task" data-id="${esc(t.id)}">
@@ -350,11 +410,14 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const p = projectOf(task), [label, tone] = isCancelled(task) ? ['Annulé', 'is-cancelled'] : TASK_PILL[task.status] || TASK_PILL.todo, step = STEP_OF[task.status] ?? 0, banner = reviewBanner(task);
     const steps = STEPS.map((s, i) => `${i ? '<li class="pj-step-sep" aria-hidden="true"></li>' : ''}<li class="${i < step ? 'is-past' : i === step ? 'is-now' : ''}" ${i === step ? 'aria-current="step"' : ''}>${i < step ? G.done : '<i aria-hidden="true"></i>'}${s}</li>`).join('');
     const stop = openRun(task) && isDirect(task) ? `<button class="button pj-stop" type="button" data-pj="stop-run" data-id="${esc(task.id)}">${G.stop} Arrêter</button>` : '';
+    const planned = task.schedule ? `<span class="pj-sched" title="Lancement programmé ${esc(new Date(task.schedule.at).toLocaleString('fr-FR', { timeZone: TZ, dateStyle: 'full', timeStyle: 'short' }))} (heure de Paris)">${G.clock}<button type="button" class="pj-link" data-pj="schedule-task" data-id="${esc(task.id)}">${esc(SCHEDULE_MODE[task.schedule.mode] || 'Programmée')} · ${esc(parisWhen(task.schedule.at))}</button><button type="button" class="icon-button" data-pj="unschedule-task" data-id="${esc(task.id)}" aria-label="Annuler le lancement programmé" title="Annuler le lancement programmé">${icon('close')}</button></span>`
+      : !openRun(task) && task.status !== 'done' ? `<button type="button" class="icon-button" data-pj="schedule-task" data-id="${esc(task.id)}" aria-label="Programmer le lancement" title="Programmer le lancement (reset du quota ou heure choisie)">${G.clock}</button>` : '';
+    const missed = task.scheduleResult && !task.scheduleResult.ok && !task.schedule ? `<div class="pj-banner is-bad" role="alert">${G.alert}<span>${esc(task.scheduleResult.message)}</span></div>` : '';
     return `<header class="pj-chat-head">${menuButton}
         <div class="pj-chat-title"><div><h1>${esc(task.title)}</h1><span class="pj-pill ${tone}"><i></i>${label}</span><span class="pj-code">${esc(task.code)}</span></div><ol class="pj-steps ${tone}" aria-label="Avancement">${steps}</ol></div>
-        <div class="pj-panel-actions">${stop}${banner ? '' : closeHTML(task)}<button type="button" class="icon-button" data-pj="task-details" data-id="${esc(task.id)}" aria-label="Détails de la tâche" title="Détails de la tâche">${G.dots}</button>
+        <div class="pj-panel-actions">${stop}${planned}${banner ? '' : closeHTML(task)}<button type="button" class="icon-button" data-pj="task-details" data-id="${esc(task.id)}" aria-label="Détails de la tâche" title="Détails de la tâche">${G.dots}</button>
           <button type="button" class="icon-button pj-chat-newbtn" data-pj="chat-new" aria-label="Nouvelle tâche" title="Nouvelle tâche">${G.compose}</button></div></header>
-      <div class="pj-chat-body"><div class="pj-chat-conv"><div class="pj-chat-thread"><div class="pj-thread" aria-live="polite">${threadHTML(task)}</div></div>
+      ${missed}<div class="pj-chat-body"><div class="pj-chat-conv"><div class="pj-chat-thread"><div class="pj-thread" aria-live="polite">${threadHTML(task)}</div></div>
         <div class="pj-chat-composer">${banner}${composerHTML(task, true)}</div></div>${contextHTML(task, p)}</div>`;
   }
   function chatHTML(error) {
@@ -367,30 +430,47 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   async function taskDetails(taskId) {
     const task = st.tasks.find(t => t.id === taskId); if (!task) return;
     await loadAgents();
-    showModal(task.code + ' · ' + task.title, 'Consignes, pièces jointes, moteur et priorité. Enregistrer ne lance rien.', `<div class="pj-panel-bar"><label>Statut<select data-pj-move="${esc(task.id)}">${COLUMNS.map(c => `<option value="${c.id}" ${colOf(task) === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
+    showModal(task.code + ' · ' + task.title, 'Consignes, pièces jointes et moteur. Enregistrer ne lance rien.', `<div class="pj-panel-bar"><label>Statut<select data-pj-move="${esc(task.id)}">${COLUMNS.map(c => `<option value="${c.id}" ${colOf(task) === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
         <span class="pj-help">Changer le statut ne lance ni n’arrête aucun agent.</span></div>
-      <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}">${taskFields(task)}<p class="form-status pj-help" role="status"></p>
+      <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}" data-project="${esc(task.projectId || '')}">${taskFields(task)}<p class="form-status pj-help" role="status"></p>
         <div class="pj-form-actions"><button class="button primary" type="submit">Enregistrer</button><button class="button pj-danger" type="button" data-pj="delete-task" data-id="${esc(task.id)}">Supprimer</button></div></form>`, 'pj-task-edit', true);
+  }
+
+  const SCHEDULE_MODE = { session: 'Reset 5 h', weekly: 'Reset semaine', time: 'Programmée' };
+  // Programmer : au reset de la session de 5 h, au reset hebdomadaire, ou à une heure choisie (heure de Paris).
+  async function scheduleDialog(taskId) {
+    const task = st.tasks.find(t => t.id === taskId); if (!task) return;
+    const u = await loadUsage(true), win = id => u?.windows?.find(w => w.id === id);
+    const s = task.schedule, mode = s?.mode || (win('session')?.resetsAt ? 'session' : 'time');
+    const next = new Date(Math.ceil((Date.now() + 3600000) / 3600000) * 3600000);
+    const option = (id, label) => { const w = win(id), ok = !!w?.resetsAt;
+      return `<label class="pj-sched-opt ${ok ? '' : 'is-off'}"><input type="radio" name="mode" value="${id}" ${mode === id && ok ? 'checked' : ''} ${ok ? '' : 'disabled'}><span><b>${label}</b><small>${ok ? `${Math.round(w.percent)} % utilisés · reset ${esc(parisWhen(w.resetsAt))} → lancement 2 min après` : esc(w ? 'Aucune fenêtre en cours : le quota est disponible.' : u?.error || 'Quota indisponible.')}</small></span></label>`; };
+    showModal('Programmer ' + task.code, 'Cockpit lancera la tâche lui-même à l’heure dite (heure de Paris), comme le bouton « Lancer ».', `<form class="pj-form" data-pj-form="schedule" data-id="${esc(task.id)}">
+        <fieldset class="pj-sched-opts"><legend class="sr-only">Quand lancer</legend>${option('session', 'Au reset de la session (5 h)')}${option('weekly', 'Au reset hebdomadaire')}
+          <label class="pj-sched-opt"><input type="radio" name="mode" value="time" ${mode === 'time' ? 'checked' : ''}><span><b>À une heure précise</b><small>Heure de Paris</small>
+            <input type="datetime-local" name="at" value="${esc(s?.mode === 'time' ? parisLocalInput(new Date(s.at)) : parisLocalInput(next))}" min="${esc(parisLocalInput(new Date()))}"></span></label></fieldset>
+        ${task.runs?.length ? `<label>Consigne de reprise (facultatif)<textarea name="note" rows="3" maxlength="8000" placeholder="Laisser vide pour relancer la tâche telle quelle">${esc(s?.note || '')}</textarea></label>` : ''}
+        <p class="form-status pj-help" role="status"></p>
+        <div class="pj-form-actions"><button class="button primary" type="submit">${G.clock} ${s ? 'Reprogrammer' : 'Programmer'}</button>${s ? `<button class="button pj-danger" type="button" data-pj="unschedule-task" data-id="${esc(task.id)}">Annuler la programmation</button>` : ''}</div></form>`, 'pj-schedule');
+    modal.querySelector('[name=at]')?.addEventListener('focus', () => { const r = modal.querySelector('[name=mode][value=time]'); if (r) r.checked = true; });
   }
 
   function html() {
     if (!st.loaded && !st.error) { if (!st.loading) refresh(); return '<div class="pj-root"><p class="pj-loading" role="status">Chargement des projets…</p></div>'; }
     if (st.view === 'chat') return chatHTML(st.error ? `<div class="pj-banner is-bad" role="alert">${G.alert}<span>${esc(st.error)}</span><button class="button" data-pj="reload">Réessayer</button></div>` : '');
     const active = st.tasks.filter(t => matches(t) && t.status !== 'done');
-    const attention = st.tasks.filter(t => projectOf(t) && !projectOf(t).archived && needsMe(t) && t.status !== 'done').length;
     const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     const visible = visibleProjects();
     // Les projets sans tâche se rangent dans un menu « N projets sans tâche » (sauf celui sélectionné).
     const countOf = p => st.tasks.filter(t => t.projectId === p.id).length;
     const idle = visible.filter(p => !countOf(p) && p.id !== st.project);
     const idleMenu = idle.length > 1 ? `<label class="pj-chip pj-chip-menu"><span>${idle.length} projets sans tâche</span>${icon('chevron')}<select data-pj-pick="project" aria-label="Projets sans tâche"><option value="" selected disabled>${idle.length} projets sans tâche</option>${idle.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>` : '';
-    const chips = [{ id: 'all', name: 'Tous' }, ...visible.filter(p => !idleMenu || !idle.includes(p))].map(p => `<button class="pj-chip" data-pj="project" data-id="${esc(p.id)}" aria-pressed="${st.project === p.id}">${p.color ? `<i style="background:${esc(p.color)}"></i>` : ''}${esc(p.name)}<span>${st.tasks.filter(t => (p.id === 'all' ? projectOf(t) && !projectOf(t).archived : t.projectId === p.id)).length}</span></button>`).join('');
+    const chips = [{ id: 'all', name: 'Tous' }, ...visible.filter(p => !idleMenu || !idle.includes(p))].map(p => `<button class="pj-chip" data-pj="project" data-id="${esc(p.id)}" aria-pressed="${st.project === p.id}">${esc(p.name)}<span>${st.tasks.filter(t => (p.id === 'all' ? projectOf(t) && !projectOf(t).archived : t.projectId === p.id)).length}</span></button>`).join('');
     const error = st.error ? `<div class="pj-banner is-bad" role="alert">${G.alert}<span>${esc(st.error)}</span><button class="button" data-pj="reload">Réessayer</button></div>` : '';
     const body = st.view === 'grid' ? grid() : !visible.length ? `<div class="pj-empty"><h2>Commencez par un projet</h2><p>Créez un projet (avec son dépôt GitHub), écrivez une tâche puis cliquez sur « Lancer » : Claude Code la traite sur le serveur Cockpit. Rien ne démarre sans ce clic.</p><button class="button primary" data-pj="new-project">${icon('plus')} Créer un projet</button></div>`
-      : `<div class="pj-filters"><div class="pj-chips" role="group" aria-label="Projet">${chips}${idleMenu}</div>
-        ${attention ? `<button class="pj-chip pj-attn" data-pj="attention" aria-pressed="${st.attention}">${G.alert} À traiter <span>${attention}</span></button>` : ''}</div>${board()}`;
+      : `<div class="pj-filters"><div class="pj-chips" role="group" aria-label="Projet">${chips}${idleMenu}</div>${usageHTML()}</div>${board()}`;
     return `<div class="pj-root" data-scroll="page:projects">
-      <header class="pj-head"><div><h1>Projets</h1><p>${esc(date.charAt(0).toUpperCase() + date.slice(1))} · ${active.length} tâche${active.length > 1 ? 's' : ''} · ${active.filter(t => t.status === 'doing').length} en cours${attention ? ` · <button type="button" class="pj-attn-text" data-pj="attention">${attention} tâche${attention > 1 ? 's attendent' : ' attend'} ta validation</button>` : ''}</p></div>
+      <header class="pj-head"><div><h1>Projets</h1><p>${esc(date.charAt(0).toUpperCase() + date.slice(1))} · ${active.length} tâche${active.length > 1 ? 's' : ''} · ${active.filter(t => t.status === 'doing').length} en cours</p></div>
         <div class="pj-actions"><label class="pj-search">${icon('search')}<span class="sr-only">Rechercher</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
           <button class="pj-round" data-pj="view-set" data-id="chat" aria-label="Afficher les conversations" title="Conversations">${G.chat}</button>
           <button class="pj-round" data-pj="view" aria-label="${st.view === 'grid' ? 'Afficher le tableau' : 'Afficher les projets'}" title="${st.view === 'grid' ? 'Tableau des tâches' : 'Vue des projets'}">${st.view === 'grid' ? G.board : G.cards}</button>
@@ -412,21 +492,20 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const docsButton = (p, cls = 'button') => !canDocument(p) ? '' : p.docs?.running
     ? `<button class="${cls}" type="button" disabled title="La documentation est en cours de rédaction ; elle sera publiée sur GitHub automatiquement">${icon('refresh')} <span>Documentation en cours…</span></button>`
     : `<button class="${cls}" type="button" data-pj="docs-github" data-id="${esc(p.id)}" title="${p.docs?.last ? 'Documentation à jour au ' + esc(docsDate(p.docs.last.at)) + ' · ' : ''}Rédiger README, doc technique et captures, puis les publier sur GitHub">${icon('book')} <span>Documenter sur GitHub</span></button>`;
-  function docsLine(p) {
-    if (!canDocument(p)) return '';
-    const d = p.docs || {};
-    const state = d.running ? '<span class="pj-ws s-cloning">Rédaction de la documentation en cours · publication automatique sur GitHub</span>'
-      : d.error ? `<span class="pj-ws s-failed">Documentation non publiée</span><span class="pj-help is-bad">${esc(d.error)}</span>`
-      : d.last ? `<span class="pj-ws s-ready">Documentation à jour au ${esc(docsDate(d.last.at))}</span>` : '<span class="pj-help">Aucune documentation publiée par Cockpit.</span>';
-    return `<div class="pj-repo">${state}${docsButton(p)}</div>`;
-  }
+  // CO-81 : deux lignes — dépôt et chemin, puis les états (copie locale, CLAUDE.md, documentation).
   function workspaceHTML(p) {
     const repo = p.context?.repository, w = p.workspace;
     if (!repo) return '';
     const link = isGithub(repo) ? `<a href="${esc(safeUrl(repo))}" target="_blank" rel="noopener noreferrer">${icon('link')} ${esc(repo.replace('https://github.com/', ''))}</a>` : esc(repo);
-    const state = w ? `<span class="pj-ws s-${esc(w.status)}">${WORKSPACE[w.status] || ''}</span>${w.status === 'ready' ? `<code>${esc(w.path)}</code>` : ''}${w.status === 'failed' ? `<span class="pj-help is-bad">${esc(w.error || '')}</span><button class="button" data-pj="retry-clone" data-id="${esc(p.id)}">${icon('refresh')} Réessayer</button>` : ''}` : '';
-    const md = p.claudeMd, mdLine = md ? `<span class="pj-ws s-ready">CLAUDE.md ${md.status === 'generated' ? 'généré par Cockpit' : 'déjà présent, laissé tel quel'} · ${md.chars} car.</span>${md.status === 'generated' ? `<button class="button" type="button" data-pj="regen-claude-md" data-id="${esc(p.id)}">${icon('refresh')} Régénérer</button>` : ''}` : '';
-    return `<div class="pj-repo">${link}${state}</div>${mdLine ? `<div class="pj-repo">${mdLine}</div>` : ''}${docsLine(p)}`;
+    const where = `<div class="pj-repo pj-ctx-where">${link}${w?.status === 'ready' ? `<code>${esc(w.path)}</code>` : ''}</div>`;
+    const ws = w ? `<span class="pj-ws s-${esc(w.status)}">${WORKSPACE[w.status] || ''}</span>${w.status === 'failed' ? `<span class="pj-help is-bad">${esc(w.error || '')}</span><button class="button" data-pj="retry-clone" data-id="${esc(p.id)}">${icon('refresh')} Réessayer</button>` : ''}` : '';
+    const md = p.claudeMd, mdState = md ? `<span class="pj-ws s-ready" title="${md.status === 'generated' ? 'Généré par Cockpit' : 'Déjà présent dans le dépôt, laissé tel quel'} · ${md.chars} caractères">CLAUDE.md ${md.status === 'generated' ? 'généré' : 'présent'}</span>${md.status === 'generated' ? `<button class="button" type="button" data-pj="regen-claude-md" data-id="${esc(p.id)}">${icon('refresh')} Régénérer</button>` : ''}` : '';
+    const d = p.docs || {};
+    const docState = !canDocument(p) ? '' : d.running ? '<span class="pj-ws s-cloning">Documentation en cours · publication automatique sur GitHub</span>'
+      : d.error ? `<span class="pj-ws s-failed" title="${esc(d.error)}">Documentation non publiée</span><span class="pj-help is-bad">${esc(d.error)}</span>`
+      : d.last ? `<span class="pj-ws s-ready">Documentation à jour au ${esc(docsDate(d.last.at))}</span>` : '<span class="pj-ws">Pas de documentation</span>';
+    const states = [ws, mdState, docState].filter(Boolean).map(x => `<span class="pj-ctx-state">${x}</span>`).join('');
+    return where + (states ? `<div class="pj-repo pj-ctx-states">${states}</div>` : '');
   }
   // ----- Déploiement et création d'un projet neuf ---------------------------------------------
   const deployOf = p => ({ url: '', auto: false, branch: 'main', type: '', config: {}, buildCmd: '', testCmd: '', publicDomain: '', publicUpstream: '', ...(p.deployment || {}) });
@@ -465,7 +544,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     return `<div class="pj-deploy" data-pj-deploy="${esc(p.id)}"><div class="pj-repo"><b>Déploiement</b><span class="pj-ws ${d.auto ? 's-ready' : ''}">${d.auto ? 'Automatique' : 'Manuel'}</span>${link}</div>
       ${line}${problem}${poll}${pub}
       <div class="pj-repo"><button class="button ${d.auto ? '' : 'primary'}" type="button" data-pj="deploy" data-id="${esc(p.id)}" ${why ? 'disabled' : ''} title="${esc(why || (d.auto ? 'Redéployer maintenant, sans attendre le service' : 'Déployer maintenant'))}">${G.launch} ${d.auto ? 'Redéployer' : 'Déployer'}</button>
-        ${s.registered?.status === 'ok' ? `<button class="button" type="button" data-pj="deploy-refresh" data-id="${esc(p.id)}">${icon('refresh')} Actualiser</button>` : ''}
+        ${s.registered?.status === 'ok' ? `<button class="button" type="button" data-pj="deploy-refresh" data-id="${esc(p.id)}">${icon('refresh')} Actualiser</button>` : ''}${docsButton(p)}
         ${why ? `<span class="pj-help ${info.missing ? 'is-warn' : ''}">${esc(why)}</span>` : ''}</div></div>`;
   }
   // Ligne courte pour la vue en cartes des projets.
@@ -598,29 +677,41 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   // Adresses utiles, priorité, échéance, critères et ressources ne sont plus saisis ici :
   // absents du formulaire, ils ne sont pas envoyés et gardent leur valeur côté serveur.
+  // Effort par tâche : prioritaire sur celui du projet ; « Minimal » (Codex) devient « Faible » pour Claude, « Maximum » (Claude) devient « Très élevé » pour Codex.
+  const TASK_EFFORTS = [['', 'Celui du projet'], ['minimal', 'Minimal'], ['low', 'Faible'], ['medium', 'Moyen'], ['high', 'Élevé'], ['xhigh', 'Très élevé'], ['max', 'Maximum']];
+  const effortSelect = task => `<label>Effort de réflexion<select name="effort">${TASK_EFFORTS.map(([v, l]) => `<option value="${v}" ${(task.effort || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  // Modèle de la tâche : la liste de Claude Code (lue sur le poste) ; un nom saisi auparavant reste proposé.
+  function modelSelect(task) {
+    const models = claudeModels();
+    const list = task.model && !models.some(m => m.id === task.model) ? [...models, { id: task.model, name: task.model }] : models;
+    return `<label>Modèle<select name="model"><option value="">Celui du projet</option>${list.map(m => `<option value="${esc(m.id)}" ${task.model === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
+  }
+  // L'agent OpenClaw ne sert qu'au moteur OpenClaw (choisi sur la tâche, ou celui du projet).
+  const usesOpenclaw = (engine, projectId) => (engine || st.projects.find(p => p.id === projectId)?.engine || 'openclaw') === 'openclaw';
+  function syncOpenclaw(form) {
+    const box = form.querySelector('[data-pj-openclaw]'); if (!box) return;
+    box.hidden = !usesOpenclaw(form.elements.engine?.value, form.elements.projectId?.value || form.dataset.project);
+  }
   function taskFields(task = {}, { withProject = false } = {}) {
     const openclaw = st.capabilities.engines?.openclaw !== false;
-    return `${withProject ? `<div class="pj-two"><label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === (task.projectId || (st.project !== 'all' ? st.project : '')) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>${engineSelect(task)}</div>` : ''}
+    const projectId = task.projectId || (st.project !== 'all' ? st.project : '');
+    return `<div class="pj-picks">${withProject ? `<label>Projet<select name="projectId" required>${visibleProjects().map(p => `<option value="${esc(p.id)}" ${p.id === projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}${engineSelect(task)}${modelSelect(task)}${effortSelect(task)}</div>
       <label>Titre<input name="title" maxlength="200" required value="${esc(task.title || '')}"></label>
       <label>Description de la tâche<textarea name="instructions" rows="5" maxlength="20000" placeholder="Ce qu’il faut faire. Le contexte du projet et son dépôt sont joints automatiquement.">${esc(task.instructions || '')}</textarea></label>
       <label>Résultat attendu<textarea name="expected" rows="2" maxlength="4000" placeholder="Une PR, un rapport, un fichier…">${esc(task.expected || '')}</textarea></label>
       <div class="pj-files"><span class="pj-files-head">${G.clip} Pièces jointes <small>captures (collez-les avec Ctrl+V), PDF, zip, textes · 10 Mo max</small></span>
         <div data-pj-atts="${esc(task.id || '')}">${task.id ? attachmentsHTML(task) : ''}</div><ul class="pj-atts pj-pending"></ul>
         <label class="button pj-pick">${icon('plus')} Ajouter des fichiers<input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label></div>
-      <details class="pj-more"><summary>Plus d’options <span class="muted">· ${esc(task.id && isDirect(task) ? ENGINE[engineOf(task)] : task.agent ? 'agent : ' + task.agent.name : 'moteur du projet')}</span></summary><div class="pj-form">
-        <div class="pj-three">${withProject ? '' : engineSelect(task)}
-          <label>Modèle<input name="model" maxlength="80" value="${esc(task.model || '')}" placeholder="Celui du projet"></label>
-          <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label></div>
-        <p class="pj-help">Claude Code et Codex travaillent sur le serveur Cockpit, dans un dossier à part pour cette tâche. Le plan préalable est facultatif : sans lui, le travail démarre tout de suite.</p>
-        ${openclaw ? `<label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>${agentHelp()}
-        <label class="pj-check"><input type="checkbox" name="includeContext" ${task.includeContext === false ? '' : 'checked'}> Transmettre le contexte du projet à l’agent OpenClaw (Claude Code et Codex le lisent dans CLAUDE.md)</label>` : ''}</div></details>`;
+      <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label>
+      ${openclaw ? `<div class="pj-form" data-pj-openclaw ${usesOpenclaw(task.engine, projectId) ? '' : 'hidden'}><label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>${agentHelp()}
+        <label class="pj-check"><input type="checkbox" name="includeContext" ${task.includeContext === false ? '' : 'checked'}> Transmettre le contexte du projet à l’agent OpenClaw</label></div>` : ''}`;
   }
   function readTask(form) {
     const fd = new FormData(form), value = String(fd.get('agent') || '');
     const option = form.elements.agent?.selectedOptions?.[0];
     const [connectionId, agentId] = value.split('|');
     return { title: fd.get('title'), instructions: fd.get('instructions'), expected: fd.get('expected'),
-      includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), planFirst: fd.has('planFirst'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
+      includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), effort: fd.get('effort') || '', planFirst: fd.has('planFirst'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
       ...(fd.has('projectId') ? { projectId: fd.get('projectId') } : {}) };
   }
   async function projectForm(p = {}) {
@@ -706,7 +797,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function runFacts(run, task) {
     if (!run.engine) return '';
     const m = run.metrics, d = task.direct || {};
-    const used = m ? [m.model, m.totalTokens != null ? fmtTokens(m.totalTokens) + ' jetons' : '', m.calls ? m.calls + ' appels' : '', run.durationMs ? Math.round(run.durationMs / 1000) + ' s' : ''].filter(Boolean).join(' · ') : '';
+    const used = m ? [m.model, run.effort ? 'effort ' + run.effort : '', m.totalTokens != null ? fmtTokens(m.totalTokens) + ' jetons' : '', m.calls ? m.calls + ' appels' : '', run.durationMs ? Math.round(run.durationMs / 1000) + ' s' : ''].filter(Boolean).join(' · ') : '';
     const resume = d.engine === 'claude' && d.sessionId && d.cwd ? `<p class="pj-help">Reprendre à la main : dans <code>${esc(d.cwd)}</code>, lancer <code>claude --resume ${esc(d.sessionId)}</code></p>` : '';
     return `${used ? `<p class="pj-help">${esc(used)}</p>` : ''}${resume}`;
   }
@@ -779,8 +870,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     showModal(task.code + ' · ' + task.title, (p?.name || '') + ' · ' + ((task.status === 'blocked' ? 'Bloqué' : COLUMNS.find(c => c.id === task.status)?.label) || '') + (task.createdBy ? ' · créée par ' + task.createdBy : ''),`<div class="pj-panel" data-pj-panel="${esc(task.id)}">
       <div class="pj-panel-bar"><label>Colonne<select data-pj-move="${esc(task.id)}">${COLUMNS.map(c => `<option value="${c.id}" ${colOf(task) === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
         <span class="pj-help">Déplacer la carte ne lance ni n’arrête aucun agent.</span></div>
-      <details class="pj-details" ${task.agent ? '' : 'open'}><summary>Détails de la tâche <span class="muted">· consignes, pièces jointes, agent, priorité</span></summary>
-        <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}">${taskFields(task)}
+      <details class="pj-details" ${task.agent ? '' : 'open'}><summary>Détails de la tâche <span class="muted">· consignes, pièces jointes, agent</span></summary>
+        <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}" data-project="${esc(task.projectId || '')}">${taskFields(task)}
         <div class="pj-form-actions"><button class="button primary" type="submit">Enregistrer</button><button class="button pj-danger" type="button" data-pj="delete-task" data-id="${esc(task.id)}">Supprimer</button></div></form></details>
       <div class="pj-thread" data-pj-part="thread" aria-live="polite">${parts.thread}</div>
       <div class="pj-composer" data-pj-part="composer">${parts.composer}</div></div>`, 'pj-task', true);
@@ -840,18 +931,23 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
 
   document.addEventListener('click', async event => {
+    // Clic en dehors du panneau d’utilisation : il se referme.
+    if (st.usageOpen && !event.target.closest?.('.pj-usage-pop,[data-pj-usage-btn]')) toggleUsage(false);
     const el = event.target.closest('[data-pj]'); if (!el || el.disabled) return;
     event.preventDefault();
     const idv = el.dataset.id;
     try {
       switch (el.dataset.pj) {
         case 'project': st.project = idv; write('mb.projects.filter', idv); st.quickAdd = null; render(); break;
-        case 'attention': st.attention = !st.attention; render(); break;
         case 'view': st.view = st.view === 'grid' ? 'board' : 'grid'; write('mb.projects.mode', st.view); render(); break;
         case 'view-set': st.view = VIEWS.includes(idv) ? idv : 'chat'; st.drawer = false; write('mb.projects.mode', st.view); renderChat(true); break;
         case 'drawer': st.drawer = !st.drawer; document.querySelector('.pj-root.is-chat')?.classList.toggle('is-drawer', st.drawer); break;
         case 'chat-new': st.chat = null; st.drawer = false; render(); globalThis.requestAnimationFrame?.(() => document.querySelector('#pj-new-input')?.focus()); break;
         case 'all-done': st.allDone = true; render(); break;
+        case 'usage-refresh': await loadUsage(true); break;
+        case 'usage-toggle': toggleUsage(); break;
+        case 'schedule-task': await scheduleDialog(idv); break;
+        case 'unschedule-task': upsert(await api('tasks/' + idv + '/schedule', 'DELETE')); if (modal.open && modal.querySelector('[data-pj-form=schedule]')) modal.close(); toast('Lancement programmé annulé.'); render(); break;
         case 'task-details': await taskDetails(idv); break;
         case 'project-status': st.projectStatus = idv; render(); break;
         case 'toggle-archived': st.archived = !st.archived; render(); break;
@@ -968,6 +1064,10 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
       else toast(e.message);
     }
   });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !st.usageOpen) return;
+    toggleUsage(false); document.querySelector('[data-pj-usage-btn]')?.focus();
+  });
   // Ctrl+Entrée (ou Cmd+Entrée) envoie le message ; Entrée seule passe à la ligne.
   document.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
@@ -989,6 +1089,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
     if (el.matches('input[name=repoMode]')) { const fresh = el.form.elements.repoMode.value === 'new'; el.form.querySelector('[data-pj-newrepo]').hidden = !fresh; el.form.elements.repository.disabled = fresh; }
     // Nouvelle tâche : changer de projet reprend l'agent de ce projet.
     if (el.matches('[data-pj-form=task] select[name=projectId]')) { const p = st.projects.find(x => x.id === el.value); const sel = el.form.elements.agent; if (sel) sel.innerHTML = agentOptions(p?.agent || null); }
+    if (el.matches('[data-pj-form=task] select[name=projectId], [data-pj-form$=task] select[name=engine]')) syncOpenclaw(el.form);
   });
   // Coller une capture d'écran dans une tâche l'ajoute aux pièces jointes.
   document.addEventListener('paste', event => {
@@ -1013,6 +1114,10 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         const answers = Object.fromEntries((item.request.input?.questions || []).map((q,i) => [q.question, [...fd.getAll('choice' + i).filter(Boolean), String(fd.get('answer' + i) || '').trim()].filter(Boolean).join(', ')]));
         upsert(await api('tasks/' + task.id + '/respond', 'POST', { requestId: item.requestId, behavior: event.submitter?.value === 'deny' ? 'deny' : 'allow', answers }));
         render(); updatePanel();
+      } else if (kind === 'schedule') {
+        const saved = await api('tasks/' + form.dataset.id + '/schedule', 'POST', { mode: fd.get('mode'), at: fd.get('at'), note: String(fd.get('note') || '') });
+        upsert(saved); modal.close(); render();
+        toast(`${saved.code} sera lancée ${parisWhen(saved.schedule.at)} (heure de Paris). Cockpit doit rester démarré.`);
       } else if (kind === 'quick') {
         const projectId = String(fd.get('projectId') || ''); if (!projectId) throw new Error('Créez d’abord un projet.');
         upsert(await api('tasks', 'POST', { projectId, title: fd.get('title'), status: form.dataset.status })); st.quickAdd = null; render();
@@ -1026,12 +1131,13 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         const instructions = String(fd.get('instructions') || '').trim(); if (!instructions) throw new Error('Écrivez d’abord ce qu’il faut faire.');
         const projectId = String(fd.get('projectId') || ''), project = st.projects.find(p => p.id === projectId); if (!project) throw new Error('Créez d’abord un projet.');
         const line = instructions.split('\n').find(l => l.trim()).trim().replace(/^#+\s*/, ''), title = line.length > 80 ? line.slice(0, 79).trimEnd() + '…' : line;
-        const task = await api('tasks', 'POST', { projectId, title, instructions, expected: String(fd.get('expected') || ''), links: parseLinks(fd.get('links')), engine: fd.get('engine') || '', agent: project.agent || null }); upsert(task);
+        const task = await api('tasks', 'POST', { projectId, title, instructions, expected: String(fd.get('expected') || ''), links: parseLinks(fd.get('links')), engine: fd.get('engine') || '', model: String(fd.get('model') || ''), effort: String(fd.get('effort') || ''), agent: project.agent || null }); upsert(task);
         try { const withFiles = await uploadPending(form, task.id); if (withFiles) upsert(withFiles); }
         catch (e) { toast('Tâche créée, mais ' + e.message); }
         for (const key of ['new', 'new-expected', 'new-links']) delete st.drafts[key];
         st.chat = task.id; renderChat(true);
         if (event.submitter?.name === 'draft') toast('Brouillon enregistré. Rien n’a été lancé.');
+        else if (event.submitter?.name === 'schedule') await scheduleDialog(task.id);
         else await launch(task.id, 'initial', '');
       } else if (kind === 'edit-task') {
         let saved = await api('tasks/' + form.dataset.id, 'PATCH', readTask(form)); upsert(saved);

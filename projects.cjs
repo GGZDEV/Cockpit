@@ -23,6 +23,7 @@ const deploy = require('./project-deploy.cjs');
 const bootstrap = require('./project-bootstrap.cjs');
 const { createDeployerClient, DeployerError, HTTP: DEPLOY_HTTP } = require('./deployer-client.cjs');
 const { createGithub, OWNER, NAME } = require('./github-repos.cjs');
+const claudeUsage = require('./claude-usage.cjs');
 
 const PROJECT_STATUS = ['prep', 'active', 'paused', 'done'];
 const TASK_STATUS = ['todo', 'doing', 'blocked', 'review', 'done'];
@@ -62,7 +63,8 @@ function cleanAgent(a) {
 }
 
 function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetchImpl = fetch, reconcileEvery = 15000, log = () => {}, workspaces = createWorkspaces(),
-  directEnabled = process.env.COCKPIT_DIRECT !== '0', openclawEnabled = process.env.COCKPIT_SERVER_MODE !== '1', claudeEngine, codexEngine, deployer = createDeployerClient({ fetchImpl }), github = createGithub(), taskEnv = taskEnvironment.createTaskEnv() } = {}) {
+  directEnabled = process.env.COCKPIT_DIRECT !== '0', openclawEnabled = process.env.COCKPIT_SERVER_MODE !== '1', claudeEngine, codexEngine, deployer = createDeployerClient({ fetchImpl }), github = createGithub(), taskEnv = taskEnvironment.createTaskEnv(), usage = null } = {}) {
+  usage ||= claudeUsage.createUsage({ cacheFile: path.join(dataDir, 'claude-usage.json') });
   // Moteurs directs actifs par défaut ; COCKPIT_DIRECT=0 les coupe tous (retour à OpenClaw seul). Le même worktree sert aux deux moteurs.
   const claudeRun = claudeEngine || claude.createEngine({ enabled: directEnabled, workspacesRoot: workspaces.root });
   const engines = { claude: claudeRun, codex: codexEngine || codex.createEngine({ enabled: directEnabled && process.env.COCKPIT_CODEX_DIRECT !== '0', workspacesRoot: workspaces.root, worktreeRoot: claudeRun.worktreeRoot }) };
@@ -161,6 +163,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if ('agent' in body) out.agent = cleanAgent(body.agent);
     if ('engine' in body) { if (ENGINES.includes(body.engine)) out.engine = body.engine; else delete out.engine; }
     if ('model' in body) out.model = /^(?!-)[\w.:\[\]-]{1,80}$/.test(body.model || '') ? body.model : '';
+    if ('effort' in body) out.effort = harness.TASK_EFFORTS.includes(body.effort) ? body.effort : '';
     if ('planFirst' in body) out.planFirst = body.planFirst === true;
     // « Déployé » n'est posé que par Cockpit, après un déploiement réussi qui contient le travail de la tâche (avant « Terminé »).
     if ('status' in body && body.status !== task.status) { if (body.status === 'deployed') throw new HttpError(400, 'La colonne « Déployé » se remplit seule après un déploiement réussi.'); if (!TASK_STATUS.includes(body.status)) throw new HttpError(400, 'Colonne inconnue.'); out.status = body.status; }
@@ -774,6 +777,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   const runBudget = (task, s) => Math.floor(Math.min(s.maxBudgetUsd, s.taskBudgetUsd - spent(task)) * 100) / 100;
   const asHttp = error => error instanceof harness.DirectError ? new HttpError(error.status, error.message) : error;
   const modelFor = (name, task, s, fallback) => !fallback && task.model ? task.model : name === 'codex' ? s.codexModel : s.model;
+  // Effort de la tâche (sinon celui du projet), traduit pour le moteur qui exécute — y compris un moteur de secours.
+  const effortFor = (name, task, s) => harness.engineEffort(name, task.effort) || (name === 'codex' ? s.codexEffort : s.effort);
 
   async function launchDirect(task, project, name, { launchKey, kind, note }) {
     const engine = engines[name], label = LABEL[name];
@@ -840,7 +845,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const sessionId = fresh ? (name === 'claude' ? id() : '') : d.sessionId;
     // Codex ne lit pas CLAUDE.md : le contenu est joint à la première demande.
     const rules = name === 'codex' && fresh ? (() => { try { return fs.readFileSync(path.join(d.cwd, claudemd.FILE), 'utf8').slice(0, 6000); } catch { return ''; } })() : '';
-    const run = { id: id(), engine: name, launchKey, kind, mode, note, agent: { name: LABEL[name] }, sessionId, fresh, budgetUsd, model: modelFor(name, task, s, !!fallback), status: 'pending', createdAt: now(), events: [],
+    const run = { id: id(), engine: name, launchKey, kind, mode, note, agent: { name: LABEL[name] }, sessionId, fresh, budgetUsd, model: modelFor(name, task, s, !!fallback), effort: effortFor(name, task, s), status: 'pending', createdAt: now(), events: [],
       ...(handoff ? { handoff } : {}), ...(fallback ? { fallback } : {}) };
     run.prompt = directBrief({ task, name, kind, mode, note, fresh, handoff, attachments, rules });
     event(run, 'requested', (fresh ? 'Nouvelle session ' : 'Reprise de la session ') + LABEL[name] + (mode === 'plan' ? ' · plan en lecture seule' : '') + (fallback ? ' · secours après ' + LABEL[fallback.from] : handoff ? ' · reprise (' + handoff.reason + ')' : ''));
@@ -896,7 +901,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     // Une session reprise annonce un coût cumulé : le plafond de cette exécution s'ajoute à ce qui est déjà dépensé.
     const costBefore = run.fresh ? 0 : Number(d.costTotal) || 0;
     const flags = run.engine === 'claude' ? await engine.flags() : null;
-    const args = engine.buildArgs({ mode: run.mode, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, budgetUsd: (run.budgetUsd ?? s.maxBudgetUsd) + costBefore, addDirs, flags });
+    const args = engine.buildArgs({ mode: run.mode, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, effort: run.effort, budgetUsd: (run.budgetUsd ?? s.maxBudgetUsd) + costBefore, addDirs, flags });
     const fallbackTo = allowFallback && s.fallback && s.fallback !== run.engine ? s.fallback : '';
     const before = fallbackTo ? await engine.gitState(d.cwd) : null; // preuve qu'aucune modification n'a eu lieu avant un secours
     run.tracking = 'live';
@@ -908,7 +913,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         if (run.engine === 'codex' && collector.state.sessionId) { run.sessionId = collector.state.sessionId; Object.assign(d, { sessionId: run.sessionId, engine: 'codex' }); }
         d.sent = [...new Set([...(run.fresh ? [] : d.sent || []), ...attachmentIds])];
         if (run.mode === 'work') Object.assign(d, { workStarted: true, planPending: false });
-        markStarted(task, run, label + ' a démarré' + (ev.model ? ' · ' + ev.model : ''));
+        markStarted(task, run, label + ' a démarré' + (ev.model ? ' · ' + ev.model : '') + (run.effort ? ' · effort ' + run.effort : ''));
       }
       else if (ev.kind === 'interaction') {
         run.interactions ||= [];
@@ -1413,8 +1418,49 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     }
   }
 
+  // ----- Lancements programmés (CO-78) -----------------------------------------------------
+  // « Programmer » est un geste de l'utilisateur (interface Projets) : Cockpit lance la tâche à l'heure dite, au reset du quota
+  // Claude (5 h ou semaine, + 2 min de marge) ou à une heure choisie (heure de Paris). Une seule échéance par tâche.
+  const SCHEDULE_MODES = ['session', 'weekly', 'time'];
+  const RESET_MARGIN = 2 * 60000, SCHEDULE_LATE = 6 * 3600000;
+  async function scheduleTask(tid, body = {}) {
+    const task = findTask(tid), mode = SCHEDULE_MODES.includes(body.mode) ? body.mode : null;
+    if (!mode) throw new HttpError(400, 'Choisissez : au reset de la session, au reset hebdomadaire ou à une heure précise.');
+    if (task.status === 'done') throw new HttpError(409, 'Cette tâche est terminée : rouvrez-la avant de la programmer.');
+    let at;
+    if (mode === 'time') {
+      at = claudeUsage.parisToIso(body.at) || (Number.isFinite(Date.parse(body.at)) && /Z|[+-]\d{2}:\d{2}$/.test(body.at) ? new Date(body.at).toISOString() : null);
+      if (!at) throw new HttpError(400, 'Heure invalide : choisissez une date et une heure.');
+    } else {
+      const reset = await usage.resetOf(mode);
+      if (!reset.at) throw new HttpError(409, reset.error);
+      at = new Date(Date.parse(reset.at) + RESET_MARGIN).toISOString();
+    }
+    if (Date.parse(at) < Date.now() + 30000) throw new HttpError(400, 'Cette heure est déjà passée : lancez la tâche directement ou choisissez une heure à venir.');
+    if (Date.parse(at) > Date.now() + 30 * 86400000) throw new HttpError(400, 'Programmez au plus 30 jours à l’avance.');
+    task.schedule = { mode, at, note: text(body.note, 8000), createdAt: now() };
+    delete task.scheduleResult; task.updatedAt = now(); save(); return task;
+  }
+  function unscheduleTask(tid) {
+    const task = findTask(tid);
+    delete task.schedule; task.updatedAt = now(); save(); return task;
+  }
+  async function scheduleTick() {
+    for (const task of store.tasks.filter(t => t.schedule && Date.parse(t.schedule.at) <= Date.now())) {
+      const s = task.schedule; delete task.schedule;
+      const late = Date.now() - Date.parse(s.at);
+      const done = (ok, message) => { task.scheduleResult = { ok, at: s.at, firedAt: now(), mode: s.mode, message: text(message, 400) }; task.updatedAt = now(); save(); };
+      if (late > SCHEDULE_LATE) { done(false, 'Lancement programmé manqué (Cockpit était arrêté à l’heure prévue). Relancez-le ou reprogrammez-le.'); continue; }
+      try {
+        const kind = s.note && task.runs.length ? 'reprise' : undefined;
+        await launch(task.id, { launchKey: 'schedule-' + s.createdAt, ...(kind ? { kind } : {}), note: s.note });
+        done(true, 'Lancée comme prévu');
+      } catch (error) { done(false, 'Lancement programmé impossible : ' + (error instanceof HttpError ? error.message : 'erreur inattendue.')); if (!(error instanceof HttpError)) log('Programmation : ' + error.message); }
+    }
+  }
+
   let reconciling = false;
-  const timer = setInterval(() => { if (reconciling) return; reconciling = true; Promise.all([reconcile(), checkAgentRequests(), deployTick()]).catch(() => {}).finally(() => { reconciling = false; }); }, reconcileEvery);
+  const timer = setInterval(() => { if (reconciling) return; reconciling = true; Promise.all([reconcile(), checkAgentRequests(), deployTick(), scheduleTick()]).catch(() => {}).finally(() => { reconciling = false; }); }, reconcileEvery);
   timer.unref?.();
   // Au démarrage, aucune exécution n'est suivie en direct : toutes passent par la relecture.
   // Une exécution d'un moteur direct ne peut pas être relue : elle est marquée interrompue (session et worktree conservés).
@@ -1493,7 +1539,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   function viewTask(t) {
     const run = t.runs.at(-1), p = store.projects.find(x => x.id === t.projectId);
     return { id: t.id, code: t.code, project: p ? p.key + ' · ' + p.name : '', title: t.title, status: t.status, priority: t.priority, due: t.due || '', agent: t.agent ? t.agent.agentId + ' (' + t.agent.name + ')' : 'manuelle', engine: engineOf(t, p),
-      instructions: t.instructions, expected: t.expected, criteria: t.criteria, resources: t.resources, links: t.links, question: t.question || '', lastRun: run ? { status: run.status, outcome: run.outcome || '', at: run.endedAt || run.createdAt } : null, createdBy: t.createdBy || '',
+      instructions: t.instructions, expected: t.expected, criteria: t.criteria, resources: t.resources, links: t.links, question: t.question || '', lastRun: run ? { status: run.status, outcome: run.outcome || '', at: run.endedAt || run.createdAt } : null, scheduledAt: t.schedule?.at || '', createdBy: t.createdBy || '',
       attachments: (t.attachments || []).map(a => ({ id: a.id, name: a.name, type: a.type.split(';')[0], size: a.size, by: a.by || '', download: 'tasks/' + t.code + '/attachments/' + a.id, localPath: files.localPath(t.id, a) })),
       localFolder: p?.workspace?.status === 'ready' ? p.workspace.path : '' };
   }
@@ -1579,7 +1625,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         addAttachment(task.id, body.name, data, client); return viewTask(task);
       }
       default:
-        if (/launch|accept|deploy|rollback|rewind|bootstrap/.test(route) || method === 'DELETE') throw new HttpError(403, 'Lancer une exécution, valider un résultat, déployer ou supprimer reste réservé à l’utilisateur, dans l’interface Projets.');
+        if (/launch|accept|deploy|rollback|rewind|bootstrap|schedule/.test(route) || method === 'DELETE') throw new HttpError(403, 'Lancer une exécution, valider un résultat, déployer ou supprimer reste réservé à l’utilisateur, dans l’interface Projets.');
         throw new HttpError(404, 'Opération inconnue. Disponibles : GET state, GET agents, GET workspace?path=, GET tasks/<code>, GET tasks/<code>/attachments/<id>, POST projects, PATCH projects/<projet>, POST projects/<projet>/clone, POST tasks, PATCH tasks/<code>, POST tasks/<code>/attachments.');
     }
   }
@@ -1618,6 +1664,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         case 'GET state': return json(res, 200, snapshot());
         case 'GET agents': return json(res, 200, { agents: await agents() });
         case 'GET deploy-config': return json(res, 200, await deployConfig());
+        case 'GET usage': return json(res, 200, await usage.read({ force: url.searchParams.get('refresh') === '1' }));
+        case 'POST tasks/:id/schedule': return json(res, 200, await scheduleTask(a, body));
+        case 'DELETE tasks/:id/schedule': return json(res, 200, unscheduleTask(a));
         case 'GET projects/:id/deploy': return json(res, 200, await refreshDeploy(findProject(a)));
         case 'POST projects/:id/deploy': return json(res, 202, await deployNow(a));
         case 'POST projects/:id/deploy-register': return json(res, 200, await reregister(a));
@@ -1647,7 +1696,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       return json(res, error.status || 500, { error: error instanceof HttpError ? error.message : 'Une erreur est survenue.', ...(error instanceof HttpError && error.code ? { code: error.code } : {}) });
     }
   }
-  const allowedRoute = (method, pathname) => /^\/api\/projects\/(state|agents|deploy-config)$/.test(pathname) ? method === 'GET'
+  const allowedRoute = (method, pathname) => /^\/api\/projects\/(state|agents|deploy-config|usage)$/.test(pathname) ? method === 'GET'
     : /^\/api\/projects\/projects\/[\w-]+\/deploy$/.test(pathname) ? ['GET', 'POST'].includes(method)
     : /^\/api\/projects\/(projects|tasks)$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/projects\/[\w-]+$/.test(pathname) ? method === 'PATCH'
@@ -1655,6 +1704,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments\/[\w-]+$/.test(pathname) ? ['GET', 'DELETE'].includes(method)
     : /^\/api\/projects\/tasks\/[\w-]+$/.test(pathname) ? ['PATCH', 'DELETE'].includes(method)
+    : /^\/api\/projects\/tasks\/[\w-]+\/schedule$/.test(pathname) ? ['POST', 'DELETE'].includes(method)
     : /^\/api\/projects\/tasks\/[\w-]+\/(launch|accept|deploy|rollback|rewind|stop|respond)$/.test(pathname) ? method === 'POST' : false;
   function close() { closing = true; clearInterval(timer); for (const c of streams.values()) c.abort(); for (const c of preparing.values()) c.abort(); engines.claude.close(); engines.codex.close(); if (saveTimer) save(); }
   async function agentHandle(req, res, url, json, client) {
@@ -1681,7 +1731,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   // CO-56 : l'assistant vocal réutilise l'API agents (lecture, création) et, après confirmation orale, les gestes de l'interface.
   const voice = { call: (method, parts, query = {}, body = {}) => agentCall(method, parts, new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== '')), body, 'Assistant vocal'),
     taskId: ref => agentTask(ref).id, launch, accept, deleteTask, deployTask };
-  return { handle, agentHandle, allowedRoute, voice, close, reconcile, checkAgentRequests, deployTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
+  return { handle, agentHandle, allowedRoute, voice, close, reconcile, checkAgentRequests, deployTick, scheduleTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
 }
 
 module.exports = { createProjects, projectKey, CAPABILITIES };

@@ -262,3 +262,18 @@ test('markdown links render as safe links in replies', async () => {
   assert.match(html, /<a href="[^"]*" target="_blank" rel="noopener noreferrer">Source<\/a>/);
   assert.doesNotMatch(html, /<a[^>]*javascript/);
 });
+
+// CO-74 : pastille « non lu » — date de la dernière réponse par conversation, date de lecture commune aux appareils.
+test('unread replies: each conversation exposes its last reply time, and reading is shared by every device', async () => {
+  const stateDir = tmpState();
+  assert.deepEqual((await call('GET', '/api/voice/conversations', { stateDir })).value, { conversations: [], readAt: '' });
+  await call('PUT', '/api/voice/conversations/abcdef12-0001', { stateDir, body: { messages: [{ role: 'user', content: 'Météo ?', at: '2026-12-07T10:00:00.000Z' }, { role: 'assistant', content: 'Il pleut.', at: '2026-12-07T10:00:05.000Z' }] } });
+  await call('PUT', '/api/voice/conversations/abcdef12-0002', { stateDir, body: { messages: [{ role: 'user', content: 'Seule question' }] } });
+  const list = (await call('GET', '/api/voice/conversations', { stateDir })).value;
+  assert.equal(list.conversations.find(c => c.id === 'abcdef12-0001').lastReplyAt, '2026-12-07T10:00:05.000Z');
+  assert.equal(list.conversations.find(c => c.id === 'abcdef12-0002').lastReplyAt, undefined, 'sans réponse, rien à lire');
+  const { readAt } = (await call('POST', '/api/voice/read', { stateDir })).value;
+  assert.ok(readAt > '2026-12-07T10:00:05.000Z');
+  assert.equal((await call('GET', '/api/voice/conversations', { stateDir })).value.readAt, readAt);
+  assert.equal(fs.statSync(path.join(stateDir, 'assistant-read.json')).mode & 0o777, 0o600);
+});

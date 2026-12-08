@@ -30,8 +30,6 @@
 .pj-chip span{font-size:12px;opacity:.75}
 .pj-chip .icon{width:15px;height:15px}
 .pj-chip[aria-pressed="true"]{background:var(--surface-3,#232323);color:var(--pj-text);border-color:var(--pj-line)}
-.pj-attn{color:#ffb86b;border-color:rgba(255,184,107,.35)}
-.pj-attn[aria-pressed="true"]{background:rgba(255,184,107,.14);color:#ffcf9a}
 .pj-banner{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1px solid var(--pj-line);font-size:13px}
 .pj-banner.is-bad{border-color:rgba(255,90,95,.45);background:rgba(255,90,95,.08)}
 .pj-banner span{flex:1}
@@ -118,6 +116,11 @@
 .pj-form label.pj-check{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:var(--ui-text)}
 .pj-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .pj-three{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.pj-picks{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;align-items:end}
+.pj-picks select{text-overflow:ellipsis}
+/* CO-73 : flèche des listes dessinée par Cockpit, un peu en retrait du bord (la flèche native colle au bord droit). */
+.pj-form select,.pj-panel-bar select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:10px 6px}
+.pj-form select,.pj-panel-bar select{background-position:right 14px center;padding-right:34px!important}
 .pj-form-actions{display:flex;flex-wrap:wrap;gap:8px}
 .pj-help{font-size:12px;line-height:1.6;color:var(--ui-muted)}
 .pj-help.is-bad{color:#ff8a8a}.pj-help.is-warn{color:#ffb86b}
@@ -274,6 +277,7 @@ dialog.pj-drawer .pj-composer{padding-bottom:16px}
   .pj-search{flex:1 1 180px}.pj-search input{width:100%}
   .pj-board{grid-template-columns:repeat(5,minmax(260px,82vw))}
   .pj-two,.pj-three{grid-template-columns:1fr}
+  .pj-picks{grid-auto-flow:row;grid-template-columns:1fr 1fr}
   dialog.pj-drawer{margin:auto;height:auto;max-height:94dvh}
   .pj-msg{max-width:96%}
   .pj-panel-bar label{width:auto;flex:1 1 160px}
@@ -336,7 +340,7 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-side-meta{font-size:12px;color:var(--pj-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
 .pj-side-more{align-self:flex-start;border:0;background:none;color:var(--pj-muted);font-size:12px;padding:4px 8px}
 .pj-side-more:hover{color:var(--pj-text)}
-.pj-side-foot{display:flex;align-items:center;gap:4px;padding-top:8px;border-top:1px solid var(--pj-soft);color:var(--pj-muted)}
+.pj-side-foot{position:relative;display:flex;align-items:center;gap:4px;padding-top:8px;border-top:1px solid var(--pj-soft);color:var(--pj-muted)}
 .pj-side-foot .icon-button{width:36px;height:36px}.pj-side-foot .icon-button .icon{width:17px;height:17px}
 .pj-dot{flex:none;width:8px;height:8px;border-radius:50%;box-sizing:border-box;display:inline-block;margin-top:5px}
 .pj-side-meta .pj-dot,dd .pj-dot{margin-top:0}
@@ -487,9 +491,9 @@ body.pj-resizing{cursor:col-resize;user-select:none}
   /* CO-62 : pas d'accroche sur mobile ; projet et moteur sur une seule ligne. */
   .pj-new-hero{display:none}
   .pj-new>.pj-new-chips{margin-top:auto}
-  .pj-compose-top{flex-wrap:nowrap}
-  .pj-compose-top>.pj-pick-chip{flex:0 1 auto;min-width:0}
-  .pj-compose-top>.pj-pick-engine{flex:none}
+  /* CO-73 : projet + moteur, puis modèle + effort ; chaque puce garde un libellé lisible. */
+  .pj-compose-top{flex-wrap:wrap}
+  .pj-compose-top>.pj-pick-chip{flex:1 1 40%;min-width:0}
   .pj-compose-top .pj-pick-chip select{min-width:0;max-width:100%;text-overflow:ellipsis}
   .pj-new>.pj-compose{order:3}
   .pj-new-chips{order:2;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
@@ -506,3 +510,61 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 /* Déploiement échoué : la tâche reste en Terminé, bordée de rouge (passe devant les thèmes chargés après). */
 /* Tâche bloquée : plus de colonne dédiée, elle reste en En cours avec la même bordure rouge. */
 .pj-card.is-deploy-failed,.pj-side-item.is-deploy-failed,.pj-card.is-blocked,.pj-side-item.is-blocked{box-shadow:inset 0 0 0 2px #ff5a5a!important;border-color:#ff5a5a!important}
+
+/* CO-78 : quota Claude en entête (heures de Paris) et lancements programmés */
+.pj-usage{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 10px;border:1px solid var(--pj-soft);border-radius:10px;background:var(--pj-chip);font-size:12px;color:var(--pj-muted)}
+.pj-filters>.pj-usage{margin-left:auto;flex:0 1 520px;padding:6px 10px}
+.pj-usage-name{font-weight:700;color:var(--pj-text);white-space:nowrap}
+.pj-usage-top{display:flex;align-items:center;gap:4px}
+.pj-usage .icon-button{width:26px;height:26px;min-height:0}
+.pj-usage .icon-button .icon{width:14px;height:14px}
+.pj-usage.is-off .pj-help{flex:1;min-width:0}
+.pj-usage.is-stale .pj-usage-win{opacity:.65}
+.pj-usage-win{flex:1 1 150px;min-width:0;display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 8px}
+.pj-usage-win b{font-variant-numeric:tabular-nums;color:var(--pj-text)}
+.pj-usage-meter{grid-column:1/-1;height:5px;border-radius:99px;background:var(--pj-soft);overflow:hidden}
+.pj-usage-meter i{display:block;height:100%;border-radius:inherit;background:var(--accent,#3dd68c)}
+.pj-usage-win.is-warn .pj-usage-meter i{background:#ffb86b}.pj-usage-win.is-warn b{color:#ffb86b}
+.pj-usage-win.is-bad .pj-usage-meter i{background:#ff6b6b}.pj-usage-win.is-bad b{color:#ff8a8a}
+.pj-usage-reset{grid-column:1/-1;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pj-usage-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--pj-muted);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
+.pj-usage-btn .icon{width:17px;height:17px}
+.pj-usage-btn:hover,.pj-usage-btn.is-open{background:var(--pj-chip);color:var(--pj-text);border-color:var(--pj-soft)}
+.pj-usage-btn.is-warn span{color:#ffb86b}.pj-usage-btn.is-bad span{color:#ff8a8a}
+.pj-usage-pop{position:absolute;z-index:5;right:0;bottom:calc(100% + 6px);width:min(280px,100%);box-sizing:border-box;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.pj-usage-pop[hidden]{display:none}
+.pj-usage-pop>.pj-usage{padding:10px 12px;background:var(--surface-2,#17171a)}
+.pj-usage-pop .pj-usage-win,.pj-usage-pop .pj-usage-top{flex-basis:100%}
+.pj-usage-pop .pj-usage-top{justify-content:space-between}
+.pj-sched{display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 10px;border-radius:999px;border:1px solid var(--pj-line);background:var(--pj-chip);font-size:13px;white-space:nowrap}
+.pj-sched>.icon{width:14px;height:14px;color:var(--accent,#3dd68c)}
+.pj-sched .icon-button{width:24px;height:24px;min-height:0}
+.pj-sched .icon-button .icon{width:12px;height:12px}
+.pj-sched-opts{display:grid;gap:8px;margin:0;padding:0;border:0}
+.pj-form .pj-sched-opt,.pj-sched-opt{display:flex;flex-direction:row;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--pj-line,rgba(255,255,255,.1));border-radius:10px;cursor:pointer}
+.pj-sched-opt:has(input[type=radio]:checked){border-color:var(--accent,#3dd68c)}
+.pj-sched-opt.is-off{opacity:.55;cursor:default}
+.pj-sched-opt>span{display:grid;gap:4px;flex:1;min-width:0}
+.pj-sched-opt small{color:var(--ui-muted);font-size:12px}
+.pj-sched-opt input[type=datetime-local]{margin-top:4px;max-width:240px}
+
+/* CO-81 · Fix UI global */
+/* Quota Claude dans la ligne des filtres : une seule ligne de la hauteur des puces (36 px). */
+.pj-filters>.pj-usage{flex:0 1 auto;flex-wrap:nowrap;height:36px;box-sizing:border-box;padding:0 6px 0 12px;gap:16px;white-space:nowrap}
+.pj-filters>.pj-usage .pj-usage-win{flex:0 1 auto;display:flex;align-items:center;gap:8px}
+.pj-filters>.pj-usage .pj-usage-meter{width:64px;flex:none}
+.pj-filters>.pj-usage .pj-usage-reset{opacity:.8}
+.pj-filters>.pj-usage.is-off,.pj-filters>.pj-usage.is-loading{flex-wrap:nowrap}
+/* Statuts des cartes : toujours une pastille avec un point de la couleur de l'état. */
+.pj-tag.d-run i{background:#ff9f43}.pj-tag.d-block i{background:#ff6b6b}.pj-tag.d-review i,.pj-tag.is-ok i{background:#b48cff}
+.pj-tag.d-deployed i{background:#34c77b}.pj-tag.d-done i{background:#4c9dff}.pj-tag.d-draft i{background:none;box-shadow:inset 0 0 0 1.5px var(--pj-muted)}
+/* « À valider » en violet, distinct de « Déployé » (vert). */
+.pj-dot.d-review{background:#b48cff}
+.pj-pill.is-review{background:rgba(180,140,255,.16);color:#c9adff}
+.pj-steps.is-review{--step:#c9adff}
+/* Contexte du projet : dépôt + chemin, puis les états. */
+.pj-ctx-states{gap:6px 18px}
+.pj-ctx-state{display:inline-flex;align-items:center;gap:8px}
+.pj-col-body{display:flex;flex-direction:column;gap:10px}
+/* CO-73 : même flèche pour les puces du compositeur (déclaré après leur fond transparent). */
+.pj-pick-chip select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:10px 6px;background-position:right 6px center;padding-right:22px}

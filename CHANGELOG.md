@@ -1,0 +1,93 @@
+# Journal des évolutions
+
+Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
+
+## 2026-12-08
+
+- **CO-80** · Documentation du dépôt : README refondu, sommaire `docs/README.md`, architecture, configuration, exploitation et dépannage, nouvelles captures d’écran, ce journal.
+- **CO-73** · Modèle et effort de réflexion de Claude réglables par tâche, sur la ligne Projet / Moteur.
+- **CO-81** · Corrections d’interface : alignements, pastilles de statut, couleurs, en-têtes de colonnes identiques.
+
+## 2026-12-07
+
+- **CO-72** · Page **TV en direct** (M3U/M3U8, Xtream Codes, guide XMLTV, relais signé des flux) et **application Windows** (installateur et version portable, mode client).
+- **CO-78** · Quota de l’abonnement Claude en tête des projets ; **lancement programmé** des tâches.
+- **CO-76** · Bouton « Documenter sur GitHub » qui prépare une tâche de documentation.
+- **CO-74** · Rail réorganisé (assistant, personnaliser, plein écran, Paramètres), bas du rail regroupé dans un panneau, pastille de l’assistant seulement pour une réponse non lue.
+- **CO-75** · Plus de limite de 30 min par lancement (0 = sans limite, nouveau défaut).
+- **CO-67** · Module To-do : échéance, priorité et filtres.
+- **CO-69** · Flux RSS : lecture de l’article en écran scindé.
+- **CO-68** · Glisser-déposer d’une tâche d’une colonne à l’autre.
+- **CO-63** · Messages au-dessus des fenêtres modales ; conflit avec `main` affiché dans la conversation avec relance de l’agent en un clic.
+- **CO-70**, **CO-71** · Pied du panneau de tâche sur une ligne ; création de tâche simplifiée.
+- **CO-79** · En-têtes de colonnes opaques lors du défilement des tâches.
+
+## 2026-12-06
+
+- **CO-66** · Tâche annulée renvoyée dans « À faire » avec le statut « Annulé ».
+- CO-64 et CO-65 (refontes de l’assistant sur téléphone et de l’agent vocal) ont été livrées puis annulées.
+
+## 2026-12-04 – 2026-12-05
+
+- **CO-56** · **Assistant général écrit et vocal** : conversations conservées par le serveur, recherche web, actions Cockpit et Home Assistant avec confirmation, fournisseurs Gemini Live, OpenAI Realtime ou modèle compatible OpenAI.
+- **CO-53** · **Déployer sans clore**, puis **Clore** ou **Annuler** (rollback) ; repères de déploiement dans la conversation, « Revenir ici », suivi jusqu’à la mise en ligne ; colonnes À valider → Déployé → Terminé.
+- **CO-57** · Fonctions Spotify ; **CO-59** · suppression de l’en-tête ; **CO-60** · nouvelle tuile météo ; **CO-58** · l’accueil s’ouvre sur la première page ; **CO-62** · nouvelle tâche épurée sur mobile.
+
+## 2026-12-01 – 2026-12-03
+
+- **CO-52** · Direction artistique 3.0 : thème **Instrument** par défaut.
+- **CO-50**, **CO-51** · Module Radio (lecteur OpenRadio), station au hasard et favoris ; Excalidraw en sombre.
+- **CO-48** · **Excalidraw auto-hébergé** (recette CT113, page cadrée, module du tableau de bord).
+- **CO-45** · **Mise en ligne automatique** : l’URL suffit, Claude prépare la recette, Cockpit publie le domaine et déploie.
+- **CO-47** · Clôture d’une tâche déjà contenue dans le dernier déploiement réussi.
+- **CO-46** · Autoriser / refuser une demande de Claude depuis l’interface.
+- **CO-44** · Captures collées : miniature agrandissable et retrait.
+- **CO-43** · Bouton « Nouvelle tâche » centré.
+
+## 2026-11-13 – 2026-11-14
+
+- Moteur Claude Code **natif** : capacités, réglages et configuration du projet hérités ; questions et demandes d’autorisation relayées dans l’interface ; limites d’exécution exposées ; retrait du style « caveman ».
+- Catalogue des modèles lu depuis le CLI Claude authentifié.
+- **CO-42** · Horaires de train réarrangés (départs compacts, nom de gare, « À quai » selon IDFM).
+
+## 2026-11-10 – 2026-11-12
+
+- **Applications** : droits Claude (réseau, Docker local) et recettes Deployer pour les projets ; migration de World Monitor vers CT113.
+- **CO-40** · **OpenRadio** auto-hébergé intégré (remplace Radio Garden), session par jeton à usage unique.
+- Pages **God’s Eye View** et **World Monitor** (application complète auto-hébergée) derrière l’authentification Cockpit.
+- **CO-36** · Dock éditable (ordre, icônes, liens, séparateurs) ; Paramètres devient une entrée du dock.
+- **CO-37** · Accueil tablette : placement libre sur une grille 8 × 8 par page.
+- **CO-38** · Module Pièces responsive ; **CO-33** · choix des pièces pour la température intérieure ; **CO-34** · retrait de « Tout éteindre ».
+- **CO-41** · Bouton « Clore » sans publication et « Clore et déployer ».
+- **CO-23**, **CO-26** · Environnement de travail complet par tâche ; nombre d’exécutions simultanées réglable (`COCKPIT_MAX_PARALLEL`).
+- **CO-24** · Déploiement d’un projet existant a posteriori.
+
+## 2026-11-08 – 2026-11-09
+
+- **Connexion persistante** : page de connexion et cookie de session signé (secret hors du dépôt), HTTP Basic conservé pour les scripts.
+- Jeton Home Assistant mémorisé par le serveur et partagé entre appareils.
+- `scripts/visual-check.cjs` : captures Chromium headless, inspection des erreurs et étapes `--click`/`--type`/`--eval`.
+- **CO-20** · Manifeste et icônes PWA servis sans authentification (ajout à l’écran d’accueil iOS).
+- **CO-17**, **CO-18**, **CO-19**, **CO-21**, **CO-22** · Gestion de projet, versionnement, barres de défilement masquées, corrections mobiles.
+
+## 2026-11-05 – 2026-11-06
+
+- **Mode serveur web permanent** (`COCKPIT_SERVER_MODE`) servant interface et API sur la même origine.
+- **CO-3** · Projets en interface de conversation : une tâche = un chat.
+- **CO-6**, **CO-11** · Refonte visuelle (verre sombre, halos) et Paramètres sur une page.
+- **CO-1**, **CO-5** · Pièces jointes HTML et pièces jointes pendant la conversation.
+- **CO-4** · Jeton Home Assistant mémorisé sur l’appareil.
+- Clore une tâche la publie sur GitHub ; colonne « Déployé » ; file d’attente de publication par dépôt.
+- Veille RSS servie par Cockpit lui-même ; **CO-16** · bouton pour vider les articles cochés des courses ; **CO-13** · météo sur autant de jours que possible.
+
+## 2026-11-03 – 2026-11-04
+
+- **Moteurs directs Claude Code et Codex** : une session par tâche, sans OpenClaw.
+- **Déploiement par le service dédié (Deployer)** : enregistrement, bouton Déployer, nom public, création d’un dépôt GitHub.
+- Passerelle agents autonome séparée du PC.
+
+## 2026-10-30 – 2026-11-01
+
+- Première version : tableau de bord personnel (bureau, tablette, agents) issu de FeedMe et HomeDashboard.
+- Projets : agent OpenClaw par projet, dépôt GitHub cloné, pièces jointes, continuation d’une tâche, publication par projet.
+- iPhone : application écran d’accueil (PWA) et disposition Téléphone ; publication tablette depuis le serveur OpenClaw.

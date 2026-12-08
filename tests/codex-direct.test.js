@@ -19,6 +19,8 @@ test('Codex as the project engine: one session, workspace-write sandbox, project
   for (const c of ['approval_policy="never"', 'web_search="disabled"', 'sandbox_workspace_write.network_access=false', 'sandbox_workspace_write.exclude_slash_tmp=true', 'model_reasoning_effort="high"']) assert.ok(call.args.includes(c), c);
   assert.ok(call.args.includes('--ignore-user-config') && call.args.includes('--ignore-rules'));
   assert.equal(arg(call.args, '--model'), 'gpt-5.5-codex'); assert.equal(call.args.at(-1), '-', 'the request goes through stdin');
+  const strong = codex.buildArgs({ fresh: true, settings: { codexEffort: 'high' }, effort: 'max' });
+  assert.ok(strong.includes('model_reasoning_effort="xhigh"') && !strong.includes('model_reasoning_effort="high"'), 'the task effort wins, translated for Codex');
   assert.ok(!call.args.some(a => DANGER.test(a)) && !call.args.some(a => a.includes('Ajoute feature.txt')));
   // Codex ne lit pas CLAUDE.md : les règles du projet sont jointes à la première demande, avec la consigne de ne pas commiter.
   assert.match(call.input, /^## Consignes du projet\n<!-- Généré par Cockpit/); assert.match(call.input, /## Intégration Cockpit/); assert.match(call.input, /Ne fais pas de commit/);

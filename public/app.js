@@ -16,7 +16,7 @@ import { attachAssistant } from './voice/chat.js';
 import { voiceSettingsCard, openVoiceSettings } from './voice/settings.js';
 import { usesGrid, selectedTheme, themes, instrumentAccent, instrumentAccents, migrateTheme, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
 import { attachHomeEditor } from './home-editor.js';
-import { sanitizeDock, defaultDock, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref } from './dock.js';
+import { sanitizeDock, defaultDock, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref, iconStyles, validColor, lookClass, lookAttr } from './dock.js';
 import { gridCols, gridRows, placeCells, placeModule, halfCells } from './home-grid.js';
 import { headerSettingsHTML, moduleSettingsHTML, colorSettingsHTML, updateSettingControl, commitEntityChoice } from './module-settings.js';
 import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen, clockModuleTick } from './home-display.js';
@@ -296,13 +296,22 @@ function roomSettings() {
   showModal('Pièces et appareils','Ordre, visibilité et noms dans Cockpit',`<form data-form="rooms" class="connection-form"><div class="room-preferences">${rooms.map(r=>`<div class="room-pref" data-room-pref="${esc(r.id)}"><label><input type="checkbox" name="visibleRoom" value="${esc(r.id)}" ${prefs.hidden[r.id] ? '' : 'checked'}>${esc(r.name)}</label><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="-1" aria-label="Monter ${esc(r.name)}">↑</button><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="1" aria-label="Descendre ${esc(r.name)}">↓</button></div>`).join('')}</div><details><summary>Noms des appareils</summary>${[...model.index.visible].map(id=>{const st=model.states.get(id);return `<label>${esc(st.attributes.friendly_name || id)}<input name="name:${esc(id)}" maxlength="80" value="${esc(prefs.names?.[id] || '')}" placeholder="Nom d’origine"></label>`;}).join('')}</details><button class="button primary">Enregistrer</button></form>`,'rooms',true);
 }
 // Dock : ordre, icônes, liens et séparateurs du rail ; chaque changement s’applique tout de suite.
-const pageNames = { overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', system: 'Système', settings: 'Paramètres' };
-const pageIcon = id => id === 'settings' ? 'settings' : id === 'overview' ? 'home' : id === 'home' ? 'grid' : pages[id]?.[2];
+const pageNames = { voice: 'Assistant (chat)', overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', tv: 'TV', system: 'Système', settings: 'Paramètres' };
+const pageIcon = id => id === 'voice' ? 'x:sparkles' : id === 'settings' ? 'settings' : id === 'overview' ? 'home' : id === 'home' ? 'grid' : pages[id]?.[2];
 const dockName = item => item.kind === 'sep' ? 'Séparateur' : item.label || pageNames[item.id] || 'Lien';
+// CO-74 : l’entrée de l’assistant n’existe dans le dock qu’une fois personnalisée ; elle reste toujours en bas du rail.
+const voiceEntry = () => dock.find(i => i.kind === 'voice') || { kind: 'voice', id: 'voice' };
+function selectedDockItem(create = false) {
+  if (dockSelected !== 'voice') return dock.find(x => x.id === dockSelected);
+  let item = dock.find(i => i.kind === 'voice'); if (!item && create) dock.push(item = { kind: 'voice', id: 'voice' });
+  return item || voiceEntry();
+}
 function saveDock() { write('mb.dock.v1', dock); syncAccount(); render(true); }
 function dockRows() {
-  const shown = visibleTabs(profile);
-  return dock.map((item, i) => `<li class="dock-row ${dockSelected === item.id ? 'is-on' : ''}" draggable="true" data-dock-item="${esc(item.id)}"><span class="dock-grip" aria-hidden="true">${icon('grip')}</span><button type="button" class="dock-row-main" data-action="dock-select" data-id="${esc(item.id)}" aria-pressed="${dockSelected === item.id}">${item.kind === 'sep' ? '<span class="dock-row-icon"><span class="dock-row-sep"></span></span>' : `<span class="dock-row-icon">${dockIcon(item.icon || pageIcon(item.id))}</span>`}<span class="dock-row-name">${esc(dockName(item))}${item.kind === 'page' && !shown.includes(item.id) ? '<small>Masqué sur cet écran</small>' : item.kind === 'link' ? `<small>${esc(item.href || 'Adresse à saisir')}</small>` : ''}</span></button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="-1" aria-label="Monter ${esc(dockName(item))}" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="1" aria-label="Descendre ${esc(dockName(item))}" ${i === dock.length - 1 ? 'disabled' : ''}>↓</button>${['page', 'settings'].includes(item.kind) ? '' : `<button type="button" class="button" data-action="dock-remove" data-id="${esc(item.id)}" aria-label="Retirer ${esc(dockName(item))}" title="Retirer">${icon('trash')}</button>`}</li>`).join('');
+  const shown = visibleTabs(profile), rows = dock.filter(item => item.kind !== 'voice'), voice = voiceEntry();
+  const rowIcon = item => `<span class="dock-row-icon ${lookClass(item)}"${lookAttr(item)}>${dockIcon(item.icon || pageIcon(item.id))}</span>`;
+  return rows.map((item, i) => `<li class="dock-row ${dockSelected === item.id ? 'is-on' : ''}" draggable="true" data-dock-item="${esc(item.id)}"><span class="dock-grip" aria-hidden="true">${icon('grip')}</span><button type="button" class="dock-row-main" data-action="dock-select" data-id="${esc(item.id)}" aria-pressed="${dockSelected === item.id}">${item.kind === 'sep' ? '<span class="dock-row-icon"><span class="dock-row-sep"></span></span>' : rowIcon(item)}<span class="dock-row-name">${esc(dockName(item))}${item.kind === 'page' && !shown.includes(item.id) ? '<small>Masqué sur cet écran</small>' : item.kind === 'link' ? `<small>${esc(item.href || 'Adresse à saisir')}</small>` : ''}</span></button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="-1" aria-label="Monter ${esc(dockName(item))}" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="1" aria-label="Descendre ${esc(dockName(item))}" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>${['page', 'settings'].includes(item.kind) ? '' : `<button type="button" class="button" data-action="dock-remove" data-id="${esc(item.id)}" aria-label="Retirer ${esc(dockName(item))}" title="Retirer">${icon('trash')}</button>`}</li>`).join('')
+    + `<li class="dock-row dock-row-fixed ${dockSelected === 'voice' ? 'is-on' : ''}"><span class="dock-grip" aria-hidden="true"></span><button type="button" class="dock-row-main" data-action="dock-select" data-id="voice" aria-pressed="${dockSelected === 'voice'}">${rowIcon(voice)}<span class="dock-row-name">${esc(dockName(voice))}<small>Tuile en bas du rail, au-dessus du panneau de réglages</small></span></button></li>`;
 }
 function filterDockIcons() {
   const q = dockQuery.trim().toLowerCase();
@@ -310,14 +319,14 @@ function filterDockIcons() {
   modal.querySelectorAll('.dock-icon-group').forEach(g => g.hidden = !g.querySelector('.dock-icon-choice:not([hidden])'));
 }
 function dockSettings(selected = dockSelected) {
-  dockSelected = dock.some(i => i.id === selected) ? selected : '';
+  dockSelected = selected === 'voice' || dock.some(i => i.id === selected) ? selected : '';
   const reopen = modal.open && dialogType === 'dock', scroll = reopen ? modal.querySelector('.dialog-body')?.scrollTop : 0, gridScroll = reopen ? modal.querySelector('.dock-icon-grid')?.scrollTop : 0;
-  const item = dock.find(i => i.id === dockSelected), current = item && (item.icon || pageIcon(item.id));
+  const item = selectedDockItem(), current = item && (item.icon || pageIcon(item.id));
   const groups = {}; for (const entry of iconLibrary()) (groups[entry.group] ||= []).push(entry);
   const choices = Object.entries(groups).map(([group, list]) => `<section class="dock-icon-group"><h4>${esc(group)}</h4><div>${list.map(e => `<button type="button" class="dock-icon-choice ${current === e.ref ? 'is-on' : ''}" data-action="dock-icon" data-id="${esc(e.ref)}" data-search="${esc(e.search + ' ' + e.ref.toLowerCase())}" aria-label="Icône ${esc(e.ref.replace(/^[xhe]:/, ''))}" title="${esc(e.ref.replace(/^[xhe]:/, ''))}" aria-pressed="${current === e.ref}">${dockIcon(e.ref)}</button>`).join('')}</div></section>`).join('');
-  const editor = !item ? '<p class="settings-help">Choisissez une entrée pour changer son nom ou son icône. Glissez les lignes, ou utilisez ↑ ↓, pour changer l’ordre.</p>'
+  const editor = !item ? '<p class="settings-help">Choisissez une entrée pour changer son nom ou son icône. Glissez les lignes, ou utilisez ↑ ↓, pour changer l’ordre.</p><p class="settings-help">Le groupe de Paramètres (les entrées entre le séparateur qui le précède et le suivant) s’ouvre dans le panneau du bas du rail, avec Personnaliser, Plein écran et Réglages.</p>'
     : item.kind === 'sep' ? '<p class="settings-help">Un séparateur trace un trait entre deux groupes d’entrées du dock.</p>'
-    : `<div class="connection-form dock-fields"><label>Nom<input data-dock-field="label" maxlength="60" value="${esc(item.label || '')}" placeholder="${esc(pageNames[item.id] || 'Lien')}"></label>${item.kind === 'link' ? `<label>Adresse<input data-dock-field="href" inputmode="url" maxlength="500" value="${esc(item.href)}" placeholder="https://… ou /page.html"></label><label class="dock-check"><input type="checkbox" data-dock-field="newTab" ${item.newTab ? 'checked' : ''}> Ouvrir dans un nouvel onglet</label>` : ''}</div><div class="dock-icon-head"><h3>Icône</h3>${item.kind !== 'link' && item.icon ? '<button type="button" class="button" data-action="dock-icon-reset">Icône d’origine</button>' : ''}</div><label class="library-search">${icon('search')}<input id="dock-icon-search" aria-label="Chercher une icône" placeholder="Maison, musique, météo…" value="${esc(dockQuery)}"></label><div class="dock-icon-grid">${choices}</div>`;
+    : `<div class="connection-form dock-fields"><label>Nom<input data-dock-field="label" maxlength="60" value="${esc(item.label || '')}" placeholder="${esc(pageNames[item.id] || 'Lien')}"></label>${item.kind === 'link' ? `<label>Adresse<input data-dock-field="href" inputmode="url" maxlength="500" value="${esc(item.href)}" placeholder="https://… ou /page.html"></label><label class="dock-check"><input type="checkbox" data-dock-field="newTab" ${item.newTab ? 'checked' : ''}> Ouvrir dans un nouvel onglet</label>` : ''}</div><div class="dock-icon-head"><h3>Style</h3></div><div class="dock-styles" role="group" aria-label="Style de l’icône">${iconStyles.map(([id, name]) => `<button type="button" class="dock-style-choice ${(item.style || '') === id ? 'is-on' : ''}" data-action="dock-style" data-id="${id}" aria-pressed="${(item.style || '') === id}"><span class="${lookClass({ ...item, style: id })}"${lookAttr(item)}>${dockIcon(current)}</span>${name}</button>`).join('')}<label class="dock-color" title="Couleur de l’icône"><input type="color" data-dock-field="color" value="${esc(item.color || '#0a84ff')}" aria-label="Couleur de l’icône"><span>${item.color ? 'Couleur' : 'Couleur du thème'}</span></label>${item.color ? '<button type="button" class="button" data-action="dock-color-reset">Sans couleur</button>' : ''}</div><div class="dock-icon-head"><h3>Icône</h3>${item.kind !== 'link' && item.icon ? '<button type="button" class="button" data-action="dock-icon-reset">Icône d’origine</button>' : ''}</div><label class="library-search">${icon('search')}<input id="dock-icon-search" aria-label="Chercher une icône" placeholder="Maison, musique, météo…" value="${esc(dockQuery)}"></label><div class="dock-icon-grid">${choices}</div>`;
   showModal('Dock', 'Ordre, icônes, liens et séparateurs du rail', `<div class="dock-editor"><div class="dock-side"><ol class="dock-list">${dockRows()}</ol><div class="settings-buttons"><button type="button" class="button" data-action="dock-add-sep">${icon('plus')} Séparateur</button><button type="button" class="button" data-action="dock-add-link">${icon('link')} Lien</button><button type="button" class="button" data-action="dock-reset">${icon('refresh')} Dock d’origine</button></div></div><section class="dock-item-editor" aria-label="${item ? esc(dockName(item)) : 'Entrée du dock'}">${item ? `<h3>${esc(dockName(item))}</h3>` : ''}${editor}</section></div>`, 'dock', true);
   filterDockIcons();
   if (reopen) { modal.querySelector('.dialog-body').scrollTop = scroll || 0; const grid = modal.querySelector('.dock-icon-grid'); if (grid) grid.scrollTop = gridScroll || 0; }
@@ -431,7 +440,8 @@ async function action(button) {
     case 'dock-move': { const i = dock.findIndex(x => x.id === id); if (i < 0) return; dock = moveDockItem(dock, id, i + Number(button.dataset.step)); saveDock(); dockSettings(); break; }
     case 'dock-remove': dock = dock.filter(x => x.id !== id || ['page', 'settings'].includes(x.kind)); saveDock(); dockSettings(); break;
     case 'dock-add-sep': case 'dock-add-link': { const item = act === 'dock-add-sep' ? { kind: 'sep', id: 'sep-' + uid().slice(0, 8) } : { kind: 'link', id: 'link-' + uid().slice(0, 8), label: 'Nouveau lien', href: '', icon: 'link', newTab: true }; const at = dock.findIndex(x => x.id === dockSelected); dock = at < 0 ? [...dock, item] : [...dock.slice(0, at + 1), item, ...dock.slice(at + 1)]; saveDock(); dockSettings(item.id); if (item.kind === 'link') modal.querySelector('[data-dock-field="href"]')?.focus(); break; }
-    case 'dock-icon': case 'dock-icon-reset': { const item = dock.find(x => x.id === dockSelected); if (!item || item.kind === 'sep' || (act === 'dock-icon' && !validIcon(id))) return; if (act === 'dock-icon') item.icon = id; else delete item.icon; saveDock(); dockSettings(); break; }
+    case 'dock-icon': case 'dock-icon-reset': { const item = selectedDockItem(true); if (!item || item.kind === 'sep' || (act === 'dock-icon' && !validIcon(id))) return; if (act === 'dock-icon') item.icon = id; else delete item.icon; saveDock(); dockSettings(); break; }
+    case 'dock-style': case 'dock-color-reset': { const item = selectedDockItem(true); if (!item || item.kind === 'sep') return; if (act === 'dock-color-reset') delete item.color; else if (iconStyles.some(([s]) => s && s === id)) item.style = id; else delete item.style; saveDock(); dockSettings(); break; }
     case 'dock-reset': if (confirm('Rétablir le dock d’origine ? Vos liens, séparateurs et icônes choisies seront retirés.')) { dock = defaultDock(Object.keys(pages), serverMode); saveDock(); dockSettings(''); } break;
     case 'desktop': if (window.metaDesktop) { const state=await window.metaDesktop.command(id); toast('Fenêtre mise à jour · ancrage '+(state.reserved?'actif':'inactif')+' · notifications '+(state.notifications?'activées':'désactivées')); } break;
     case 'legacy-pages': {
@@ -453,6 +463,7 @@ async function action(button) {
     case 'accent': if (instrumentAccents.some(([c]) => c === id)) { write('mb.accent', id); render(true); settings(); } break;
     case 'theme': if (themes.includes(id)) { write('mb.theme', id); render(true); settings(); } break;
     case 'fullscreen': toggleFullscreen(); break;
+    case 'rail-menu': railMenu(button.getAttribute('aria-expanded') !== 'true'); break;
     case 'voice': document.querySelector('.voice-fab')?.click(); break;
     case 'close-modal': modal.close(); break;
     case 'detail': if (widget) detail(widget); break;
@@ -540,6 +551,25 @@ async function action(button) {
     } break;
   }
 }
+// CO-74 : panneau du bas du rail (groupe Paramètres, Personnaliser, Plein écran, Réglages), posé à côté du bouton.
+function railMenu(open) {
+  const menu = document.getElementById('rail-menu'), btn = document.querySelector('.rail-menu-btn'); if (!menu || !btn) return;
+  btn.setAttribute('aria-expanded', String(open)); btn.classList.toggle('is-on', open); menu.hidden = !open; if (!open) return;
+  const b = btn.getBoundingClientRect(), rail = btn.closest('.rail')?.getBoundingClientRect() || b, m = menu.getBoundingClientRect(), gap = 12;
+  const side = rail.height > rail.width; // rail vertical : panneau à droite ; barre basse : panneau au-dessus
+  menu.style.left = Math.max(8, Math.min(innerWidth - m.width - 8, side ? rail.right + gap : b.right - m.width)) + 'px';
+  menu.style.top = Math.max(8, side ? b.bottom - m.height : b.top - m.height - gap) + 'px';
+  menu.querySelector('.rail-menu-item')?.focus({ preventScroll: true });
+}
+document.addEventListener('click', event => { if (!event.target.closest('.rail-menu-btn') && !document.getElementById('rail-menu')?.hidden) railMenu(false); });
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.getElementById('rail-menu')?.hidden === false) { railMenu(false); document.querySelector('.rail-menu-btn')?.focus(); return; }
+  if (event.ctrlKey || event.metaKey || event.altKey || modal.open || event.target.matches('input,textarea,select,[contenteditable],[contenteditable] *')) return;
+  const act = { e: 'edit', f: 'fullscreen', ',': 'settings' }[event.key.toLowerCase()];
+  if (act === 'fullscreen' && document.querySelector('.tv-panel')) return; // la TV garde F pour son lecteur
+  const el = act && document.querySelector(`.rail-menu [data-action="${act}"],.rail [data-action="${act}"]`);
+  if (el) { event.preventDefault(); railMenu(false); el.click(); }
+});
 document.addEventListener('click', event => { const button = event.target.closest('[data-action]'); if (!button || button.disabled || button.tagName === 'INPUT') return; event.preventDefault(); action(button).catch(e => toast(e.message)); });
 document.addEventListener('click', event => {
   const choice = event.target.closest('button[data-setting]');
@@ -565,7 +595,8 @@ document.addEventListener('input', event => {
 document.addEventListener('change', async event => {
   const el = event.target;
   if (el.dataset.dockField) {
-    const item = dock.find(x => x.id === dockSelected), field = el.dataset.dockField, value = el.value.trim(); if (!item) return;
+    const item = selectedDockItem(true), field = el.dataset.dockField, value = el.value.trim(); if (!item) return;
+    if (field === 'color') { if (!validColor(value)) return; item.color = value.toLowerCase(); saveDock(); dockSettings(); return; }
     if (field === 'href') { if (!validHref(value)) { toast('Adresse invalide : commencez par https://, http:// ou /.'); return; } item.href = value; }
     else if (field === 'newTab') item.newTab = el.checked;
     else if (value) item.label = value.slice(0, 60); else if (item.kind === 'link') item.label = 'Lien'; else delete item.label;

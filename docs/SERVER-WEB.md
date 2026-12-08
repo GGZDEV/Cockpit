@@ -6,9 +6,9 @@ Un seul processus Node sert l’interface et `/api/projects/*` sur la même orig
 
 - écoute sur `HOST`/`PORT` et vérifie `COCKPIT_ALLOWED_HOSTS` ;
 - protège tout le site par le mot de passe `COCKPIT_WEB_PASSWORD_FILE` (obligatoire) : page de connexion et cookie de session pour les navigateurs, HTTP Basic pour les scripts (voir « Connexion ») ;
-- ouvre directement **Projets** et ne rend ni modules PC, ni métriques système, ni réglages desktop/HA ;
+- propose les pages Vue d’ensemble, Pièces, Veille, Agents, Projets et TV, sans la page Système (métriques du PC) ni les services desktop ;
 - exécute les tâches avec Claude Code (Codex peut être activé), dans `COCKPIT_WORKSPACES` ;
-- désactive le moteur OpenClaw historique, qui dépendait de la passerelle desktop FeedMe ;
+- désactive le moteur OpenClaw historique, qui dépendait de la passerelle desktop FeedMe (la veille RSS est servie par Cockpit lui-même) ;
 - joint Deployer CT113 à `http://192.168.1.236:8080` avec un jeton lu hors Git.
 
 Le service systemd utilisateur redémarre après une panne. Le linger de l’utilisateur permet son démarrage sans session ouverte. Les données restent dans `data/` (ignoré par Git), les dépôts dans `~/Projets`, les secrets et la configuration dans `~/.config/cockpit/`.

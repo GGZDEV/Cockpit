@@ -39,6 +39,8 @@ test('Projects tab: engine labels, task form and project form show the direct en
   assert.match(shown(), /Modèle Claude Code<select name="model">/); assert.match(shown(), /claude-sonnet-5-5[^>]* selected>Sonnet 5.5/); assert.match(shown(), /claude-opus-5-5[^>]*>Opus 5.5/); assert.match(shown(), /claude-haiku-5-5[^>]*>Haiku 5.5/); assert.match(shown(), /Secours automatique<select name="fallback"><option value="">Aucun<\/option>/);
   // Tâche : moteur, modèle, plan d'abord ; le plan coché est restitué.
   await click('new-task'); assert.match(shown(), /Moteur<select name="engine"><option value="">Celui du projet<\/option>/); assert.match(shown(), /Plan d’abord \(lecture seule\)/); assert.doesNotMatch(shown(), /name="planFirst" checked/);
+  assert.match(shown(), /<div class="pj-row"><label>Projet<select[^]*?Moteur<select[^]*?Modèle<select name="model"><option value="">Celui du projet<\/option>[^]*?Effort de réflexion<select name="effort">/, 'project, engine, model and effort on one row');
+  assert.doesNotMatch(shown(), /Plus d’options/);
   await click('open-task', task.id); assert.match(shown(), /name="planFirst" checked/); assert.doesNotMatch(shown(), /reçoit les consignes de la tâche/);
   assert.doesNotMatch(shown(), /Tâche manuelle/);
 });
@@ -61,7 +63,7 @@ test('Projects tab: the default view is a chat — tasks as conversations, new t
   let page = ui.html();
   assert.match(page, /class="pj-root is-chat /); assert.match(page, /<h2 style="--gc:[^"]+">Brouillons<span>1<\/span><\/h2>/);
   assert.match(page, new RegExp('data-pj="open-task" data-id="' + task.id + '"[^]*Corriger le déploiement[^]*' + task.code + ' · Non lancé · Claude Code'));
-  assert.match(page, /Que doit faire Claude Code sur alpha \?/); assert.match(page, /data-pj-form="new-chat"/); assert.match(page, /Garder en brouillon/); assert.match(page, /Reprendre un brouillon/);
+  assert.match(page, /Que doit faire Claude Code sur alpha \?/); assert.match(page, /data-pj-form="new-chat"/); assert.match(page, /Garder en brouillon/); assert.match(page, /<select name="engine">[^]*?<\/select><\/label>\s*<label class="pj-pick-chip pj-pick-model"[^]*?<select name="model"><option value="">[^<]+<\/option>[^]*?<label class="pj-pick-chip pj-pick-effort"[^]*?<select name="effort"><option value="">Effort : /, 'engine, model and effort on the same row'); assert.match(page, /Reprendre un brouillon/);
   await click('open-task', task.id); page = ui.html();
   assert.match(page, /<h1>Corriger le déploiement<\/h1><span class="pj-pill is-draft"><i><\/i>Brouillon<\/span>/); assert.match(page, /aria-current="step"[^>]*>[^]*Brouillon<\/li>/);
   assert.match(page, /class="pj-chat-thread"/); assert.match(page, /data-pj-form="chat"/); assert.match(page, /aria-label="Contexte de la tâche"/); assert.match(page, /<dt>Moteur<\/dt><dd>Claude Code<\/dd>/);

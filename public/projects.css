@@ -116,6 +116,7 @@
 .pj-form label.pj-check{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:var(--ui-text)}
 .pj-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .pj-three{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.pj-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
 .pj-form-actions{display:flex;flex-wrap:wrap;gap:8px}
 .pj-help{font-size:12px;line-height:1.6;color:var(--ui-muted)}
 .pj-help.is-bad{color:#ff8a8a}.pj-help.is-warn{color:#ffb86b}
@@ -485,9 +486,9 @@ body.pj-resizing{cursor:col-resize;user-select:none}
   /* CO-62 : pas d'accroche sur mobile ; projet et moteur sur une seule ligne. */
   .pj-new-hero{display:none}
   .pj-new>.pj-new-chips{margin-top:auto}
-  .pj-compose-top{flex-wrap:nowrap}
-  .pj-compose-top>.pj-pick-chip{flex:0 1 auto;min-width:0}
-  .pj-compose-top>.pj-pick-engine{flex:none}
+  /* CO-73 : projet + moteur, puis modèle + effort ; chaque puce garde un libellé lisible. */
+  .pj-compose-top{flex-wrap:wrap}
+  .pj-compose-top>.pj-pick-chip{flex:1 1 40%;min-width:0}
   .pj-compose-top .pj-pick-chip select{min-width:0;max-width:100%;text-overflow:ellipsis}
   .pj-new>.pj-compose{order:3}
   .pj-new-chips{order:2;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}

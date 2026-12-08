@@ -2,13 +2,18 @@
 
 ## TV — page de Cockpit
 
-Page « TV » du dock (et onglet TV en profil Bureau), en trois colonnes repliables : catégories (avec nombre de chaînes),
-chaînes (logo, programme en cours, barre d'avancement avec heures de début et de fin, étoile favori, bouton programme,
-tri A→Z), lecteur (barre de commandes : pause, chaîne ±, durée, « EN DIRECT », volume, favori, image dans l'image,
-plein écran) et, dessous, la frise du guide de la chaîne (règle horaire, repère « maintenant », échelle, hier/aujourd'hui/
-demain ; un programme cliqué affiche son résumé). Sous 1440 px les catégories deviennent un menu ; sur téléphone,
-lecteur puis chaînes. `public/tv.js` + `public/tv.css` ; le conteneur `#tv-root` porte `data-morph-keep` pour que les
-rafraîchissements de Cockpit ne recréent jamais la vidéo.
+Page « TV » du dock (et onglet TV en profil Bureau), d'après la maquette « App IPTV – UI nettoyée » :
+- **Catégories** (repliables) avec nombre de chaînes ; **chaînes** : logo sur fond clair, programme en cours, heures de
+  début/fin et barre d'avancement, étoile favori, tri A–Z ;
+- **lecteur** en carte : en-tête (logo, n° · nom, horaire · programme, pastille « EN DIRECT »), vidéo 16:9, barre
+  d'avancement du programme puis commandes sous la vidéo (pause, chaîne ±, durée, volume, favori, image dans l'image,
+  plein écran) ;
+- **guide** en carte : titre et résumé du programme choisi, « revenir au direct », jour précédent/suivant, puis grille de
+  4 h (chaîne en cours puis les suivantes de la liste, 12 lignes) avec repère « maintenant » ; ←/→ sur la grille décale
+  d'une heure, un clic sur une chaîne la lance, un clic sur un programme affiche son résumé.
+Neutres de la maquette (`#0B0D0C`, `#131615`, `#1F2422`…), Inter et JetBrains Mono ; l'accent suit celui du thème
+Cockpit (le vert de la maquette correspond à l'accent « Menthe »). Sous 1300 px les catégories deviennent un menu ; sur
+téléphone, lecteur puis chaînes, sans grille. `public/tv.js` + `public/tv.css` ; `#tv-root` porte `data-morph-keep`.
 L'ancienne adresse `/iptv.html` ouvre cette page.
 
 **Sources** (bouton réglages de la barre latérale) :
@@ -22,7 +27,7 @@ relient souvent une chaîne au guide d'une autre (ex. `FR:Canal+Foot.SD` → `St
 chaque variante (SD/HD/FHD/QHD/4K/H265) l'identifiant de guide qui ressemble à son nom (mêmes numéro et pays), et retire
 un identifiant manifestement étranger : mieux vaut « pas d'information » qu'un faux programme. Les identifiants sont
 comparés sans tenir compte de la casse (`CANALplusSPORT.fr` = `CanalPlusSport.fr`), et une chaîne sans identifiant peut
-trouver son guide par son nom. `?full=1` renvoie toute la fenêtre (hier → demain) d'une chaîne pour la frise.
+trouver son guide par son nom. `?from=…&to=…` (≤ 48 h, 40 chaînes) renvoie les programmes d'une plage horaire pour la grille ; `?full=1` toute la fenêtre d'une chaîne.
 
 **Fonctionnement** (`iptv.cjs`, routes `/api/iptv/*`) :
 - Les sources sont enregistrées dans le dossier d'état (`$COCKPIT_STATE_DIR/iptv.json`, droits 0600). Les adresses

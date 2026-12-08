@@ -427,10 +427,16 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
       }
       if (m[2] === 'epg') {
         if (!list.epg) return json(res, 200, { programmes: {} });
-        const full = url.searchParams.get('full') === '1';
-        const ids = String(url.searchParams.get('ids') || '').split(',').filter(id => CHANNEL_ID.test(id)).slice(0, full ? 3 : 300);
+        // full=1 : toute la fenêtre (3 chaînes) ; from/to : plage horaire de la grille du guide (40 chaînes) ; sinon en cours et à venir.
+        const full = url.searchParams.get('full') === '1', from = Number(url.searchParams.get('from')), to = Number(url.searchParams.get('to'));
+        const range = Number.isFinite(from) && Number.isFinite(to) && to > from && to - from <= 2 * 86400000;
+        const ids = String(url.searchParams.get('ids') || '').split(',').filter(id => CHANNEL_ID.test(id)).slice(0, full ? 3 : range ? 40 : 300);
         const data = await guideOf(s, list), programmes = {};
-        for (const id of ids) { const c = list.byId.get(id); if (c) { const p = guideFor(data, c, full); if (p.length) programmes[id] = p; } }
+        for (const id of ids) {
+          const c = list.byId.get(id); if (!c) continue;
+          const p = range ? guideFor(data, c, true).filter(x => x.stop > from && x.start < to) : guideFor(data, c, full);
+          if (p.length) programmes[id] = p;
+        }
         return json(res, 200, { programmes });
       }
       const c = CHANNEL_ID.test(m[3]) && list.byId.get(m[3]);

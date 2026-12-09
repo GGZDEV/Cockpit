@@ -12,6 +12,7 @@ import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js'
 import { shell } from './shell.js';
 import { createProjectsUI } from './projects.js';
 import { createTvUI } from './tv.js';
+import { createStreamingUI } from './streaming.js';
 import { attachAssistant } from './voice/chat.js';
 import { voiceSettingsCard, openVoiceSettings } from './voice/settings.js';
 import { usesGrid, selectedTheme, themes, instrumentAccent, instrumentAccents, migrateTheme, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
@@ -27,8 +28,8 @@ const sources = new Sources();
 const serverMode = globalThis.COCKPIT_SERVER_MODE === true;
 window.MetaBoardFeedMeFetch=(route,options)=>sources.feedmeFetch(String(route).replace(/^\/api\//,''),options); sources.roomPreferences=read('mb.rooms.v1',null);
 const pages = serverMode
-  ? { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['TV', 'Vos chaînes en direct.', 'x:tv'] }
-  : { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['TV', 'Vos chaînes en direct.', 'x:tv'], system: ['Les coulisses', 'Un œil sur les machines qui font tourner le reste.', 'server'] };
+  ? { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'] }
+  : { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], system: ['Les coulisses', 'Un œil sur les machines qui font tourner le reste.', 'server'] };
 const profiles = { desktop: ['Bureau', 'monitor'], tablet: ['Tablette', 'tablet'], phone: ['Téléphone', 'phone'], compact: ['Compact', 'panel'] };
 migrateTheme();
 // Accent du thème Instrument (posé sur body, comme le fait applyDisplay pour Verre).
@@ -65,6 +66,7 @@ const chat = { id: null, messages: [], loading: false, sending: false, error: ''
 let pendingRender, dragged, lastFocus, homeEditor, homeCells = new Map();
 const projectsUI = createProjectsUI({ sources, modal, showModal: (...a) => showModal(...a), toast: m => toast(m), render: () => render(true), isActive: () => page === 'projects' });
 const tvUI = createTvUI({ toast: m => toast(m) }); // CO-72 : page TV
+const streamingUI = createStreamingUI({ tvUI }); // page Streaming : Jellyfin (cadre direct) ou TV, un seul à la fois
 attachAssistant({ sources, toast: m => toast(m) }); // CO-56 : assistant général, écrit et vocal
 
 const syncAccount=accountSync(sources,()=>({layouts,notes,todos,tasks,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme(),themeVersion}),data=>{
@@ -264,8 +266,8 @@ function render(force = false) {
     link.onerror = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; toast('Le style n’a pas pu se charger. Rechargez la page.'); };
     link.href = href;
   } else if (!link.dataset.loading) document.body.dataset.designReady = 'true';
-  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? tvUI.html() : '' }));
-  if (page === 'tv') tvUI.enter(); else tvUI.leave();
+  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : '' }));
+  if (page === 'tv') streamingUI.enter(); else streamingUI.leave();
   fitHomeGrid(); alignClock();
   const grid = $app.querySelector('.dashboard'); if (grid) grid.scrollTop = scroll;
   wakeFrames();
@@ -296,7 +298,7 @@ function roomSettings() {
   showModal('Pièces et appareils','Ordre, visibilité et noms dans Cockpit',`<form data-form="rooms" class="connection-form"><div class="room-preferences">${rooms.map(r=>`<div class="room-pref" data-room-pref="${esc(r.id)}"><label><input type="checkbox" name="visibleRoom" value="${esc(r.id)}" ${prefs.hidden[r.id] ? '' : 'checked'}>${esc(r.name)}</label><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="-1" aria-label="Monter ${esc(r.name)}">↑</button><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="1" aria-label="Descendre ${esc(r.name)}">↓</button></div>`).join('')}</div><details><summary>Noms des appareils</summary>${[...model.index.visible].map(id=>{const st=model.states.get(id);return `<label>${esc(st.attributes.friendly_name || id)}<input name="name:${esc(id)}" maxlength="80" value="${esc(prefs.names?.[id] || '')}" placeholder="Nom d’origine"></label>`;}).join('')}</details><button class="button primary">Enregistrer</button></form>`,'rooms',true);
 }
 // Dock : ordre, icônes, liens et séparateurs du rail ; chaque changement s’applique tout de suite.
-const pageNames = { voice: 'Assistant (chat)', overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', tv: 'TV', system: 'Système', settings: 'Paramètres' };
+const pageNames = { voice: 'Assistant (chat)', overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', tv: 'Streaming', system: 'Système', settings: 'Paramètres' };
 const pageIcon = id => id === 'voice' ? 'x:sparkles' : id === 'settings' ? 'settings' : id === 'overview' ? 'home' : id === 'home' ? 'grid' : pages[id]?.[2];
 const dockName = item => item.kind === 'sep' ? 'Séparateur' : item.label || pageNames[item.id] || 'Lien';
 // CO-74 : l’entrée de l’assistant n’existe dans le dock qu’une fois personnalisée ; elle reste toujours en bas du rail.

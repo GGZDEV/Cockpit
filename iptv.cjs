@@ -13,7 +13,7 @@ const dns = require('node:dns');
 const net = require('node:net');
 const zlib = require('node:zlib');
 const { publicAddress } = require('./openradio.cjs');
-const { createFootao } = require('./footao.cjs');
+const { createFootao, createScores, enrich, parisDay } = require('./footao.cjs');
 
 const PREFIX = '/api/iptv/';
 const UA = 'VLC/3.0.20 LibVLC/3.0.20'; // nombre de fournisseurs refusent les clients inconnus
@@ -176,7 +176,7 @@ async function download(url, { limit, userAgent = UA, timeout = 60000, onChunk }
   return parts.join('');
 }
 
-function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup, footao = createFootao({ now }) } = {}) {
+function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup, footao = createFootao({ now }), scores = createScores({ now }) } = {}) {
   const file = path.join(stateDir, 'iptv.json');
   const secret = crypto.randomBytes(32);
   const lists = new Map(), guides = new Map();
@@ -399,8 +399,14 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup, footao 
       }
       if (rest === 'foot') { // CO-93 : programme foot (footao.tv)
         if (req.method !== 'GET') return json(res, 405, { error: 'Opération indisponible.' });
-        try { const p = await footao.programme(); return json(res, 200, { at: p.at, stale: !!p.failed, matches: p.matches }); }
-        catch { return json(res, 502, { error: 'Programme foot indisponible pour le moment.' }); }
+        // ?day=AAAA-MM-JJ : matchs de ce jour (par défaut aujourd'hui, heure de Paris), avec logos et scores.
+        let p; try { p = await footao.programme(); } catch { return json(res, 502, { error: 'Programme foot indisponible pour le moment.' }); }
+        const today = parisDay(now()), days = [...new Set(p.matches.map(m => m.day))].filter(d => d >= today).sort();
+        const wanted = url.searchParams.get('day'), day = days.includes(wanted) ? wanted : days[0] || today;
+        const list = p.matches.filter(m => m.day === day);
+        // ESPN range les matchs par jour de New York : la nuit française (avant 5 h) tombe dans le même jour.
+        const events = list.some(m => m.title.includes(' · ')) ? await scores.events(day, day === today) : [];
+        return json(res, 200, { at: p.at, stale: !!p.failed, today, day, days, matches: list.map(m => enrich(m, events)) });
       }
       if (rest === 'sources') {
         if (req.method === 'GET') return json(res, 200, { sources: load().map(view) });

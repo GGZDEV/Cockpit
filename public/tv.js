@@ -62,17 +62,12 @@ function template() {
     <ul id="tv-channels" class="tv-scroll tv-channels" role="listbox" aria-label="Chaînes" tabindex="0"></ul>
     <p class="tv-empty" id="tv-empty" hidden></p>
     <div class="tv-foot" id="tv-foot">
-      <header class="tv-head">
-        <button class="tv-ic sm" type="button" data-ui="foot-close" aria-label="Revenir aux chaînes" title="Chaînes">${ICONS.left}</button>
-        <h2 class="tv-foot-title"><span id="tv-foot-title">Matchs du jour</span><small id="tv-foot-sub"></small></h2>
+      <header class="tv-foot-head">
         <button class="tv-ic xs" type="button" data-ui="foot-prev" aria-label="Jour précédent">${ICONS.left}</button>
+        <h2 class="tv-ell"><span id="tv-foot-title">Aujourd’hui</span> <small id="tv-foot-sub"></small></h2>
         <button class="tv-ic xs" type="button" data-ui="foot-next" aria-label="Jour suivant">${ICONS.right}</button></header>
-      <div class="tv-foot-bar" role="group" aria-label="Filtrer les matchs">
-        <button type="button" class="tv-chip" data-foot-filter="all">Tous</button>
-        <button type="button" class="tv-chip" data-foot-filter="mine">Sur mes chaînes</button>
-        <span class="tv-spacer"></span><a class="tv-foot-src" href="https://www.footao.tv/" target="_blank" rel="noopener noreferrer" title="Chaînes : footao.tv · scores et logos : ESPN">footao.tv</a>
-      </div>
       <div class="tv-scroll tv-foot-list" id="tv-foot-list" tabindex="0" aria-label="Matchs"></div>
+      <footer class="tv-foot-meta" id="tv-foot-meta"></footer>
     </div>
   </section>
   <div class="tv-main">
@@ -141,7 +136,7 @@ export function createTvUI({ toast = () => {} } = {}) {
   const state = { sources: [], source: null, channels: [], byId: new Map(), groups: [], group: ALL, query: '', list: [], shown: 0, hasEpg: false,
     selected: null, playing: null, epg: new Map(), epgAsked: new Set(), grid: new Map(), favs: [], recents: [], engine: null, attempt: 0,
     zap: '', sortAZ: store.get('sort', false), win: 0, pick: null, startedAt: 0,
-    foot: store.get('foot', false), footFilter: store.get('foot.filter', 'all'), footDay: '', footDays: new Map(), footError: '', footKeys: null, footScrolled: false };
+    foot: store.get('foot', false), footDay: '', footDays: new Map(), footError: '', footKeys: null, footScrolled: false };
   let root = null, $ = () => null, video = null, timers = [], epgTimer, searchTimer, gridTimer;
   const scripts = {};
 
@@ -364,7 +359,7 @@ export function createTvUI({ toast = () => {} } = {}) {
     const [y, mo, d] = day.split('-').map(Number), [ty, tmo, td] = today.split('-').map(Number);
     const diff = Math.round((Date.UTC(y, mo - 1, d) - Date.UTC(ty, tmo - 1, td)) / 86400000), t = new Date(y, mo - 1, d);
     const short = t.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-    const title = diff === 0 ? 'Matchs du jour' : diff === 1 ? 'Demain' : t.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const title = diff === 0 ? 'Aujourd’hui' : diff === 1 ? 'Demain' : t.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     return { title: title[0].toUpperCase() + title.slice(1), short };
   }
   function footDayStep(step) {
@@ -374,34 +369,38 @@ export function createTvUI({ toast = () => {} } = {}) {
     state.footDay = next === data.today ? '' : next; state.footScrolled = false; renderFoot();
   }
   const teamLogo = t => t?.logo ? `<span class="tv-crest"><img src="${esc(t.logo)}" alt="" loading="lazy"></span>` : `<span class="tv-crest none" aria-hidden="true">${esc((t?.name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2))}</span>`;
+  // Disposition : sections « En cours », « À venir », « Terminés » ; carte = statut | deux équipes (logo, nom, score) |
+  // compétition · chaînes. Le vainqueur (ou le meneur) est en clair, l'autre équipe estompée ; la carte de la chaîne en lecture est mise en avant.
   function renderFoot() {
     const list = $('tv-foot-list'), hit = state.footDays.get(state.footDay), data = hit?.data;
-    for (const b of root.querySelectorAll('[data-foot-filter]')) b.setAttribute('aria-pressed', String(b.dataset.footFilter === state.footFilter));
     loadFoot();
-    if (!data) { $('tv-foot-sub').textContent = ''; list.innerHTML = `<p class="tv-empty">${esc(state.footError || 'Chargement du programme foot…')}</p>`; return; }
+    if (!data) { $('tv-foot-sub').textContent = ''; $('tv-foot-meta').textContent = 'footao.tv'; list.innerHTML = `<p class="tv-empty">${esc(state.footError || 'Chargement du programme foot…')}</p>`; return; }
     const label = footDayLabel(data.day, data.today);
     $('tv-foot-title').textContent = label.title;
-    $('tv-foot-sub').textContent = label.short + ' · màj ' + hm(hit.at) + (data.stale ? ' · hors ligne' : '');
+    $('tv-foot-sub').textContent = label.short;
+    $('tv-foot-meta').textContent = 'màj ' + hm(hit.at) + ' · footao.tv' + (data.stale ? ' (hors ligne)' : '');
     const i = data.days.indexOf(data.day);
     root.querySelector('[data-ui=foot-prev]').disabled = i <= 0; root.querySelector('[data-ui=foot-next]').disabled = i < 0 || i >= data.days.length - 1;
-    const rows = data.matches.map((m, n) => ({ m, n, st: matchState(m), chans: m.channels.map(name => ({ name, c: footChannel(name) })) }))
-      .filter(r => state.footFilter !== 'mine' || r.chans.some(x => x.c));
-    // En cours d'abord, puis à venir, puis terminés.
-    const order = { in: 0, pre: 1, post: 2 };
-    rows.sort((a, b) => order[a.st] - order[b.st] || a.m.start - b.m.start || a.n - b.n);
-    const chip = ({ name, c }) => c
-      ? `<button type="button" class="tv-mchan on${c.id === state.playing ? ' playing' : ''}" data-play="${c.id}" title="Regarder ${esc(c.name)}">${esc(name)}</button>`
-      : `<span class="tv-mchan" title="Chaîne absente de votre liste">${esc(name)}</span>`;
-    const team = t => `<div class="tv-team">${teamLogo(t)}<span class="tv-ell">${esc(t.name)}</span>${t.score != null ? `<b class="tv-mono">${esc(t.score)}</b>` : ''}</div>`;
+    const rows = data.matches.map((m, n) => ({ m, n, st: matchState(m), chans: m.channels.map(name => ({ name, c: footChannel(name) })) }));
+    const team = (t, other) => {
+      const lose = t.score != null && other.score != null && +t.score < +other.score;
+      return `<div class="tv-team${lose ? ' lose' : ''}">${teamLogo(t)}<span class="tv-ell">${esc(t.name)}</span>${t.score != null ? `<b class="tv-mono">${esc(t.score)}</b>` : ''}</div>`;
+    };
+    const chan = ({ name, c }) => c ? `<button type="button" class="tv-mchan on" data-play="${c.id}" title="Regarder ${esc(c.name)}">${esc(name)}</button>` : `<span class="tv-mchan" title="Chaîne absente de votre liste">${esc(name)}</span>`;
+    const card = ({ m, st, chans }) => {
+      const first = chans.find(x => x.c)?.c, playing = chans.some(x => x.c && x.c.id === state.playing);
+      return `<div class="tv-match ${st}${first ? ' playable' : ''}${playing ? ' playing' : ''}"${first ? ` data-play="${first.id}"` : ''}>
+        <div class="tv-match-when tv-mono">${st === 'in' ? esc(m.clock || 'Direct') : st === 'post' ? esc(m.clock || 'Fin') : esc(m.time)}</div>
+        <div class="tv-match-body">${m.home ? team(m.home, m.away) + team(m.away, m.home) : `<div class="tv-team solo"><span class="tv-ell">${esc(m.title)}</span></div>`}
+          <div class="tv-match-meta"><span class="tv-match-info">${m.competition ? `<span>${esc(m.competition)}${m.tag ? ' ' + esc(m.tag) : ''}</span> · ` : ''}${chans.map(chan).join('<i>, </i>')}${m.free ? `<i>, </i><a class="tv-mchan on" href="${esc(m.free)}" target="_blank" rel="noopener noreferrer">voir gratuitement</a>` : ''}</span>
+            ${playing ? `<span class="tv-match-playing">${ICONS.play}En lecture</span>` : ''}</div></div></div>`;
+    };
+    const sections = [['in', 'En cours'], ['pre', 'À venir'], ['post', 'Terminés']].map(([key, title]) => {
+      const part = rows.filter(r => r.st === key).sort((a, b) => a.m.start - b.m.start || a.n - b.n);
+      return part.length ? `<h3 class="tv-foot-section ${key}">${title} · ${part.length}</h3>` + part.map(card).join('') : '';
+    }).join('');
     const top = list.scrollTop;
-    list.innerHTML = rows.length ? rows.map(({ m, st, chans }) => {
-      const first = chans.find(x => x.c)?.c;
-      return `<div class="tv-match ${st}${first ? ' playable' : ''}"${first ? ` data-play="${first.id}"` : ''}>
-        <div class="tv-match-when tv-mono">${st === 'in' ? `<i></i>${esc(m.clock || 'direct')}` : st === 'post' ? esc(m.clock || 'Fin') : ''}<span>${esc(m.time)}</span></div>
-        <div class="tv-match-body">${m.home ? team(m.home) + team(m.away) : `<div class="tv-team solo"><span class="tv-ell">${esc(m.title)}</span></div>`}
-          <div class="tv-ell tv-match-comp">${esc(m.competition || '')}${m.tag ? ` <small>${esc(m.tag)}</small>` : ''}</div>
-          <div class="tv-match-chans">${chans.map(chip).join('')}${m.free ? `<a class="tv-mchan free" href="${esc(m.free)}" target="_blank" rel="noopener noreferrer">Voir gratuitement</a>` : ''}</div></div></div>`;
-    }).join('') : `<p class="tv-empty">${state.footFilter === 'mine' ? 'Aucun match ce jour sur les chaînes de votre liste.' : 'Aucun match ce jour.'}</p>`;
+    list.innerHTML = sections || '<p class="tv-empty">Aucun match ce jour.</p>';
     if (!state.footScrolled) { state.footScrolled = true; list.scrollTop = 0; } else list.scrollTop = top;
   }
   function moveWindow(ms) { state.win = (state.win || liveWindow()) + ms; state.pick = null; renderGuide(); }
@@ -560,7 +559,6 @@ export function createTvUI({ toast = () => {} } = {}) {
       else if (ui === 'search') { const box = $('tv-search-box'); box.hidden = !box.hidden; if (!box.hidden) $('tv-search').focus(); else if (state.query) { state.query = ''; $('tv-search').value = ''; renderGroups(); applyFilter(); } }
       else if (ui === 'sort') { state.sortAZ = !state.sortAZ; store.set('sort', state.sortAZ); applyFilter(); renderGuide(); }
       else if (ui === 'foot') setFoot(!state.foot);
-      else if (ui === 'foot-close') setFoot(false);
       else if (ui === 'foot-prev') footDayStep(-1);
       else if (ui === 'foot-next') footDayStep(1);
       else if (ui === 'now') { state.win = liveWindow(); state.pick = null; renderGuide(); }
@@ -591,8 +589,6 @@ export function createTvUI({ toast = () => {} } = {}) {
       if (b) { state.pick = { id: b.dataset.ch, start: Number(b.dataset.start) }; renderGuide(); }
     });
     $('tv-foot').addEventListener('click', e => {
-      const f = e.target.closest('[data-foot-filter]')?.dataset.footFilter;
-      if (f) { state.footFilter = f; state.footScrolled = false; store.set('foot.filter', f); return renderFoot(); }
       const ch = e.target.closest('[data-play]')?.dataset.play;
       if (ch) { if (!e.target.closest('a')) play(ch); }
     });

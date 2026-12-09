@@ -2,6 +2,7 @@
 // Un seul cadre vit à la fois : passer sur Jellyfin arrête et retire entièrement le lecteur TV ; revenir sur la TV
 // retire le cadre Jellyfin (plus aucune vidéo ni requête en arrière-plan). Jellyfin reste un site autonome
 // (https://jellyfin.ggz.ovh) affiché tel quel dans un cadre : rien ne transite par le serveur Cockpit.
+// Sur téléphone, html[data-streaming] fige la page : le défilement se fait dans Jellyfin, la barre du bas ne bouge plus.
 // #stream-root porte data-morph-keep : les rafraîchissements de Cockpit ne recréent ni le cadre ni la vidéo.
 export const JELLYFIN_URL = 'https://jellyfin.ggz.ovh/web/';
 const MODES = { films: 'Films & séries', live: 'Live TV' };
@@ -41,6 +42,7 @@ export function createStreamingUI({ tvUI }) {
     const el = document.getElementById('stream-root');
     if (!el || el === root) return;
     root = el;
+    document.documentElement.dataset.streaming = ''; // téléphone : la page ne défile plus, seul le contenu défile (tv.css)
     root.innerHTML = bar() + '<div class="stream-body"></div>';
     root.querySelector('.stream-switch').addEventListener('click', e => {
       const b = e.target.closest('[data-stream]');
@@ -53,6 +55,7 @@ export function createStreamingUI({ tvUI }) {
     tvUI.leave();
     const frame = root.querySelector('iframe'); if (frame) frame.src = 'about:blank';
     root.innerHTML = ''; root = null;
+    delete document.documentElement.dataset.streaming;
   }
   return { enter, leave, mode: () => mode, html: () => '<div id="stream-root" class="stream-root" data-morph-keep></div>' };
 }

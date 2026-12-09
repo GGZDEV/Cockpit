@@ -17,3 +17,16 @@ test('Streaming page frames Jellyfin directly (never through Cockpit) and keeps 
   const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
   assert.match(app, /if \(page === 'tv'\) streamingUI\.enter\(\); else streamingUI\.leave\(\);/);
 });
+
+test('Streaming on iPhone: the Jellyfin frame fills its area and the page itself never scrolls', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/tv.css'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/streaming.js'), 'utf8');
+  // Safari iOS ne résout pas height:100% dans un élément flexible : le cadre est positionné sur toute la zone.
+  assert.match(css, /\.stream-body\{position:relative;/);
+  assert.match(css, /\.stream-frame\{position:absolute;inset:0;/);
+  // Téléphone : contenu fixé au-dessus de la barre d'onglets, document figé tant que la page Streaming est ouverte.
+  assert.match(css, /body\[data-profile="phone"\] \.stream-root\{position:fixed;[^}]*bottom:calc\(69px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /html\[data-streaming\] body\[data-profile="phone"\]\{height:100%;overflow:hidden;overscroll-behavior:none\}/);
+  assert.match(source, /document\.documentElement\.dataset\.streaming = ''/);
+  assert.match(source, /delete document\.documentElement\.dataset\.streaming/);
+});

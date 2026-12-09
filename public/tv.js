@@ -520,6 +520,22 @@ export function createTvUI({ toast = () => {} } = {}) {
     const el = $('tv-player');
     if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); else video.webkitEnterFullscreen?.();
   }
+  // Plein écran : barres en surimpression, masquées après un instant sans mouvement de souris (sauf survolées).
+  let idleTimer = 0;
+  function wake() {
+    const p = root && $('tv-player'); if (!p) return;
+    p.classList.remove('idle'); clearTimeout(idleTimer);
+    if (document.fullscreenElement !== p) return;
+    idleTimer = setTimeout(() => {
+      if (!root || document.fullscreenElement !== p) return;
+      if (p.querySelector('.tv-now:hover,.tv-bottom:hover')) return wake();
+      p.classList.add('idle');
+    }, 2500);
+  }
+  function sleepNow() {
+    const p = root && $('tv-player');
+    if (p && document.fullscreenElement === p) { clearTimeout(idleTimer); p.classList.add('idle'); }
+  }
   function togglePlay() {
     if (!state.playing) return;
     if (video.paused) { if (state.engine?.unload) { state.attempt = 0; play(state.playing); } else video.play().catch(() => {}); } // direct : on reprend au présent
@@ -547,6 +563,7 @@ export function createTvUI({ toast = () => {} } = {}) {
       }, 1200);
     } else return;
     e.preventDefault();
+    if (document.fullscreenElement) wake();
   }
   function layout(cls, on) { root.classList.toggle(cls, on); store.set('layout.' + cls, on); }
 
@@ -600,6 +617,8 @@ export function createTvUI({ toast = () => {} } = {}) {
     $('tv-source').addEventListener('change', e => selectSource(e.target.value));
     $('tv-screen').addEventListener('dblclick', fullscreen);
     video.addEventListener('click', () => $('tv-player').focus());
+    for (const ev of ['mousemove', 'pointerdown', 'fullscreenchange']) $('tv-player').addEventListener(ev, wake);
+    $('tv-player').addEventListener('mouseleave', sleepNow);
     for (const ev of ['play', 'pause', 'volumechange']) video.addEventListener(ev, renderNow);
     video.addEventListener('playing', () => status(''));
     video.addEventListener('waiting', () => { if (state.playing) status('Chargement…'); });
@@ -666,7 +685,7 @@ export function createTvUI({ toast = () => {} } = {}) {
     stop();
     document.removeEventListener('keydown', onKey);
     timers.forEach(clearInterval); timers = [];
-    clearTimeout(epgTimer); clearTimeout(gridTimer);
+    clearTimeout(epgTimer); clearTimeout(gridTimer); clearTimeout(idleTimer);
     root = null; video = null; state.playing = null;
   }
   return { enter, leave, html: () => '<div id="tv-root" class="tv-root" data-morph-keep></div>' };

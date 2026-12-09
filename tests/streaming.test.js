@@ -34,3 +34,11 @@ test('Streaming on iPhone: the Jellyfin frame fills its area and the page itself
   assert.match(source, /document\.documentElement\.dataset\.streaming = ''/);
   assert.match(source, /delete document\.documentElement\.dataset\.streaming/);
 });
+
+test('CO-88: Live/VOD is chosen from a menu opened by the Streaming icon, not a top bar', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../public/streaming.js'), 'utf8');
+  assert.doesNotMatch(source, /stream-switch|stream-tab/);
+  assert.match(source, /\[data-action="page"\]\[data-id="tv"\]/);
+  assert.match(source, /stream-menu-title">Vidéo</);
+  assert.match(source, /role="menuitemradio"/);
+});

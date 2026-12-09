@@ -24,6 +24,10 @@ test('Streaming on iPhone: the Jellyfin frame fills its area and the page itself
   // Safari iOS ne résout pas height:100% dans un élément flexible : le cadre est positionné sur toute la zone.
   assert.match(css, /\.stream-body\{position:relative;/);
   assert.match(css, /\.stream-frame\{position:absolute;inset:0;/);
+  // Coins droits : un border-radius sur l'iframe fait abandonner à Chrome la couche vidéo
+  // matérielle (rendu noir jusqu'au plein écran) au lieu de la composer dans la page.
+  assert.match(css, /\.stream-frame\{[^}]*border-radius:0/);
+  assert.doesNotMatch(css, /\.stream-frame\{[^}]*border-radius:(?!0)[^;}]+/);
   // Téléphone : contenu fixé au-dessus de la barre d'onglets, document figé tant que la page Streaming est ouverte.
   assert.match(css, /body\[data-profile="phone"\] \.stream-root\{position:fixed;[^}]*bottom:calc\(69px \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(css, /html\[data-streaming\] body\[data-profile="phone"\]\{height:100%;overflow:hidden;overscroll-behavior:none\}/);

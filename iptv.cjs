@@ -13,6 +13,7 @@ const dns = require('node:dns');
 const net = require('node:net');
 const zlib = require('node:zlib');
 const { publicAddress } = require('./openradio.cjs');
+const { createFootao } = require('./footao.cjs');
 
 const PREFIX = '/api/iptv/';
 const UA = 'VLC/3.0.20 LibVLC/3.0.20'; // nombre de fournisseurs refusent les clients inconnus
@@ -175,7 +176,7 @@ async function download(url, { limit, userAgent = UA, timeout = 60000, onChunk }
   return parts.join('');
 }
 
-function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) {
+function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup, footao = createFootao({ now }) } = {}) {
   const file = path.join(stateDir, 'iptv.json');
   const secret = crypto.randomBytes(32);
   const lists = new Map(), guides = new Map();
@@ -395,6 +396,11 @@ function createIptv({ stateDir, now = Date.now, lookupImpl = dns.lookup } = {}) 
         const token = verify(m[1]), s = token && find(token.s);
         if (!s) return fail(res, 403);
         return relay(token.u, s.id, hostsOf(s), req, res);
+      }
+      if (rest === 'foot') { // CO-93 : programme foot (footao.tv)
+        if (req.method !== 'GET') return json(res, 405, { error: 'Opération indisponible.' });
+        try { const p = await footao.programme(); return json(res, 200, { at: p.at, stale: !!p.failed, matches: p.matches }); }
+        catch { return json(res, 502, { error: 'Programme foot indisponible pour le moment.' }); }
       }
       if (rest === 'sources') {
         if (req.method === 'GET') return json(res, 200, { sources: load().map(view) });

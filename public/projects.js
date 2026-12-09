@@ -63,12 +63,13 @@ const G = {
 const VIEWS = ['chat', 'board', 'grid'];
 // Tableau : chaque colonne montre les tâches les plus récentes d’abord, 10 au plus ; le bouton + affiche le reste.
 const COL_LIMIT = 10;
+// CO-89 : chaque groupe reprend la LED (couleur et forme) de sa colonne du tableau.
 const CHAT_GROUPS = [
-  { id: 'run', label: 'En cours', color: '#ff9f43', drop: 'doing', has: t => ['doing', 'blocked'].includes(t.status) || (t.status === 'todo' && !!openRun(t)) },
-  { id: 'review', label: 'À valider', color: '#b48cff', drop: 'review', has: t => t.status === 'review' },
-  { id: 'deployed', label: 'Déployés · à vérifier', color: '#34c77b', has: t => t.status === 'deployed' && !openRun(t) },
-  { id: 'todo', label: 'Brouillons', color: 'var(--pj-muted)', drop: 'todo', has: t => t.status === 'todo' && !openRun(t) && !isCancelled(t) },
-  { id: 'done', label: 'Terminés', color: '#4c9dff', drop: 'done', has: t => t.status === 'done' || isCancelled(t) },
+  { id: 'run', label: 'En cours', col: 'doing', drop: 'doing', has: t => ['doing', 'blocked'].includes(t.status) || (t.status === 'todo' && !!openRun(t)) },
+  { id: 'review', label: 'À valider', col: 'review', drop: 'review', has: t => t.status === 'review' },
+  { id: 'deployed', label: 'Déployés · à vérifier', col: 'deployed', has: t => t.status === 'deployed' && !openRun(t) },
+  { id: 'todo', label: 'Brouillons', col: 'todo', drop: 'todo', has: t => t.status === 'todo' && !openRun(t) && !isCancelled(t) },
+  { id: 'done', label: 'Terminés', col: 'done', drop: 'done', has: t => t.status === 'done' || isCancelled(t) },
 ];
 // Glisser-déposer : « Déployé » se remplit seul après un déploiement réussi, on n'y dépose rien à la main.
 const DROPPABLE = ['todo', 'doing', 'review', 'done'];
@@ -321,7 +322,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       const items = list.filter(g.has), shown = g.id === 'done' && !st.allDone ? items.slice(0, 5) : items;
       // Groupe vide : masqué, sauf pendant un glisser-déposer où il devient une zone de dépôt.
       if (!items.length && !g.drop) return '';
-      return `<section class="pj-side-group ${items.length ? '' : 'is-empty'}" aria-label="${g.label}" ${g.drop ? `data-pj-col="${g.drop}"` : ''} style="--gc:${g.color}"><h2 style="--gc:${g.color}">${g.label}<span>${items.length}</span></h2>${shown.map(item).join('')}
+      const col = COLUMNS.find(c => c.id === g.col);
+      return `<section class="pj-side-group ${items.length ? '' : 'is-empty'}" aria-label="${g.label}" ${g.drop ? `data-pj-col="${g.drop}"` : ''} style="--gc:${col.color};--col:${col.color}"><h2><span class="pj-ring r-${col.ring}" aria-hidden="true"></span>${g.label}<span class="pj-side-count">${items.length}</span></h2>${shown.map(item).join('')}
         ${items.length ? '' : '<p class="pj-side-drop">Déposer ici</p>'}
         ${shown.length < items.length ? '<button type="button" class="pj-side-more" data-pj="all-done">Voir toutes les tâches terminées</button>' : ''}</section>`;
     }).join('');

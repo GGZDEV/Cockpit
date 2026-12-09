@@ -320,8 +320,8 @@ body[data-theme="instrument"] .pj-side-new{justify-content:center;min-height:44p
 body[data-theme="instrument"] .pj-side-new.is-active,body[data-theme="instrument"] .pj-side-new:hover{background:var(--accent);filter:brightness(1.08)}
 body[data-theme="instrument"] .pj-side-new .icon{color:var(--ink)}
 body[data-theme="instrument"] .pj-side-search,body[data-theme="instrument"] .pj-side-proj{min-height:42px;border-radius:6px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--border-strong)}
-body[data-theme="instrument"] .pj-side-group h2{display:flex;justify-content:space-between;font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
-body[data-theme="instrument"] .pj-side-group h2 span{font-family:var(--num);font-size:15px;letter-spacing:0;color:var(--text-dim);background:none}
+body[data-theme="instrument"] .pj-side-group h2{display:flex;align-items:center;gap:8px;font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+body[data-theme="instrument"] .pj-side-group h2 .pj-side-count{margin-left:auto;font-family:var(--num);font-size:15px;letter-spacing:0;color:var(--text-dim);background:none}
 body[data-theme="instrument"] .pj-side-item{padding:10px 12px;border-radius:6px}
 body[data-theme="instrument"] .pj-side-item .pj-dot{display:none}
 body[data-theme="instrument"] .pj-side-item.is-active{background:var(--surface-2);box-shadow:none}

@@ -64,7 +64,7 @@ test('Projects tab: the default view is a chat — tasks as conversations, new t
   const { ui, shown, click } = loadUI(api);
   ui.html(); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
   let page = ui.html();
-  assert.match(page, /class="pj-root is-chat /); assert.match(page, /<h2 style="--gc:[^"]+">Brouillons<span>1<\/span><\/h2>/);
+  assert.match(page, /class="pj-root is-chat /); assert.match(page, /<h2><span class="pj-ring r-solid" aria-hidden="true"><\/span>Brouillons<span class="pj-side-count">1<\/span><\/h2>/);
   assert.match(page, new RegExp('data-pj="open-task" data-id="' + task.id + '"[^]*Corriger le déploiement[^]*' + task.code + ' · Non lancé · Claude Code'));
   assert.match(page, /Que doit faire Claude Code sur alpha \?/); assert.match(page, /data-pj-form="new-chat"/); assert.match(page, /Garder en brouillon/); assert.match(page, /<select name="engine">[^]*?<\/select><\/label>\s*<label class="pj-pick-chip pj-pick-model"[^]*?<select name="model"><option value="">[^<]+<\/option>[^]*?<label class="pj-pick-chip pj-pick-effort"[^]*?<select name="effort"><option value="">Effort : /, 'engine, model and effort on the same row'); assert.match(page, /Reprendre un brouillon/);
   await click('open-task', task.id); page = ui.html();
@@ -93,7 +93,7 @@ test('Projects tab: a task can be dragged from one sidebar section to another', 
   c.listeners.drop({ target: { closest: () => zone('review') }, preventDefault() {}, dataTransfer: dt });
   await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
   assert.equal((await get(task.id)).status, 'review');
-  assert.match(ui.html(), /<h2 style="--gc:[^"]+">À valider<span>1<\/span><\/h2>/);
+  assert.match(ui.html(), /<h2><span class="pj-ring r-solid" aria-hidden="true"><\/span>À valider<span class="pj-side-count">1<\/span><\/h2>/);
 });
 
 test('Projects tab: a task with a work branch offers « Déployer » and « Clore » separately; « Clore » publishes nothing', async t => {

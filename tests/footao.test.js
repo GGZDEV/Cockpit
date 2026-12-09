@@ -41,3 +41,27 @@ test('createFootao caches the programme and serves the last one when the site fa
   assert.equal(calls, 2); assert.equal(stale.failed, true); assert.equal(stale.matches.length, 4);
   await assert.rejects(createFootao({ fetchImpl: async () => ({ ok: false, status: 500 }) }).programme());
 });
+
+test('ESPN scores: crests, score and minute are matched by kick-off time and team names', () => {
+  const { readEvents, enrich } = require('../footao.cjs');
+  const team = (displayName, id, extra = {}) => ({ displayName, shortDisplayName: displayName, name: displayName, location: displayName, logo: `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`, ...extra });
+  const events = readEvents({ events: [
+    { date: '2026-12-09T20:00Z', status: { displayClock: "45'+4'", type: { state: 'in', shortDetail: 'HT' } }, competitions: [{ competitors: [
+      { homeAway: 'home', score: '2', team: team('Arsenal', 359) }, { homeAway: 'away', score: '4', team: team('Real Madrid', 86) }] }] },
+    { date: '2026-12-09T19:00Z', status: { displayClock: "90'+3'", type: { state: 'post', shortDetail: 'FT' } }, competitions: [{ competitors: [
+      { homeAway: 'home', score: '0', team: team('Rayo Vallecano', 101) }, { homeAway: 'away', score: '5', team: team('Athletic Club', 93) }] }] },
+    { date: '2026-12-09T20:00Z', status: { displayClock: "62'", type: { state: 'in', shortDetail: "62'" } }, competitions: [{ competitors: [
+      { homeAway: 'home', score: '1', team: team('Shakhtar Donetsk', 493) }, { homeAway: 'away', score: '0', team: team('Lens', 175) }] }] },
+  ] });
+  const at = (h, title) => ({ title, start: Date.UTC(2026, 11, 9, h), channels: [] });
+  const ars = enrich(at(20, 'Arsenal · Real Madrid'), events);
+  assert.deepEqual([ars.home.score, ars.away.score, ars.state, ars.clock], ['2', '4', 'in', 'MT']);
+  assert.equal(ars.home.logo, 'https://a.espncdn.com/combiner/i?img=/i/teamlogos/soccer/500/359.png&w=64&h=64');
+  const rayo = enrich(at(19, 'Rayo V. · Bilbao'), events); // un seul nom reconnu suffit à l'heure exacte
+  assert.deepEqual([rayo.home.score, rayo.away.score, rayo.clock], ['0', '5', 'Fin']);
+  const swapped = enrich(at(20, 'Lens · Shakhtar D.'), events); // ordre inversé : chaque équipe garde son score
+  assert.deepEqual([swapped.home.score, swapped.away.score, swapped.clock], ['0', '1', "62'"]);
+  const youth = enrich(at(14, 'Arsenal · Real Madrid'), events); // autre heure : pas de rapprochement
+  assert.equal(youth.home.logo, undefined); assert.equal(youth.state, undefined);
+  assert.equal(enrich(at(20, 'Multiplex Ligue des Champions'), events).home, undefined);
+});

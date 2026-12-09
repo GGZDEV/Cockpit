@@ -17,8 +17,27 @@ const ICONS = {
   star: svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>', 19), starSmall: svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>', 16),
   pip: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="6" height="4" rx="1" fill="currentColor"/>'),
   full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'), search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 17),
+  ball: svg('<circle cx="12" cy="12" r="9"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 3v4.5M16.3 10.6l4.2-1.4M14.7 15.6l2.6 3.6M9.3 15.6l-2.6 3.6M7.7 10.6 3.5 9.2"/>', 18),
   live: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/>', 18), gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>', 17),
 };
+// CO-93 : chaîne du programme foot (« beIN SPORTS MAX 4 », « Canal+ Foot »…) → clés comparables aux noms des chaînes IPTV.
+const footNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\+/g, 'plus').replace(/&/g, 'and').replace(/sports/g, 'sport').replace(/[^a-z0-9]/g, '');
+const channelKey = name => footNorm(String(name || '').replace(/^\s*[A-Z]{2,3}\s*[:|]\s*/, '').replace(/\(.*?\)|\[.*?\]/g, ' ')
+  .replace(/[\s._-]*\b(?:fhd|qhd|uhd|hd|sd|lq|hq|4k|8k|hevc|h26[45]|\d{3,4}p|backup|multi|vip|raw|50fps|60fps)\b/gi, ' ').replace(/[\s._-]+(?:fr|france)\s*$/i, ''));
+// Les fournisseurs nomment parfois autrement : « BeIN.MAX4 », « Canal+360 », « Equipe21 »…
+function broadcasterKeys(name) {
+  const k = footNorm(name), keys = [k];
+  if (/^france3/.test(k)) keys.push('france3');
+  let m = k.match(/^ligue1plusadd(\d+)$/); if (m) keys.push('ligue1plus' + m[1]);
+  m = k.match(/^beinsportmax(\d+)$/); if (m) keys.push('beinmax' + m[1]);
+  if (k === 'canalplussport360') keys.push('canalplus360');
+  if (k === 'dazn') keys.push('dazn1');
+  m = k.match(/^lequipe(.*)$/); if (m) keys.push('lequipe21' + m[1], 'equipe21' + m[1], 'lequipetv' + m[1]);
+  return keys;
+}
+// À nom égal : chaîne marquée France d'abord, puis HD, FHD, QHD, SD (4K et HEVC en dernier, moins souvent lisibles).
+const QUALITY = ['hd', 'fhd', 'qhd', '', 'sd', 'qsd', 'hevc', 'h265', 'uhd', '4k'];
+const quality = name => { const q = (String(name).match(/[\s._-](fhd|qhd|qsd|uhd|hd|sd|4k|hevc|h265)\s*$/i) || [])[1]?.toLowerCase() || ''; return QUALITY.indexOf(q); };
 const logoHtml = (c, cls) => c?.logo ? `<span class="${cls}"><img src="${esc(c.logo)}" alt="" loading="lazy"></span>` : `<span class="${cls} none" aria-hidden="true">${esc((c?.name || 'TV').replace(/^[A-Z]{2,3}\s*[:|]\s*/, '').slice(0, 7))}</span>`;
 
 function template() {
@@ -73,12 +92,21 @@ function template() {
       <header class="tv-guide-head">
         <div class="tv-guide-info" id="tv-guide-info"></div>
         <div class="tv-guide-tools">
+          <button class="tv-ic md tv-foot-btn" type="button" data-ui="foot" id="tv-foot-btn" aria-pressed="false" aria-label="Programme foot" title="Programme foot : matchs et chaînes">${ICONS.ball}</button>
           <button class="tv-ic md" type="button" data-ui="now" aria-label="Revenir au direct" title="Revenir au direct">${ICONS.live}</button>
           <div class="tv-day"><button class="tv-ic xs" type="button" data-ui="day-prev" aria-label="Jour précédent">${ICONS.left}</button><div id="tv-day"></div><button class="tv-ic xs" type="button" data-ui="day-next" aria-label="Jour suivant">${ICONS.right}</button></div>
         </div>
       </header>
       <div class="tv-ruler"><span class="tv-ruler-gap"></span><div class="tv-ruler-track" id="tv-ruler"></div></div>
       <div class="tv-grid" id="tv-grid" tabindex="0" aria-label="Grille des programmes (flèches gauche et droite pour avancer d’une heure)"></div>
+      <div class="tv-foot" id="tv-foot">
+        <div class="tv-foot-bar" role="group" aria-label="Filtrer les matchs">
+          <button type="button" class="tv-chip" data-foot-filter="all">Tous les matchs</button>
+          <button type="button" class="tv-chip" data-foot-filter="mine">Sur mes chaînes</button>
+          <span class="tv-spacer"></span><a class="tv-foot-src" href="https://www.footao.tv/" target="_blank" rel="noopener noreferrer">footao.tv</a>
+        </div>
+        <div class="tv-foot-list" id="tv-foot-list" tabindex="0" aria-label="Programme foot"></div>
+      </div>
     </section>
   </div>
   <dialog id="tv-sources" class="tv-dialog" aria-labelledby="tv-sources-title">
@@ -107,7 +135,8 @@ function template() {
 export function createTvUI({ toast = () => {} } = {}) {
   const state = { sources: [], source: null, channels: [], byId: new Map(), groups: [], group: ALL, query: '', list: [], shown: 0, hasEpg: false,
     selected: null, playing: null, epg: new Map(), epgAsked: new Set(), grid: new Map(), favs: [], recents: [], engine: null, attempt: 0,
-    zap: '', sortAZ: store.get('sort', false), win: 0, pick: null, startedAt: 0 };
+    zap: '', sortAZ: store.get('sort', false), win: 0, pick: null, startedAt: 0,
+    foot: store.get('foot', false), footFilter: store.get('foot.filter', 'all'), footData: null, footAt: 0, footError: '', footKeys: null, footScrolled: false };
   let root = null, $ = () => null, video = null, timers = [], epgTimer, searchTimer, gridTimer;
   const scripts = {};
 
@@ -138,7 +167,7 @@ export function createTvUI({ toast = () => {} } = {}) {
   async function selectSource(id) {
     state.source = id; store.set('source', id); $('tv-source').value = id;
     state.favs = store.get('fav.' + id, []); state.recents = store.get('recent.' + id, []);
-    state.epg.clear(); state.epgAsked.clear(); state.grid.clear();
+    state.epg.clear(); state.epgAsked.clear(); state.grid.clear(); state.footKeys = null;
     showEmpty('Chargement des chaînes…');
     try {
       const data = await api('sources/' + id + '/channels');
@@ -259,6 +288,9 @@ export function createTvUI({ toast = () => {} } = {}) {
   }
   function renderGuide() {
     if (!root) return;
+    $('tv-guide').classList.toggle('foot', state.foot);
+    $('tv-foot-btn').setAttribute('aria-pressed', String(state.foot));
+    if (state.foot) return renderFoot();
     state.win ||= liveWindow();
     const from = state.win, to = from + WINDOW, pct = t => (Math.max(from, Math.min(to, t)) - from) / WINDOW * 100;
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -285,6 +317,58 @@ export function createTvUI({ toast = () => {} } = {}) {
     const info = $('tv-guide-info');
     if (pick) info.innerHTML = `<div class="tv-guide-title"><h2 class="tv-ell">${esc(pick.p.title)}</h2><span>${hm(pick.p.start)} – ${hm(pick.p.stop)}</span></div>${pick.p.desc ? `<p class="tv-clamp2">${esc(pick.p.desc)}</p>` : `<p class="tv-clamp2">${esc(pick.c.name)}</p>`}`;
     else info.innerHTML = `<div class="tv-guide-title"><h2 class="tv-ell">${focus ? esc(focus.name) : 'Guide des programmes'}</h2></div><p class="tv-clamp2">${!state.hasEpg ? 'Cette source ne fournit pas de guide.' : focus ? 'Pas d’information de programme pour cette chaîne à cette heure.' : 'Choisissez une chaîne.'}</p>`;
+  }
+  // ---------- CO-93 : programme foot (footao.tv) dans la carte du guide ----------
+  // Chaînes IPTV par clé de nom ; à nom égal, celles marquées France (« FR: », groupe France) d'abord.
+  function footIndex() {
+    if (state.footKeys) return state.footKeys;
+    const index = new Map(), french = c => /^\s*FR\s*[:|]/i.test(c.name) || /\b(fr|france|french)\b/i.test(c.group);
+    for (const c of state.channels) { const k = channelKey(c.name); if (k) (index.get(k) || index.set(k, []).get(k)).push(c); }
+    for (const list of index.values()) list.sort((a, b) => french(b) - french(a) || quality(a.name) - quality(b.name));
+    return state.footKeys = index;
+  }
+  const footChannel = name => { const index = footIndex(); for (const k of broadcasterKeys(name)) { const c = index.get(k)?.[0]; if (c) return c; } return null; };
+  async function loadFoot() {
+    if (state.footBusy || (state.footData && Date.now() - state.footAt < 30 * 60000)) return;
+    state.footBusy = true;
+    try { const data = await api('foot'); state.footData = data; state.footAt = Date.now(); state.footError = ''; }
+    catch (e) { state.footError = e.message; if (!state.footData) state.footAt = Date.now(); }
+    finally { state.footBusy = false; }
+    if (root && state.foot) renderFoot();
+  }
+  function renderFoot() {
+    const list = $('tv-foot-list'), data = state.footData;
+    for (const b of root.querySelectorAll('[data-foot-filter]')) b.setAttribute('aria-pressed', String(b.dataset.footFilter === state.footFilter));
+    $('tv-guide-info').innerHTML = `<div class="tv-guide-title"><h2 class="tv-ell">Programme foot</h2>${data ? `<span>mis à jour ${hm(data.at)}</span>` : ''}</div><p class="tv-clamp2">Matchs et chaînes de diffusion. Les chaînes en couleur sont dans votre liste : touchez-en une pour la regarder.${data?.stale ? ' (footao.tv ne répond pas : dernier programme connu.)' : ''}</p>`;
+    loadFoot();
+    if (!data) { list.innerHTML = `<p class="tv-empty">${esc(state.footError || 'Chargement du programme foot…')}</p>`; return; }
+    const now = Date.now(), today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = new Map();
+    for (const m of data.matches) {
+      const ended = m.finished || now > m.start + 2 * HOUR, live = !ended && now >= m.start;
+      const chans = m.channels.map(name => ({ name, c: footChannel(name) }));
+      if (state.footFilter === 'mine' && !chans.some(x => x.c)) continue;
+      if (ended && now - m.start > 12 * HOUR) continue; // jours passés
+      (days.get(m.day) || days.set(m.day, []).get(m.day)).push({ m, chans, ended, live });
+    }
+    const label = day => {
+      const [y, mo, d] = day.split('-').map(Number), t = new Date(y, mo - 1, d), diff = Math.round((t - today) / 86400000);
+      const name = t.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...(t.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+      return diff === 0 ? 'Aujourd’hui · ' + name : diff === 1 ? 'Demain · ' + name : name[0].toUpperCase() + name.slice(1);
+    };
+    const chip = ({ name, c }) => c
+      ? `<button type="button" class="tv-mchan on${c.id === state.playing ? ' playing' : ''}" data-play="${c.id}" title="Regarder ${esc(c.name)}">${logoHtml(c, 'tv-logo xs')}<span>${esc(name)}</span></button>`
+      : `<span class="tv-mchan" title="Chaîne absente de votre liste">${esc(name)}</span>`;
+    const top = list.scrollTop;
+    list.innerHTML = days.size ? [...days].map(([day, rows]) => `<h3 class="tv-foot-day">${esc(label(day))}</h3>` + rows.map(({ m, chans, ended, live }) =>
+      `<div class="tv-match${ended ? ' past' : ''}${live ? ' live' : ''}"><time class="tv-mono">${esc(m.time)}</time>
+        <div class="tv-match-text"><div class="tv-match-title">${esc(m.title)}${m.tag ? ` <small>${esc(m.tag)}</small>` : ''}${live ? ' <span class="tv-live"><i></i>EN DIRECT</span>' : ''}</div>
+          ${m.competition ? `<div class="tv-ell tv-match-comp">${esc(m.competition)}</div>` : ''}</div>
+        <div class="tv-match-chans">${chans.map(chip).join('')}${m.free ? `<a class="tv-mchan free" href="${esc(m.free)}" target="_blank" rel="noopener noreferrer">Voir gratuitement</a>` : ''}</div></div>`).join('')).join('')
+      : `<p class="tv-empty">${state.footFilter === 'mine' ? 'Aucun match à venir sur les chaînes de votre liste.' : 'Aucun match à venir.'}</p>`;
+    // Première ouverture : on se place sur le premier match en cours ou à venir.
+    if (!state.footScrolled) { state.footScrolled = true; const first = list.querySelector('.tv-match:not(.past)'); if (first) list.scrollTop += first.getBoundingClientRect().top - list.getBoundingClientRect().top - 34; }
+    else list.scrollTop = top;
   }
   function moveWindow(ms) { state.win = (state.win || liveWindow()) + ms; state.pick = null; renderGuide(); }
 
@@ -441,6 +525,7 @@ export function createTvUI({ toast = () => {} } = {}) {
       else if (ui === 'sources') $('tv-sources').showModal();
       else if (ui === 'search') { const box = $('tv-search-box'); box.hidden = !box.hidden; if (!box.hidden) $('tv-search').focus(); else if (state.query) { state.query = ''; $('tv-search').value = ''; renderGroups(); applyFilter(); } }
       else if (ui === 'sort') { state.sortAZ = !state.sortAZ; store.set('sort', state.sortAZ); applyFilter(); renderGuide(); }
+      else if (ui === 'foot') { state.foot = !state.foot; state.footScrolled = false; store.set('foot', state.foot); renderGuide(); }
       else if (ui === 'now') { state.win = liveWindow(); state.pick = null; renderGuide(); }
       else if (ui === 'day-prev') moveWindow(-24 * HOUR);
       else if (ui === 'day-next') moveWindow(24 * HOUR);
@@ -467,6 +552,12 @@ export function createTvUI({ toast = () => {} } = {}) {
       if (ch) { select(ch, true); return play(ch); }
       const b = e.target.closest('[data-start]');
       if (b) { state.pick = { id: b.dataset.ch, start: Number(b.dataset.start) }; renderGuide(); }
+    });
+    $('tv-foot').addEventListener('click', e => {
+      const f = e.target.closest('[data-foot-filter]')?.dataset.footFilter;
+      if (f) { state.footFilter = f; state.footScrolled = false; store.set('foot.filter', f); return renderFoot(); }
+      const ch = e.target.closest('[data-play]')?.dataset.play;
+      if (ch) { select(ch, true); play(ch); }
     });
     $('tv-search').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.query = e.target.value; renderGroups(); applyFilter(); renderGuide(); }, 120); });
     $('tv-source').addEventListener('change', e => selectSource(e.target.value));

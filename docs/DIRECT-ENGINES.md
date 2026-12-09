@@ -18,7 +18,7 @@ Les anciennes options `--disable-slash-commands`, `--strict-mcp-config`, `--excl
 
 En Applications (`COCKPIT_APPLICATIONS=1`), seul un contexte système d'hébergement/publication est ajouté : CT113, outils locaux, préparation séparée de la production, recettes Compose, Deployer et respect des validations. Aucune procédure de vérification universelle. Docker et le réseau restent accessibles ; `git push` et `npm publish` restent interdits au moteur pour ne pas contourner la publication Cockpit.
 
-Sans Applications, les protections réseau/publication historiques restent actives. Pas de `--bare` ni de `--dangerously-skip-permissions`. OAuth conservé ; clés API/variables privées du serveur filtrées ; secrets caviardés dans les résultats.
+Sans Applications, les protections réseau/publication historiques restent actives. Pas de `--bare`. Mode d'autorisation : par défaut `--permission-mode bypassPermissions` (Claude autorise tout sans demander) ; l'option de tâche « Demander les autorisations » (`askPermissions`) repasse en `acceptEdits`, les autres actions étant alors soumises dans Cockpit. Les interdits `--disallowedTools` s'appliquent dans les deux modes. OAuth conservé ; clés API/variables privées du serveur filtrées ; secrets caviardés dans les résultats.
 
 ## Consignes et configuration de projet
 

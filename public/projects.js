@@ -705,6 +705,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         <div data-pj-atts="${esc(task.id || '')}">${task.id ? attachmentsHTML(task) : ''}</div><ul class="pj-atts pj-pending"></ul>
         <label class="button pj-pick">${icon('plus')} Ajouter des fichiers<input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label></div>
       <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label>
+      <label class="pj-check"><input type="checkbox" name="askPermissions" ${task.askPermissions ? 'checked' : ''}> Demander les autorisations (Claude autorise tout sinon)</label>
       ${openclaw ? `<div class="pj-form" data-pj-openclaw ${usesOpenclaw(task.engine, projectId) ? '' : 'hidden'}><label>Agent OpenClaw<select name="agent">${agentOptions(task.agent)}</select></label>${agentHelp()}
         <label class="pj-check"><input type="checkbox" name="includeContext" ${task.includeContext === false ? '' : 'checked'}> Transmettre le contexte du projet à l’agent OpenClaw</label></div>` : ''}`;
   }
@@ -713,7 +714,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const option = form.elements.agent?.selectedOptions?.[0];
     const [connectionId, agentId] = value.split('|');
     return { title: fd.get('title'), instructions: fd.get('instructions'), expected: fd.get('expected'),
-      includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), effort: fd.get('effort') || '', planFirst: fd.has('planFirst'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
+      includeContext: fd.has('includeContext'), engine: fd.get('engine') || '', model: String(fd.get('model') || '').trim(), effort: fd.get('effort') || '', planFirst: fd.has('planFirst'), askPermissions: fd.has('askPermissions'), agent: value ? { connectionId, agentId, name: option?.dataset.name || agentId } : null,
       ...(fd.has('projectId') ? { projectId: fd.get('projectId') } : {}) };
   }
   async function projectForm(p = {}) {

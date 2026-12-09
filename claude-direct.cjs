@@ -30,15 +30,17 @@ const childEnv = (base = process.env) => h.childEnv(base, { keep: ['CLAUDE_CODE_
 
 const rule = entry => entry === '*' ? 'Bash' : /^[A-Za-z]+\(/.test(entry) ? entry : 'Bash(' + entry.replace(/(:\*|\s\*)$/, '') + ':*)';
 // Arguments de `claude -p`. mode « plan » : lecture seule (option par tâche) ; mode « work » : le travail normal.
+// askPermissions (option de la tâche, désactivée par défaut) : sans elle, Claude autorise tout (bypassPermissions) ;
+// avec elle, les actions hors liste blanche sont soumises dans Cockpit (acceptEdits). Les interdits restent appliqués dans les deux cas.
 // Les listes variables (--allowedTools, --add-dir…) sont toujours suivies d'une autre option ; la session est en dernier.
 // budgetUsd : plafond de cette exécution. flags : options reconnues par le binaire (null = toutes).
-function buildArgs({ mode = 'work', sessionId, fresh, settings, model, effort, addDirs = [], budgetUsd, flags = null }) {
+function buildArgs({ mode = 'work', askPermissions = false, sessionId, fresh, settings, model, effort, addDirs = [], budgetUsd, flags = null }) {
   const s = h.directSettings(settings);
   const has = flag => !OPTIONAL_FLAGS.includes(flag) || !flags || flags.has(flag);
   // Travail : les mêmes outils que Claude Code sur le poste (web, sous-agents, liste de tâches…) ; plan : lecture seule.
   const tools = mode === 'plan' ? ['Read', 'Glob', 'Grep'] : ['default'];
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--input-format', 'stream-json', '--permission-prompt-tool', 'stdio'];
-  args.push('--tools', tools.join(','), '--permission-mode', mode === 'plan' ? 'plan' : 'acceptEdits');
+  args.push('--tools', tools.join(','), '--permission-mode', mode === 'plan' ? 'plan' : askPermissions ? 'acceptEdits' : 'bypassPermissions');
   if (mode !== 'plan') args.push('--allowedTools', ...s.allowedBash.map(rule), ...(s.allowedBash.includes('*') ? [] : [rule('node ' + VISUAL_CHECK)]), 'WebFetch', 'WebSearch');
   const denied = applications.enabled() ? ['git push', 'npm publish'] : DENY_BASH;
   args.push('--disallowedTools', ...denied.map(rule));

@@ -47,11 +47,11 @@ test('a task goes straight to Claude Code: one call, lean arguments, task folder
   const a = call.args;
   assert.equal(a[0], '-p'); assert.equal(arg(a, '--output-format'), 'stream-json'); assert.ok(a.includes('--verbose'));
   for (const flag of ['--strict-mcp-config', '--disable-slash-commands', '--exclude-dynamic-system-prompt-sections', '--settings']) assert.ok(!a.includes(flag), flag);
-  assert.equal(arg(a, '--tools'), 'default', 'same tools as Claude Code on the desktop'); assert.equal(arg(a, '--permission-mode'), 'acceptEdits');
+  assert.equal(arg(a, '--tools'), 'default', 'same tools as Claude Code on the desktop'); assert.equal(arg(a, '--permission-mode'), 'bypassPermissions', 'Claude allows everything by default');
   assert.equal(arg(a, '--model'), 'claude-sonnet-5-5', 'Sonnet 5.5 by default');
   assert.ok(!a.includes('--append-system-prompt'), 'no mandatory reply style');
   assert.ok(!a.includes('--system-prompt'), 'default system prompt kept');
-  assert.ok(!a.includes('--bare') && !a.includes('--dangerously-skip-permissions'), 'OAuth kept, permissions kept');
+  assert.ok(!a.includes('--bare') && !a.includes('--dangerously-skip-permissions'), 'OAuth kept, denials kept');
   assert.ok(!a.includes('--settings'), 'native environment settings inherited');
   assert.match(arg(a, '--session-id'), UUID); assert.equal(arg(a, '--session-id'), a.at(-1), 'session is the last argument');
   const allowed = a.slice(a.indexOf('--allowedTools') + 1, a.indexOf('--disallowedTools')), denied = a.slice(a.indexOf('--disallowedTools') + 1, a.indexOf('--max-budget-usd'));
@@ -119,11 +119,25 @@ test('model: Sonnet 5.5 by default, adjustable per project and per task, never a
   assert.equal(arg(calls()[3].args, '--model'), 'claude-sonnet-5-5');
 });
 
+test('permission prompts are a task option (off by default): checked, Claude runs in acceptEdits; denials stay in both modes', async t => {
+  const { project, create, launch, lastDone, calls, ui } = await setup(t);
+  const p = await project('alpha'), task = await create(p.id, { askPermissions: true });
+  assert.equal(task.askPermissions, true);
+  await launch(task.id); await lastDone(task.id);
+  const a = calls()[0].args;
+  assert.equal(arg(a, '--permission-mode'), 'acceptEdits');
+  assert.ok(a.includes('Bash(git push:*)'), 'denials kept');
+  assert.equal((await ui('tasks/' + task.id, 'PATCH', { askPermissions: false })).body.askPermissions, false);
+  await launch(task.id, { kind: 'reprise', note: 'Encore' }); await lastDone(task.id);
+  assert.equal(arg(calls()[1].args, '--permission-mode'), 'bypassPermissions');
+  assert.ok(calls()[1].args.includes('Bash(git push:*)'), 'denials kept without prompts');
+});
+
 test('plan first is an option of the task (off by default): read-only plan, remarks revise it, then "execute" resumes the same session', async t => {
   const { project, create, launch, lastDone, calls, ui } = await setup(t);
   const p = await project('alpha');
   const plain = await create(p.id); await launch(plain.id); await lastDone(plain.id);
-  assert.equal(arg(calls()[0].args, '--permission-mode'), 'acceptEdits', 'no plan unless asked');
+  assert.equal(arg(calls()[0].args, '--permission-mode'), 'bypassPermissions', 'no plan unless asked');
   assert.equal((await launch(plain.id, { kind: 'execute' })).status, 409, 'nothing to execute');
 
   const task = await create(p.id, { planFirst: true });
@@ -139,7 +153,7 @@ test('plan first is an option of the task (off by default): read-only plan, rema
   // Exécution : même session, mode normal, sans réécrire les consignes.
   await launch(task.id, { kind: 'execute', note: 'Vas-y' }); done = await lastDone(task.id);
   const exec = calls()[3];
-  assert.equal(arg(exec.args, '--resume'), arg(planCall.args, '--session-id')); assert.equal(arg(exec.args, '--permission-mode'), 'acceptEdits'); assert.equal(arg(exec.args, '--tools'), 'default');
+  assert.equal(arg(exec.args, '--resume'), arg(planCall.args, '--session-id')); assert.equal(arg(exec.args, '--permission-mode'), 'bypassPermissions'); assert.equal(arg(exec.args, '--tools'), 'default');
   assert.equal(exec.input, 'Suite (AL-2) :\nVas-y\n\nLe plan est accepté : exécute-le (ma remarque éventuelle ci-dessus prévaut).');
   assert.equal(done.runs[2].outcome, 'result'); assert.equal(done.direct.planPending, false); assert.equal(done.direct.workStarted, true);
   assert.ok(!('plan' in done) && !('claude' in done), 'no plan record, approval or receipt chain');

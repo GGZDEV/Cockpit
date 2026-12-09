@@ -41,7 +41,7 @@ test('Projects tab: engine labels, task form and project form show the direct en
   assert.match(shown(), /<option value="claude" selected>Claude Code · recommandé<\/option>/); assert.match(shown(), /<option value="openclaw" >OpenClaw<\/option>/);
   assert.match(shown(), /Modèle Claude Code<select name="model">/); assert.match(shown(), /claude-sonnet-5-5[^>]* selected>Sonnet 5.5/); assert.match(shown(), /claude-opus-5-5[^>]*>Opus 5.5/); assert.match(shown(), /claude-haiku-5-5[^>]*>Haiku 5.5/); assert.match(shown(), /Secours automatique<select name="fallback"><option value="">Aucun<\/option>/);
   // Tâche : moteur, modèle, plan d'abord ; le plan coché est restitué.
-  await click('new-task'); assert.match(shown(), /Moteur<select name="engine"><option value="">Celui du projet<\/option>/); assert.match(shown(), /Plan d’abord \(lecture seule\)/); assert.doesNotMatch(shown(), /name="planFirst" checked/);
+  await click('new-task'); assert.match(shown(), /Moteur<select name="engine"><option value="">Celui du projet<\/option>/); assert.match(shown(), /Plan d’abord \(lecture seule\)/); assert.doesNotMatch(shown(), /name="planFirst" checked/); assert.match(shown(), /Demander les autorisations/); assert.doesNotMatch(shown(), /name="askPermissions" checked/);
   assert.match(shown(), /<div class="pj-picks"><label>Projet<select[^]*?Moteur<select[^]*?Modèle<select name="model"><option value="">Celui du projet<\/option>[^]*?Effort de réflexion<select name="effort">/, 'project, engine, model and effort on one row');
   assert.doesNotMatch(shown(), /Plus d’options/);
   await click('open-task', task.id); assert.match(shown(), /name="planFirst" checked/); assert.doesNotMatch(shown(), /reçoit les consignes de la tâche/);

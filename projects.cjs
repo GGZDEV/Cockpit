@@ -165,6 +165,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if ('model' in body) out.model = /^(?!-)[\w.:\[\]-]{1,80}$/.test(body.model || '') ? body.model : '';
     if ('effort' in body) out.effort = harness.TASK_EFFORTS.includes(body.effort) ? body.effort : '';
     if ('planFirst' in body) out.planFirst = body.planFirst === true;
+    // Par défaut Claude autorise tout ; cocher l'option réactive les demandes d'autorisation pour cette tâche.
+    if ('askPermissions' in body) out.askPermissions = body.askPermissions === true;
     // « Déployé » n'est posé que par Cockpit, après un déploiement réussi qui contient le travail de la tâche (avant « Terminé »).
     if ('status' in body && body.status !== task.status) { if (body.status === 'deployed') throw new HttpError(400, 'La colonne « Déployé » se remplit seule après un déploiement réussi.'); if (!TASK_STATUS.includes(body.status)) throw new HttpError(400, 'Colonne inconnue.'); out.status = body.status; }
     if ('order' in body && Number.isFinite(Number(body.order))) out.order = Number(body.order);
@@ -901,7 +903,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     // Une session reprise annonce un coût cumulé : le plafond de cette exécution s'ajoute à ce qui est déjà dépensé.
     const costBefore = run.fresh ? 0 : Number(d.costTotal) || 0;
     const flags = run.engine === 'claude' ? await engine.flags() : null;
-    const args = engine.buildArgs({ mode: run.mode, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, effort: run.effort, budgetUsd: (run.budgetUsd ?? s.maxBudgetUsd) + costBefore, addDirs, flags });
+    const args = engine.buildArgs({ mode: run.mode, askPermissions: task.askPermissions === true, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, effort: run.effort, budgetUsd: (run.budgetUsd ?? s.maxBudgetUsd) + costBefore, addDirs, flags });
     const fallbackTo = allowFallback && s.fallback && s.fallback !== run.engine ? s.fallback : '';
     const before = fallbackTo ? await engine.gitState(d.cwd) : null; // preuve qu'aucune modification n'a eu lieu avant un secours
     run.tracking = 'live';

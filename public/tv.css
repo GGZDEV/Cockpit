@@ -165,6 +165,11 @@
 .tv-foot-section{margin:10px 4px 2px;font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--tv-dim)}
 .tv-foot-section:first-child{margin-top:4px}
 .tv-foot-section.in{color:var(--tv-acc)}
+.tv-foot-block{display:flex;flex-direction:column;gap:8px}
+.tv-foot-block+.tv-foot-block{margin-top:10px}
+.tv-foot-section.day{margin-top:6px;padding-top:12px;border-top:1px solid var(--tv-line);color:var(--tv-fg2);font-size:12px}
+.tv-foot-section.day span{color:var(--tv-dim);font-weight:600}
+.tv-foot-more{text-align:center}
 .tv-foot-meta{flex-shrink:0;padding:8px 18px 12px;font-size:11.5px;color:var(--tv-dim)}
 .tv-match{display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px;padding:11px 14px 11px 14px;border-radius:12px;border:1px solid var(--tv-line);background:var(--tv-block);flex-shrink:0}
 .tv-match.playable{cursor:pointer}

@@ -275,6 +275,25 @@ body[data-theme="instrument"] .pj-context a .icon{display:none}
 body[data-theme="instrument"] .pj-context code{font:400 13px var(--mono);color:var(--text-soft);background:none;padding:0}
 body[data-theme="instrument"] .pj-ctx-facts .button[data-pj="regen-claude-md"],body[data-theme="instrument"] .pj-ctx-facts .button[data-pj="retry-clone"]{min-height:0;padding:0;border:0;background:none;color:var(--text-strong);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px}
 body[data-theme="instrument"] .pj-ctx-facts .button .icon{display:none}
+/* CO-91 · Écran étroit (téléphone) : une seule colonne, Déploiement sous l'identité (filet horizontal) ; sinon les 460 px du panneau
+   écrasent la colonne principale à zéro (texte lettre par lettre, titres et boutons qui se chevauchent). */
+@media (max-width:860px){
+  body[data-theme="instrument"] .pj-context.has-deploy{grid-template-columns:minmax(0,1fr)}
+  body[data-theme="instrument"] .pj-ctx-deploy{border-left:0;border-top:1px solid var(--border)}
+}
+body[data-theme="instrument"][data-profile="phone"] .pj-context.has-deploy{grid-template-columns:minmax(0,1fr)}
+body[data-theme="instrument"][data-profile="phone"] .pj-context{padding:0}
+body[data-theme="instrument"][data-profile="phone"] :is(.pj-ctx-main,.pj-ctx-deploy){padding:14px 16px}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy{border-left:0;border-top:1px solid var(--border)}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-head{flex-wrap:wrap;gap:8px 12px}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-head h2{font-size:22px;min-width:0;overflow-wrap:anywhere}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-head .button{min-height:36px;padding:0 12px;font-size:13px}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-main>p{font-size:14px}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-where{flex-direction:column;align-items:flex-start;gap:4px}
+body[data-theme="instrument"][data-profile="phone"] .pj-context code{font-size:12px;overflow-wrap:anywhere;word-break:break-all}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy .pj-repo{gap:6px 12px}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy .pj-repo .pj-help{flex:1 1 100%;font-size:12px}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy .pj-repo:last-child .button{flex:1 1 auto;justify-content:center;min-height:40px;padding:0 12px;font-size:13px}
 
 /* Colonnes : en-tête « point + libellé + compte », vides repliées en bandeau vertical. */
 body[data-theme="instrument"] .pj-board{display:flex;gap:12px;align-items:stretch;min-height:420px}

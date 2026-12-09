@@ -20,6 +20,7 @@ const ICONS = {
   ball: svg('<circle cx="12" cy="12" r="9"/><path d="m12 7.5 4.3 3.1-1.6 5h-5.4l-1.6-5z"/><path d="M12 3v4.5M16.3 10.6l4.2-1.4M14.7 15.6l2.6 3.6M9.3 15.6l-2.6 3.6M7.7 10.6 3.5 9.2"/>', 18),
   live: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/>', 18), gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>', 17),
 };
+import { createSmoother } from './tv-smooth.js';
 // CO-93 : chaîne du programme foot (« beIN SPORTS MAX 4 », « Canal+ Foot »…) → clés comparables aux noms des chaînes IPTV.
 const footNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\+/g, 'plus').replace(/&/g, 'and').replace(/sports/g, 'sport').replace(/[^a-z0-9]/g, '');
 const channelKey = name => footNorm(String(name || '').replace(/^\s*[A-Z]{2,3}\s*[:|]\s*/, '').replace(/\(.*?\)|\[.*?\]/g, ' ')
@@ -139,7 +140,7 @@ function template() {
 
 export function createTvUI({ toast = () => {} } = {}) {
   const state = { sources: [], source: null, channels: [], byId: new Map(), groups: [], group: ALL, query: '', list: [], shown: 0, hasEpg: false,
-    selected: null, playing: null, epg: new Map(), epgAsked: new Set(), grid: new Map(), favs: [], recents: [], engine: null, attempt: 0,
+    selected: null, playing: null, epg: new Map(), epgAsked: new Set(), grid: new Map(), favs: [], recents: [], engine: null, attempt: 0, smooth: null, held: false,
     zap: '', sortAZ: store.get('sort', false), win: 0, pick: null, startedAt: 0,
     foot: store.get('foot', false), footFilter: store.get('foot.filter', 'all'), footDay: '', footDays: new Map(), footError: '', footKeys: null, footScrolled: false };
   let root = null, $ = () => null, video = null, timers = [], epgTimer, searchTimer, gridTimer;
@@ -410,9 +411,26 @@ export function createTvUI({ toast = () => {} } = {}) {
   const loadScript = src => scripts[src] ||= new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => { delete scripts[src]; reject(new Error('Lecteur indisponible.')); }; document.head.append(s); });
   const status = text => { const el = $('tv-status'); if (el) el.textContent = text || ''; };
   function stop() {
-    const e = state.engine; state.engine = null;
+    const e = state.engine; state.engine = null; state.smooth = null; state.held = false;
     try { if (e?.unload) { e.pause(); e.unload(); e.detachMediaElement(); } e?.destroy(); } catch {}
-    if (video) { video.removeAttribute('src'); video.load(); }
+    if (video) { video.playbackRate = 1; video.removeAttribute('src'); video.load(); }
+  }
+  // CO-95 : tampon de gigue (voir tv-smooth.js) appliqué à la vidéo toutes les 250 ms.
+  function smoothTick() {
+    const sm = state.smooth;
+    if (!sm || !video || !state.playing) return;
+    const ranges = []; for (let i = 0; i < video.buffered.length; i++) ranges.push([video.buffered.start(i), video.buffered.end(i)]);
+    const a = sm.tick({ t: video.currentTime, ranges, paused: video.paused, held: state.held }, performance.now());
+    if (a.type === 'hold') {
+      if (!state.held) { state.held = true; video.pause(); }
+      status((ranges.length ? 'Mise en mémoire tampon… ' : 'Chargement… ') + Math.round(a.progress * 100) + ' %');
+      if (a.grow) store.set('buffer.' + state.source, a.grow);
+    } else if (a.type === 'resume') {
+      if (state.held) { state.held = false; video.playbackRate = 1; video.play().catch(e => { if (e.name === 'NotAllowedError' && state.smooth === sm) status('Appuyez sur lecture pour démarrer.'); }); return; }
+      status('');
+    } else if (a.type === 'seek') { try { video.currentTime = a.to; } catch {} }
+    else if (a.type === 'rate') video.playbackRate = a.value;
+    else if (a.type === 'shrink') store.set('buffer.' + state.source, a.target);
   }
   // Essais successifs pour une chaîne : flux principal, puis adresse HLS du fournisseur, puis l'autre lecteur.
   function attempts(r) {
@@ -428,11 +446,17 @@ export function createTvUI({ toast = () => {} } = {}) {
     // Adresse absolue : mpegts.js lit le flux depuis un worker, où une adresse relative ne se résout pas.
     const url = new URL(rel, location.href).href;
     const retry = () => { if (state.playing !== id || !root) return; state.attempt++; status('Nouvel essai…'); start(r, id); };
+    const native = kind === 'file' || (kind === 'hls' && video.canPlayType('application/vnd.apple.mpegurl'));
+    state.smooth = kind === 'file' ? null : createSmoother({ target: store.get('buffer.' + state.source), engine: native ? 'native' : kind, now: performance.now() });
     try {
       if (kind === 'hls' && !video.canPlayType('application/vnd.apple.mpegurl')) {
         await loadScript('/vendor/hls.min.js');
         if (state.playing !== id) return;
-        const hls = new window.Hls({ maxBufferLength: 30, backBufferLength: 30, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 });
+        // CO-95 : marge de 4 segments sous le direct, rattrapage par légère accélération plutôt que par saut, fragments réessayés
+        // avant d'abandonner le flux, petits trous enjambés.
+        const retryFrag = { default: { maxTimeToFirstByteMs: 10000, maxLoadTimeMs: 20000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 0, maxRetryDelayMs: 0 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 500, maxRetryDelayMs: 4000 } } };
+        const hls = new window.Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30, liveSyncDurationCount: 4, maxLiveSyncPlaybackRate: 1.04,
+          maxBufferHole: 1, nudgeMaxRetry: 6, fragLoadPolicy: retryFrag, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 4 });
         state.engine = hls;
         let recovered = false;
         hls.on(window.Hls.Events.ERROR, (_e, d) => {
@@ -446,7 +470,7 @@ export function createTvUI({ toast = () => {} } = {}) {
         if (state.playing !== id) return;
         const m = window.mpegts;
         if (!m.getFeatureList().mseLivePlayback) return retry();
-        const p = m.createPlayer({ type: 'mpegts', isLive: true, url }, { enableWorker: true, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 8, liveBufferLatencyMinRemain: 2, autoCleanupSourceBuffer: true });
+        const p = m.createPlayer({ type: 'mpegts', isLive: true, url }, { enableWorker: true, enableStashBuffer: true, liveBufferLatencyChasing: false, liveSync: false, fixAudioTimestampGap: true, autoCleanupSourceBuffer: true });
         state.engine = p;
         p.on(m.Events.ERROR, () => { if (state.engine === p) retry(); });
         p.attachMediaElement(video); p.load();
@@ -486,7 +510,8 @@ export function createTvUI({ toast = () => {} } = {}) {
     $('tv-mute').innerHTML = video.muted ? ICONS.mute : ICONS.sound; $('tv-mute').setAttribute('aria-label', video.muted ? 'Rétablir le son' : 'Couper le son');
     $('tv-volume').value = Math.round(video.volume * 100);
     $('tv-volume').style.setProperty('--v', (video.muted ? 0 : Math.round(video.volume * 100)) + '%');
-    $('tv-toggle').innerHTML = video.paused ? ICONS.play : ICONS.pause; $('tv-toggle').setAttribute('aria-label', video.paused ? 'Lecture' : 'Pause');
+    const paused = video.paused && !state.held;
+    $('tv-toggle').innerHTML = paused ? ICONS.play : ICONS.pause; $('tv-toggle').setAttribute('aria-label', paused ? 'Lecture' : 'Pause');
   }
   function tickTime() {
     if (!root || !state.playing) return;
@@ -538,6 +563,7 @@ export function createTvUI({ toast = () => {} } = {}) {
   }
   function togglePlay() {
     if (!state.playing) return;
+    if (state.held) { state.held = false; status(''); return renderNow(); } // pause pendant la mise en tampon : on la garde
     if (video.paused) { if (state.engine?.unload) { state.attempt = 0; play(state.playing); } else video.play().catch(() => {}); } // direct : on reprend au présent
     else video.pause();
   }
@@ -621,7 +647,7 @@ export function createTvUI({ toast = () => {} } = {}) {
     $('tv-player').addEventListener('mouseleave', sleepNow);
     for (const ev of ['play', 'pause', 'volumechange']) video.addEventListener(ev, renderNow);
     video.addEventListener('playing', () => status(''));
-    video.addEventListener('waiting', () => { if (state.playing) status('Chargement…'); });
+    video.addEventListener('waiting', () => { if (state.playing && !state.smooth) status('Chargement…'); });
     video.addEventListener('error', () => { if (!state.engine && video.getAttribute('src') && state.playing) { state.attempt++; api('sources/' + state.source + '/play/' + state.playing).then(r => start(r, state.playing)).catch(() => {}); } });
     $('tv-controls').addEventListener('click', e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
@@ -674,7 +700,7 @@ export function createTvUI({ toast = () => {} } = {}) {
     video.volume = store.get('volume', 0.8); video.muted = store.get('muted', false);
     bind();
     document.addEventListener('keydown', onKey);
-    timers.push(setInterval(refreshProgress, 30000), setInterval(tickTime, 1000));
+    timers.push(setInterval(refreshProgress, 30000), setInterval(tickTime, 1000), setInterval(smoothTick, 250));
     state.playing = null; state.selected = null; state.win = liveWindow();
     renderNow();
     if (state.foot) setFoot(true); else loadFoot('');

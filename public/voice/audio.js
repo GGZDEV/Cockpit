@@ -32,6 +32,7 @@ export function createAudio() {
 
   return {
     ctx,
+    output: out,   // sortie analysée (visualiseur) : le jeu caché CO-100 y branche ses sons
     resume: () => ctx.state === 'suspended' ? ctx.resume() : Promise.resolve(),
     async startMic(rate, onChunk) {
       if (!globalThis.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('insecure'), { name: 'SecurityError' });

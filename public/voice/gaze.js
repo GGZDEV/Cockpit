@@ -53,6 +53,8 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
   // Paupières et pupille
   let blinkStart = -Infinity, blinkSlow = 1, nextBlink = now + blinkDelay(), pendingDouble = false, blinks = 0;
   let open = lookFor(state).open, pupil = lookFor(state).pupil, glow = 0.45;
+  // Poursuite (CO-100, easter egg) : le regard suit en douceur une cible mobile entre deux saccades.
+  let pursuit = null;
 
   function idle() { return !['speaking', 'thinking', 'error', 'ended', 'connecting'].includes(state) && clock - lastActivity >= TIMING.idleAfter; }
   function mode() { return idle() ? 'idle' : state; }
@@ -98,6 +100,10 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
     },
     // Clics répétés : l’œil s’agace (tremblement horizontal, veines, regard plissé).
     irritate() { lastActivity = clock; irritateAt = clock; oddity = { kind: 'glitch', at: clock }; },
+    // Poursuite douce d’une cible (unités du regard) ; null pour revenir aux saccades spontanées.
+    track(x, y) { pursuit = x == null ? null : [clamp(x, -1, 1), clamp(y, -1, 1)]; if (pursuit) lastActivity = clock; },
+    // Clignement simple, à la demande.
+    blink() { blinkStart = clock; blinkSlow = 1; blinks++; },
     glitch() { oddity = { kind: 'glitch', at: clock }; },
     slit() { oddity = { kind: 'slit', at: clock }; },
     get state() { return state; },
@@ -107,6 +113,7 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
       const m = mode();
 
       // Saccades et fixations.
+      if (pursuit && phase === 'fixation' && !nextIsCenter) { base = base.map((b, i) => approach(b, pursuit[i], 9, dt)); fixUntil = t + 400; }
       if (phase === 'fixation' && t >= fixUntil) startSaccade(pickTarget(), m === 'thinking' ? TIMING.slowSaccadeMs : TIMING.saccadeMs);
       if (phase === 'saccade') {
         const k = clamp((t - sacStart) / sacDur);
@@ -117,7 +124,7 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
           if (forced) { fixUntil = t + forced; forced = null; to = [0, 0]; nextIsCenter = true; } else fixUntil = t + fixDuration();
         }
       }
-      if (phase === 'fixation' && nextIsCenter && t >= fixUntil) { nextIsCenter = false; startSaccade([0, 0], TIMING.saccadeMs); }
+      if (phase === 'fixation' && nextIsCenter && t >= fixUntil) { nextIsCenter = false; startSaccade(pursuit ? pursuit.slice() : [0, 0], TIMING.saccadeMs); }
       // Micro-tremblements permanents, filtrés pour rester doux (±1–2 px à l’écran).
       shake = shake.map(s => s * 0.6 + (random() * 2 - 1) * tremor);
 
@@ -160,7 +167,7 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
       return {
         x: base[0] + shake[0] + irritation * 0.07 * Math.sin(t / 1000 * Math.PI * 2 * 8), y: base[1] + shake[1], pupil, open: Math.max(0, open * breath * (1 - closure)), glow,
         phase, fixationMs: phase === 'fixation' ? t - fixStart : 0, saccades, blinks, nextBlinkMs: Math.max(0, nextBlink - t),
-        state, mode: m, amplitude, startle, irritation, slit, glitch,
+        closure, state, mode: m, amplitude, startle, irritation, slit, glitch,
       };
     },
   };

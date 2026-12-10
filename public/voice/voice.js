@@ -209,9 +209,11 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       cancelAnimationFrame(frame); provider?.close(); audio?.close();
       document.removeEventListener('keydown', onKey); resize.disconnect();
       const transcript = term.transcript();
-      root.remove(); document.body.classList.remove('voice-open');
+      // L’œil se referme dans le mur avant que la vue disparaisse.
+      root.classList.add('vx-closing');
+      const done = () => { root.remove(); document.body.classList.remove('voice-open'); previousFocus?.focus?.(); };
+      Promise.race([eye.vanish?.() || Promise.resolve(), new Promise(r => setTimeout(r, 700))]).then(done);
       try { onClose(transcript); } catch {}
-      previousFocus?.focus?.();
     }
     const onKey = event => {
       if (event.key === 'Escape') close();
@@ -219,6 +221,10 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     };
     document.addEventListener('keydown', onKey);
     $('.vx-close').addEventListener('click', close);
+    // Trois clics rapprochés sur l’œil : il s’agace, et le terminal le fait savoir.
+    const GRUMBLES = ['arrête.', 'ne me touche pas.', 'je te vois.', 'encore une fois et…'];
+    let grumble = 0;
+    eye.addEventListener('eye-irritated', () => term.note(GRUMBLES[grumble++ % GRUMBLES.length], 'warn'));
     const resize = new ResizeObserver(() => layout());
     resize.observe(root);
     term.login();

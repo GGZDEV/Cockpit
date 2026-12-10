@@ -166,6 +166,30 @@ test('hud: terminal formatting and fixed-width telemetry strip', async () => {
   assert.equal(hud.LABELS.speaking, 'PARLE'); assert.equal(hud.LABELS.listening, 'ÉCOUTE'); assert.equal(hud.LABELS.thinking, 'RÉFLÉCHIT');
 });
 
+test('hud: extra telemetry (mood, pulse, wall, entropy…), priorities to fit the width, glitch keeps lengths', async () => {
+  const hud = await import('../public/voice/hud.js');
+  assert.ok(hud.STRIP.length >= 18, 'bandeau bien rempli');
+  assert.ok(hud.STRIP.every(([, , width, prio]) => width > 0 && Number.isInteger(prio)));
+  assert.deepEqual(hud.STRIP.filter(f => f[3] === 0).map(f => f[0]).sort(), ['humeur', 'session', 'voix'], 'toujours visibles');
+  assert.equal(hud.mood({ irritation: 1 }), 'agacé');
+  assert.equal(hud.mood({ slit: 0.9 }), 'prédateur');
+  assert.equal(hud.mood({ startle: 0.8 }), 'surpris');
+  assert.equal(hud.mood({ mode: 'connecting', reveal: 0 }), 'enfoui');
+  assert.equal(hud.mood({ mode: 'thinking', reveal: 1 }), 'pensif');
+  assert.ok(hud.pulse({ irritation: 1 }, 0) > hud.pulse({}, 0) + 30, 'le pouls s’emballe quand il s’agace');
+  const v = hud.stripValues({ reveal: 0.25, glitch: 0 }, { now: 5000, fps: 29.6, pokes: 4, toolMs: 142.3, messages: 6, pid: 4271 });
+  assert.equal(v.mur, ' 75%'); assert.equal(v.latence, '142ms'); assert.equal(v.clics, '  4'); assert.equal(v.fps, '30');
+  assert.match(v.mem, /^0x7ffe[0-9a-f]{4}$/); assert.match(v.entropie, /^0\.\d\d$/); assert.match(v.sync, /^\d\d\.\d%$/);
+  assert.deepEqual(hud.stripValues({}, { now: 1234 }), hud.stripValues({}, { now: 1234 }), 'déterministe');
+  for (const [key, , width] of hud.STRIP) assert.equal(v[key].length, width, key);
+  const text = 'saccade 0.42s';
+  const broken = hud.corrupt(text, seeded(2), 1);
+  assert.equal([...broken].length, [...text].length);
+  assert.notEqual(broken, text);
+  assert.equal(broken.indexOf(' '), text.indexOf(' '), 'les espaces restent');
+  assert.equal(hud.corrupt(text, seeded(2), 0), text);
+});
+
 test('the voice view: Matrix eye driven by eye.setState / eye.setAmplitude, terminal, visualiser and strip', () => {
   const js = read('public/voice/voice.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css');
   assert.match(js, /eye\.setState\?\.\(/);

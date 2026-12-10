@@ -56,7 +56,8 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
 - `public/voice/tools.js` : outils exécutés dans la page avec la connexion Home Assistant (appareils, météo,
   transports, listes de courses) et le lecteur radio ; les outils Projets passent par `POST /api/voice/tool`.
 - `public/voice/voice.js`, `public/voice.css` : vue plein écran façon terminal (CO-97) — pluie de chiffres et œil ASCII,
-  visualiseur 32 barres, terminal flottant repliable (Alt+T), bandeau de télémétrie.
+  visualiseur 32 barres sur panneau noir, terminal flottant repliable (Alt+T), bandeau de télémétrie (indicateurs par
+  priorité selon la largeur de l’écran, glitch quand l’œil déraille).
 - `public/voice/eye.js` : composant `<voice-eye>` (un canvas WebGL, atlas de glyphes) ; API `setState(état)`,
   `setAmplitude(0..1)`, `wake()`, `glance(x, y)`, `setFrame(zone)`, `metrics()`, `vanish()`. En connexion et en veille l’œil
   est caché dans le mur de chiffres ; il en sort en le déchirant. Clic sur l’œil : sursaut (3 clics : il s’agace) ;

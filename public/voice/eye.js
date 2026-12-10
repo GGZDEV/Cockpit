@@ -34,6 +34,7 @@ uniform vec2 uRes;uniform vec2 uCell;uniform vec2 uGrid;uniform float uTime;unif
 uniform vec2 uCenter;uniform float uScale;uniform float uPx;
 uniform vec2 uGaze;uniform float uPupil;uniform float uOpen;uniform float uThink;uniform float uGlow;uniform float uDim;uniform float uRain;
 uniform float uGlyphs;uniform float uAtlasN;uniform sampler2D uAtlas;uniform sampler2D uEye;
+uniform float uReveal;uniform float uTear;uniform float uGlitch;uniform float uIrr;uniform float uSlit;uniform vec3 uRipple;
 
 const vec3 G_DIM=vec3(.122,.478,.271);   // #1f7a45
 const vec3 G_MID=vec3(.31,.682,.471);    // #4fae78
@@ -77,16 +78,20 @@ vec2 eye(vec2 p){
   iris*=mix(1.,.15,smoothstep(.74,1.,rr));                   // limbe sombre
   iris*=1.+.35*(uGlow-.45);
   float irisM=fall(1.02,.96,r);
-  float pupilM=fall(pr+.03,pr-.01,r);
+  // Pupille : ronde, ou fente verticale (bizarrerie, façon prédateur).
+  float rp=length(vec2(q.x*mix(1.,3.4,uSlit),q.y*mix(1.,.82,uSlit)))/.4;
+  float prs=mix(pr,max(pr,.62),uSlit);
+  float pupilM=fall(prs+.03,prs-.01,rp);
 
   // Sclère : globe ombré, quelques veines vers les coins.
   float lp=length(p*vec2(1.,1.25));
   float shade=.7-.5*smoothstep(.15,1.,lp);
-  float vein=(1.-smoothstep(0.,.045,abs(fbm(p*3.2+3.1)*2.-1.)))*smoothstep(.45,.95,lp);
-  float sclera=shade*(1.-.6*vein)*(.65+.35*smoothstep(1.,1.25,r));
+  float vein=(1.-smoothstep(0.,.045*(1.+1.6*uIrr),abs(fbm(p*3.2+3.1)*2.-1.)))*smoothstep(mix(.45,.2,uIrr),.95,lp);
+  float sclera=shade*(1.-.6*vein*(1.-uIrr))*(.65+.35*smoothstep(1.,1.25,r));
+  sclera+=vein*uIrr*(.55+.45*sin(uTime*9.));   // agacé : les veines gonflent et battent
 
   float lum=mix(sclera,iris,irisM);
-  float heat=mix(.4*(1.-vein),.35*fibers,irisM);
+  float heat=mix(mix(.4*(1.-vein),vein,uIrr),.35*fibers,irisM);
   lum=mix(lum,0.,pupilM);heat*=1.-pupilM;
   lum*=mix(.2,1.,smoothstep(0.,.22,upperY-p.y))*mix(.55,1.,smoothstep(0.,.06,p.y-lowerY));   // ombre sous la paupière
   vec2 s1=c+vec2(-.12,.13),s2=c+vec2(.1,-.09);
@@ -122,15 +127,29 @@ void main(){
     vec2 p=(frag*uCell-uCenter)/uScale;
     vec2 e=eye(p);
     float d=almond(p);
-    float halo=step(.62,hash(cell+floor(uTime*.6)))*smoothstep(.97,1.03,d)*fall(1.24,1.14,d)*(1.-.6*uDim);
+    // Déchirure du mur de chiffres : une fissure horizontale court, puis s’ouvre en amande aux bords déchiquetés.
+    float crack=smoothstep(0.,.4,uReveal)*1.45, gape=smoothstep(.28,1.,uReveal);
+    float jag=(noise(vec2(p.x*7.,floor(uTime*12.)*.37))-.5)*.16+(hash(vec2(cell.x,floor(uTime*8.)))-.5)*.05;
+    float td=length(vec2(p.x/max(crack,.001),(p.y-.06+jag*(1.-gape*.6))/max(gape*.78,.035)));
+    float vis=uReveal>.999?1.:fall(1.,.86,td);
+    float rim=exp(-pow((td-1.)/.16,2.))*uTear;
+    e*=vis;
+    float halo=step(.62,hash(cell+floor(uTime*.6)))*smoothstep(.97,1.03,d)*fall(1.24,1.14,d)*(1.-.6*uDim)*step(.95,uReveal);
     if(e.x<.1&&halo>0.)e=vec2(.14,0.);
-    float rain=max(stream(cell,0.),.75*stream(cell,17.))*smoothstep(.95,1.3,d)*(1.-.6*uDim);
+    float rain=max(stream(cell,0.),.75*stream(cell,17.))*max(smoothstep(.95,1.3,d),1.-vis)*(1.-.6*uDim);
     float digit=floor(hash(cell+floor(uTime*mix(1.5,7.,hash(cell.yx))+.5)*vec2(.37,1.13))*10.);
+    // Bord de la déchirure : chiffres arrachés qui scintillent.
+    if(rim>.05){e=vec2(max(e.x,rim*(.5+.7*hash(cell+floor(uTime*15.)))),max(e.y,rim));rain*=1.-rim;}
+    // Onde au clic sur le mur : un anneau de chiffres vifs qui s’élargit.
+    float age=uRipple.z;
+    if(age<1.4){float rd=length(frag*uCell-uRipple.xy)/uPx;float ring=exp(-pow((rd-age*560.)/30.,2.))*(1.-age/1.4);rain=max(rain*(1.-ring),ring*max(smoothstep(.95,1.3,d),1.-vis));}
     gl_FragColor=vec4(e.x/1.2,e.y,rain,(digit+.5)/10.);
     return;
   }
   // Passe 2 : glyphes de la rampe (œil) ou chiffres (pluie), halo vert autour de l’œil.
   vec2 gpos=frag/uCell;
+  // Glitch : des bandes de lignes se décalent horizontalement.
+  if(uGlitch>0.){float band=step(.72,hash(vec2(floor(gpos.y/3.),floor(uTime*24.))));gpos.x+=band*(hash(vec2(floor(gpos.y),floor(uTime*31.)))-.5)*14.*uGlitch;}
   vec2 cell=floor(gpos);
   vec4 v=texture2D(uEye,(cell+.5)/uGrid);
   float lum=v.r*1.2;
@@ -161,6 +180,7 @@ export class VoiceEye extends Base {
     this.gaze = createGaze({ now });
     this._snap = this.gaze.update(now);
     this._target = null; this._view = null; this._think = 0; this._dim = 0; this._last = 0; this._frame = 0;
+    this._reveal = 0; this._woke = false; this._vanish = false; this._ripple = [0, 0, 99]; this._rippleAt = -1e9; this._pokes = [];
   }
 
   // ——— API de l’agent vocal ———
@@ -171,7 +191,35 @@ export class VoiceEye extends Base {
   setAmplitude(value) { this.gaze.setAmplitude(value); }
   wake() { this.gaze.wake(); }
   glance(x, y) { this.gaze.glance(x, y); }
-  setFrame(rect) { this._target = fitEye(rect); if (!this._view) this._view = { ...this._target }; return { ...this._target }; }
+  setFrame(rect) {
+    this._framed = true; this._target = fitEye(rect);
+    // Tant que l’œil est caché dans le mur, le recadrage est immédiat (pas de zoom parasite à l’ouverture).
+    if (!this._view || this._reveal === 0) this._view = { ...this._target };
+    return { ...this._target };
+  }
+  // Fermeture de la vue : l’œil se referme dans le mur, puis la promesse se résout.
+  vanish(ms = 480) { this._vanish = true; return new Promise(resolve => setTimeout(resolve, this._gl ? ms : 0)); }
+  // L’œil est-il caché dans le mur (connexion, veille, fin de session) ?
+  get buried() { return this._vanish || ['connecting', 'idle', 'ended'].includes(this._snap.mode); }
+
+  // Clic : sur l’œil → sursaut (3 clics rapprochés → il s’agace) ; sur le mur → onde, et l’œil regarde là.
+  _poke(event) {
+    const v = this._view; if (!v) return;
+    const now = performance.now(), p = [(event.clientX - v.cx) / v.scale, (v.cy - event.clientY) / v.scale];
+    const toward = [Math.max(-1, Math.min(1, p[0] / 1.1)), Math.max(-1, Math.min(1, (p[1] - 0.05) / 0.7))];
+    const onEye = this._reveal > 0.9 && Math.hypot(p[0] / 1.02, (p[1] - 0.08) / 0.56) < 1;
+    if (onEye) {
+      this._pokes = this._pokes.filter(t => now - t < 2500).concat(now);
+      if (this._pokes.length >= 3) { this._pokes = []; this.gaze.irritate(); this.dispatchEvent(new CustomEvent('eye-irritated', { bubbles: true })); }
+      else this.gaze.startle(toward[0] * 0.4, toward[1] * 0.4);
+      return;
+    }
+    const d = this._dpr || 1;
+    this._ripple = [event.clientX * d, this.canvas.height - event.clientY * d]; this._rippleAt = now;
+    if (this._reveal > 0.5) this.gaze.look(toward[0] * 0.75, toward[1] * 0.75, 1400);
+    else this.gaze.activity();   // frapper au mur réveille l’œil endormi
+  }
+
   metrics() {
     const s = this._snap, v = this._view || { scale: 0 };
     return { ...s, gazePx: [s.x * 0.42 * v.scale, s.y * 0.2 * v.scale], pupilPx: (0.24 + 0.44 * s.pupil) * 0.4 * v.scale, lidPct: Math.min(1, s.open) };
@@ -187,6 +235,8 @@ export class VoiceEye extends Base {
     this._onRestored = () => this._init();
     this.canvas.addEventListener('webglcontextlost', this._onLost);
     this.canvas.addEventListener('webglcontextrestored', this._onRestored);
+    this._onPoke = event => { if (event.button === 0 || event.pointerType !== 'mouse') this._poke(event); };
+    this.addEventListener('pointerdown', this._onPoke);
     this._resize = new ResizeObserver(() => this._size());
     this._resize.observe(this);
     this._init();
@@ -201,6 +251,7 @@ export class VoiceEye extends Base {
     this.canvas?.removeEventListener('webglcontextlost', this._onLost);
     this.canvas?.removeEventListener('webglcontextrestored', this._onRestored);
     this._resize?.disconnect();
+    this.removeEventListener('pointerdown', this._onPoke);
     this._gl?.getExtension('WEBGL_lose_context')?.loseContext();
     this._gl = null;
   }
@@ -225,7 +276,7 @@ export class VoiceEye extends Base {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
       this._u = {};
-      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye']) this._u[name] = gl.getUniformLocation(prog, name);
+      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple']) this._u[name] = gl.getUniformLocation(prog, name);
       gl.uniform1i(this._u.uAtlas, 0); gl.uniform1i(this._u.uEye, 1);
       gl.uniform1f(this._u.uGlyphs, RAMP.length); gl.uniform1f(this._u.uAtlasN, RAMP.length + DIGITS.length);
       this._gl = gl;
@@ -252,7 +303,8 @@ export class VoiceEye extends Base {
     const w = Math.max(1, Math.round(this.clientWidth * dpr)), h = Math.max(1, Math.round(this.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     this._dpr = dpr;
-    if (!this._target) this.setFrame({ x: 0, y: 0, w: this.clientWidth, h: this.clientHeight });
+    // Sans cadre fourni par la vue, l’œil occupe tout l’élément.
+    if (!this._framed) { this.setFrame({ x: 0, y: 0, w: this.clientWidth, h: this.clientHeight }); this._framed = false; }
   }
 
   _tick(now) {
@@ -262,6 +314,11 @@ export class VoiceEye extends Base {
     const k = 1 - Math.exp(-6 * dt);
     if (this._target) for (const key of ['cx', 'cy', 'scale']) this._view[key] += (this._target[key] - this._view[key]) * k;
     this._think += ((s.mode === 'thinking' ? 1 : 0) - this._think) * (1 - Math.exp(-3 * dt));
+    // Sortie du mur (≈1,6 s) ou retour dedans (≈1,1 s ; 0,45 s à la fermeture). Réveil quand l’amande s’ouvre.
+    const hide = this.buried, before = this._reveal;
+    this._reveal = Math.max(0, Math.min(1, this._reveal + (hide ? -dt / (this._vanish ? 0.45 : 1.1) : dt / 1.6)));
+    if (!hide && before < 0.72 && this._reveal >= 0.72) this.gaze.wake();
+    const tearing = this._reveal > 0 && this._reveal < 1 ? Math.sin(Math.PI * this._reveal) : 0;
     this._dim += ((s.mode === 'ended' ? 0.6 : s.mode === 'connecting' ? 0.3 : 0) - this._dim) * (1 - Math.exp(-3 * dt));
 
     const gl = this._gl; if (!gl || !this._view) return;
@@ -271,7 +328,8 @@ export class VoiceEye extends Base {
     gl.uniform2f(u.uCell, cw, ch);
     gl.uniform2f(u.uGrid, cols, rows);
     gl.uniform1f(u.uTime, (now / 1000) % 600);
-    gl.uniform2f(u.uCenter, v.cx * d, H - v.cy * d);
+    const jolt = tearing * 3 * d;   // le mur tremble pendant la déchirure
+    gl.uniform2f(u.uCenter, v.cx * d + (Math.random() - 0.5) * jolt, H - v.cy * d + (Math.random() - 0.5) * jolt);
     gl.uniform1f(u.uScale, v.scale * d);
     gl.uniform1f(u.uPx, d);
     gl.uniform2f(u.uGaze, s.x, s.y);
@@ -281,6 +339,12 @@ export class VoiceEye extends Base {
     gl.uniform1f(u.uGlow, s.glow);
     gl.uniform1f(u.uDim, this._dim);
     gl.uniform1f(u.uRain, this._reduced ? 0.25 : 1);
+    gl.uniform1f(u.uReveal, this._reveal);
+    gl.uniform1f(u.uTear, tearing);
+    gl.uniform1f(u.uGlitch, this._reduced ? 0 : Math.max(s.glitch, tearing * 0.55, s.irritation * 0.35));
+    gl.uniform1f(u.uIrr, s.irritation);
+    gl.uniform1f(u.uSlit, s.slit);
+    gl.uniform3f(u.uRipple, this._ripple[0], this._ripple[1], (now - this._rippleAt) / 1000);
 
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this._eyeTex);
     if (this._grid[0] !== cols || this._grid[1] !== rows) {

@@ -115,6 +115,42 @@ test('gaze: idle after 60 s (half-closed lid, slower blinks), brief squint on er
   assert.ok(Math.abs(back.x) < 0.75, 'puis retour');
 });
 
+test('gaze: a poke startles (reflex blink, pupil snaps shut, stares), repeated pokes irritate, rare oddities happen', async () => {
+  const { createGaze, TIMING } = await import('../public/voice/gaze.js');
+  const gaze = createGaze({ random: seeded(13), now: 0, tremor: 0 });
+  gaze.setState('listening');
+  const calm = run(gaze, 0, 3000);
+  gaze.startle(0.3, 0.2);
+  const flinch = run(gaze, 3000, 3080);
+  assert.ok(flinch.open < 0.3, 'clignement réflexe');
+  assert.equal(flinch.blinks, calm.blinks + 1);
+  const shut = run(gaze, 3080, 3400);
+  assert.ok(shut.pupil < calm.pupil - 0.2 && shut.startle > 0, 'la pupille se serre');
+  assert.ok(Math.abs(shut.x - 0.3) < 0.02 && Math.abs(shut.y - 0.2) < 0.02, 'il fixe le point touché');
+  const later = run(gaze, 3400, 3000 + TIMING.stareMs + 600);
+  assert.equal(later.startle, 0);
+  assert.ok(Math.abs(later.x) < Math.abs(shut.x), 'puis retourne au centre');
+
+  gaze.irritate();
+  const xs = [];
+  run(gaze, 6000, 7000, 10, t => xs.push(gaze.update(t).x));
+  const angry = gaze.update(7000);
+  assert.ok(angry.irritation > 0.5 && angry.open < 0.75, 'regard plissé, agacé');
+  assert.ok(Math.max(...xs) - Math.min(...xs) > 0.08, 'tremblement horizontal (nystagmus)');
+  assert.equal(run(gaze, 7000, 6000 + TIMING.irritateMs + 100).irritation, 0, 'ça passe');
+
+  // Bizarreries spontanées : rares (45–120 s), jamais pendant que l’agent parle.
+  const g2 = createGaze({ random: seeded(17), now: 0, tremor: 0 });
+  let odd = 0, wasOdd = false;
+  for (let t = 0; t < 1200000; t += 50) { const s = g2.update(t); const on = s.slit > 0 || s.glitch > 0; if (on && !wasOdd) odd++; wasOdd = on; g2.activity(); }
+  assert.ok(odd >= 8 && odd <= 30, `rares (${odd} en 20 min)`);
+  const g3 = createGaze({ random: seeded(17), now: 0 }); g3.setState('speaking');
+  let during = 0; for (let t = 0; t < 600000; t += 50) { g3.setAmplitude(0.5); const s = g3.update(t); if (s.slit > 0) during++; }
+  assert.equal(during, 0);
+  const g4 = createGaze({ now: 0 }); g4.slit();
+  assert.ok(g4.update(TIMING.slitMs / 2).slit > 0.9, 'pupille en fente');
+});
+
 test('hud: terminal formatting and fixed-width telemetry strip', async () => {
   const hud = await import('../public/voice/hud.js');
   assert.equal(hud.clock(192000), '03:12');
@@ -140,7 +176,10 @@ test('the voice view: Matrix eye driven by eye.setState / eye.setAmplitude, term
   assert.match(eye, /export const RAMP = ' \.:-=\+\*#%@'/);
   assert.match(eye, /sin\(ang\*38\./, 'fibres radiales');
   assert.match(eye, /smoothstep\(\.95,1\.3,d\)/, 'fondu de la pluie autour de l’amande');
-  assert.doesNotMatch(eye + read('public/voice/gaze.js'), /pointermove|clientX/, 'aucun suivi du curseur');
+  assert.match(eye, /get buried\(\) \{ return this\._vanish \|\| \['connecting', 'idle', 'ended'\]/, 'caché dans le mur en connexion et en veille');
+  assert.match(eye, /uReveal/); assert.match(eye, /_poke\(event\)/);
+  assert.match(js, /eye\.vanish\?\.\(\)/, 'l’œil se referme à la fermeture');
+  assert.doesNotMatch(eye + read('public/voice/gaze.js'), /pointermove|mousemove/, 'aucun suivi du curseur (seuls les clics comptent)');
   assert.match(css, /JetBrains Mono/); assert.match(read('public/fonts/fonts.css'), /jetbrains-mono-400\.woff2/);
   assert.doesNotMatch(css.slice(css.indexOf('CO-97'), css.indexOf('.voice-confirm{')), /#9a9a9f|grey|gray/, 'pas de gris');
 });

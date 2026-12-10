@@ -15,6 +15,10 @@ export const TIMING = {
   breathMs: 4800, breath: 0.05,               // respiration de la paupière (±5 %)
   idleAfter: 60000,                           // veille après une minute sans activité
   errorMs: 700, wakeMs: 900, glanceMs: 520,
+  startleMs: 750, stareMs: 2200,             // clic sur l’œil : sursaut, pupille serrée, puis il fixe le point
+  irritateMs: 1800,                           // clics répétés : nystagmus, veines qui battent
+  oddityMin: 45000, oddityMax: 120000,        // bizarrerie spontanée, rare : pupille en fente ou glitch
+  slitMs: 2000, glitchMs: 280,
 };
 
 // Attitude de chaque état : ouverture des paupières et pupille au repos (0..1).
@@ -41,6 +45,7 @@ const easeOut = k => 1 - (1 - k) ** 3;
 
 export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {}) {
   let clock = now, state = 'listening', amplitude = 0, lastActivity = now, errorAt = -Infinity, wakeAt = -Infinity;
+  let startleAt = -Infinity, irritateAt = -Infinity, oddity = { kind: null, at: -Infinity }, nextOddity = now + TIMING.oddityMin + random() * (TIMING.oddityMax - TIMING.oddityMin);
   // Regard
   let nextIsCenter = false;
   let base = [0, 0], from = [0, 0], to = [0, 0], shake = [0, 0];
@@ -72,7 +77,7 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
     setState(next) {
       if (!next || next === state) return;
       state = next; lastActivity = clock;
-      if (next === 'error') errorAt = clock;
+      if (next === 'error') { errorAt = clock; oddity = { kind: 'glitch', at: clock }; }
       if (next === 'thinking') fixUntil = Math.min(fixUntil, clock + 120);   // lever les yeux sans attendre
     },
     setAmplitude(value) {
@@ -84,6 +89,17 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
     // Coup d’œil rapide (par défaut vers la droite, là où s’affiche le terminal).
     glance(x = 0.9, y = -0.1) { lastActivity = clock; startSaccade([clamp(x, -1, 1), clamp(y, -1, 1)], TIMING.saccadeMs, TIMING.glanceMs); },
     activity() { lastActivity = clock; },
+    // Regarder un point (unités du regard) et le fixer un moment.
+    look(x, y, hold = 1400) { lastActivity = clock; startSaccade([clamp(x, -1, 1), clamp(y, -1, 1)], TIMING.saccadeMs, hold); },
+    // Clic sur l’œil : clignement réflexe, pupille qui se serre, puis il fixe l’endroit touché.
+    startle(x = 0, y = 0) {
+      lastActivity = clock; startleAt = clock; blinkStart = clock; blinkSlow = 0.7; blinks++;
+      startSaccade([clamp(x, -1, 1), clamp(y, -1, 1)], 60, TIMING.stareMs);
+    },
+    // Clics répétés : l’œil s’agace (tremblement horizontal, veines, regard plissé).
+    irritate() { lastActivity = clock; irritateAt = clock; oddity = { kind: 'glitch', at: clock }; },
+    glitch() { oddity = { kind: 'glitch', at: clock }; },
+    slit() { oddity = { kind: 'slit', at: clock }; },
     get state() { return state; },
 
     update(t = clock) {
@@ -111,6 +127,17 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
         if (!pendingDouble && random() < TIMING.doubleBlink) { pendingDouble = true; nextBlink = t + (TIMING.closeMs + TIMING.openMs) * blinkSlow + 90 + random() * 130; }
         else { pendingDouble = false; nextBlink = t + (TIMING.closeMs + TIMING.openMs) * blinkSlow + blinkDelay(); }
       }
+      // Bizarrerie spontanée, rare, seulement quand l’œil attend.
+      if (t >= nextOddity) {
+        if (m === 'listening' || m === 'idle') oddity = { kind: random() < 0.55 ? 'slit' : 'glitch', at: t };
+        nextOddity = t + TIMING.oddityMin + random() * (TIMING.oddityMax - TIMING.oddityMin);
+      }
+      const oddAge = t - oddity.at;
+      const slit = oddity.kind === 'slit' && oddAge < TIMING.slitMs ? Math.sin(Math.PI * oddAge / TIMING.slitMs) ** 0.5 : 0;
+      const glitch = oddity.kind === 'glitch' && oddAge < TIMING.glitchMs ? 1 - oddAge / TIMING.glitchMs : 0;
+      const startle = t - startleAt < TIMING.startleMs ? 1 - (t - startleAt) / TIMING.startleMs : 0;
+      const irritation = t - irritateAt < TIMING.irritateMs ? Math.min(1, (TIMING.irritateMs - (t - irritateAt)) / 400) : 0;
+
       const closure = blinkClosure(t - blinkStart, TIMING.closeMs * blinkSlow, TIMING.openMs * blinkSlow);
 
       // Paupière : attitude, plissement d’erreur, ouverture du réveil, respiration.
@@ -118,19 +145,22 @@ export function createGaze({ random = Math.random, now = 0, tremor = 0.007 } = {
       let lid = look.open;
       if (t - errorAt < TIMING.errorMs) lid = 0.4;
       if (t - wakeAt < TIMING.wakeMs) lid = 1.12;
+      if (irritation) lid = Math.min(lid, 0.62);
+      else if (startle) lid = Math.max(lid, 1.08);
       open = approach(open, lid, t - errorAt < TIMING.errorMs ? 18 : 9, dt);
       const breath = 1 + TIMING.breath * Math.sin((t / TIMING.breathMs) * Math.PI * 2);
 
       // Pupille : dilatée et stable à l’écoute, pilotée par la voix quand l’agent parle, sursaut au réveil.
       const surge = t - wakeAt < TIMING.wakeMs ? 0.32 * (1 - (t - wakeAt) / TIMING.wakeMs) : 0;
-      const target = clamp(look.pupil + (m === 'speaking' ? amplitude * 0.55 : 0) + surge);
-      pupil = approach(pupil, target, m === 'speaking' ? (target > pupil ? 25 : 8) : surge ? 30 : 5, dt);
+      let target = clamp(look.pupil + (m === 'speaking' ? amplitude * 0.55 : 0) + surge);
+      if (startle || irritation) target = startle ? 0.04 : 0.12;   // réflexe : la pupille se serre d’un coup
+      pupil = approach(pupil, target, m === 'speaking' ? (target > pupil ? 25 : 8) : surge || startle || irritation ? 30 : 5, dt);
       glow = approach(glow, 0.45 + (m === 'speaking' ? amplitude * 0.9 : 0) + surge, 14, dt);
 
       return {
-        x: base[0] + shake[0], y: base[1] + shake[1], pupil, open: Math.max(0, open * breath * (1 - closure)), glow,
+        x: base[0] + shake[0] + irritation * 0.07 * Math.sin(t / 1000 * Math.PI * 2 * 8), y: base[1] + shake[1], pupil, open: Math.max(0, open * breath * (1 - closure)), glow,
         phase, fixationMs: phase === 'fixation' ? t - fixStart : 0, saccades, blinks, nextBlinkMs: Math.max(0, nextBlink - t),
-        state, mode: m, amplitude,
+        state, mode: m, amplitude, startle, irritation, slit, glitch,
       };
     },
   };

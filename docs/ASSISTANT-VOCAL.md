@@ -58,7 +58,9 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
 - `public/voice/voice.js`, `public/voice.css` : vue plein écran façon terminal (CO-97) — pluie de chiffres et œil ASCII,
   visualiseur 32 barres, terminal flottant repliable (Alt+T), bandeau de télémétrie.
 - `public/voice/eye.js` : composant `<voice-eye>` (un canvas WebGL, atlas de glyphes) ; API `setState(état)`,
-  `setAmplitude(0..1)`, `wake()`, `glance(x, y)`, `setFrame(zone)`, `metrics()`.
+  `setAmplitude(0..1)`, `wake()`, `glance(x, y)`, `setFrame(zone)`, `metrics()`, `vanish()`. En connexion et en veille l’œil
+  est caché dans le mur de chiffres ; il en sort en le déchirant. Clic sur l’œil : sursaut (3 clics : il s’agace) ;
+  clic sur le mur : onde et coup d’œil. Rarement, une pupille en fente ou un glitch.
 - `public/voice/gaze.js` : moteur de regard pur et testable (saccades, fixations, micro-tremblements, clignements,
   états écoute / réfléchit / parle / veille / erreur). `public/voice/hud.js`, `public/voice/terminal.js` : mise en forme
   et rendu du terminal (prompt, tag `#voix`, outils en arbre avec latence, réponses `>>`).

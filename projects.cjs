@@ -1179,8 +1179,11 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     for (const task of store.tasks.filter(t => t.projectId === project.id && t.status !== 'done' && t.published?.commit && t.deployCheck !== last.id)) {
       if (!(await contains(task.published.commit))) continue;
       task.deployCheck = last.id; changed = true;
-      for (const x of task.deploys || []) if (x.status === 'sent' && !x.rewound && !x.undone && await contains(x.commit))
-        Object.assign(x, last.status === 'succeeded' ? { status: 'deployed', deployedAt: last.finishedAt || now() } : { status: 'failed', message: text(last.message || 'Le déploiement a échoué.', 300) });
+      // Un envoi marqué en échec (déploiement revenu en arrière) passe à « déployé » dès qu'un déploiement réussi plus tard le contient.
+      for (const x of task.deploys || []) if ((x.status === 'sent' || (x.status === 'failed' && last.status === 'succeeded')) && !x.rewound && !x.undone && await contains(x.commit)) {
+        if (last.status === 'succeeded') { Object.assign(x, { status: 'deployed', deployedAt: last.finishedAt || now() }); delete x.message; }
+        else Object.assign(x, { status: 'failed', message: text(last.message || 'Le déploiement a échoué.', 300) });
+      }
       // Colonne « Déployé » seulement si ce qui est en ligne est la dernière version de la conversation, et qu'aucun agent n'y travaille.
       const entries = (task.deploys || []).filter(x => !x.rewound && !x.undone), latest = entries.at(-1), runs = task.runs.filter(r => !r.rewound);
       const current = !latest || (latest.status === 'deployed' && (!runs.length || runs.at(-1).id === latest.runId));

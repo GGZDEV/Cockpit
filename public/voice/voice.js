@@ -7,7 +7,7 @@ import { connectProvider } from './providers.js';
 import { createToolRunner } from './tools.js';
 import { radioControl } from '../radio.js';
 import { createTerminal } from './terminal.js';
-import { LABELS, EYE_STATE, PROMPT, TERM_TITLE, TMUX, STRIP, stripValues, hhmm } from './hud.js';
+import { LABELS, EYE_STATE, PROMPT, TERM_TITLE, TMUX, STRIP, stripValues, corrupt, hhmm } from './hud.js';
 import './eye.js';
 
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -39,7 +39,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
   <footer class="vx-tmux"><span>${TMUX}</span><time></time></footer>
 </section>
 <button type="button" class="vx-term-open" hidden aria-label="Afficher le terminal (Alt+T)" title="Terminal (Alt+T)">&gt;_ terminal</button>
-<footer class="vx-strip" aria-hidden="true">${STRIP.map(([key, label, width]) => `<span class="vx-f"><span class="vx-k">${label}</span><span class="vx-v" data-k="${key}" style="width:${width}ch"></span></span>`).join('')}</footer>`;
+<footer class="vx-strip" aria-hidden="true">${STRIP.map(([key, label, width, prio]) => `<span class="vx-f" data-p="${prio}"><span class="vx-k">${label}</span><span class="vx-v" data-k="${key}" style="width:${width}ch"></span></span>`).join('')}</footer>`;
     document.body.append(root); document.body.classList.add('voice-open');
     const $ = s => root.querySelector(s);
     const eye = $('.voice-eye'), sr = $('.vx-sr'), viz = $('.vx-viz'), bars = [...root.querySelectorAll('.vx-bars i')], label = $('.vx-label');
@@ -50,7 +50,10 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
 
     let audio = null, provider = null, tools = null, session = null, state = 'connecting', micOn = false, micAvailable = false;
     let awaiting = false, glanced = false, frame = 0, closed = false, lastViz = 0, lastStrip = 0, lastLoud = -1e9;
+    let toolMs = null, fps = 30, fpsAt = 0, fpsFrames = 0, glitchUntil = 0;
+    const pid = 1000 + Math.floor(Math.random() * 64000), strip = $('.vx-strip'), fields = [...strip.querySelectorAll('.vx-f')];
     const levels = new Float32Array(BARS);
+    const reducedMotion = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const setState = next => {
       state = next; sr.textContent = STATUS[next] || '';
@@ -84,14 +87,21 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     function layout() {
       const vw = root.clientWidth, vh = root.clientHeight, narrow = vw < 820;
       root.classList.toggle('vx-narrow', narrow);
-      const strip = $('.vx-strip').offsetHeight;
-      const area = { left: 0, top: 48, right: vw, bottom: vh - strip - 8 };
+      fitStrip();
+      const area = { left: 0, top: 48, right: vw, bottom: vh - strip.offsetHeight - 8 };
       if (!termEl.hidden) { const r = termEl.getBoundingClientRect(); if (narrow) area.bottom = r.top - 4; else area.right = r.left - 24; }
       const vizH = viz.offsetHeight + 12;
       const fit = eye.setFrame?.({ x: area.left, y: area.top, w: area.right - area.left, h: Math.max(80, area.bottom - area.top - vizH) });
       if (!fit) return;
       viz.style.left = fit.cx + 'px';
       viz.style.top = Math.min(area.bottom - vizH + 6, fit.cy + 0.62 * fit.scale) + 'px';
+    }
+
+    // Bandeau : autant d’indicateurs que la largeur le permet (les moins utiles partent d’abord), répartis sur toute la ligne.
+    function fitStrip() {
+      for (const f of fields) f.hidden = false;
+      const order = [...fields].sort((a, b) => b.dataset.p - a.dataset.p);
+      for (const f of order) { if (strip.scrollWidth <= strip.clientWidth || f.dataset.p === '0') break; f.hidden = true; }
     }
 
     // Boucle : état de la session, amplitude, visualiseur (30 im/s) et bandeau (10 im/s).
@@ -126,7 +136,16 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       if (now - lastStrip >= 100) {
         lastStrip = now;
         const m = eye.metrics?.();
-        if (m) { const v = stripValues(m, { sessionMs: now - opened, mode: state === 'connecting' ? 'conn.' : micOn ? 'voix' : 'écrit' }); for (const k in v) stripEls[k].textContent = v[k]; }
+        if (now - fpsAt >= 1000) { fps = ((eye.frames || 0) - fpsFrames) * 1000 / Math.max(1, now - fpsAt); fpsFrames = eye.frames || 0; fpsAt = now; }
+        if (m) {
+          const v = stripValues(m, { sessionMs: now - opened, mode: state === 'connecting' ? 'conn.' : micOn ? 'voix' : 'écrit', now, fps, pokes: m.pokes, toolMs, messages: term.transcript().length, pid });
+          // Glitch : de temps en temps, et chaque fois que l’œil lui-même déraille.
+          const trouble = m.glitch > 0.2 || m.irritation > 0.3 || (m.reveal > 0 && m.reveal < 1);
+          if (!reducedMotion && (trouble || Math.random() < 0.012)) glitchUntil = now + (trouble ? 120 : 90 + Math.random() * 160);
+          const glitching = now < glitchUntil;
+          strip.classList.toggle('vx-glitch', glitching);
+          for (const k in v) stripEls[k].textContent = glitching && Math.random() < 0.3 ? corrupt(v[k]) : v[k];
+        }
         tmuxClock.textContent = hhmm(new Date());
       }
     }
@@ -171,7 +190,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
           for (const call of calls) {
             const done = term.tool(call.name, call.args), t0 = performance.now();
             const response = await tools.run(call.name, call.args);
-            done(!response?.erreur, performance.now() - t0);
+            toolMs = performance.now() - t0; done(!response?.erreur, toolMs);
             results.push({ id: call.id, name: call.name, response });
           }
           if (closed) return;
@@ -226,6 +245,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     let grumble = 0;
     eye.addEventListener('eye-irritated', () => term.note(GRUMBLES[grumble++ % GRUMBLES.length], 'warn'));
     const resize = new ResizeObserver(() => layout());
+    document.fonts?.ready.then(() => { if (!closed) layout(); });
     resize.observe(root);
     term.login();
     setTerm(showTerm);

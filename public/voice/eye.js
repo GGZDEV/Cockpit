@@ -180,7 +180,7 @@ export class VoiceEye extends Base {
     this.gaze = createGaze({ now });
     this._snap = this.gaze.update(now);
     this._target = null; this._view = null; this._think = 0; this._dim = 0; this._last = 0; this._frame = 0;
-    this._reveal = 0; this._woke = false; this._vanish = false; this._ripple = [0, 0, 99]; this._rippleAt = -1e9; this._pokes = [];
+    this._reveal = 0; this._woke = false; this._vanish = false; this._ripple = [0, 0, 99]; this._rippleAt = -1e9; this._pokes = []; this.pokes = 0;
   }
 
   // ——— API de l’agent vocal ———
@@ -209,6 +209,7 @@ export class VoiceEye extends Base {
     const toward = [Math.max(-1, Math.min(1, p[0] / 1.1)), Math.max(-1, Math.min(1, (p[1] - 0.05) / 0.7))];
     const onEye = this._reveal > 0.9 && Math.hypot(p[0] / 1.02, (p[1] - 0.08) / 0.56) < 1;
     if (onEye) {
+      this.pokes++;
       this._pokes = this._pokes.filter(t => now - t < 2500).concat(now);
       if (this._pokes.length >= 3) { this._pokes = []; this.gaze.irritate(); this.dispatchEvent(new CustomEvent('eye-irritated', { bubbles: true })); }
       else this.gaze.startle(toward[0] * 0.4, toward[1] * 0.4);
@@ -222,7 +223,7 @@ export class VoiceEye extends Base {
 
   metrics() {
     const s = this._snap, v = this._view || { scale: 0 };
-    return { ...s, gazePx: [s.x * 0.42 * v.scale, s.y * 0.2 * v.scale], pupilPx: (0.24 + 0.44 * s.pupil) * 0.4 * v.scale, lidPct: Math.min(1, s.open) };
+    return { ...s, gazePx: [s.x * 0.42 * v.scale, s.y * 0.2 * v.scale], pupilPx: (0.24 + 0.44 * s.pupil) * 0.4 * v.scale, lidPct: Math.min(1, s.open), reveal: this._reveal, pokes: this.pokes };
   }
 
   connectedCallback() {
@@ -309,6 +310,7 @@ export class VoiceEye extends Base {
 
   _tick(now) {
     if (now - this._last < 1000 / FPS - 2) return;   // 30 images/s au plus
+    this.frames = (this.frames || 0) + 1;
     const dt = Math.min(0.1, this._last ? (now - this._last) / 1000 : 0.033); this._last = now;
     const s = this._snap = this.gaze.update(now);
     const k = 1 - Math.exp(-6 * dt);

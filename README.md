@@ -128,6 +128,7 @@ Sommaire complet : **[docs/README.md](docs/README.md)**.
 | God’s Eye et applications intégrées | [docs/godseye.md](docs/godseye.md) |
 | Passerelle agents autonome | [docs/agents-server.md](docs/agents-server.md) |
 | Reprise de FeedMe / HomeDashboard | [docs/PARITY.md](docs/PARITY.md), [ORIGINS.md](ORIGINS.md) |
+| Schéma vulgarisé (Excalidraw) | [docs/schema/](docs/schema/README.md) |
 | Historique des évolutions | [CHANGELOG.md](CHANGELOG.md) |
 
 ## Licence

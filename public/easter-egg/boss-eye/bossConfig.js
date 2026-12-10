@@ -3,29 +3,42 @@
 
 export const BOSS = {
   hp: 300,
-  // Phases : on y reste tant que les PV sont au-dessus de `until`. Seules les `enabledPhases` premières existent pour
-  // l’instant : la dernière phase active va jusqu’à 0 PV.
+  // Phases : on y reste tant que les PV sont au-dessus de `until`. Seules les `enabledPhases` premières existent :
+  // la dernière phase active va jusqu’à 0 PV.
   phases: [
     { id: 1, name: 'Observation', until: 150 },
     { id: 2, name: 'Colère', until: 50 },
     { id: 3, name: 'Fissures', until: 0 },
   ],
-  enabledPhases: 1,
-  shotDamage: 2,                 // iris ×1, pupille ×2, sclère et paupière 0
+  enabledPhases: 3,
+  shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0 (≈1–2 min de combat)
   critMul: 2,
   recoilPx: 6,                   // micro-recul de l’œil à chaque impact
   scale: 0.6,                    // taille de l’œil en combat (part de sa taille normale)
-  topMargin: 0.2,                // centre de l’œil : 20 % de la hauteur
+  topMargin: 0.2,                // centre de l’œil au départ : 20 % de la hauteur
+  roam: 0.42,                    // l’œil se promène dans le haut de l’écran (part de la hauteur)
+  transitionMs: 2000,
+  teleport: { outMs: 260, hideMs: 380, inMs: 300 },
+};
+
+// Réglages propres à chaque phase : vitesse des projectiles, durée de télégraphie, pauses, attaques doublées,
+// déplacements de l’œil (dérive, téléportation) et clignements forcés.
+export const PHASES = {
+  1: { speed: 1, tele: 1, pauseMs: [900, 1500], pair: 0, move: { every: [2600, 4200], range: 0.22, rate: 1.4, teleport: 0 } },
+  2: { speed: 1.3, tele: 0.8, pauseMs: [450, 850], pair: 0.35, move: { every: [2000, 3400], range: 0.46, rate: 2.2, teleport: 0.35 } },
+  3: { speed: 1.45, tele: 0.75, pauseMs: [80, 220], pair: 0.25, blinkEvery: [900, 1700], move: { every: [1100, 1900], range: 0.5, rate: 3.2, teleport: 0.3 } },
 };
 
 export const PLAYER = {
   lives: 3,
-  speed: 360, vspeed: 220,
-  zone: 0.25,                    // zone basse jouable (part de la hauteur, au-dessus du bandeau)
-  fireRate: 8, shotSpeed: 900,
-  dashPx: 120, dashMs: 120, dashIframes: 250, dashCooldown: 1200,
+  speed: 470,                    // vitesse max (px/s), les deux axes
+  accel: 22, decel: 16,          // réactivité : vitesse visée atteinte en ~1/accel s, arrêt en ~1/decel s
+  zone: 0.42,                    // zone de vol : bas de l’écran (part de la hauteur, au-dessus du bandeau)
+  fireRate: 9, shotSpeed: 980,
+  dashPx: 140, dashMs: 110, dashIframes: 260, dashCooldown: 900,
   hitIframes: 1500,
   hitbox: { w: 5, h: 7 },        // le █ central seulement
+  missile: { cooldown: 4000, speed: 760, radius: 72, damage: 10 },
 };
 
 export const TRIGGER = { clicks: 10, gapMs: 1200 };
@@ -33,12 +46,17 @@ export const TRIGGER = { clicks: 10, gapMs: 1200 };
 export const INTRO_MS = 2600;
 export const OUTRO_MS = 1400;
 
-// Attaques de la phase 1 : télégraphie 0,5–0,8 s, une attaque à la fois, pause entre deux.
+// Attaques (vitesses de base, multipliées par PHASES[n].speed). Télégraphie 0,5–0,8 s.
 export const ATTACKS = {
-  pauseMs: [900, 1500],
   rain: { telegraph: 650, duration: 2400, columns: [3, 5], width: 3, every: 110, speed: [190, 240] },
   laser: { telegraph: 750, duration: 600, warnBlink: 90, band: 9 },
   tears: { telegraph: 550, duration: 1600, every: 180, speed: [140, 260], gravity: 260 },
+  spiral: { telegraph: 650, duration: 2200, every: 60, arms: 2, speed: 150, turn: 0.0042 },
+  wall: { telegraph: 700, duration: 500, speed: 75, gap: 6, gapSpeed: [40, 90] },
+  blink: { telegraph: 600, duration: 700, darkMs: 300, fan: 7, speed: 230 },
+  minis: { telegraph: 600, duration: 500, count: [2, 3], hp: 6, fireMs: 1150, speed: 165 },
+  sweep: { telegraph: 750, duration: 2600, arc: [160, 20] },
+  shards: { telegraph: 500, duration: 1800, every: 130, speed: [60, 150], gravity: 210 },
 };
 
 export const COLORS = {
@@ -54,8 +72,22 @@ export const RANKS = [
   { rank: 'C', accuracy: 0, hits: Infinity },
 ];
 
-export const SCORE = { perDamage: 10, comboWindow: 2000, comboMax: 99 };
+export const SCORE = { perDamage: 10, comboWindow: 2000, comboMax: 99, miniEye: 500 };
 
 export const AUDIO = { quietFrom: 21, quietTo: 8, volume: 0.18 };
 
 export const VICTORY_LINES = ['Bon. Ça va pour cette fois.', 'Tu as eu de la chance.', 'Je te laissais gagner, évidemment.', 'Hm. Je note.', 'On reprend le travail, tu veux bien ?'];
+
+// Écran des commandes, affiché avant le premier combat et en pause.
+export const CONTROLS = [
+  ['Z Q S D', 'se déplacer (flèches aussi)'],
+  ['clic gauche', 'tirer (maintenir)'],
+  ['clic droit', 'missile vers le curseur'],
+  ['Espace', 'dash (invulnérable)'],
+  ['Échap', 'pause          M  son'],
+];
+export const CONTROLS_TOUCH = [
+  ['glisser', 'se déplacer, tir auto'],
+  ['bouton ⇢', 'dash'],
+  ['bouton ✸', 'missile'],
+];

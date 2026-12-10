@@ -35,7 +35,7 @@ uniform vec2 uCenter;uniform float uScale;uniform float uPx;
 uniform vec2 uGaze;uniform float uPupil;uniform float uOpen;uniform float uThink;uniform float uGlow;uniform float uDim;uniform float uRain;
 uniform float uGlyphs;uniform float uAtlasN;uniform sampler2D uAtlas;uniform sampler2D uEye;
 uniform float uReveal;uniform float uTear;uniform float uGlitch;uniform float uIrr;uniform float uSlit;uniform vec3 uRipple;
-uniform float uRainT;uniform float uRainA;uniform float uDrop;uniform float uRedSpots;uniform float uFade;uniform float uSmile;
+uniform float uRainT;uniform float uRainA;uniform float uDrop;uniform float uRedSpots;uniform float uFade;uniform float uSmile;uniform float uRed;
 
 const vec3 G_DIM=vec3(.122,.478,.271);   // #1f7a45
 const vec3 G_MID=vec3(.31,.682,.471);    // #4fae78
@@ -164,7 +164,7 @@ void main(){
   if(uRedSpots>0.&&lum>.12&&hash(cell+floor(uTime*18.))<.22*uRedSpots)col=vec3(1.,.231,.231)*(.6+.5*lum);
   if(v.b>.02&&v.b*.9>lum){
     idx=uGlyphs+floor(v.a*10.);
-    col=mix(mix(G_DIM,G,v.b),G_HI,pow(v.b,8.))*.55;
+    col=mix(mix(G_DIM,G,v.b),G_HI,pow(v.b,8.))*.55*mix(1.,.6,uRed);
   }
   vec2 local=fract(gpos);
   float glyph=texture2D(uAtlas,vec2((idx+local.x)/uAtlasN,1.-local.y)).r;
@@ -172,7 +172,10 @@ void main(){
   vec2 o=6.*uPx/(uCell*uGrid),uv=gpos/uGrid;
   float h=texture2D(uEye,uv+vec2(o.x,0.)).r+texture2D(uEye,uv-vec2(o.x,0.)).r+texture2D(uEye,uv+vec2(0.,o.y)).r+texture2D(uEye,uv-vec2(0.,o.y)).r
     +texture2D(uEye,uv+o*.7).r+texture2D(uEye,uv-o*.7).r+texture2D(uEye,uv+vec2(o.x,-o.y)*.7).r+texture2D(uEye,uv-vec2(o.x,-o.y)*.7).r;
-  gl_FragColor=vec4(col*glyph+G*.45*uGlow*h*.15,1.);
+  vec3 outc=col*glyph+G*.45*uGlow*h*.15;
+  // Colère (CO-100) : toute la palette de l’œil et de la pluie passe au rouge (#7a1f1f → #ff3b3b → #ff8080).
+  if(uRed>0.){float l=dot(outc,vec3(.3,.59,.11))*1.25;vec3 r=mix(vec3(.478,.122,.122),vec3(1.,.231,.231),smoothstep(0.,.5,l));r=mix(r,vec3(1.,.5,.5),smoothstep(.6,1.,l));outc=mix(outc,r*min(1.,l*1.6),uRed);}
+  gl_FragColor=vec4(outc,1.);
 }`;
 
 const Base = globalThis.HTMLElement || class {};
@@ -208,7 +211,8 @@ export class VoiceEye extends Base {
   get buried() { return this._vanish || ['connecting', 'idle', 'ended'].includes(this._snap.mode); }
 
   // ——— Easter egg (CO-100) ———
-  // Pilotage par le jeu : { cx, cy, scale, pupil?, open?, openMul?, slit?, glitch?, rain?, rainA?, drop?, red?, fade?, smile?, gaze? }
+  // Pilotage par le jeu : { cx, cy, scale, pupil?, open?, openMul?, slit?, glitch?, rain?, rainA?, drop?, red?, fade?, smile?, gaze?,
+  // tint? (0..1 palette rouge), irr? (veines) }
   // (px CSS ; les champs absents gardent le comportement normal). control(null) rend l’œil à l’agent.
   // Place normale de l’œil (px CSS), pour que le jeu l’en fasse partir et l’y ramène.
   // Dernière image dessinée : { cx, cy, scale, gaze, pupil, open, closure } (px CSS).
@@ -306,7 +310,7 @@ export class VoiceEye extends Base {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
       this._u = {};
-      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile']) this._u[name] = gl.getUniformLocation(prog, name);
+      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed']) this._u[name] = gl.getUniformLocation(prog, name);
       gl.uniform1i(this._u.uAtlas, 0); gl.uniform1i(this._u.uEye, 1);
       gl.uniform1f(this._u.uGlyphs, RAMP.length); gl.uniform1f(this._u.uAtlasN, RAMP.length + DIGITS.length);
       this._gl = gl;
@@ -392,7 +396,7 @@ export class VoiceEye extends Base {
     gl.uniform1f(u.uReveal, this._reveal);
     gl.uniform1f(u.uTear, tearing);
     gl.uniform1f(u.uGlitch, this._reduced ? 0 : glitch);
-    gl.uniform1f(u.uIrr, s.irritation);
+    gl.uniform1f(u.uIrr, Math.max(s.irritation, ctl?.irr || 0));
     gl.uniform1f(u.uSlit, slit);
     gl.uniform1f(u.uRainT, this._rainT % 600);
     gl.uniform1f(u.uRainA, ctl?.rainA ?? 1);
@@ -400,6 +404,7 @@ export class VoiceEye extends Base {
     gl.uniform1f(u.uRedSpots, red);
     gl.uniform1f(u.uFade, ctl?.fade ?? 1);
     gl.uniform1f(u.uSmile, ctl?.smile ?? 0);
+    gl.uniform1f(u.uRed, ctl?.tint || 0);
     gl.uniform3f(u.uRipple, this._ripple[0], this._ripple[1], (now - this._rippleAt) / 1000);
 
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this._eyeTex);

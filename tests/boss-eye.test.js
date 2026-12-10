@@ -77,7 +77,7 @@ test('HUD, rank and pool', async () => {
   const { hpBar, hudFields, rankFor } = await mod('rules');
   const { createPool } = await mod('pool');
   assert.equal(hpBar(212), 'AGENT.EYE  [██████████████░░░░░░]  212/300');
-  assert.deepEqual(hudFields({ lives: 2, score: 4250, combo: 7, shots: 100, hits: 64, phase: 2, ms: 102000 }).map(f => f[1]), ['♥♥♡', '004250', 'x7', '64%', '2/3', '01:42']);
+  assert.deepEqual(hudFields({ lives: 2, score: 4250, combo: 7, shots: 100, hits: 64, phase: 2, ms: 102000, dash: 0, missile: 2100 }).map(f => f[1]), ['♥♥♡', '004250', 'x7', '64%', '2/3', '01:42', 'prêt', '2.1s']);
   assert.equal(rankFor({ accuracy: 0.6, hitsTaken: 0 }), 'S');
   assert.equal(rankFor({ accuracy: 0.6, hitsTaken: 1 }), 'A');
   assert.equal(rankFor({ accuracy: 0.1, hitsTaken: 2 }), 'B');
@@ -88,19 +88,29 @@ test('HUD, rank and pool', async () => {
   assert.equal(pool.items[0], first);
 });
 
-test('patterns are declarative and spawn bullets', async () => {
-  const { PATTERNS, PHASE_PATTERNS, pickPattern } = await mod('patterns');
-  let n = 0, lasers = 0;
-  const api = { W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, rand: Math.random, bullet: () => n++, laser: () => lasers++ };
-  for (const name of PHASE_PATTERNS[1]) {
+test('patterns are declarative and spawn bullets, in every phase', async () => {
+  const { PATTERNS, PHASE_PATTERNS, pickPattern, SOLO } = await mod('patterns');
+  let n = 0, lasers = 0; const calls = new Set();
+  const api = {
+    W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1.3, phase: 2, rand: Math.random,
+    pupil: () => ({ x: 600, y: 170 }), irisPoint: () => ({ x: 610, y: 175 }),
+    bullet: () => n++, laser: () => lasers++, wall: () => calls.add('wall'), blackout: () => calls.add('blackout'), minis: () => calls.add('minis'), sweep: () => calls.add('sweep'),
+  };
+  const names = [...new Set([...PHASE_PATTERNS[1], ...PHASE_PATTERNS[2], ...PHASE_PATTERNS[3]])];
+  assert.deepEqual(names.sort(), ['blink', 'laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall']);
+  for (const name of names) {
     const p = PATTERNS[name], s = {};
     assert.ok(p.telegraph >= 500 && p.telegraph <= 800, `${name} : télégraphie 0,5–0,8 s`);
     assert.ok(p.duration > 0 && typeof p.spawn === 'function');
     p.setup(api, s); assert.ok(Array.isArray(s.look));
     for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
   }
-  assert.ok(n > 50); assert.equal(lasers, 1);
+  assert.ok(n > 100); assert.equal(lasers, 1);
+  assert.deepEqual([...calls].sort(), ['blackout', 'minis', 'sweep', 'wall']);
   for (let i = 0; i < 30; i++) assert.notEqual(pickPattern(1, 'rain'), 'rain');
+  for (let i = 0; i < 30; i++) assert.ok(!['spiral', 'rain'].includes(pickPattern(2, 'rain', Math.random, ['spiral'])));
+  assert.ok(PHASE_PATTERNS[1].every(n => !['spiral', 'wall', 'sweep', 'minis'].includes(n)), 'phase 1 : attaques simples');
+  assert.ok(SOLO.has('sweep') && SOLO.has('blink'));
 });
 
 test('gaze: smooth pursuit follows a moving target', async () => {
@@ -125,4 +135,30 @@ test('integration: game is lazy-loaded, the trigger is tiny, quiet hours mute', 
   assert.equal(quietHours(new Date(2026, 0, 1, 7, 59)), true);
   assert.equal(quietHours(new Date(2026, 0, 1, 8)), false);
   assert.equal(quietHours(new Date(2026, 0, 1, 20, 59)), false);
+});
+
+test('boss roams within bounds and moves far enough to be seen', async () => {
+  const { pickSpot } = await mod('rules');
+  const bounds = { x0: 140, x1: 1060, y0: 120, y1: 330 };
+  for (let i = 0; i < 200; i++) {
+    const from = [600, 200], [x, y] = pickSpot({ W: 1200, bounds, range: 0.5, from });
+    assert.ok(x >= bounds.x0 && x <= bounds.x1 && y >= bounds.y0 && y <= bounds.y1, `${x},${y}`);
+    const [, yLow] = pickSpot({ W: 1200, bounds, range: 0.2, low: 0.45 });
+    assert.ok(yLow <= bounds.y0 + (bounds.y1 - bounds.y0) * 0.45 + 1e-9, 'phase 1 : reste en haut');
+  }
+  const { BOSS, PHASES } = await mod('bossConfig');
+  assert.equal(BOSS.enabledPhases, 3);
+  assert.equal(PHASES[1].move.teleport, 0, 'phase 1 : il dérive seulement');
+  assert.ok(PHASES[2].move.teleport > 0 && PHASES[3].move.teleport > 0, 'phases 2 et 3 : téléportations');
+});
+
+test('controls: ZQSD by physical key, left click fire, right click missile, Space dash', async () => {
+  const game = read('public/easter-egg/boss-eye/game.js');
+  for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) assert.match(game, new RegExp(code), code);
+  assert.match(game, /e\.code === 'Space'\) \{[^}]*dash\(\)/);
+  assert.match(game, /e\.button === 2\) fireMissile/);
+  assert.match(game, /e\.button === 0\) \{ mouse\.fire = true/);
+  assert.match(game, /contextmenu/);
+  const { CONTROLS } = await mod('bossConfig');
+  assert.deepEqual(CONTROLS.map(c => c[0]).slice(0, 4), ['Z Q S D', 'clic gauche', 'clic droit', 'Espace']);
 });

@@ -1,7 +1,7 @@
 // CO-97 : œil de l’assistant vocal — composant web <voice-eye>.
 // Œil procédural (iris fibreux, pupille, sclère veinée, paupières) calculé dans un fragment shader WebGL,
 // rendu en ASCII coloré (atlas de glyphes, grille de cellules, rampe de luminosité) ou en image directe.
-// Palette rouge sur fond noir. Réagit à l’agent : pupille selon le niveau audio (propriété `level`, 0..1),
+// Palette verte sur fond noir. Réagit à l’agent : pupille selon le niveau audio (propriété `level`, 0..1),
 // clignements aléatoires, regard qui suit le curseur, attitude selon l’état (attribut data-state).
 // Attribut `ascii` (présent = rendu ASCII) ; propriété `ascii` équivalente.
 
@@ -125,12 +125,13 @@ vec2 eye(vec2 p){
   return vec2(clamp(lum,0.,1.2),clamp(heat,0.,1.));
 }
 vec3 tint(vec2 e){
-  vec3 col=mix(vec3(.4,0.,.02),vec3(1.,.11,.05),smoothstep(0.,.7,e.x));
-  return mix(col,vec3(1.,.62,.52),e.y*smoothstep(.45,1.,e.x)*.6);
+  vec3 col=mix(vec3(0.,.38,.1),vec3(.1,1.,.38),smoothstep(0.,.7,e.x));
+  return mix(col,vec3(.72,1.,.8),e.y*smoothstep(.45,1.,e.x)*.6);
 }
 // uPass 0 : image directe ; 1 : l’œil, une valeur par cellule (petite texture) ; 2 : glyphes lus dans cette texture.
 void main(){
-  float scale=.5*min(uRes.x,uRes.y*1.65)*.95;
+  // L’œil occupe toute la place : limité par la hauteur, ou par la largeur (coins rognés) sur écran étroit.
+  float scale=.5*min(uRes.x*1.25,uRes.y*1.65)*.95;
   vec2 frag=gl_FragCoord.xy;
   if(uPass>1.5){
     vec2 cell=floor(frag/uCell);

@@ -8,7 +8,7 @@ const { createRss } = require('./rss.cjs');
 const webSession = require('./web-session.cjs');
 const SERVER_MODE = process.env.COCKPIT_SERVER_MODE === '1';
 const ROOT = path.join(__dirname, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.png':'image/png', '.woff2':'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.excalidraw': 'application/json', '.png':'image/png', '.woff2':'font/woff2' };
 const READS = new Set(['/api/articles', '/api/feeds', '/api/categories', '/api/boards', '/api/todos', '/api/calendar', '/api/system/metrics', '/api/spotify/now-playing', '/api/spotify/status', '/api/agents/', '/api/ai-usage']);
 const ROUTES = {
  GET:[/^\/api\/articles\/[a-f0-9]{20}\/content$/,/^\/api\/(feed-suggestions|feedly\/status|spotify\/(status|now-playing|devices|saved|history|lyrics)|weather(?:\/search)?|ai\/(status|clusters)|ai-usage(?:\/config)?|agents\/(?:events|inbox|connections\/[^/]+\/(?:agents|contacts\/[^/]+)|conversations\/[^/]+(?:\/models)?))$/],

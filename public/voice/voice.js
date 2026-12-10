@@ -1,15 +1,17 @@
 // CO-56 : assistant général de Cockpit, à l’écrit et à la voix.
-// Bouton micro flottant → vue plein écran : bulle animée (écoute / réflexion / parole), fil de la conversation,
+// Bouton micro flottant → vue plein écran : œil animé (CO-97) (écoute / réflexion / parole), fil de la conversation,
 // saisie écrite. L’assistant parle en français, se laisse couper la parole et agit sur Cockpit par outils.
 import { createAudio, micError } from './audio.js';
 import { connectProvider } from './providers.js';
 import { createToolRunner } from './tools.js';
 import { radioControl } from '../radio.js';
+import './eye.js';
 
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const MIC_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9V6a3 3 0 0 1 6 0v5m-.7 2.8A3 3 0 0 1 9 12M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.4 2.3M12 18v3M4 4l16 16"/></svg>';
 const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const EYE_ASCII_KEY = 'cockpit.voice.eyeAscii';
 const STATUS = { connecting: 'Connexion…', listening: 'Je vous écoute', thinking: 'Je réfléchis…', speaking: 'Je réponds · parlez pour m’interrompre', muted: 'Micro coupé · écrivez ou réactivez le micro', text: 'Mode écrit', ended: 'Session terminée', error: 'Indisponible' };
 
 // Mode vocal plein écran, ouvert depuis la conversation : il reprend son contexte (history) et rend sa transcription (onClose).
@@ -23,19 +25,19 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     const root = document.createElement('div');
     root.className = 'voice-overlay'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Assistant Cockpit');
     root.innerHTML = `<header class="voice-top"><span class="voice-title">Assistant</span><span class="voice-status" aria-live="polite"></span><button type="button" class="voice-icon-btn voice-close" aria-label="Fermer l’assistant">${CLOSE}</button></header>
-<div class="voice-stage"><div class="voice-orb" data-state="connecting"><span class="voice-orb-core"></span><span class="voice-orb-ring"></span></div><p class="voice-hint" role="status"></p><button type="button" class="button voice-retry" hidden>Reprendre</button></div>
+<div class="voice-stage"><voice-eye class="voice-eye" data-state="connecting"></voice-eye><button type="button" class="voice-eye-mode" aria-pressed="true" title="Rendu ASCII de l’œil">ASCII</button><p class="voice-hint" role="status"></p><button type="button" class="button voice-retry" hidden>Reprendre</button></div>
 <div class="voice-confirm" hidden role="alertdialog" aria-label="Confirmation demandée"><p></p><div><button type="button" class="button primary" data-voice="confirm">Confirmer</button><button type="button" class="button" data-voice="cancel">Annuler</button></div></div>
 <ol class="voice-log" aria-label="Conversation"></ol>
 <form class="voice-input"><button type="button" class="voice-icon-btn voice-mic" aria-pressed="true" aria-label="Couper le micro">${MIC}</button><input name="text" autocomplete="off" maxlength="2000" placeholder="Écrire à l’assistant…" aria-label="Message à l’assistant"><button class="voice-icon-btn voice-send" aria-label="Envoyer">${SEND}</button></form>`;
     document.body.append(root); document.body.classList.add('voice-open');
     const $ = s => root.querySelector(s);
-    const orb = $('.voice-orb'), status = $('.voice-status'), hint = $('.voice-hint'), log = $('.voice-log'), confirmBox = $('.voice-confirm'), micBtn = $('.voice-mic'), input = $('input[name=text]'), retry = $('.voice-retry');
+    const eye = $('.voice-eye'), eyeMode = $('.voice-eye-mode'), status = $('.voice-status'), hint = $('.voice-hint'), log = $('.voice-log'), confirmBox = $('.voice-confirm'), micBtn = $('.voice-mic'), input = $('input[name=text]'), retry = $('.voice-retry');
     const previousFocus = document.activeElement;
 
     let audio = null, provider = null, tools = null, session = null, state = 'connecting', micOn = false, micAvailable = false;
     let awaiting = false, turnDone = true, frame = 0, bubble = { user: null, assistant: null }, closed = false;
 
-    const setState = next => { state = next; orb.dataset.state = next; status.textContent = STATUS[next] || ''; };
+    const setState = next => { state = next; eye.dataset.state = next; status.textContent = STATUS[next] || ''; };
     const say = (text, kind = '') => { hint.textContent = text; hint.dataset.kind = kind; };
     function line(role, text) {
       if (!text) return;
@@ -50,7 +52,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     }
     const idle = () => micOn ? 'listening' : micAvailable ? 'muted' : 'text';
 
-    // Bulle : taille selon le niveau du micro (écoute) ou de la voix de l’assistant (parole).
+    // Œil : pupille selon le niveau du micro (écoute) ou de la voix de l’assistant (parole).
     function animate() {
       frame = requestAnimationFrame(animate);
       if (!audio) return;
@@ -58,9 +60,9 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       const talking = audio.speaking() || !!provider?.speaking?.();
       if (talking) { if (state !== 'speaking') setState('speaking'); }
       else if (['speaking', 'listening', 'muted', 'text', 'thinking'].includes(state)) { const next = awaiting ? 'thinking' : idle(); if (state !== next) setState(next); }
-      // Voix du navigateur : pas de signal mesurable, la bulle respire.
+      // Voix du navigateur : pas de signal mesurable, la pupille respire.
       const level = state === 'speaking' ? (audio.speaking() ? out * 4 : 0.35 + 0.25 * Math.sin(performance.now() / 160)) : state === 'listening' ? mic * 6 : 0;
-      orb.style.setProperty('--level', (Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0).toFixed(3));
+      eye.level = Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0;
     }
 
     async function start() {
@@ -107,6 +109,13 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
         onError(message) { if (closed) return; setState('error'); say(message, 'error'); retry.hidden = false; },
       });
     }
+
+    // Rendu ASCII activable, mémorisé sur l’appareil.
+    let ascii = true;
+    try { ascii = localStorage.getItem(EYE_ASCII_KEY) !== '0'; } catch {}
+    const syncEye = () => { eye.ascii = ascii; eyeMode.setAttribute('aria-pressed', String(ascii)); };
+    eyeMode.addEventListener('click', () => { ascii = !ascii; syncEye(); try { localStorage.setItem(EYE_ASCII_KEY, ascii ? '1' : '0'); } catch {} });
+    syncEye();
 
     function syncMic() {
       micBtn.innerHTML = micOn ? MIC : MIC_OFF; micBtn.setAttribute('aria-pressed', String(micOn));

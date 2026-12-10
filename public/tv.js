@@ -48,7 +48,7 @@ function template() {
       <button class="tv-ic sm" type="button" data-ui="sources" aria-label="Gérer les sources TV" title="Sources">${ICONS.gear}</button>
       <button class="tv-ic sm" type="button" data-ui="hide-cats" aria-label="Replier les catégories" title="Replier">${ICONS.left}</button></header>
     <label class="tv-sr" for="tv-source">Source</label><select id="tv-source" class="tv-select" hidden></select>
-    <button type="button" class="tv-foot-cat" data-ui="foot" id="tv-foot-cat" aria-pressed="false">${ICONS.ball}<span class="tv-ell">Programme Foot</span><span class="tv-foot-live" id="tv-foot-live" hidden></span></button>
+    <button type="button" class="tv-foot-cat" data-ui="foot" id="tv-foot-cat" aria-pressed="false" title="Programme des matchs de foot">${ICONS.ball}<span class="tv-ell">Programme</span><span class="tv-foot-live" id="tv-foot-live" hidden></span></button>
     <div class="tv-scroll" id="tv-groups"></div>
   </section>
   <section class="tv-card tv-chans" aria-label="Chaînes">
@@ -194,7 +194,7 @@ export function createTvUI({ toast = () => {} } = {}) {
   function renderGroups() {
     const items = groupItems();
     $('tv-groups').innerHTML = items.map(([g, n]) => `<button type="button" class="tv-cat" data-group="${esc(g)}" aria-current="${g === state.group && !state.query && !state.foot}"><span class="tv-ell">${esc(g)}</span><span class="tv-badge">${n}</span></button>`).join('');
-    $('tv-group').innerHTML = `<option value="${FOOT}">⚽ Programme Foot</option>` + items.map(([g, n]) => `<option value="${esc(g)}"${g === state.group ? ' selected' : ''}>${esc(g)} (${n})</option>`).join('');
+    $('tv-group').innerHTML = `<option value="${FOOT}">⚽ Programme</option>` + items.map(([g, n]) => `<option value="${esc(g)}"${g === state.group ? ' selected' : ''}>${esc(g)} (${n})</option>`).join('');
     $('tv-group').value = state.group;
   }
   function setGroup(g) {
@@ -328,7 +328,7 @@ export function createTvUI({ toast = () => {} } = {}) {
     return state.footKeys = index;
   }
   const footChannel = name => { const index = footIndex(); for (const k of broadcasterKeys(name)) { const c = index.get(k)?.[0]; if (c) return c; } return null; };
-  // Le panneau « Programme Foot » remplace la liste des chaînes ; le lecteur et le guide restent en place.
+  // Le panneau « Programme » (foot) remplace la liste des chaînes ; le lecteur et le guide restent en place.
   function setFoot(on) {
     state.foot = on; store.set('foot', on); state.footScrolled = false; state.footJump = '';
     root.querySelector('.tv-chans').classList.toggle('foot', on);

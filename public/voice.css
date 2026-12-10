@@ -6,7 +6,7 @@
 body.voice-open .voice-fab,body.ast-open .voice-fab{display:none}
 body.voice-open,body.ast-open{overflow:hidden}
 
-.voice-overlay{position:fixed;inset:0;z-index:1000;display:grid;grid-template-rows:auto minmax(220px,1fr) auto minmax(0,24vh) auto;background:var(--bg,#0c0c0d);color:var(--text,#ededed);font-family:var(--font,system-ui,sans-serif);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);animation:voice-in .18s ease}
+.voice-overlay{position:fixed;inset:0;z-index:1000;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;background:#000;color:var(--text,#ededed);font-family:var(--font,system-ui,sans-serif);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);animation:voice-in .18s ease}
 @keyframes voice-in{from{opacity:0}to{opacity:1}}
 .voice-top{display:flex;align-items:center;gap:12px;padding:14px 18px}
 .voice-title{font-weight:600;color:var(--text-strong,var(--text,#f4f4f5))}
@@ -16,16 +16,24 @@ body.voice-open,body.ast-open{overflow:hidden}
 .voice-mic[aria-pressed=false]{color:var(--danger,#ff5a5f)}
 .voice-send{background:var(--accent,#3dd68c);color:var(--primary-ink,#0c0c0d);border-color:transparent}
 
-.voice-stage{display:grid;grid-template-rows:minmax(0,1fr) auto auto;justify-items:center;gap:8px;padding:0 0 6px;min-height:0}
-/* CO-97 : œil de l’assistant (WebGL, vert sur noir), le plus grand possible, rendu ASCII activable. */
-.voice-eye{display:block;position:relative;width:100%;height:100%;min-height:0;overflow:hidden;background:#000;-webkit-mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent)}
+.voice-stage{display:grid;align-content:end;justify-items:center;gap:10px;padding:0 16px 8px;min-height:0}
+/* CO-97 : vue vocale tout en noir — l’œil ASCII vert et sa pluie de chiffres couvrent toute la page ;
+   seuls restent la saisie et un bouton discret pour quitter. Titre, état et fil restent lisibles par les lecteurs d’écran. */
+.voice-overlay>*:not(.voice-stage),.voice-stage>*:not(.voice-eye){position:relative;z-index:1}
+.voice-eye{display:block;position:absolute;inset:0;z-index:0;overflow:hidden;background:#000}
 .voice-eye-canvas{display:block;width:100%;height:100%}
 .voice-eye.no-gl .voice-eye-canvas{display:none}
-.voice-eye.no-gl::before{content:"";position:absolute;inset:22% 34%;border-radius:50%;background:radial-gradient(circle,#000 0 28%,#1fe070 30% 58%,#06502a 72%,transparent 74%)}
-.voice-eye-mode{justify-self:center;padding:4px 12px;border-radius:999px;border:1px solid rgba(40,255,120,.35);background:none;color:#3dff8c;font:600 11px/1.4 var(--mono,ui-monospace,monospace);letter-spacing:.08em;cursor:pointer;opacity:.75}
-.voice-eye-mode[aria-pressed=false]{color:var(--text-dim,#9a9a9f);border-color:var(--border,#1f1f21)}
-.voice-eye-mode:hover{opacity:1}
-.voice-eye-mode:focus-visible{outline:2px solid #3dff8c;outline-offset:2px}
+.voice-eye.no-gl::before{content:"";position:absolute;left:50%;top:46%;width:min(40vw,40vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#000 0 28%,#1fe070 30% 58%,#06502a 72%,transparent 74%)}
+.voice-overlay .voice-top{justify-content:flex-end;padding:10px 12px}
+.voice-overlay .voice-title,.voice-overlay .voice-status,.voice-overlay .voice-log{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.voice-overlay .voice-close{width:36px;height:36px;border-color:transparent;background:none;color:rgba(61,255,140,.45)}
+.voice-overlay .voice-close:hover,.voice-overlay .voice-close:focus-visible{color:#3dff8c;background:rgba(61,255,140,.08)}
+.voice-overlay .voice-close svg{width:18px;height:18px}
+.voice-overlay .voice-input input{background:rgba(0,8,3,.82);border-color:rgba(61,255,140,.22);color:#d8ffe6}
+.voice-overlay .voice-input input::placeholder{color:rgba(61,255,140,.45)}
+.voice-overlay .voice-input input:focus{border-color:rgba(61,255,140,.6)}
+.voice-overlay .voice-mic{background:rgba(0,8,3,.82);border-color:rgba(61,255,140,.22);color:#3dff8c}
+.voice-overlay .voice-hint{text-shadow:0 0 6px #000,0 0 12px #000}
 .voice-hint{margin:0;max-width:34em;text-align:center;color:var(--text-dim,#9a9a9f);font-size:14px;line-height:1.5;min-height:1.5em}
 .voice-hint[data-kind=error]{color:var(--danger,#ff5a5f)}
 .voice-hint[data-kind=warn]{color:var(--warn,#f5b83d)}

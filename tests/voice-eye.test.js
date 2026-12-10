@@ -33,13 +33,15 @@ test('eye: gaze points toward the cursor and stays bounded', async () => {
   assert.ok(lx < 0);
 });
 
-test('the voice view shows the eye with an ASCII toggle instead of the orb', () => {
+test('the voice view shows the ASCII eye over a digit rain instead of the orb', () => {
   const js = read('public/voice/voice.js'), css = read('public/voice.css'), eye = read('public/voice/eye.js');
   assert.match(js, /import '\.\/eye\.js'/);
   assert.match(js, /<voice-eye class="voice-eye"/);
-  assert.match(js, /voice-eye-mode/);
+  assert.match(js, /<voice-eye class="voice-eye" ascii/);
+  assert.doesNotMatch(js, /voice-eye-mode/);
   assert.match(js, /eye\.level = /);
   assert.doesNotMatch(js + css, /voice-orb/);
   assert.match(eye, /customElements\.define\('voice-eye'/);
   assert.match(eye, /texture2D\(uAtlas/);
+  assert.match(eye, /\[\.\.\.RAMP, \.\.\.DIGITS\]/, 'l’atlas contient les chiffres de la pluie');
 });

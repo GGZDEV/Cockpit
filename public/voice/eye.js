@@ -1,11 +1,13 @@
 // CO-97 : œil de l’assistant vocal — composant web <voice-eye>.
 // Œil procédural (iris fibreux, pupille, sclère veinée, paupières) calculé dans un fragment shader WebGL,
 // rendu en ASCII coloré (atlas de glyphes, grille de cellules, rampe de luminosité) ou en image directe.
-// Palette verte sur fond noir. Réagit à l’agent : pupille selon le niveau audio (propriété `level`, 0..1),
+// Palette verte sur fond noir, pluie de chiffres autour de l’œil (mode ASCII). Réagit à l’agent : pupille selon le niveau audio (propriété `level`, 0..1),
 // clignements aléatoires, regard qui suit le curseur, attitude selon l’état (attribut data-state).
 // Attribut `ascii` (présent = rendu ASCII) ; propriété `ascii` équivalente.
 
 export const RAMP = ' .:-=+*#%@&';
+// Glyphes de la pluie de chiffres en arrière-plan.
+export const DIGITS = '0123456789';
 
 // Attitude par état de l’assistant : ouverture des paupières, pupille au repos, atténuation.
 export const LOOKS = {
@@ -54,7 +56,7 @@ precision highp float;
 precision mediump float;
 #endif
 uniform vec2 uRes;uniform vec2 uCell;uniform float uTime;uniform vec2 uGaze;uniform float uPupil;uniform float uOpen;
-uniform float uPass;uniform vec2 uGrid;uniform sampler2D uEye;uniform float uGlyphs;uniform sampler2D uAtlas;uniform float uThink;uniform float uSpeak;uniform float uLevel;uniform float uDim;
+uniform float uPass;uniform vec2 uGrid;uniform sampler2D uEye;uniform float uGlyphs;uniform float uAtlasN;uniform float uRain;uniform sampler2D uAtlas;uniform float uThink;uniform float uSpeak;uniform float uLevel;uniform float uDim;
 
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);
@@ -128,23 +130,49 @@ vec3 tint(vec2 e){
   vec3 col=mix(vec3(0.,.38,.1),vec3(.1,1.,.38),smoothstep(0.,.7,e.x));
   return mix(col,vec3(.72,1.,.8),e.y*smoothstep(.45,1.,e.x)*.6);
 }
-// uPass 0 : image directe ; 1 : l’œil, une valeur par cellule (petite texture) ; 2 : glyphes lus dans cette texture.
+// Pluie de chiffres (façon terminal) : par colonne, deux traînées qui tombent à des vitesses différentes.
+// Renvoie (intensité 0..1, chiffre 0..9) pour une cellule ; 1 = tête de la traînée.
+float stream(vec2 c,float seed){
+  float sp=mix(3.,11.,hash(vec2(c.x,1.7+seed)))*uRain;
+  float len=mix(6.,24.,hash(vec2(c.x,5.3+seed)));
+  float period=uGrid.y+len+mix(4.,40.,hash(vec2(c.x,9.1+seed)));
+  float head=mod(uTime*sp+hash(vec2(c.x,3.3+seed))*period,period);
+  float d=head-(uGrid.y-1.-c.y);
+  return (d<0.||d>len)?0.:1.-d/len;
+}
+vec2 rain(vec2 c){
+  float v=max(stream(c,0.),.75*stream(c,17.));
+  float digit=floor(hash(c+floor(uTime*mix(1.5,7.,hash(c.yx))+.5)*vec2(.37,1.13))*10.);
+  return vec2(v,digit);
+}
+// uPass 0 : image directe ; 1 : l’œil et la pluie, une valeur par cellule (petite texture) ; 2 : glyphes lus dans cette texture.
 void main(){
-  // L’œil occupe toute la place : limité par la hauteur, ou par la largeur (coins rognés) sur écran étroit.
-  float scale=.5*min(uRes.x*1.25,uRes.y*1.65)*.95;
+  // Œil centré un peu au-dessus du milieu (la saisie occupe le bas), aussi grand que l’écran le permet.
+  float scale=.5*min(uRes.x*1.15,uRes.y*1.2)*.95;
+  vec2 center=uRes*vec2(.5,.54);
   vec2 frag=gl_FragCoord.xy;
   if(uPass>1.5){
     vec2 cell=floor(frag/uCell);
-    vec2 e=texture2D(uEye,(cell+.5)/uGrid).rg*vec2(1.2,1.);
+    vec4 v=texture2D(uEye,(cell+.5)/uGrid);
+    vec2 e=v.rg*vec2(1.2,1.);
     float idx=floor(clamp(e.x,0.,.999)*uGlyphs);
+    vec3 col=tint(e)*(.55+.7*e.x);
+    float r=v.b;
+    if(r>.02&&r*.9>e.x){
+      idx=uGlyphs+floor(v.a*10.);
+      col=mix(vec3(0.,.42,.12),vec3(.7,1.,.78),pow(r,8.))*(.2+.8*r);
+    }
     vec2 local=fract(frag/uCell);
-    float glyph=texture2D(uAtlas,vec2((idx+local.x)/uGlyphs,1.-local.y)).r;
-    gl_FragColor=vec4(tint(e)*glyph*(.55+.7*e.x),1.);
+    float glyph=texture2D(uAtlas,vec2((idx+local.x)/uAtlasN,1.-local.y)).r;
+    gl_FragColor=vec4(col*glyph,1.);
   }else if(uPass>.5){
-    vec2 e=eye((frag*uCell-.5*uRes)/scale);
-    gl_FragColor=vec4(e.x/1.2,e.y,0.,1.);
+    vec2 p=(frag*uCell-center)/scale;
+    vec2 e=eye(p);
+    vec2 r=rain(floor(frag));
+    r.x*=smoothstep(1.,1.45,length(p*vec2(.85,1.5)))*(1.-.6*uDim);
+    gl_FragColor=vec4(e.x/1.2,e.y,r.x,(r.y+.5)/10.);
   }else{
-    vec2 e=eye((frag-.5*uRes)/scale);
+    vec2 e=eye((frag-center)/scale);
     gl_FragColor=vec4(tint(e)*e.x*1.1,1.);
   }
 }`;
@@ -219,13 +247,13 @@ export class VoiceEye extends Base {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, glyphAtlas());
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       this._u = {};
-      for (const name of ['uRes', 'uCell', 'uTime', 'uGaze', 'uPupil', 'uOpen', 'uPass', 'uGrid', 'uEye', 'uGlyphs', 'uAtlas', 'uThink', 'uSpeak', 'uLevel', 'uDim']) this._u[name] = gl.getUniformLocation(prog, name);
+      for (const name of ['uRes', 'uCell', 'uTime', 'uGaze', 'uPupil', 'uOpen', 'uPass', 'uGrid', 'uEye', 'uGlyphs', 'uAtlasN', 'uRain', 'uAtlas', 'uThink', 'uSpeak', 'uLevel', 'uDim']) this._u[name] = gl.getUniformLocation(prog, name);
       gl.uniform1i(this._u.uAtlas, 0); gl.uniform1i(this._u.uEye, 1);
       // Cible de la passe 1 (une texel par cellule), dimensionnée dans _draw.
       this._eyeTex = gl.createTexture(); this._fbo = gl.createFramebuffer(); this._grid = [0, 0];
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this._eyeTex);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-      gl.activeTexture(gl.TEXTURE0); gl.uniform1f(this._u.uGlyphs, RAMP.length);
+      gl.activeTexture(gl.TEXTURE0); gl.uniform1f(this._u.uGlyphs, RAMP.length); gl.uniform1f(this._u.uAtlasN, RAMP.length + DIGITS.length);
       this._gl = gl; this._size();
     } catch (error) {
       console.warn('voice-eye: WebGL indisponible', error);
@@ -282,6 +310,7 @@ export class VoiceEye extends Base {
     gl.uniform1f(u.uSpeak, this._speak);
     gl.uniform1f(u.uLevel, level);
     gl.uniform1f(u.uDim, this._dim);
+    gl.uniform1f(u.uRain, this._reduced ? 0.25 : 1);
     if (!this.ascii) {
       gl.uniform1f(u.uPass, 0); gl.viewport(0, 0, W, H); gl.drawArrays(gl.TRIANGLES, 0, 3); return;
     }
@@ -305,15 +334,15 @@ export class VoiceEye extends Base {
   }
 }
 
-// Atlas : les glyphes de la rampe côte à côte, blanc sur noir.
+// Atlas : les glyphes de la rampe puis les chiffres, côte à côte, blanc sur noir.
 function glyphAtlas() {
   const w = 24, h = 40, canvas = document.createElement('canvas');
-  canvas.width = w * RAMP.length; canvas.height = h;
+  canvas.width = w * (RAMP.length + DIGITS.length); canvas.height = h;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#fff'; ctx.font = `bold ${h * 0.82}px ui-monospace, Menlo, Consolas, monospace`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  [...RAMP].forEach((ch, i) => ctx.fillText(ch, i * w + w / 2, h / 2 + 1));
+  [...RAMP, ...DIGITS].forEach((ch, i) => ctx.fillText(ch, i * w + w / 2, h / 2 + 1));
   return canvas;
 }
 

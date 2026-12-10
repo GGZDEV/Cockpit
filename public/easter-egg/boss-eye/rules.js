@@ -23,7 +23,7 @@ export function damageFor(zone, { base = BOSS.shotDamage, critMul = BOSS.critMul
 export function phaseFor(hp, { phases = BOSS.phases, enabled = BOSS.enabledPhases } = {}) {
   const list = phases.slice(0, Math.max(1, enabled));
   for (const p of list) if (hp > p.until) return p.id;
-  return hp > 0 ? list[list.length - 1].id : list[list.length - 1].id;
+  return list[list.length - 1].id;
 }
 
 // Machine à états : idle → arming → intro → phase1 → transition2 → phase2 → phase3 → victory | defeat → outro → idle.
@@ -59,9 +59,23 @@ export function hpBar(hp, max = BOSS.hp, width = 20) {
   return `AGENT.EYE  [${'█'.repeat(full)}${'░'.repeat(width - full)}]  ${String(Math.max(0, Math.ceil(hp))).padStart(3, ' ')}/${max}`;
 }
 export const hearts = (lives, max = 3) => '♥'.repeat(Math.max(0, lives)) + '♡'.repeat(Math.max(0, max - lives));
-export function hudFields({ lives, score, combo, shots, hits, phase, phases = 3, ms }) {
+const ready = ms => ms > 0 ? (ms / 1000).toFixed(1) + 's' : 'prêt';
+export function hudFields({ lives, score, combo, shots, hits, phase, phases = 3, ms, dash = 0, missile = 0 }) {
   return [
     ['vies', hearts(lives)], ['score', String(score).padStart(6, '0')], ['combo', 'x' + combo],
     ['précision', `${shots ? Math.round(100 * hits / shots) : 0}%`], ['phase', `${phase}/${phases}`], ['temps', mmss(ms)],
+    ['dash', ready(dash)], ['missile', ready(missile)],
   ];
+}
+
+// Prochaine position de l’œil (px CSS) : autour du centre (± range × largeur), dans la zone permise, assez loin
+// de la position actuelle pour que le déplacement se voie. low < 1 : reste dans la partie haute de la zone.
+export function pickSpot({ W, bounds, range = 0.3, from = null, low = 1, rand = Math.random, minDist = 0.12 }) {
+  const cl = (v, a, b) => Math.min(b, Math.max(a, v));
+  let spot = [cl(W / 2, bounds.x0, bounds.x1), bounds.y0];
+  for (let i = 0; i < 8; i++) {
+    spot = [cl(W / 2 + (rand() * 2 - 1) * range * W, bounds.x0, bounds.x1), bounds.y0 + (bounds.y1 - bounds.y0) * cl(low, 0, 1) * rand()];
+    if (!from || Math.hypot(spot[0] - from[0], spot[1] - from[1]) >= minDist * W) break;
+  }
+  return spot;
 }

@@ -213,12 +213,12 @@ body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
 [data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-voice{order:0;margin-top:0}
 
 /* CO-100 : easter egg « Boss Eye » — calque de jeu, terminal replié en combat log, bandeau devenu HUD. */
-.boss-layer{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.boss-layer{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;touch-action:none;cursor:none;user-select:none;-webkit-user-select:none}
 .voice-overlay.boss-on .vx-close,.voice-overlay.boss-on .vx-term-open{display:none}
 .voice-overlay.boss-on .vx-term,.voice-overlay.boss-on .vx-term[hidden]{display:flex;top:auto;left:auto;right:calc(16px + env(safe-area-inset-right));bottom:52px;transform:none;width:340px;height:auto;background:rgba(1,7,3,.6);pointer-events:none;transition:none}
 .voice-overlay.boss-on .vx-term>.vx-log:not(.boss-log),.voice-overlay.boss-on .vx-input,.voice-overlay.boss-on .vx-confirm{display:none}
 .voice-overlay .boss-log{flex:none;display:flex;flex-direction:column;justify-content:flex-end;height:calc(6 * 12px * 1.55 + 10px);padding:5px 10px;overflow:hidden}
-.boss-log .vx-line{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.boss-log .vx-line{flex:none;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .boss-log .vx-ok{color:var(--g)}
 .voice-overlay.boss-on .vx-viz{left:calc(12px + env(safe-area-inset-left))!important;top:calc(8px + env(safe-area-inset-top))!important;transform:scale(.6);transform-origin:top left;opacity:.7}
 .voice-overlay.boss-on .vx-strip>.vx-f{display:none}
@@ -234,7 +234,14 @@ body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
 .voice-overlay.boss-on.vx-narrow .vx-term-bar,.voice-overlay.boss-on.vx-narrow .vx-tmux{display:none}
 .voice-overlay.boss-on.vx-narrow .boss-log{height:calc(3 * 11px * 1.55 + 8px);padding:4px 8px}
 .voice-overlay.boss-on.vx-narrow .boss-log .vx-line{font-size:11px}
-.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(3),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(4){display:none}
+.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(3),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(4),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(6),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(7){display:none}
 .voice-overlay.boss-on.vx-narrow .vx-viz{display:none}
 .voice-overlay.boss-on.vx-narrow .boss-hud{gap:10px;font-size:11px}
 .vx-aside{color:var(--g-hi)}
+/* Boutons tactiles (dash, missile) et aberration chromatique des changements de phase. */
+.boss-pads{position:absolute;z-index:3;left:calc(10px + env(safe-area-inset-left));bottom:calc(52px + env(safe-area-inset-bottom));display:flex;gap:10px}
+.boss-pads[hidden]{display:none}
+.boss-pads button{width:54px;height:54px;border:1px solid var(--g-mid);border-radius:50%;background:rgba(0,0,0,.6);color:var(--g-hi)!important;font-size:22px;touch-action:none}
+.boss-pads button:active{background:rgba(61,255,143,.2)}
+.voice-overlay.boss-aberr .voice-eye{filter:drop-shadow(2px 0 rgba(255,59,59,.85)) drop-shadow(-2px 0 rgba(61,255,143,.7))}
+@media (prefers-reduced-motion:reduce){.voice-overlay.boss-aberr .voice-eye{filter:none}}

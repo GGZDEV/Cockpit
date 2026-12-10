@@ -10,7 +10,7 @@ Le bouton micro du champ de saisie ouvre le **mode vocal** dans la même convers
 au retour, sa transcription s’ajoute au fil (marquée 🎙).
 
 ## Mode vocal
-Vue plein écran avec une bulle animée (écoute, réflexion, parole). L’assistant répond à voix haute ; parler pendant
+Vue plein écran façon terminal avec un œil ASCII animé (écoute, réflexion, parole). L’assistant répond à voix haute ; parler pendant
 qu’il répond le coupe (détection de voix côté fournisseur, lecture vidée aussitôt).
 
 ## Recherche web
@@ -55,7 +55,13 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   transcriptions, interruption). `audio.js` + `mic-worklet.js` : micro PCM 16 kHz, lecture PCM 24 kHz.
 - `public/voice/tools.js` : outils exécutés dans la page avec la connexion Home Assistant (appareils, météo,
   transports, listes de courses) et le lecteur radio ; les outils Projets passent par `POST /api/voice/tool`.
-- `public/voice/voice.js`, `public/voice.css` : vue plein écran.
+- `public/voice/voice.js`, `public/voice.css` : vue plein écran façon terminal (CO-97) — pluie de chiffres et œil ASCII,
+  visualiseur 32 barres, terminal flottant repliable (Alt+T), bandeau de télémétrie.
+- `public/voice/eye.js` : composant `<voice-eye>` (un canvas WebGL, atlas de glyphes) ; API `setState(état)`,
+  `setAmplitude(0..1)`, `wake()`, `glance(x, y)`, `setFrame(zone)`, `metrics()`.
+- `public/voice/gaze.js` : moteur de regard pur et testable (saccades, fixations, micro-tremblements, clignements,
+  états écoute / réfléchit / parle / veille / erreur). `public/voice/hud.js`, `public/voice/terminal.js` : mise en forme
+  et rendu du terminal (prompt, tag `#voix`, outils en arbre avec latence, réponses `>>`).
 
 ## Actions sensibles
 Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer un article : le premier appel répond

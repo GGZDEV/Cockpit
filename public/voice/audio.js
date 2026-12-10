@@ -26,7 +26,8 @@ export function createAudio() {
   const ctx = new Ctx();
   const out = ctx.createGain(), analyser = ctx.createAnalyser();
   analyser.fftSize = 512; out.connect(analyser); analyser.connect(ctx.destination);
-  const samples = new Float32Array(analyser.fftSize);
+  const samples = new Float32Array(analyser.fftSize), spectrum = new Uint8Array(analyser.frequencyBinCount);
+  let micAnalyser = null;
   let next = 0, playing = new Set(), mic = null, micLevel = 0, onDrain = null;
 
   return {
@@ -41,6 +42,8 @@ export function createAudio() {
       // Le nœud doit être relié à la sortie pour être cadencé ; gain nul pour ne rien entendre.
       const mute = ctx.createGain(); mute.gain.value = 0;
       source.connect(node); node.connect(mute); mute.connect(ctx.destination);
+      // Analyseur du micro (sans sortie) pour le visualiseur de la vue vocale.
+      micAnalyser = ctx.createAnalyser(); micAnalyser.fftSize = 512; micAnalyser.smoothingTimeConstant = 0.6; source.connect(micAnalyser);
       mic = { stream, node, source, mute, enabled: true };
       node.port.onmessage = ({ data }) => { micLevel = mic?.enabled ? data.level : 0; if (mic?.enabled) onChunk(data.pcm); };
     },
@@ -71,9 +74,23 @@ export function createAudio() {
       let sum = 0; for (const v of samples) sum += v * v;
       return { mic: micLevel, out: Math.sqrt(sum / samples.length) };
     },
+    // Spectre en n bandes (0..1, échelle logarithmique ~80 Hz–8 kHz) de la voix de l’agent ou du micro.
+    bands(n, which = 'out') {
+      const a = which === 'mic' ? (mic?.enabled ? micAnalyser : null) : analyser;
+      const out = new Float32Array(n); if (!a) return out;
+      a.getByteFrequencyData(spectrum);
+      const hz = ctx.sampleRate / a.fftSize, lo = 80, hi = 8000;
+      for (let i = 0; i < n; i++) {
+        const f0 = lo * (hi / lo) ** (i / n), f1 = lo * (hi / lo) ** ((i + 1) / n);
+        const b0 = Math.max(1, Math.floor(f0 / hz)), b1 = Math.min(spectrum.length, Math.max(b0 + 1, Math.ceil(f1 / hz)));
+        let m = 0; for (let b = b0; b < b1; b++) m = Math.max(m, spectrum[b]);
+        out[i] = m / 255;
+      }
+      return out;
+    },
     close() {
       this.flush();
-      if (mic) { mic.node.port.onmessage = null; mic.source.disconnect(); mic.node.disconnect(); for (const t of mic.stream.getTracks()) t.stop(); mic = null; }
+      if (mic) { mic.node.port.onmessage = null; mic.source.disconnect(); micAnalyser = null; mic.node.disconnect(); for (const t of mic.stream.getTracks()) t.stop(); mic = null; }
       ctx.close().catch(() => {});
     },
   };

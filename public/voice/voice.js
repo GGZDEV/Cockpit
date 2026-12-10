@@ -1,17 +1,21 @@
 // CO-56 : assistant général de Cockpit, à l’écrit et à la voix.
-// Bouton micro flottant → vue plein écran : œil animé (CO-97) (écoute / réflexion / parole), fil de la conversation,
-// saisie écrite. L’assistant parle en français, se laisse couper la parole et agit sur Cockpit par outils.
+// CO-97 : vue vocale façon terminal — fond noir, pluie de chiffres, œil ASCII (./eye.js, regard ./gaze.js) piloté par
+// eye.setState() / eye.setAmplitude(), visualiseur 32 barres, terminal flottant repliable, bandeau de télémétrie.
+// L’assistant parle en français, se laisse couper la parole et agit sur Cockpit par outils.
 import { createAudio, micError } from './audio.js';
 import { connectProvider } from './providers.js';
 import { createToolRunner } from './tools.js';
 import { radioControl } from '../radio.js';
+import { createTerminal } from './terminal.js';
+import { LABELS, EYE_STATE, PROMPT, TERM_TITLE, TMUX, STRIP, stripValues, hhmm } from './hud.js';
 import './eye.js';
 
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const MIC_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9V6a3 3 0 0 1 6 0v5m-.7 2.8A3 3 0 0 1 9 12M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.4 2.3M12 18v3M4 4l16 16"/></svg>';
-const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const STATUS = { connecting: 'Connexion…', listening: 'Je vous écoute', thinking: 'Je réfléchis…', speaking: 'Je réponds · parlez pour m’interrompre', muted: 'Micro coupé · écrivez ou réactivez le micro', text: 'Mode écrit', ended: 'Session terminée', error: 'Indisponible' };
+const BARS = 32;
+const TERM_KEY = 'cockpit.voice.term';
 
 // Mode vocal plein écran, ouvert depuis la conversation : il reprend son contexte (history) et rend sa transcription (onClose).
 export function openVoice({ sources, toast = () => {}, history = [], onClose = () => {} }) {
@@ -23,124 +27,205 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
   function createView() {
     const root = document.createElement('div');
     root.className = 'voice-overlay'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Assistant Cockpit');
-    root.innerHTML = `<header class="voice-top"><span class="voice-title">Assistant</span><span class="voice-status" aria-live="polite"></span><button type="button" class="voice-icon-btn voice-close" aria-label="Fermer l’assistant">${CLOSE}</button></header>
-<div class="voice-stage"><voice-eye class="voice-eye" ascii data-state="connecting"></voice-eye><p class="voice-hint" role="status"></p><button type="button" class="button voice-retry" hidden>Reprendre</button></div>
-<div class="voice-confirm" hidden role="alertdialog" aria-label="Confirmation demandée"><p></p><div><button type="button" class="button primary" data-voice="confirm">Confirmer</button><button type="button" class="button" data-voice="cancel">Annuler</button></div></div>
-<ol class="voice-log" aria-label="Conversation"></ol>
-<form class="voice-input"><button type="button" class="voice-icon-btn voice-mic" aria-pressed="true" aria-label="Couper le micro">${MIC}</button><input name="text" autocomplete="off" maxlength="2000" placeholder="Écrire à l’assistant…" aria-label="Message à l’assistant"><button class="voice-icon-btn voice-send" aria-label="Envoyer">${SEND}</button></form>`;
+    root.innerHTML = `<voice-eye class="voice-eye" data-state="connecting"></voice-eye>
+<span class="vx-sr" aria-live="polite"></span>
+<button type="button" class="vx-close" aria-label="Fermer l’assistant">${CLOSE}</button>
+<div class="vx-viz" aria-hidden="true"><div class="vx-bars">${'<i></i>'.repeat(BARS)}</div><div class="vx-state"><span class="vx-dot"></span><span class="vx-label">${LABELS.connecting}</span></div></div>
+<section class="vx-term" aria-label="Terminal de l’assistant">
+  <header class="vx-term-bar"><span class="vx-term-title">${TERM_TITLE}</span><button type="button" class="vx-term-x" aria-label="Replier le terminal (Alt+T)" title="Replier (Alt+T)">${CLOSE}</button></header>
+  <ol class="vx-log" aria-label="Conversation"></ol>
+  <div class="voice-confirm vx-confirm" hidden role="alertdialog" aria-label="Confirmation demandée"><p></p><div><button type="button" data-voice="confirm">[ confirmer ]</button><button type="button" data-voice="cancel">[ annuler ]</button></div></div>
+  <form class="vx-input"><label class="vx-p" for="vx-text">${PROMPT}</label><input id="vx-text" name="text" autocomplete="off" spellcheck="false" maxlength="2000" aria-label="Message à l’assistant"><button type="button" class="vx-mic" aria-pressed="true" aria-label="Couper le micro" hidden>${MIC}</button></form>
+  <footer class="vx-tmux"><span>${TMUX}</span><time></time></footer>
+</section>
+<button type="button" class="vx-term-open" hidden aria-label="Afficher le terminal (Alt+T)" title="Terminal (Alt+T)">&gt;_ terminal</button>
+<footer class="vx-strip" aria-hidden="true">${STRIP.map(([key, label, width]) => `<span class="vx-f"><span class="vx-k">${label}</span><span class="vx-v" data-k="${key}" style="width:${width}ch"></span></span>`).join('')}</footer>`;
     document.body.append(root); document.body.classList.add('voice-open');
     const $ = s => root.querySelector(s);
-    const eye = $('.voice-eye'), status = $('.voice-status'), hint = $('.voice-hint'), log = $('.voice-log'), confirmBox = $('.voice-confirm'), micBtn = $('.voice-mic'), input = $('input[name=text]'), retry = $('.voice-retry');
-    const previousFocus = document.activeElement;
+    const eye = $('.voice-eye'), sr = $('.vx-sr'), viz = $('.vx-viz'), bars = [...root.querySelectorAll('.vx-bars i')], label = $('.vx-label');
+    const termEl = $('.vx-term'), termOpen = $('.vx-term-open'), confirmBox = $('.vx-confirm'), micBtn = $('.vx-mic'), input = $('#vx-text'), tmuxClock = $('.vx-tmux time');
+    const stripEls = Object.fromEntries([...root.querySelectorAll('.vx-v')].map(el => [el.dataset.k, el]));
+    const term = createTerminal($('.vx-log'));
+    const previousFocus = document.activeElement, opened = performance.now();
 
     let audio = null, provider = null, tools = null, session = null, state = 'connecting', micOn = false, micAvailable = false;
-    let awaiting = false, turnDone = true, frame = 0, bubble = { user: null, assistant: null }, closed = false;
+    let awaiting = false, glanced = false, frame = 0, closed = false, lastViz = 0, lastStrip = 0, lastLoud = -1e9;
+    const levels = new Float32Array(BARS);
 
-    const setState = next => { state = next; eye.dataset.state = next; status.textContent = STATUS[next] || ''; };
-    const say = (text, kind = '') => { hint.textContent = text; hint.dataset.kind = kind; };
-    function line(role, text) {
-      if (!text) return;
-      let el = bubble[role];
-      if (!el) { el = document.createElement('li'); el.className = 'voice-msg voice-' + role; log.append(el); bubble[role] = el; if (role === 'user') bubble.assistant = null; else bubble.user = null; }
-      el.textContent += text; log.scrollTop = log.scrollHeight;
-    }
-    function note(text) { const el = document.createElement('li'); el.className = 'voice-msg voice-note'; el.textContent = text; log.append(el); log.scrollTop = log.scrollHeight; bubble = { user: null, assistant: null }; }
+    const setState = next => {
+      state = next; sr.textContent = STATUS[next] || '';
+      eye.setState?.(EYE_STATE[next] || next); root.dataset.state = next;
+    };
+    const say = (text, kind = '') => term.note(text, kind);
+    const offerRetry = () => term.retry(() => { provider?.close(); provider = null; start(); });
     function showPending() {
       const p = tools?.pending();
-      confirmBox.hidden = !p; if (p) confirmBox.querySelector('p').textContent = 'Confirmer : ' + p.label + ' ?';
+      confirmBox.hidden = !p; if (p) confirmBox.querySelector('p').textContent = '?? Confirmer : ' + p.label + ' ?';
     }
     const idle = () => micOn ? 'listening' : micAvailable ? 'muted' : 'text';
+    // Arrivée d’une réponse : coup d’œil vers le terminal.
+    function answering() {
+      if (glanced) return; glanced = true;
+      if (termEl.hidden) return;
+      const wide = !root.classList.contains('vx-narrow');
+      eye.glance?.(wide ? 0.95 : 0, wide ? -0.05 : -0.9);
+    }
 
-    // Œil : pupille selon le niveau du micro (écoute) ou de la voix de l’assistant (parole).
-    function animate() {
+    // Terminal repliable ; replié, l’œil se recentre.
+    let showTerm = true;
+    try { showTerm = localStorage.getItem(TERM_KEY) !== '0'; } catch {}
+    function setTerm(open, focus = false) {
+      showTerm = open; termEl.hidden = !open; termOpen.hidden = open;
+      try { localStorage.setItem(TERM_KEY, open ? '1' : '0'); } catch {}
+      layout();
+      if (focus) (open ? input : termOpen).focus();
+    }
+    // L’œil occupe la zone libre (à gauche du terminal, ou au-dessus sur écran étroit), le visualiseur juste dessous.
+    function layout() {
+      const vw = root.clientWidth, vh = root.clientHeight, narrow = vw < 820;
+      root.classList.toggle('vx-narrow', narrow);
+      const strip = $('.vx-strip').offsetHeight;
+      const area = { left: 0, top: 48, right: vw, bottom: vh - strip - 8 };
+      if (!termEl.hidden) { const r = termEl.getBoundingClientRect(); if (narrow) area.bottom = r.top - 4; else area.right = r.left - 24; }
+      const vizH = viz.offsetHeight + 12;
+      const fit = eye.setFrame?.({ x: area.left, y: area.top, w: area.right - area.left, h: Math.max(80, area.bottom - area.top - vizH) });
+      if (!fit) return;
+      viz.style.left = fit.cx + 'px';
+      viz.style.top = Math.min(area.bottom - vizH + 6, fit.cy + 0.62 * fit.scale) + 'px';
+    }
+
+    // Boucle : état de la session, amplitude, visualiseur (30 im/s) et bandeau (10 im/s).
+    function animate(now) {
       frame = requestAnimationFrame(animate);
       if (!audio) return;
       const { mic, out } = audio.levels();
       const talking = audio.speaking() || !!provider?.speaking?.();
       if (talking) { if (state !== 'speaking') setState('speaking'); }
       else if (['speaking', 'listening', 'muted', 'text', 'thinking'].includes(state)) { const next = awaiting ? 'thinking' : idle(); if (state !== next) setState(next); }
-      // Voix du navigateur : pas de signal mesurable, la pupille respire.
-      const level = state === 'speaking' ? (audio.speaking() ? out * 4 : 0.35 + 0.25 * Math.sin(performance.now() / 160)) : state === 'listening' ? mic * 6 : 0;
-      eye.level = Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0;
+      // Voix du navigateur : pas de signal mesurable, l’amplitude est simulée.
+      const synthetic = state === 'speaking' && !audio.speaking();
+      let level = state === 'speaking' ? (synthetic ? 0.35 + 0.25 * Math.sin(now / 160) : out * 4) : state === 'listening' ? mic * 6 : 0;
+      level = Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0;
+      eye.setAmplitude?.(level);
+      // Voix qui reprend après un silence : réveil de l’œil (pas de mot d’activation côté agent).
+      if (state === 'listening' && level > 0.35 && now - lastLoud > 1500) eye.wake?.();
+      if (level > 0.12) lastLoud = now;
+
+      if (now - lastViz >= 33) {
+        lastViz = now;
+        const bands = state === 'speaking' && !synthetic ? audio.bands(BARS, 'out') : state === 'listening' ? audio.bands(BARS, 'mic') : null;
+        for (let i = 0; i < BARS; i++) {
+          const target = bands ? Math.min(1, bands[i] * 1.25) : synthetic ? level * (0.45 + 0.55 * Math.abs(Math.sin(now / 210 + i * 0.7))) : 0;
+          levels[i] += (target - levels[i]) * (target > levels[i] ? 0.6 : 0.18);
+          bars[i].style.transform = `scaleY(${(0.08 + 0.92 * levels[i]).toFixed(3)})`;
+        }
+        const m = eye.metrics?.();
+        label.textContent = m?.mode === 'idle' ? LABELS.idle : LABELS[state] || '';
+        viz.style.setProperty('--glow', (m?.glow ?? 0.45).toFixed(2));
+      }
+      if (now - lastStrip >= 100) {
+        lastStrip = now;
+        const m = eye.metrics?.();
+        if (m) { const v = stripValues(m, { sessionMs: now - opened, mode: state === 'connecting' ? 'conn.' : micOn ? 'voix' : 'écrit' }); for (const k in v) stripEls[k].textContent = v[k]; }
+        tmuxClock.textContent = hhmm(new Date());
+      }
     }
 
     async function start() {
-      setState('connecting'); say(''); retry.hidden = true; awaiting = false;
+      setState('connecting'); awaiting = false;
       // resume() peut rester en attente tant que le navigateur n’a pas vu de geste : on ne l’attend pas.
       try { audio ||= createAudio(); audio.resume().catch(() => {}); } catch { audio = null; }
       if (!audio) { setState('error'); say('Ce navigateur ne permet pas la lecture audio de l’assistant.', 'error'); return; }
       let response;
       try { response = await fetch('/api/voice/session', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
-      catch { setState('error'); say('Cockpit ne répond pas. Vérifiez la connexion.', 'error'); retry.hidden = false; return; }
+      catch { setState('error'); say('Cockpit ne répond pas. Vérifiez la connexion.', 'error'); offerRetry(); return; }
       const data = await response.json().catch(() => ({}));
       if (closed) return;
       if (!response.ok) {
         setState('error'); say(data.error || (data.code === 'missing_key' ? 'Clé Gemini manquante.' : 'Assistant indisponible.'), 'error');
-        retry.hidden = data.code === 'missing_key'; return;
+        if (data.code !== 'missing_key') offerRetry(); return;
       }
       session = { ...data, history: history.filter(m => (m.role === 'user' || m.role === 'assistant') && m.content).slice(-20).map(m => ({ role: m.role, content: String(m.content).slice(0, 2000) })) };
       tools = createToolRunner({ sources, radio: radioControl, tools: session.tools || [] });
       provider = connectProvider(session, {
         async onReady() {
           if (!audio.hasMic()) {
-            try { await audio.startMic(session.inputRate || 16000, pcm => { if (micOn) provider?.sendAudio(pcm); }); micAvailable = micOn = true; say(''); }
+            try { await audio.startMic(session.inputRate || 16000, pcm => { if (micOn) provider?.sendAudio(pcm); }); micAvailable = micOn = true; }
             catch (error) { micAvailable = micOn = false; say(micError(error), 'warn'); }
           } else { micOn = micAvailable; audio.setMic(micOn); }
           micBtn.hidden = !micAvailable; syncMic(); setState(idle());
           if (!micAvailable) input.focus();
         },
-        onAudio(buffer) { tools.assistantSpoke(); awaiting = false; turnDone = false; audio.play(buffer, session.outputRate || 24000); },
-        onAudioFile(buffer) { tools.assistantSpoke(); awaiting = false; audio.playEncoded(buffer).catch(error => note('⚠ ' + error.message)); },
-        onNote(message) { awaiting = false; note('⚠ ' + message); },
-        onInterrupted() { audio.flush(); bubble.assistant = null; },
-        onTurnComplete() { turnDone = true; awaiting = false; bubble = { user: null, assistant: null }; tools.turnEnded(); showPending(); },
-        onTranscript({ role, text }) { line(role, text); if (role === 'assistant') tools.assistantSpoke(); if (role === 'user') { awaiting = true; tools.heard(text); } },
+        onAudio(buffer) { tools.assistantSpoke(); awaiting = false; answering(); audio.play(buffer, session.outputRate || 24000); },
+        onAudioFile(buffer) { tools.assistantSpoke(); awaiting = false; answering(); audio.playEncoded(buffer).catch(error => term.note(error.message, 'warn')); },
+        onNote(message) { awaiting = false; term.note(message, 'warn'); },
+        onInterrupted() { audio.flush(); term.interrupted(); },
+        onTurnComplete() { awaiting = false; glanced = false; term.endTurn(); tools.turnEnded(); showPending(); },
+        onTranscript({ role, text }) {
+          if (role === 'assistant') { term.assistant(text); answering(); tools.assistantSpoke(); }
+          if (role === 'user') { term.user(text, { voice: true }); glanced = false; awaiting = true; tools.heard(text); }
+        },
         async onToolCalls(calls) {
           awaiting = true;
           const results = [];
-          for (const call of calls) results.push({ id: call.id, name: call.name, response: await tools.run(call.name, call.args) });
+          for (const call of calls) {
+            const done = term.tool(call.name, call.args), t0 = performance.now();
+            const response = await tools.run(call.name, call.args);
+            done(!response?.erreur, performance.now() - t0);
+            results.push({ id: call.id, name: call.name, response });
+          }
           if (closed) return;
-          for (const r of results) if (r.response?.erreur) note('⚠ ' + r.response.erreur);
+          for (const r of results) if (r.response?.erreur) term.note(r.response.erreur, 'warn');
           showPending(); provider.sendToolResults(results);
         },
         onToolCancel() {},
-        onClose(message) { if (closed) return; audio.flush(); setState('ended'); say(message || 'Session terminée.'); retry.hidden = false; provider = null; },
-        onError(message) { if (closed) return; setState('error'); say(message, 'error'); retry.hidden = false; },
+        onClose(message) { if (closed) return; audio.flush(); setState('ended'); say(message || 'Session terminée.'); offerRetry(); provider = null; },
+        onError(message) { if (closed) return; setState('error'); say(message, 'error'); offerRetry(); },
       });
     }
 
     function syncMic() {
+      micBtn.hidden = !micAvailable;
       micBtn.innerHTML = micOn ? MIC : MIC_OFF; micBtn.setAttribute('aria-pressed', String(micOn));
       micBtn.setAttribute('aria-label', micOn ? 'Couper le micro' : 'Réactiver le micro');
     }
     micBtn.addEventListener('click', () => { if (!micAvailable) return; micOn = !micOn; audio?.setMic(micOn); syncMic(); });
-    root.querySelector('form').addEventListener('submit', event => {
+    $('.vx-input').addEventListener('submit', event => {
       event.preventDefault();
       const text = input.value.trim(); if (!text || !provider) return;
-      input.value = ''; bubble.user = null; line('user', text); bubble.user = null;
+      input.value = ''; term.user(text); glanced = false;
       audio?.flush(); tools?.heard(text); awaiting = true; provider.sendText(text);
     });
     confirmBox.addEventListener('click', async event => {
       const act = event.target.closest('[data-voice]')?.dataset.voice; if (!act || !tools) return;
-      if (act === 'cancel') { const p = tools.cancel(); showPending(); if (p) { note('Annulé : ' + p.label); provider?.sendText('[J’ai annulé à l’écran : ' + p.label + '.]'); } return; }
-      try { const done = await tools.confirmByTouch(); showPending(); if (done) { note('Confirmé : ' + done.label); provider?.sendText('[J’ai confirmé à l’écran. Action exécutée : ' + done.label + '. Résultat : ' + JSON.stringify(done.result).slice(0, 800) + '. Dis-le-moi brièvement.]'); } }
-      catch (error) { showPending(); note('⚠ ' + error.message); provider?.sendText('[L’action confirmée à l’écran a échoué : ' + error.message + ']'); }
+      if (act === 'cancel') { const p = tools.cancel(); showPending(); if (p) { term.note('Annulé : ' + p.label); provider?.sendText('[J’ai annulé à l’écran : ' + p.label + '.]'); } return; }
+      try { const done = await tools.confirmByTouch(); showPending(); if (done) { term.note('Confirmé : ' + done.label); provider?.sendText('[J’ai confirmé à l’écran. Action exécutée : ' + done.label + '. Résultat : ' + JSON.stringify(done.result).slice(0, 800) + '. Dis-le-moi brièvement.]'); } }
+      catch (error) { showPending(); term.note(error.message, 'warn'); provider?.sendText('[L’action confirmée à l’écran a échoué : ' + error.message + ']'); }
     });
-    retry.addEventListener('click', () => { provider?.close(); provider = null; start(); });
+    $('.vx-term-x').addEventListener('click', () => setTerm(false, true));
+    termOpen.addEventListener('click', () => setTerm(true, true));
     function close() {
       if (closed) return; closed = true;
       cancelAnimationFrame(frame); provider?.close(); audio?.close();
-      document.removeEventListener('keydown', onKey);
-      const transcript = [...log.querySelectorAll('.voice-user, .voice-assistant')].map(el => ({ role: el.classList.contains('voice-user') ? 'user' : 'assistant', content: el.textContent.trim() })).filter(m => m.content);
+      document.removeEventListener('keydown', onKey); resize.disconnect();
+      const transcript = term.transcript();
       root.remove(); document.body.classList.remove('voice-open');
       try { onClose(transcript); } catch {}
       previousFocus?.focus?.();
     }
-    const onKey = event => { if (event.key === 'Escape') close(); };
+    const onKey = event => {
+      if (event.key === 'Escape') close();
+      else if (event.altKey && event.code === 'KeyT') { event.preventDefault(); setTerm(termEl.hidden, true); }
+    };
     document.addEventListener('keydown', onKey);
-    $('.voice-close').addEventListener('click', close);
-    $('.voice-close').focus();
-    animate();
+    $('.vx-close').addEventListener('click', close);
+    const resize = new ResizeObserver(() => layout());
+    resize.observe(root);
+    term.login();
+    setTerm(showTerm);
+    setState('connecting');
+    (root.classList.contains('vx-narrow') || termEl.hidden ? $('.vx-close') : input).focus();
+    frame = requestAnimationFrame(animate);
     return { start, close };
   }
 }

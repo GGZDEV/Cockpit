@@ -1,6 +1,6 @@
 # Schéma vulgarisé de Cockpit
 
-`public/schema/cockpit-vulgarise.excalidraw` (servi par Cockpit) : vue d’ensemble grand public de Cockpit (fonctions et technologies), à ouvrir dans l’Excalidraw hébergé par Cockpit (dock ✏️ ou `/excalidraw.html`) : menu ☰ → **Ouvrir** (Ctrl+O), choisir le fichier. Pour le récupérer : bouton **Schéma Cockpit ⤓** en haut de la page Excalidraw de Cockpit (`/schema/cockpit-vulgarise.excalidraw`). Le dessin reste ensuite dans le navigateur ; l’exporter à nouveau en `.excalidraw` pour mettre à jour ce fichier.
+`public/schema/cockpit-vulgarise.excalidraw` (servi par Cockpit) : vue d’ensemble grand public de Cockpit (fonctions et technologies), à ouvrir dans l’Excalidraw hébergé par Cockpit (dock ✏️ ou `/excalidraw.html`) : menu ☰ → **Ouvrir** (Ctrl+O), choisir le fichier. Pour le récupérer : lien **Schéma Cockpit ⤓** sous le module Excalidraw du tableau de bord ou en haut de la page Excalidraw (`/schema/cockpit-vulgarise.excalidraw`). Le dessin reste ensuite dans le navigateur ; l’exporter à nouveau en `.excalidraw` pour mettre à jour ce fichier.
 
 Contenu du schéma :
 

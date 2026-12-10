@@ -301,6 +301,28 @@ test('a deployed task where the conversation went on is not « Déployé »: wha
   assert.equal(v.status, 'review', 'r2 came after the deployed version');
 });
 
+test('a send that failed (rolled back) becomes « Déployé » once a later successful deployment contains it', async t => {
+  const s = await setup(t);
+  const p = (await s.create('Zeta')).body;
+  const task = (await s.ui('tasks', 'POST', { projectId: p.id, title: 'Essai' })).body;
+  const slug = (await s.get(p.id)).deployState.slug;
+  s.projects().close();
+  const file = path.join(s.dir, 'data', 'projects.json'), data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const run = { id: 'r1', kind: 'reprise', status: 'succeeded', outcome: 'result', result: 'ok', createdAt: '2026-11-06T19:00:00Z', events: [] };
+  Object.assign(data.tasks.find(x => x.id === task.id), { status: 'review', runs: [run], published: { at: '2026-11-06T20:00:00Z', branch: 'main', commit: 'f00ba12' },
+    deploys: [{ id: 'd1', at: '2026-11-06T20:00:00Z', commit: 'f00ba12', head: 'h', runId: 'r1', status: 'sent' }] });
+  fs.writeFileSync(file, JSON.stringify(data)); s.restart();
+  s.service.autoDeploy(slug, { status: 'rolled_back', status_label: 'revenu en arrière', step: 'rollback', message: 'deploy : commande en échec (code 1)' });
+  await s.ui('projects/' + p.id + '/deploy');
+  let v = (await s.state()).tasks.find(x => x.id === task.id);
+  assert.equal(v.deploys[0].status, 'failed'); assert.equal(v.status, 'review');
+  s.service.autoDeploy(slug);
+  await s.ui('projects/' + p.id + '/deploy');
+  v = (await s.state()).tasks.find(x => x.id === task.id);
+  assert.equal(v.deploys[0].status, 'deployed'); assert.ok(!v.deploys[0].message); assert.ok(!v.deployError);
+  assert.equal(v.status, 'deployed');
+});
+
 test('migration to version 2: tasks « Déployé » under the old order (already closed) become « Terminé », once', async t => {
   const s = await setup(t);
   const p = (await s.create('Zeta')).body;

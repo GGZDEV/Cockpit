@@ -52,6 +52,8 @@ export function createTerminal(log) {
       add('vx-tool', span('vx-tree', '  └─ '), status);
       return (ok, ms) => { status.textContent = toolStatus(ok, ms); status.classList.add(ok ? 'is-ok' : 'is-fail'); };
     },
+    // Réplique hors conversation (pas gardée dans la transcription), ex. l’œil qui s’agace (CO-100).
+    aside(text) { if (text) { endAssistant(); add('vx-ans vx-aside', span('vx-pre', '>> '), text); } },
     note(text, kind = '') { if (text) { endAssistant(); add('vx-sys' + (kind ? ' vx-' + kind : ''), (kind === 'error' ? '[ERR] ' : kind === 'warn' ? '[!] ' : '# ') + text); } },
     retry(onRetry) {
       const button = Object.assign(document.createElement('button'), { type: 'button', className: 'vx-btn', textContent: '[ reprendre ]' });

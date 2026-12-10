@@ -9,6 +9,7 @@ import { radioControl } from '../radio.js';
 import { createTerminal } from './terminal.js';
 import { LABELS, EYE_STATE, PROMPT, TERM_TITLE, TMUX, STRIP, stripValues, corrupt, hhmm } from './hud.js';
 import './eye.js';
+import { createTrigger, unlocked } from '../easter-egg/boss-eye/trigger.js';
 
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const MIC_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9V6a3 3 0 0 1 6 0v5m-.7 2.8A3 3 0 0 1 9 12M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.4 2.3M12 18v3M4 4l16 16"/></svg>';
@@ -50,7 +51,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
 
     let audio = null, provider = null, tools = null, session = null, state = 'connecting', micOn = false, micAvailable = false;
     let awaiting = false, glanced = false, frame = 0, closed = false, lastViz = 0, lastStrip = 0, lastLoud = -1e9;
-    let toolMs = null, fps = 30, fpsAt = 0, fpsFrames = 0, glitchUntil = 0;
+    let toolMs = null, toolBusy = false, boss = null, micBefore = false, fps = 30, fpsAt = 0, fpsFrames = 0, glitchUntil = 0;
     const pid = 1000 + Math.floor(Math.random() * 64000), strip = $('.vx-strip'), fields = [...strip.querySelectorAll('.vx-f')];
     const levels = new Float32Array(BARS);
     const reducedMotion = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -123,7 +124,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
 
       if (now - lastViz >= 33) {
         lastViz = now;
-        const bands = state === 'speaking' && !synthetic ? audio.bands(BARS, 'out') : state === 'listening' ? audio.bands(BARS, 'mic') : null;
+        const bands = boss ? audio.bands(BARS, 'out') : state === 'speaking' && !synthetic ? audio.bands(BARS, 'out') : state === 'listening' ? audio.bands(BARS, 'mic') : null;
         for (let i = 0; i < BARS; i++) {
           const target = bands ? Math.min(1, bands[i] * 1.25) : synthetic ? level * (0.45 + 0.55 * Math.abs(Math.sin(now / 210 + i * 0.7))) : 0;
           levels[i] += (target - levels[i]) * (target > levels[i] ? 0.6 : 0.18);
@@ -189,7 +190,8 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
           const results = [];
           for (const call of calls) {
             const done = term.tool(call.name, call.args), t0 = performance.now();
-            const response = await tools.run(call.name, call.args);
+            toolBusy = true;
+            const response = await tools.run(call.name, call.args).finally(() => { toolBusy = false; });
             toolMs = performance.now() - t0; done(!response?.erreur, toolMs);
             results.push({ id: call.id, name: call.name, response });
           }
@@ -211,7 +213,9 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     micBtn.addEventListener('click', () => { if (!micAvailable) return; micOn = !micOn; audio?.setMic(micOn); syncMic(); });
     $('.vx-input').addEventListener('submit', event => {
       event.preventDefault();
-      const text = input.value.trim(); if (!text || !provider) return;
+      const text = input.value.trim();
+      if (text === './boss') { input.value = ''; term.user(text); if (unlocked()) launchBoss(); else term.note('zsh: permission denied: ./boss'); return; }
+      if (!text || !provider) return;
       input.value = ''; term.user(text); glanced = false;
       audio?.flush(); tools?.heard(text); awaiting = true; provider.sendText(text);
     });
@@ -225,6 +229,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     termOpen.addEventListener('click', () => setTerm(true, true));
     function close() {
       if (closed) return; closed = true;
+      boss?.stop?.();
       cancelAnimationFrame(frame); provider?.close(); audio?.close();
       document.removeEventListener('keydown', onKey); resize.disconnect();
       const transcript = term.transcript();
@@ -243,6 +248,41 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     // Trois clics rapprochés sur l’œil : il s’agace, et le terminal le fait savoir.
     const GRUMBLES = ['arrête.', 'ne me touche pas.', 'je te vois.', 'encore une fois et…'];
     let grumble = 0;
+    // CO-100 : easter egg « Boss Eye » — 10 clics sur la pupille (< 1,2 s d’écart) lancent le jeu, chargé à la demande.
+    const trigger = createTrigger();
+    eye.addEventListener('eye-pointer', event => {
+      const { pupil } = event.detail;
+      if (boss || (!pupil && !trigger.count)) return;
+      if (state === 'speaking' || toolBusy) { trigger.reset(); return; }
+      const r = trigger.click(pupil, performance.now());
+      if (!pupil) return;   // clic à côté : compteur remis à zéro, réaction habituelle
+      event.preventDefault();
+      if (r.stage === 0) eye.gaze.blink();
+      else eye.tease(r.count);
+      if (r.stage === 2) term.aside(r.count === 9 ? 'dernier avertissement.' : '...arrête.');
+      if (r.fire) launchBoss();
+    });
+    async function launchBoss() {
+      if (boss || closed) return;
+      boss = {};
+      try {
+        const { launchBossEye } = await import('../easter-egg/boss-eye/game.js');
+        if (closed) { boss = null; return; }
+        audio?.flush(); micBefore = micOn; if (micOn) { micOn = false; audio?.setMic(false); syncMic(); }
+        boss = launchBossEye({
+          root, eye, term: termEl, strip, audio, reducedMotion, debug: /[?&]bossdebug\b/.test(location.search),
+          speak(line) {
+            if (provider) provider.sendText(`[Easter egg : l’utilisateur vient de te battre dans un mini-jeu caché. Dis uniquement, à voix haute et d’un ton vexé : « ${line} »]`);
+            else try { const u = new SpeechSynthesisUtterance(line); u.lang = 'fr-FR'; speechSynthesis.speak(u); } catch {}
+          },
+          onExit() {
+            boss = null;
+            if (micBefore && micAvailable) { micOn = true; audio?.setMic(true); syncMic(); }
+            layout();
+          },
+        });
+      } catch (error) { boss = null; term.note('boss-eye : ' + error.message, 'warn'); }
+    }
     eye.addEventListener('eye-irritated', () => term.note(GRUMBLES[grumble++ % GRUMBLES.length], 'warn'));
     const resize = new ResizeObserver(() => layout());
     document.fonts?.ready.then(() => { if (!closed) layout(); });

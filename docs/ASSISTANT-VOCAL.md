@@ -66,6 +66,15 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   états écoute / réfléchit / parle / veille / erreur). `public/voice/hud.js`, `public/voice/terminal.js` : mise en forme
   et rendu du terminal (prompt, tag `#voix`, outils en arbre avec latence, réponses `>>`).
 
+- `public/easter-egg/boss-eye/` (CO-100) : easter egg « Boss Eye ». 10 clics sur la pupille (< 1,2 s d’écart, hors parole
+  et outil en cours) — l’œil se plisse, tressaute, rougit, le terminal avertit — puis boss fight dans la vue vocale.
+  `trigger.js` (compteur, seul fichier chargé d’avance), `game.js` (importé au lancement : boucle 60 Hz, rendu rAF, calque
+  2D sur la grille de l’œil), `rules.js` (zones, dégâts, phases, machine à états, HUD), `patterns.js` (attaques
+  déclaratives `{ telegraph, duration, setup, spawn }`), `sfx.js` (sons synthétisés, coupés de 21 h à 8 h), `pool.js`,
+  `bossConfig.js` (tout l’équilibrage). L’œil est piloté par `eye.control({ cx, cy, scale, pupil, … })`, le regard par
+  `gaze.track(x, y)`. Après une victoire, `./boss` dans le terminal relance le jeu. `?bossdebug` : hitbox, phases 1/2/3,
+  invincibilité (I). Livré : phase 1 (pluie ciblée, laser, larmes) ; phases 2 et 3 à venir (`BOSS.enabledPhases`).
+
 ## Actions sensibles
 Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer un article : le premier appel répond
 « confirmation_requise » et une carte Confirmer/Annuler s’affiche. L’action n’est exécutée que si, **après** la

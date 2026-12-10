@@ -70,15 +70,16 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   et outil en cours) — l’œil se plisse, tressaute, rougit, le terminal avertit — puis boss fight dans la vue vocale.
   Commandes (écran affiché avant le premier combat et en pause) : ZQSD ou flèches (touches physiques, donc WASD en
   QWERTY), clic gauche maintenu = tir, clic droit = missile vers le curseur (souffle, recharge 4 s, efface les balles),
-  Espace = dash invulnérable ; tactile : glisser + boutons dash / missile. Trois phases : vert (pluie ciblée, laser,
-  larmes), rouge (plus rapide, attaques doublées, spirale, mur de code, clignement noir, mini-yeux), rage (iris fissuré
-  qui perd des éclats, laser balayant, clignements fréquents). L’œil dérive, puis se téléporte (repère à l’arrivée).
+  Espace = dash invulnérable ; tactile : glisser + boutons dash / missile. Boucliers bleus à ramasser (2 max, un coup
+  chacun). Trois phases : vert (pluie ciblée, laser, larmes), rouge (plus rapide, parfois deux attaques, spirale, mur de
+  code, mini-yeux), rage (iris fissuré qui perd des éclats, laser balayant, clignements fréquents) ; plafond de
+  projectiles par phase. L’œil dérive, puis se téléporte (repère à l’arrivée) ; il ne s’endort jamais pendant le jeu.
   `trigger.js` (compteur, seul fichier chargé d’avance), `game.js` (importé au lancement : boucle 60 Hz, rendu rAF, calque
   2D sur la grille de l’œil), `rules.js` (zones, dégâts, phases, machine à états, HUD, déplacements), `patterns.js`
   (attaques déclaratives `{ telegraph, duration, setup, spawn }`), `sfx.js` (sons synthétisés, coupés de 21 h à 8 h),
   `pool.js`, `bossConfig.js` (tout l’équilibrage). L’œil est piloté par `eye.control({ cx, cy, scale, pupil, tint, irr, … })`,
   le regard par `gaze.track(x, y)`. Après une victoire, `./boss` dans le terminal relance le jeu. `?bossdebug` : hitbox,
-  zone de l’œil, phases 1/2/3, invincibilité (I).
+  zone de l’œil, phases 1/2/3, invincibilité (I), bouclier (B), explosion au curseur (X).
 ## Actions sensibles
 Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer un article : le premier appel répond
 « confirmation_requise » et une carte Confirmer/Annuler s’affiche. L’action n’est exécutée que si, **après** la

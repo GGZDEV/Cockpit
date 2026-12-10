@@ -2,7 +2,7 @@
 // setup prépare l’attaque (s.look : où l’œil fixe pendant la télégraphie ; repères affichés : s.marks, s.line, s.ray) ;
 // spawn est appelé à chaque pas de jeu une fois la télégraphie passée, t = ms écoulées depuis le tir.
 // api : { W, H, eye: { cx, cy, scale }, player: { x, y }, mul, phase, rand(), pupil(), irisPoint(),
-//         bullet(x, y, vx, vy, ch, ay, r), laser(y, ms), wall({ y, speed, gaps }), blackout(ms), minis(n), sweep(from, to, ms) }.
+//         bullet(x, y, vx, vy, ch, ay, r), laser(y, ms), wall({ y, speed, gaps }), minis(n), sweep(from, to, ms) }.
 // Les vitesses de base sont multipliées par api.mul (phase 2 et 3 : plus rapides).
 import { ATTACKS } from './bossConfig.js';
 
@@ -16,7 +16,7 @@ export const PATTERNS = {
   rain: {
     ...ATTACKS.rain, warn: 'rain incoming',
     setup(api, s) {
-      const c = ATTACKS.rain, n = Math.round(between(api, c.columns)), w = c.width * 7, gap = Math.max(w * 4, api.W / (n + 1.5));
+      const c = ATTACKS.rain, n = Math.min(Math.round(between(api, c.columns)), api.phase >= 2 ? 4 : 5), w = c.width * 7, gap = Math.max(w * 4, api.W / (n + 1.5));
       const xs = [Math.max(w, Math.min(api.W - w, api.player.x))];
       for (let tries = 0; xs.length < n && tries < 60; tries++) {
         const x = w + api.rand() * (api.W - 2 * w);
@@ -33,7 +33,7 @@ export const PATTERNS = {
         for (const col of s.cols) for (let k = 0; k < c.width; k++) {
           api.bullet(col.x + (k - (c.width - 1) / 2) * 7, s.y0, 0, col.speed, DIGITS[Math.floor(api.rand() * 10)], 0, 3);
         }
-        s.next += c.every / api.mul;
+        s.next += c.every / (api.mul * (api.density || 1));
       }
     },
   },
@@ -58,7 +58,7 @@ export const PATTERNS = {
       while (s.next <= t) {
         const reach = (api.player.x - s.x0) * (0.5 + api.rand() * 0.6) + (api.rand() - 0.5) * 160;
         api.bullet(s.x0, s.y0, reach / 1.6 * api.mul, -between(api, c.speed) * 0.55 * api.mul, 'o', c.gravity * api.mul * api.mul, 4);
-        s.next += c.every / api.mul;
+        s.next += c.every / (api.mul * (api.density || 1));
       }
     },
   },
@@ -73,7 +73,7 @@ export const PATTERNS = {
           const a = s.a + s.dir * s.next * c.turn + k * Math.PI * 2 / arms, v = c.speed * api.mul;
           api.bullet(o.x, o.y, Math.cos(a) * v, Math.abs(Math.sin(a)) * v * 0.85 + 25, '*', 0, 3);
         }
-        s.next += c.every;
+        s.next += c.every / (api.density || 1);
       }
     },
   },
@@ -86,17 +86,6 @@ export const PATTERNS = {
       const c = ATTACKS.wall, n = api.rand() < 0.5 ? 1 : 2, w = c.gap * 7;
       const gaps = Array.from({ length: n }, (_, i) => ({ x: api.W * (n === 1 ? 0.2 + 0.6 * api.rand() : 0.15 + 0.35 * i + 0.3 * api.rand()), w, vx: (api.rand() < 0.5 ? -1 : 1) * between(api, c.gapSpeed) }));
       api.wall({ y: s.y, speed: c.speed * api.mul, gaps });
-    },
-  },
-  // Clignement brutal : l’œil cligne, l’écran devient noir 0,3 s, seules les balles (un éventail vers toi) restent visibles.
-  blink: {
-    ...ATTACKS.blink, warn: 'blink',
-    setup(api, s) { s.look = [towards(api, api.player.x), -1]; s.fired = false; },
-    spawn(t, api, s) {
-      if (s.fired) return; s.fired = true;
-      const c = ATTACKS.blink, o = api.pupil(), base = Math.atan2(api.player.y - o.y, api.player.x - o.x);
-      api.blackout(c.darkMs);
-      for (let k = 0; k < c.fan; k++) { const a = base + (k - (c.fan - 1) / 2) * 0.16; api.bullet(o.x, o.y, Math.cos(a) * c.speed * api.mul, Math.sin(a) * c.speed * api.mul, '•', 0, 3); }
     },
   },
   // Mini-yeux : 2–3 petits yeux ASCII sur les côtés, qui tirent des balles simples (10 PV chacun).
@@ -124,7 +113,7 @@ export const PATTERNS = {
       while (s.next <= t) {
         const p = api.irisPoint();
         api.bullet(p.x, p.y, (api.rand() - 0.5) * 140 * api.mul, between(api, c.speed) * api.mul, api.rand() < 0.5 ? '▓' : '#', c.gravity, 4);
-        s.next += c.every / api.mul;
+        s.next += c.every / (api.mul * (api.density || 1));
       }
     },
   },
@@ -132,11 +121,11 @@ export const PATTERNS = {
 
 export const PHASE_PATTERNS = {
   1: ['rain', 'laser', 'tears'],
-  2: ['rain', 'laser', 'tears', 'spiral', 'wall', 'blink', 'minis'],
-  3: ['rain', 'laser', 'tears', 'spiral', 'wall', 'blink', 'minis', 'sweep', 'shards', 'sweep', 'shards'],
+  2: ['rain', 'laser', 'tears', 'spiral', 'wall', 'minis'],
+  3: ['rain', 'laser', 'tears', 'spiral', 'wall', 'minis', 'sweep', 'shards', 'sweep', 'shards'],
 };
 // Attaques qu’on ne double pas (elles prennent déjà tout l’écran ou se gênent).
-export const SOLO = new Set(['blink', 'sweep', 'minis']);
+export const SOLO = new Set(['sweep', 'minis', 'wall']);
 
 // Attaque suivante : jamais deux fois la même d’affilée, ni une attaque déjà en cours.
 export function pickPattern(phase, last, rand = Math.random, exclude = []) {

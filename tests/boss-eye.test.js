@@ -77,7 +77,8 @@ test('HUD, rank and pool', async () => {
   const { hpBar, hudFields, rankFor } = await mod('rules');
   const { createPool } = await mod('pool');
   assert.equal(hpBar(212), 'AGENT.EYE  [██████████████░░░░░░]  212/300');
-  assert.deepEqual(hudFields({ lives: 2, score: 4250, combo: 7, shots: 100, hits: 64, phase: 2, ms: 102000, dash: 0, missile: 2100 }).map(f => f[1]), ['♥♥♡', '004250', 'x7', '64%', '2/3', '01:42', 'prêt', '2.1s']);
+  assert.deepEqual(hudFields({ lives: 2, shield: 1, score: 4250, combo: 7, shots: 100, hits: 64, phase: 2, ms: 102000, dash: 0, missile: 2100 }).map(f => f[1]), ['♥♥♡', '◆', '004250', 'x7', '64%', '2/3', '01:42', 'prêt', '2.1s']);
+  assert.equal(hpBar(150, 300, 20, 210), 'AGENT.EYE  [██████████▓▓▓▓░░░░░░]  150/300', 'dégâts récents en ▓');
   assert.equal(rankFor({ accuracy: 0.6, hitsTaken: 0 }), 'S');
   assert.equal(rankFor({ accuracy: 0.6, hitsTaken: 1 }), 'A');
   assert.equal(rankFor({ accuracy: 0.1, hitsTaken: 2 }), 'B');
@@ -94,10 +95,10 @@ test('patterns are declarative and spawn bullets, in every phase', async () => {
   const api = {
     W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1.3, phase: 2, rand: Math.random,
     pupil: () => ({ x: 600, y: 170 }), irisPoint: () => ({ x: 610, y: 175 }),
-    bullet: () => n++, laser: () => lasers++, wall: () => calls.add('wall'), blackout: () => calls.add('blackout'), minis: () => calls.add('minis'), sweep: () => calls.add('sweep'),
+    density: 0.8, bullet: () => n++, laser: () => lasers++, wall: () => calls.add('wall'), minis: () => calls.add('minis'), sweep: () => calls.add('sweep'),
   };
   const names = [...new Set([...PHASE_PATTERNS[1], ...PHASE_PATTERNS[2], ...PHASE_PATTERNS[3]])];
-  assert.deepEqual(names.sort(), ['blink', 'laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall']);
+  assert.deepEqual(names.sort(), ['laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall'], 'plus d’écran noir');
   for (const name of names) {
     const p = PATTERNS[name], s = {};
     assert.ok(p.telegraph >= 500 && p.telegraph <= 800, `${name} : télégraphie 0,5–0,8 s`);
@@ -106,11 +107,11 @@ test('patterns are declarative and spawn bullets, in every phase', async () => {
     for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
   }
   assert.ok(n > 100); assert.equal(lasers, 1);
-  assert.deepEqual([...calls].sort(), ['blackout', 'minis', 'sweep', 'wall']);
+  assert.deepEqual([...calls].sort(), ['minis', 'sweep', 'wall']);
   for (let i = 0; i < 30; i++) assert.notEqual(pickPattern(1, 'rain'), 'rain');
   for (let i = 0; i < 30; i++) assert.ok(!['spiral', 'rain'].includes(pickPattern(2, 'rain', Math.random, ['spiral'])));
   assert.ok(PHASE_PATTERNS[1].every(n => !['spiral', 'wall', 'sweep', 'minis'].includes(n)), 'phase 1 : attaques simples');
-  assert.ok(SOLO.has('sweep') && SOLO.has('blink'));
+  assert.ok(SOLO.has('sweep') && SOLO.has('wall'));
 });
 
 test('gaze: smooth pursuit follows a moving target', async () => {
@@ -161,4 +162,25 @@ test('controls: ZQSD by physical key, left click fire, right click missile, Spac
   assert.match(game, /contextmenu/);
   const { CONTROLS } = await mod('bossConfig');
   assert.deepEqual(CONTROLS.map(c => c[0]).slice(0, 4), ['Z Q S D', 'clic gauche', 'clic droit', 'Espace']);
+});
+
+test('eye never sleeps while the game drives it, and gets the agent state back afterwards', async () => {
+  const src = read('public/voice/eye.js');
+  assert.match(src, /if \(this\._ctl\) \{ this\._agentState = state; return; \}/, 'l’état de l’agent est mis de côté');
+  assert.match(src, /if \(this\._ctl\) this\.gaze\.activity\(\);/, 'activité permanente : pas de veille');
+  const { createGaze } = await import('../public/voice/gaze.js');
+  const gaze = createGaze({ now: 0, tremor: 0 });
+  let s; for (let t = 0; t < 180000; t += 100) { gaze.activity(); s = gaze.update(t); }
+  assert.notEqual(s.mode, 'idle');
+});
+
+test('shields: config, HUD and pickups exist; no black-screen attack', async () => {
+  const { SHIELDS, PHASES } = await mod('bossConfig');
+  assert.equal(SHIELDS.max, 2);
+  assert.ok(PHASES[2].maxBullets < 100 && PHASES[3].maxBullets < 100, 'plafond de projectiles');
+  const game = read('public/easter-egg/boss-eye/game.js');
+  assert.match(game, /if \(player\.shield > 0\) \{/, 'le bouclier encaisse avant les vies');
+  assert.doesNotMatch(game, /blackout|blackUntil/);
+  assert.match(game, /RAINBOW/, 'explosions multicolores');
+  assert.match(game, /player\.ready = 650/, 'le vaisseau clignote quand le missile est prêt');
 });

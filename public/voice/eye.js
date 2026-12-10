@@ -193,6 +193,8 @@ export class VoiceEye extends Base {
 
   // ——— API de l’agent vocal ———
   setState(state) {
+    // Pendant le jeu caché (CO-100), l’œil reste éveillé : l’état de l’agent est gardé pour la fin de la partie.
+    if (this._ctl) { this._agentState = state; return; }
     this.gaze.setState(state);
     if (this.isConnected) this.dataset.state = state;
   }
@@ -218,7 +220,13 @@ export class VoiceEye extends Base {
   // Dernière image dessinée : { cx, cy, scale, gaze, pupil, open, closure } (px CSS).
   get drawn() { return this._drawn || null; }
   get home() { return this._target ? { ...this._target } : null; }
-  control(ctl) { this._ctl = ctl || null; if (!ctl) this.gaze.track(null); return this._ctl; }
+  control(ctl) {
+    if (ctl && !this._ctl) { this._agentState = this.gaze.state; this.gaze.setState('listening'); this.gaze.activity(); }
+    const restore = !ctl && this._ctl;
+    this._ctl = ctl || null;
+    if (restore) { this.gaze.track(null); this.setState(this._agentState || 'listening'); }
+    return this._ctl;
+  }
   // Position de la pupille à l’écran (px CSS) telle qu’elle est dessinée.
   pupilDisc() {
     const v = this._drawn; if (!v) return null;
@@ -345,6 +353,7 @@ export class VoiceEye extends Base {
     if (now - this._last < 1000 / FPS - 2) return;   // 30 images/s au plus
     this.frames = (this.frames || 0) + 1;
     const dt = Math.min(0.1, this._last ? (now - this._last) / 1000 : 0.033); this._last = now;
+    if (this._ctl) this.gaze.activity();   // jamais de veille pendant le jeu
     const s = this._snap = this.gaze.update(now);
     const k = 1 - Math.exp(-6 * dt);
     if (this._target) for (const key of ['cx', 'cy', 'scale']) this._view[key] += (this._target[key] - this._view[key]) * k;

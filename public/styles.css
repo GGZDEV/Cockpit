@@ -150,3 +150,9 @@ body[data-design="home"]{--ui-text:var(--fg);--ui-muted:var(--fg-muted);--ui-bg:
 .status-band{position:fixed;z-index:6;top:0;left:0;right:0;height:max(2px,env(safe-area-inset-top));background:var(--bg,#0a0a0b);pointer-events:none}
 /* CO-102 : petit tressaillement du bouton aléatoire juste avant le blind test secret. */
 .media-btn.bt-tease{animation:bt-tease .25s ease-in-out}@keyframes bt-tease{30%{transform:rotate(-14deg) scale(1.1)}70%{transform:rotate(14deg) scale(1.1)}}
+/* CO-102 : lecteur compact du Spotify relié à Cockpit (designs Instrument et Graphite). */
+.cockpit-sp .sp-top{align-items:center}.cockpit-sp .sp-controls{display:flex;justify-content:center;gap:6px;margin:6px 0}
+.cockpit-sp .player-btn.is-on{color:var(--accent,#1ed760)}
+.cockpit-sp .sp-seek.mp-bar{position:relative;flex:1}.cockpit-sp .sp-seek .mp-seek{position:absolute;inset:-7px 0;width:100%;height:calc(100% + 14px);margin:0;opacity:0;cursor:pointer}
+.cockpit-sp .sp-row{display:flex;align-items:center;gap:8px}.cockpit-sp .sp-row .player-volume{flex:1;min-width:60px}
+.cockpit-sp .sp-device{max-width:42%;min-width:0;border:1px solid var(--hairline,rgba(255,255,255,.12));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;padding:4px 6px;overflow:hidden;text-overflow:ellipsis}

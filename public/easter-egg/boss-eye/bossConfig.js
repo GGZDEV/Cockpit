@@ -34,12 +34,18 @@ export const PHASES = {
 };
 
 // Boucliers bleus à ramasser : ils tombent régulièrement (et parfois d’un mini-œil détruit), absorbent un coup chacun.
-export const SHIELDS = { max: 2, everyMs: [9000, 13000], firstMs: 6000, fall: 90, hoverMs: 7000, magnet: 70, dropFromMini: 0.6, breakIframes: 900, color: '#4db8ff', hi: '#a8dcff' };
+export const SHIELDS = { max: 1, everyMs: [38000, 48000], firstMs: 28000, fall: 90, hoverMs: 6000, magnet: 60, dropFromMini: 0.2, breakIframes: 900, color: '#4db8ff', hi: '#a8dcff' };
+
+// Super attaque (touche E / bouton ★) : jauge remplie par les frôlements et les critiques.
+export const SUPER = { max: 100, graze: 5, crit: 2, missileCrit: 8, freezeMs: 200, beamMs: 1000, beamTick: 60, beamDamage: 1.2 };
+
+// Bonus (balles annulées au changement de phase et par la super) : aimantés vers le vaisseau.
+export const BONUS = { magnet: 80, accel: 1600, maxSpeed: 900, score: 50, life: 6000, color: '#3dff8f' };
 
 export const PLAYER = {
   lives: 3,
   speed: 470,                    // vitesse max (px/s), les deux axes
-  accel: 22, decel: 16,          // réactivité : vitesse visée atteinte en ~1/accel s, arrêt en ~1/decel s
+  accel: 25, decel: 25,          // réactivité : ~40 ms pour atteindre la vitesse visée ou s’arrêter (nerveux sans être rigide)
   zone: 0.42,                    // zone de vol : bas de l’écran (part de la hauteur, au-dessus du bandeau)
   fireRate: 9, shotSpeed: 980,
   dashPx: 140, dashMs: 110, dashIframes: 260, dashCooldown: 900,
@@ -64,6 +70,9 @@ export const ATTACKS = {
   minis: { telegraph: 700, duration: 500, hp: 6, fireMs: 1800, speed: 150 },
   sweep: { telegraph: 800, duration: 2600, arc: [160, 20] },
   shards: { telegraph: 650, duration: 1600, every: 170, speed: 110, gravity: 200 },
+  // Quadrillage (forme finale) : des traits horizontaux qui se multiplient, puis des verticaux, jusqu’à une grille ;
+  // seul à l’écran (toutes les balles sont annulées avant). Chaque vague s’annonce, tire, et reste en repère.
+  grid: { telegraph: 800, duration: 7600, wave: 1300, fire: 420, band: 9 },
 };
 
 // Explosions du missile : multicolores.
@@ -94,6 +103,7 @@ export const CONTROLS = [
   ['clic gauche', 'tirer (maintenir)'],
   ['clic droit', 'missile vers le curseur'],
   ['Espace', 'dash (invulnérable)'],
+  ['E', 'super (jauge pleine)'],
   ['◆ bleu', 'bouclier : encaisse un coup'],
   ['Échap', 'pause          M  son'],
 ];
@@ -101,5 +111,6 @@ export const CONTROLS_TOUCH = [
   ['glisser', 'se déplacer, tir auto'],
   ['bouton ⇢', 'dash'],
   ['bouton ✸', 'missile'],
+  ['bouton ★', 'super (jauge pleine)'],
   ['◆ bleu', 'bouclier : encaisse un coup'],
 ];

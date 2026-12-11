@@ -5,11 +5,11 @@
 // Boucle à pas fixe (60 mises à jour/s) et rendu interpolé à chaque image (fluide à 60, 90 ou 120 Hz), pools d’objets.
 // Commandes : ZQSD / flèches (touches physiques : WASD en QWERTY), clic gauche tir, clic droit missile, Espace dash.
 // Déroulé : phase 1 (verte, 300 → 150 PV), phase 2 (rouge, 150 → 0), fausse mort… puis forme finale (cachée).
-import { BOSS, PHASES, PLAYER, SHIELDS, INTRO_MS, OUTRO_MS, ATTACKS, COLORS, RAINBOW, SCORE, VICTORY_LINES, CONTROLS, CONTROLS_TOUCH } from './bossConfig.js';
+import { BOSS, PHASES, PLAYER, SHIELDS, SUPER, BONUS, INTRO_MS, OUTRO_MS, ATTACKS, COLORS, RAINBOW, SCORE, VICTORY_LINES, CONTROLS, CONTROLS_TOUCH } from './bossConfig.js';
 import { zoneAt, damageFor, afterHit, canGo, rankFor, hpBar, hudFields, mmss, HEART_FULL, HEART_EMPTY } from './rules.js';
 import { createPool } from './pool.js';
 import { PATTERNS, scriptStep, GLYPHS } from './patterns.js';
-import { createSfx } from './sfx.js';
+import { createSfx, semitones } from './sfx.js';
 import { unlock } from './trigger.js';
 
 const CW = 7, CH = 12, STEP = 1000 / 60;
@@ -50,9 +50,9 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   const log = el('ol', 'vx-log boss-log'); log.setAttribute('aria-live', 'polite');
   (term.querySelector('.vx-log') || term).after(log);
   const ctlBar = el('div', 'boss-ctl', '<button type="button" data-b="pause" aria-label="Pause (Échap)">❚❚</button><button type="button" data-b="mute"></button><button type="button" data-b="crt" aria-pressed="false" title="Effet écran cathodique">CRT</button>');
-  const pads = el('div', 'boss-pads', '<button type="button" data-p="dash" aria-label="Dash"><span>⇢</span><small>dash</small></button><button type="button" data-p="missile" aria-label="Missile"><span>✸</span><small>missile</small></button>');
+  const pads = el('div', 'boss-pads', '<button type="button" data-p="dash" aria-label="Dash"><span>⇢</span><small>dash</small></button><button type="button" data-p="super" aria-label="Super attaque"><span>★</span><small>super</small></button><button type="button" data-p="missile" aria-label="Missile"><span>✸</span><small>missile</small></button>');
   pads.hidden = !coarse;
-  const missilePad = pads.querySelector('[data-p=missile]');
+  const missilePad = pads.querySelector('[data-p=missile]'), superPad = pads.querySelector('[data-p=super]');
   const menu = el('div', 'boss-menu'); menu.hidden = true;
   root.append(ctlBar, pads, menu);
   root.classList.add('boss-on');
@@ -90,9 +90,14 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   const walls = createPool(4, () => ({ y: 0, py: 0, speed: 0, base: 0, amp: 0, period: 1, phase: 0, w: 0, t: 0 }));
   const minis = createPool(3, () => ({ x: 0, y: 0, hp: 0, fire: 0, t: 0, flash: 0, blink: 0, nextBlink: 0 }));
   const parts = createPool(600, () => ({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ay: 0, life: 0, max: 1, ch: '.', color: '', ramp: '' }));
-  const floats = createPool(32, () => ({ x: 0, y: 0, life: 0, text: '', crit: false, color: '', big: false }));
+  const floats = createPool(32, () => ({ x: 0, y: 0, life: 0, text: '', crit: false, color: '', big: false, pop: 0, still: false }));
   const flashes = createPool(24, () => ({ x: 0, y: 0, life: 0, ch: '#' }));
   const laser = { y: 0, until: 0, at: 0 };
+  const bonuses = createPool(300, () => ({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, t: 0, pull: false }));
+  let gridLines = [];                     // quadrillage : { axis, pos, fireAt, until }
+  // Super, combo sonore, réactions de l’œil, tension, coup final, tampons d’entrée.
+  let superG = 0, beam = null, streak = 0, streakAt = -1e9, dingN = 0, dingAt = -1e9, squintT = 0, critT = 0, hurtRun = [];
+  let beatAt = 0, tense = false, rage = false, slowmo = 0, finaleDone = true, dashBuf = -1e9, shotBuf = -1e9, missileBuf = null;
   const sweep = { until: 0, at: 0, from: 0, to: 0, ms: 1 };
   let attacks = [], pauseT = 1200, scriptI = 0, step = null, nextBlink = 0, cracks = [], nextPickup = SHIELDS.firstMs;
   const altCount = {};
@@ -128,6 +133,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       sfx.play('teleport');
     },
     sweep(from, to, ms) { Object.assign(sweep, { from, to, ms, at: clock, until: clock + ms }); sfx.play('laser'); },
+    zone: { top: 0, bottom: 0 },
+    grid(lines, tele, fire) { for (const l of lines) gridLines.push({ ...l, fireAt: clock + tele, until: clock + tele + fire }); sfx.play('grid'); },
   };
 
   function logLine(text, cls = '') {
@@ -144,6 +151,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   ro.observe(root); ro.observe(strip);
   const narrow = () => W < 900;   // haut de l’écran compact : barre de l’œil sous les cœurs
   const hpY = () => narrow() ? 62 : 20;
+  const heartsY = () => hpY() + (narrow() ? 18 : 22);   // cœurs centrés sous la barre de l’œil
   function measure() {
     if (!dirty) return; dirty = false;
     const w = root.clientWidth, h = root.clientHeight, d = Math.min(2, globalThis.devicePixelRatio || 1);
@@ -158,12 +166,12 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     else if (root.classList.contains('vx-narrow')) fieldBottom = Math.max(H * 0.55, fieldBottom - 20);
     zoneTop = fieldBottom - H * PLAYER.zone;
     baseScale = Math.min(home().scale * BOSS.scale, W / 2.6, H * 0.2);
-    api.W = W; api.H = H;
+    api.W = W; api.H = H; api.zone.top = zoneTop; api.zone.bottom = fieldBottom - CH;
   }
   function frameBounds() {
     const sc = boss.scale = baseScale * boss.mul;
     bounds.x0 = Math.min(W / 2, 1.1 * sc + 8); bounds.x1 = W - bounds.x0;
-    bounds.y0 = hpY() + 26 + 0.75 * sc; bounds.y1 = Math.max(bounds.y0, Math.min(H * BOSS.roam, zoneTop - 0.7 * sc - 40));
+    bounds.y0 = heartsY() + (narrow() ? 34 : 40) + 0.75 * sc; bounds.y1 = Math.max(bounds.y0, Math.min(H * BOSS.roam, zoneTop - 0.7 * sc - 40));
     api.eye.cx = boss.cx; api.eye.cy = boss.cy; api.eye.scale = sc;
   }
 
@@ -189,7 +197,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       for (let i = 0; i < 16; i++) burst(player.x, player.y, i % 2 ? '◇' : '·', i % 2 ? SHIELDS.color : SHIELDS.hi, 200, 600, 60);
       return;
     }
-    hitStop(120); aberr(170);
+    hitStop(120); aberr(170); sfx.duck(0.3, 260); rumble(220, 1, 0.6);
     player.lives--; hurtFlash = 450; player.inv = PLAYER.hitIframes; stats.taken++; stats.combo = 0;
     kick(0.9); sfx.play('hurt'); logLine('[ DMG ] -1 vie', 'vx-warn');
     blast(player.x, player.y, COLORS.hi, 14, 200, 340);
@@ -228,14 +236,21 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     stats.combo = Math.min(SCORE.comboMax, stats.combo + 1); stats.comboT = SCORE.comboWindow;
     stats.score += dmg * SCORE.perDamage * Math.max(1, stats.combo);
     // Un seul chiffre de dégâts qui s’additionne tant qu’on touche (moins de bruit à l’écran).
-    if (agg.f?.on && clock - agg.at < 320) { agg.sum += dmg; agg.f.text = '-' + agg.sum; agg.f.life = 700; agg.f.crit ||= crit; }
-    else { agg.sum = dmg; agg.f = floats.spawn(f => Object.assign(f, { color: '', big: false, x: x, y: y - 8, life: 700, text: '-' + dmg, crit })); }
+    if (agg.f?.on && clock - agg.at < 600) { agg.sum += dmg; agg.f.text = '-' + agg.sum; agg.f.life = 800; agg.f.crit ||= crit; agg.f.pop = 1; }
+    else { agg.sum = dmg; agg.f = floats.spawn(f => Object.assign(f, { color: '', big: false, x: x, y: y - 12, life: 800, text: '-' + dmg, crit, pop: 1, still: true })); }
     agg.at = clock;
     if ([10, 25, 50, 75, 99].includes(stats.combo)) floats.spawn(f => Object.assign(f, { color: '', big: true, x: player.x, y: player.y - 40, life: 1100, text: `COMBO x${stats.combo}`, crit: true }));
     const p = pupil();
     for (let i = 0; i < 3; i++) flashes.spawn(f => Object.assign(f, { x: p.x + (i - 1) * 0.25 * boss.scale, y: p.y + ((i % 2) - 0.5) * 0.2 * boss.scale, life: 90, ch: '#@%'[i] }));
     boss.recoil = BOSS.recoilPx * (fromShot ? 1 : 3); boss.recoilDir = Math.sign(x - p.x) || 1;
-    sfx.play(crit ? 'crit' : 'hit');
+    // Combo sonore : chaque coup consécutif monte d’un demi-ton (remise à zéro après 1 s sans toucher).
+    streak = clock - streakAt > 1000 ? 0 : Math.min(streak + 1, 24); streakAt = clock;
+    sfx.play(crit ? 'crit' : 'hit', semitones(streak));
+    // L’œil réagit : il plisse à chaque coup, la pupille se serre sur un critique, il détourne le regard après une série.
+    squintT = 140; if (crit) critT = 160;
+    hurtRun = hurtRun.filter(t => clock - t < 1200); hurtRun.push(clock);
+    if (hurtRun.length >= 10 && !attacks.some(a => a.mode === 'tele')) { hurtRun = []; eye.gaze.look(boss.cx > W / 2 ? -0.9 : 0.9, 0.5, 450); squintT = 500; }
+    if (crit) addSuper(fromShot ? SUPER.crit : SUPER.missileCrit);
     logHits.n++; logHits.dmg += dmg; logHits.crit += crit ? 1 : 0;
     advance(afterHit(state, boss.hp));
   }
@@ -304,25 +319,35 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       spark(player.x, player.y + CH * 2.1, -player.vx * 0.15, 100 + 160 * up, 0, 160 + 200 * up, up > 0.3 ? '¦' : '·', up > 0.3 ? COLORS.hi : COLORS.mid);
     }
     for (const gh of ghosts) if (gh.life > 0) gh.life -= dt;
+    // Squash & stretch : étiré dans le sens du mouvement, écrasé au changement de direction.
+    const sx = Math.sign(Math.round(player.vx / 40));
+    if (sx && player.lastDir && sx !== player.lastDir) player.squash = 110;
+    if (sx) player.lastDir = sx;
+    player.squash = Math.max(0, (player.squash || 0) - dt);
+    if (clock - dashBuf < 100 && player.dashCd <= 0) { dashBuf = -1e9; dash(); }
+    if (missileBuf && clock - missileBuf.at < 100 && player.missileCd <= 0) { const m = missileBuf; missileBuf = null; fireMissile(m.x, m.y); }
     api.player.x = player.x; api.player.y = player.y;
     // Tir : clic gauche maintenu (ou doigt posé).
     player.fireCd -= dt;
-    if ((mouse.fire || touch.active) && player.fireCd <= 0 && player.shown >= 1) {
+    // Tampon d’entrée : un clic arrivé jusqu’à 100 ms trop tôt part quand même.
+    if ((mouse.fire || touch.active || pad.fire || clock - shotBuf < 100) && player.fireCd <= 0 && player.shown >= 1) {
+      shotBuf = -1e9;
       player.fireCd = 1000 / PLAYER.fireRate; if (fighting()) stats.shots++;
-      shots.spawn(s => { s.x = s.px = player.x; s.y = s.py = player.y - CH * 1.4; s.vy = -PLAYER.shotSpeed; }); sfx.play('shoot'); player.muzzle = 45;
+      shots.spawn(s => { s.x = s.px = player.x; s.y = s.py = player.y - CH * 1.4; s.vy = -PLAYER.shotSpeed; }); sfx.play('shoot', 0.95 + Math.random() * 0.1); player.muzzle = 17;
     }
   }
   function dash() {
-    if (player.dashCd > 0 || player.shown < 1 || !(fighting() || waiting)) return;
+    if (player.dashCd > 0) { dashBuf = clock; return; }
+    if (player.shown < 1 || !(fighting() || waiting)) return;
     let dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
     if (!dx && !dy) { const sp = Math.hypot(player.vx, player.vy); if (sp > 30) { dx = player.vx / sp; dy = player.vy / sp; } else dy = -1; }
     const n = Math.hypot(dx, dy); player.dvx = dx / n; player.dvy = dy / n;
     player.dashT = PLAYER.dashMs; player.dashCd = PLAYER.dashCooldown; player.inv = Math.max(player.inv, PLAYER.dashIframes);
-    sfx.play('dash'); shake = Math.max(shake, 0.15);
+    sfx.play('dash'); shake = Math.max(shake, 0.15); rumble(80, 0.2, 0.5);
   }
   function fireMissile(tx, ty) {
     if (player.shown < 1 || !(fighting() || waiting)) return;
-    if (player.missileCd > 0) { sfx.play('absorb'); return; }
+    if (player.missileCd > 0) { if (player.missileCd < 100) missileBuf = { x: tx, y: ty, at: clock }; else sfx.play('absorb'); return; }
     if (tx == null) { const p = pupil(); tx = p.x; ty = p.y; }   // tactile : visée automatique sur la pupille
     ty = Math.min(ty, player.y - 60);
     player.missileCd = PLAYER.missile.cooldown;
@@ -332,7 +357,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   function explode(x, y) {
     const R = PLAYER.missile.radius;
     blasts.spawn(b => Object.assign(b, { x, y, t: 0, hue: Math.floor(Math.random() * RAINBOW.length) }));
-    sfx.play('boom'); shake = Math.max(shake, 0.6);
+    sfx.play('boom'); kick(0.6); sfx.duck(0.3, 200); rumble(160, 0.7, 0.4);
     blast(x, y, i => RAINBOW[i % RAINBOW.length], 24, 300, 340);
     for (let i = 0; i < 24; i++) burst(x, y, '@', RAINBOW[(i * 3) % RAINBOW.length], 360, 650, 60, EXPLODE);
     // Le souffle efface les balles ennemies proches.
@@ -407,6 +432,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       const arrived = !motion.tp && Math.hypot(boss.x - motion.tx, boss.y - motion.ty) < 16;
       // Plafond : l’œil attend que l’écran se vide un peu avant d’attaquer (jamais de mur de balles inévitable).
       if (pauseT <= 0 && arrived && bullets.count() <= cfg.maxBullets) {
+        if (step.do.some(n => PATTERNS[n].solo)) { cancelWave(boss.cx, boss.cy, 1400); walls.clear(); minis.each(m => hitMini(m, 99)); }   // quadrillage : seul à l’écran
         step.do.forEach((name, i) => { if (name !== 'minis' || minis.count() < 2) startAttack(name, i === 0); });
         step = null;
       }
@@ -430,6 +456,11 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     ctl.slit = Math.max(baseSlit, fx.slit ?? 0) || undefined;
     ctl.spin = fx.spin ? fx.spin * (lead.s.spin || 1) : undefined;
     ctl.glitch = fx.glitch;
+    // Réactions aux coups : plisse, pupille serrée sur un critique ; forme finale : l’œil brûle.
+    squintT = Math.max(0, squintT - dt); critT = Math.max(0, critT - dt);
+    if (squintT > 0) ctl.openMul *= 1 - 0.18 * Math.min(1, squintT / 140);
+    if (critT > 0) ctl.pupil = 0.04;
+    ctl.fire = boss.final ? (fx.fire ?? (attacks.some(a => a.name === 'shards') ? 1.35 : 1)) * (0.92 + 0.08 * Math.sin(clock / 90)) : 0;
     boss.jitter = reducedMotion ? 0 : fx.shake || 0;
   }
 
@@ -450,7 +481,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     minis.each(m => {
       m.t += dt; m.flash = Math.max(0, m.flash - dt); m.fire -= dt; m.blink = Math.max(0, m.blink - dt); m.nextBlink -= dt;
       if (m.nextBlink <= 0) { m.blink = 160; m.nextBlink = 2600; }
-      if (m.fire <= 0 && m.t > 300) {
+      if (m.fire <= 0 && m.t > 300 && !gridLines.length) {
         m.fire = ATTACKS.minis.fireMs / api.mul;
         const a = Math.atan2(player.y - m.y, player.x - m.x), v = ATTACKS.minis.speed * api.mul;
         api.bullet(m.x, m.y + 6, Math.cos(a) * v, Math.sin(a) * v, GLYPHS.mini, 0, 3);
@@ -462,11 +493,14 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       if (dx < bh.w / 2 + b.r && dy < bh.h / 2 + b.r) { b.on = false; hurt(); return; }
       // Frôlement : une balle qui passe tout près sans toucher rapporte des points (et des étincelles).
       if (!b.gz && dx < 16 && dy < 16 && player.shown >= 1) {
-        b.gz = true; stats.score += 5;
-        spark((b.x + player.x) / 2, (b.y + player.y) / 2, (b.x - player.x) * 6, (b.y - player.y) * 6, 0, 200, '·', COLORS.white);
+        b.gz = true; stats.score += 10; addSuper(SUPER.graze);
+        spark((b.x + player.x) / 2, (b.y + player.y) / 2, (b.x - player.x) * 5, (b.y - player.y) * 5, 0, 260, '✦', COLORS.white, '✦+·');
         if (clock - grazeAt > 70) { grazeAt = clock; sfx.play('graze'); }
       }
     });
+    // Quadrillage : chaque trait touche pendant sa courte fenêtre de tir.
+    gridLines = gridLines.filter(l => l.until > clock);
+    for (const l of gridLines) if (clock >= l.fireAt && (l.axis === 'h' ? Math.abs(player.y - l.pos) < (ATTACKS.grid.band + PLAYER.hitbox.h) / 2 : Math.abs(player.x - l.pos) < (ATTACKS.grid.band + PLAYER.hitbox.w) / 2)) hurt();
     updatePickups(dt);
   }
   const wallGap = w => w.base + w.amp * Math.sin(w.phase + Math.PI * 2 * w.t / w.period);
@@ -477,7 +511,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   function updatePickups(dt) {
     const s = dt / 1000;
     nextPickup -= dt;
-    if (nextPickup <= 0 && fighting()) { nextPickup = between(SHIELDS.everyMs); dropShield(W * (0.2 + 0.6 * ((scriptI * 0.37) % 1)), bounds.y1 + boss.scale * 0.6); }
+    if (nextPickup <= 0 && fighting() && !gridLines.length) { nextPickup = between(SHIELDS.everyMs); dropShield(W * (0.2 + 0.6 * ((scriptI * 0.37) % 1)), bounds.y1 + boss.scale * 0.6); }
     pickups.each(p => {
       p.t += dt;
       const dx = player.x - p.x, dy = player.y - p.y, d = Math.hypot(dx, dy);
@@ -511,6 +545,15 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     eyeFx(dt);
     // Forme finale : il cligne plus souvent (fenêtres d’invulnérabilité… et de punition).
     if (state === 'phase3' && clock >= nextBlink) { eye.gaze.blink(); nextBlink = clock + between(PHASES[3].blinkEvery); }
+    // Tension : dernière vie → battement de cœur sourd (synchro avec les bords), musique étouffée.
+    if ((player.lives === 1) !== tense) { tense = player.lives === 1; sfx.tension(tense); }
+    if (tense && clock >= beatAt) { beatAt = clock + 900; sfx.heartbeat(); }
+    // Œil à moins de 10 % : la musique accélère, il pleure du rouge.
+    const low = boss.hp <= boss.max * 0.1;
+    if (low !== rage) { rage = low; sfx.tempo(rage ? 146 : 112); }
+    if (rage && frameNo % 7 === 0) { const side = frameNo % 14 ? -1 : 1; spark(boss.cx + side * 0.85 * boss.scale, boss.cy + 0.08 * boss.scale, side * 6, 30, 260, 900, 'o', COLORS.red, 'o°·'); }
+    updateSuper(dt);
+    updateBonuses(dt);
     hazards(dt);
   }
 
@@ -727,7 +770,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     moveProjectiles(dt);
     const s = dt / 1000;
     parts.each(p => { p.life -= dt; if (p.life <= 0 || p.y > H + 20) { p.on = false; return; } p.px = p.x; p.py = p.y; p.vy += p.ay * s; p.x += p.vx * s; p.y += p.vy * s; });
-    floats.each(f => { f.life -= dt; f.y -= 30 * s; if (f.life <= 0) f.on = false; });
+    floats.each(f => { f.life -= dt; f.pop = Math.max(0, f.pop - dt / 160); if (!f.still || f !== agg.f || clock - agg.at > 600) f.y -= 30 * s; if (f.life <= 0) f.on = false; });
     flashes.each(f => { f.life -= dt; if (f.life <= 0) f.on = false; });
     shake = Math.max(0, shake - dt / 350);
     hurtFlash = Math.max(0, hurtFlash - dt);

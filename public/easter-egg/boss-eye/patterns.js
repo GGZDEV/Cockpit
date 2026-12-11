@@ -6,7 +6,7 @@
 //   s.line : ligne horizontale ; s.paths : trajectoires ; s.ray / s.arc : rayon et balayage ; s.spots : apparitions ;
 //   s.gap : brèche du mur) ; spawn est appelé à chaque pas de jeu une fois l’annonce passée (t = ms depuis le tir).
 // Rien d’aléatoire : couloirs fixes, éventails réguliers, rotations constantes ; api.alt alterne d’une fois sur l’autre.
-// api : { W, H, eye: { cx, cy, scale }, player: { x, y }, mul, density, phase, alt, side, pupil(), irisPoint(k),
+// api : { W, H, zone: { top, bottom }, eye: { cx, cy, scale }, player: { x, y }, mul, density, phase, alt, side, pupil(), irisPoint(k), grid(lines, tele, fire),
 //         bullet(x, y, vx, vy, ch, ay, r), laser(y, ms), wall(opts), minis(spots), sweep(from, to, ms), bounds }.
 import { ATTACKS } from './bossConfig.js';
 
@@ -143,7 +143,37 @@ export const PATTERNS = {
       }
     },
   },
+  // Quadrillage (forme finale) : traits horizontaux qui se multiplient, puis verticaux, jusqu’à une grille complète ;
+  // chaque vague s’annonce en pointillés puis tire brièvement. Seul à l’écran : les balles sont annulées avant.
+  grid: {
+    ...ATTACKS.grid, telegraph: 600, warn: 'grid lock', solo: true,
+    eye: { tele: { openMul: 1.2, slit: 1, pupil: 0.05 }, fire: { openMul: 1.15, slit: 1, fire: 1.4 } },
+    setup(api, s) {
+      const flip = api.alt;
+      s.waves = GRID_WAVES.map(w => w.map(([axis, f]) => [axis, flip ? 1 - f : f]));
+      s.i = 0; s.look = [0, -1];
+      s.line = null;
+    },
+    spawn(t, api, s) {
+      const c = ATTACKS.grid, z = api.zone;
+      while (s.i < s.waves.length && t >= s.i * c.wave) {
+        api.grid(s.waves[s.i].map(([axis, f]) => ({ axis, pos: axis === 'h' ? z.top + f * (z.bottom - z.top) : f * api.W })), c.telegraph, c.fire);
+        s.i++;
+      }
+    },
+  },
 };
+
+// Vagues du quadrillage : [axe, position relative] — h dans la zone de vol, v sur la largeur. Toujours des cases
+// libres d’au moins un tiers de la zone : on lit la grille, on se place, on attend.
+export const GRID_WAVES = [
+  [['h', 0.5]],
+  [['h', 0.25], ['h', 0.75]],
+  [['h', 0.25], ['h', 0.75], ['v', 0.5]],
+  [['h', 0.2], ['h', 0.5], ['h', 0.8], ['v', 0.3], ['v', 0.7]],
+  [['h', 0.2], ['h', 0.5], ['h', 0.8], ['v', 0.17], ['v', 0.5], ['v', 0.83]],
+  [['h', 0.35], ['h', 0.65], ['v', 0.33], ['v', 0.67]],
+];
 
 // Script de chaque phase : où l’œil se place (left, center, right, player), puis quelle(s) attaque(s) il lance.
 // Tourne en boucle. Même difficulté qu’avant, mais un rythme qu’on apprend.
@@ -158,9 +188,10 @@ export const SCRIPTS = {
     { at: 'player', do: ['laser'] }, { at: 'center', do: ['spiral'] }, { at: 'right', do: ['wall'] },
   ],
   3: [
-    { at: 'center', do: ['sweep'] }, { at: 'left', do: ['shards'] }, { at: 'right', do: ['spiral'] },
-    { at: 'player', do: ['laser', 'shards'] }, { at: 'center', do: ['wall'] }, { at: 'center', do: ['minis'] },
-    { at: 'right', do: ['sweep'] }, { at: 'left', do: ['tears', 'shards'] }, { at: 'center', do: ['rain'] },
+    { at: 'center', do: ['grid'] }, { at: 'left', do: ['shards'] }, { at: 'right', do: ['spiral'] },
+    { at: 'center', do: ['sweep'] }, { at: 'player', do: ['laser', 'shards'] }, { at: 'center', do: ['wall'] },
+    { at: 'center', do: ['grid'] }, { at: 'center', do: ['minis'] }, { at: 'right', do: ['sweep'] },
+    { at: 'left', do: ['tears', 'shards'] }, { at: 'center', do: ['rain'] },
   ],
 };
 export const scriptStep = (phase, i) => { const list = SCRIPTS[phase] || SCRIPTS[1]; return list[((i % list.length) + list.length) % list.length]; };

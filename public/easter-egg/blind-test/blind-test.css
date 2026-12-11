@@ -24,10 +24,6 @@
 .bt-muted{margin:0;color:rgba(244,246,245,.6);font-size:14px}.bt-center{text-align:center;padding:30px 0}.bt-best{text-align:center}
 .bt-error{margin:0;color:#ff8a80;font-size:14px}
 .bt-stage{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.bt-disc{display:flex;align-items:flex-end;gap:5px;height:64px}
-.bt-disc i{width:9px;height:12px;border-radius:4px;background:#1ed760}
-.bt-disc.is-spinning i{animation:bt-eq .9s ease-in-out infinite alternate}
-.bt-disc.is-spinning i:nth-child(2){animation-delay:-.3s;background:#62e08f}.bt-disc.is-spinning i:nth-child(3){animation-delay:-.6s;background:#b98cff}.bt-disc.is-spinning i:nth-child(4){animation-delay:-.15s;background:#8f6bff}.bt-disc.is-spinning i:nth-child(5){animation-delay:-.45s}
 .bt-score{font-size:15px;color:rgba(244,246,245,.75)}.bt-score b{font-size:34px;color:#fff;font-variant-numeric:tabular-nums}
 .bt-timer{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
 .bt-timer i{display:block;height:100%;background:linear-gradient(90deg,#1ed760,#b98cff);transition:width 1s linear}
@@ -46,12 +42,11 @@
 .bt-recap li span{display:inline-block;max-width:calc(100% - 40px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}.bt-recap li b{float:right;color:#1ed760;letter-spacing:2px}
 .bt-overlay.bt-hit .bt-chips{animation:bt-pop .35s ease-out}.bt-overlay.bt-miss .bt-guess{animation:bt-shake .35s}
 @keyframes bt-in{from{opacity:0;transform:scale(1.03)}}
-@keyframes bt-eq{from{height:10px}to{height:62px}}
 @keyframes bt-pop{0%{transform:scale(.9)}60%{transform:scale(1.05)}}
 @keyframes bt-shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @media (max-width:480px){.bt-card{padding:18px}.bt-reveal{flex-direction:column;text-align:center}.bt-reveal .bt-chips{justify-content:center}}
-@media (prefers-reduced-motion:reduce){.bt-overlay,.bt-overlay *{animation:none!important}}
-/* Spotify relié : appareils, recherche, résultats ; sinon les étapes de connexion. */
+@media (prefers-reduced-motion:reduce){.bt-overlay,.bt-overlay *:not(.bt-eq i){animation:none!important}}
+/* Choix : appareil Spotify Connect (via HA), filtre et liste de vos playlists. */
 .bt-devices{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
 .bt-devices label{display:flex;align-items:center;gap:8px;flex:1;min-width:0}.bt-devices label span{color:rgba(244,246,245,.65);flex:none}
 .bt-devices select{flex:1;min-width:0;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px 10px;background:rgba(0,0,0,.35);color:inherit;font:inherit}
@@ -62,9 +57,16 @@
 .bt-item:disabled{opacity:.4}
 .bt-link-btn{border:0;padding:4px 6px;background:none;color:#1ed760;text-decoration:underline;text-underline-offset:3px}
 .bt-foot{text-align:center;font-size:13px}
-.bt-connect{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08)}
-.bt-connect h3{margin:0;font-size:16px}.bt-connect ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.5;color:rgba(244,246,245,.85)}
-.bt-connect a{color:#1ed760}.bt-connect code{padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);font:13px 'JetBrains Mono',monospace;word-break:break-all}
 .bt-browser>summary{cursor:pointer;font-weight:600;color:rgba(244,246,245,.8);padding:4px 0}.bt-browser[open]>summary{margin-bottom:8px}.bt-lib{display:flex;flex-direction:column;gap:10px}
 .bt-overlay .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .bt-note.bt-error{color:#ff8a80}
+/* Égaliseur : 9 barres à rythmes décalés, amplitude franche ; au repos, petites barres immobiles. */
+.bt-eq{display:flex;align-items:flex-end;gap:5px;height:64px}
+.bt-eq i{width:8px;height:100%;border-radius:4px;background:linear-gradient(180deg,#b98cff,#1ed760);transform-origin:bottom;transform:scaleY(.12)}
+.bt-eq.is-live i{animation:bt-eq var(--d,.9s) ease-in-out var(--l,0s) infinite}
+.bt-eq.is-live i:nth-child(1){--d:.82s;--l:-.2s}.bt-eq.is-live i:nth-child(2){--d:.61s;--l:-.5s}.bt-eq.is-live i:nth-child(3){--d:1.07s;--l:-.1s}.bt-eq.is-live i:nth-child(4){--d:.7s;--l:-.35s}.bt-eq.is-live i:nth-child(5){--d:.93s;--l:-.6s}.bt-eq.is-live i:nth-child(6){--d:.56s;--l:-.15s}.bt-eq.is-live i:nth-child(7){--d:1.15s;--l:-.45s}.bt-eq.is-live i:nth-child(8){--d:.74s;--l:-.05s}.bt-eq.is-live i:nth-child(9){--d:.88s;--l:-.3s}
+@keyframes bt-eq{0%{transform:scaleY(.15)}18%{transform:scaleY(.95)}34%{transform:scaleY(.35)}52%{transform:scaleY(.8)}68%{transform:scaleY(.22)}84%{transform:scaleY(1)}100%{transform:scaleY(.15)}}
+.bt-global{display:flex;flex-direction:column;gap:8px}.bt-global .bt-crumb{margin:0;font-size:13px;color:rgba(244,246,245,.6);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.bt-cred{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08)}
+.bt-cred input{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:11px 14px;background:rgba(0,0,0,.35);color:inherit;font:inherit}
+.bt-cred input:focus{outline:2px solid #1ed760;outline-offset:1px}

@@ -69,11 +69,11 @@ export function heartRows(lives, max = 3) {
 export const hearts = (lives, max = 3) => '♥'.repeat(Math.max(0, lives)) + '♡'.repeat(Math.max(0, max - lives));
 const ready = ms => ms > 0 ? (ms / 1000).toFixed(1) + 's' : 'prêt';
 // Bandeau du bas (pas de numéro de phase : l’œil lui-même montre où on en est).
-export function hudFields({ lives, shield = 0, score, combo, shots, hits, ms, dash = 0, missile = 0 }) {
+export function hudFields({ lives, shield = 0, score, combo, shots, hits, ms, dash = 0, missile = 0, super: sup = 0 }) {
   return [
     ['vies', hearts(lives)], ['bouclier', shield > 0 ? '◆'.repeat(shield) : '—'], ['score', String(score).padStart(6, '0')], ['combo', 'x' + combo],
     ['précision', `${shots ? Math.round(100 * hits / shots) : 0}%`], ['temps', mmss(ms)],
-    ['dash', ready(dash)], ['missile', ready(missile)],
+    ['dash', ready(dash)], ['missile', ready(missile)], ['super', sup >= 1 ? 'PRÊT' : Math.floor(sup * 100) + '%'],
   ];
 }
 

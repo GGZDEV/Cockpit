@@ -77,7 +77,7 @@ test('HUD, rank and pool', async () => {
   const { hpBar, hudFields, rankFor } = await mod('rules');
   const { createPool } = await mod('pool');
   assert.equal(hpBar(212), 'AGENT.EYE  [██████████████░░░░░░]  212/300');
-  assert.deepEqual(hudFields({ lives: 2, shield: 1, score: 4250, combo: 7, shots: 100, hits: 64, ms: 102000, dash: 0, missile: 2100 }).map(f => f[1]), ['♥♥♡', '◆', '004250', 'x7', '64%', '01:42', 'prêt', '2.1s'], 'pas de numéro de phase');
+  assert.deepEqual(hudFields({ lives: 2, shield: 1, score: 4250, combo: 7, shots: 100, hits: 64, ms: 102000, dash: 0, missile: 2100, super: 0.5 }).map(f => f[1]), ['♥♥♡', '◆', '004250', 'x7', '64%', '01:42', 'prêt', '2.1s', '50%'], 'pas de numéro de phase');
   assert.equal(hpBar(50, 100, 10, 50, 'AGENT.EYE//FINAL'), 'AGENT.EYE//FINAL  [█████░░░░░]   50/100');
   const { heartRows } = await mod('rules');
   const rows = heartRows(2);
@@ -104,6 +104,7 @@ test('patterns are declarative, deterministic, with an eye attitude and on-scree
       pupil: () => ({ x: 600, y: 170 }), irisPoint: k => ({ x: 610 + k * 30, y: 175 }),
       bullet: (x, y) => { out.n++; out.xs.push(Math.round(x)); }, laser: () => out.lasers++,
       wall: () => out.calls.add('wall'), minis: () => out.calls.add('minis'), sweep: () => out.calls.add('sweep'),
+      zone: { top: 420, bottom: 760 }, grid: lines => { out.calls.add('grid'); out.grid = (out.grid || 0) + lines.length; },
     };
     const names = [...new Set(Object.values(SCRIPTS).flat().flatMap(st => st.do))];
     for (const name of names) {
@@ -111,7 +112,7 @@ test('patterns are declarative, deterministic, with an eye attitude and on-scree
       assert.ok(p.telegraph >= 500 && p.telegraph <= 800, `${name} : télégraphie 0,5–0,8 s`);
       assert.ok(p.eye?.tele && p.eye?.fire, `${name} : attitude de l’œil`);
       p.setup(api, s); assert.ok(Array.isArray(s.look));
-      assert.ok(s.lanes || s.line != null || s.paths || s.arc || s.spots || name === 'spiral' || name === 'shards', `${name} : repère à l’écran`);
+      assert.ok(s.lanes || s.line != null || s.paths || s.arc || s.spots || name === 'spiral' || name === 'shards' || name === 'grid', `${name} : repère à l’écran`);
       for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
     }
     return { ...out, names };
@@ -119,9 +120,9 @@ test('patterns are declarative, deterministic, with an eye attitude and on-scree
   const a = run(false), b = run(false), c = run(true);
   assert.deepEqual(a.xs, b.xs, 'mêmes entrées, mêmes tirs');
   assert.notDeepEqual(a.xs, c.xs, 'une fois sur deux, la variante alternée');
-  assert.deepEqual(a.names.sort(), ['laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall'], 'plus d’écran noir');
+  assert.deepEqual(a.names.sort(), ['grid', 'laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall'], 'plus d’écran noir');
   assert.ok(a.n > 100); assert.equal(a.lasers, 1);
-  assert.deepEqual([...a.calls].sort(), ['minis', 'sweep', 'wall']);
+  assert.deepEqual([...a.calls].sort(), ['grid', 'minis', 'sweep', 'wall']);
   assert.ok(SCRIPTS[1].every(st => st.do.every(n => ['rain', 'laser', 'tears'].includes(n))), 'phase 1 : attaques simples');
   assert.deepEqual(scriptStep(1, SCRIPTS[1].length), SCRIPTS[1][0], 'le script tourne en boucle');
   for (const ph of [1, 2, 3]) assert.ok(SCRIPTS[ph].every(st => ['left', 'right', 'center', 'player'].includes(st.at)), 'l’œil se place avant d’attaquer');
@@ -188,7 +189,8 @@ test('eye never sleeps while the game drives it, and gets the agent state back a
 
 test('shields: config, HUD and pickups exist; no black-screen attack', async () => {
   const { SHIELDS, PHASES } = await mod('bossConfig');
-  assert.equal(SHIELDS.max, 2);
+  assert.equal(SHIELDS.max, 1, 'un seul bouclier à la fois, et rares');
+  assert.ok(SHIELDS.everyMs[0] >= 30000);
   assert.ok(PHASES[2].maxBullets < 100 && PHASES[3].maxBullets < 100, 'plafond de projectiles');
   const game = read('public/easter-egg/boss-eye/game.js');
   assert.match(game, /if \(player\.shield > 0\) \{/, 'le bouclier encaisse avant les vies');
@@ -212,7 +214,7 @@ test('enemy projectiles use dense glyphs only (never thin characters)', async ()
   const api = {
     W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1, density: 1, phase: 3, alt: false, side: 1,
     bounds: { x0: 140, x1: 1060, y0: 120, y1: 330 }, pupil: () => ({ x: 600, y: 170 }), irisPoint: k => ({ x: 600 + k * 30, y: 175 }),
-    bullet: (x, y, vx, vy, ch) => seen.add(ch), laser() {}, wall() {}, minis() {}, sweep() {},
+    bullet: (x, y, vx, vy, ch) => seen.add(ch), laser() {}, wall() {}, minis() {}, sweep() {}, grid() {}, zone: { top: 420, bottom: 760 },
   };
   for (const name of new Set(Object.values(SCRIPTS).flat().flatMap(st => st.do))) {
     const p = PATTERNS[name], s = {}; p.setup(api, s);
@@ -240,4 +242,34 @@ test('game feel: hit-stop, glyph ramps, impact sparks, shock wave, flash, CRT to
   assert.match(eye, /uniform float uFlash;uniform vec3 uShock;/);
   assert.match(css, /\.voice-overlay\.boss-crt::after/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.voice-overlay\.boss-crt::after\{display:none\}/);
+});
+
+test('final form: grid pattern builds a grid alone on screen, with free cells', async () => {
+  const { PATTERNS, SCRIPTS, GRID_WAVES } = await mod('patterns');
+  assert.ok(PATTERNS.grid.solo, 'quadrillage seul à l’écran');
+  assert.ok(SCRIPTS[3].some(st => st.do.length === 1 && st.do[0] === 'grid'), 'jamais combiné à une autre attaque');
+  assert.ok(GRID_WAVES.some(w => w.some(l => l[0] === 'h')) && GRID_WAVES.some(w => w.some(l => l[0] === 'v')));
+  for (const w of GRID_WAVES) for (const axis of ['h', 'v']) {
+    const ps = [0, ...w.filter(l => l[0] === axis).map(l => l[1]).sort(), 1];
+    for (let i = 1; i < ps.length; i++) assert.ok(ps[i] - ps[i - 1] >= 0.16, `case libre assez large (${axis})`);
+  }
+  const game = read('public/easter-egg/boss-eye/game.js');
+  assert.match(game, /PATTERNS\[n\]\.solo\)\) \{ cancelWave/, 'les balles sont annulées avant le quadrillage');
+});
+
+test('juice: super, bullet cancel into bonuses, combo pitch, slow-mo final blow, buffering, gamepad, music stems', async () => {
+  const game = read('public/easter-egg/boss-eye/game.js'), sfx = read('public/easter-egg/boss-eye/sfx.js'), eye = read('public/voice/eye.js');
+  assert.match(game, /function activateSuper\(\)/); assert.match(game, /e\.code === 'KeyE'\) \{ activateSuper\(\)/);
+  assert.match(game, /function cancelWave\(/); assert.match(game, /bonuses\.spawn/);
+  assert.match(game, /sfx\.play\(crit \? 'crit' : 'hit', semitones\(streak\)\)/, 'combo : un demi-ton par coup');
+  assert.match(game, /sfx\.play\('shoot', 0\.95 \+ Math\.random\(\) \* 0\.1\)/, 'tir : hauteur ±5 %');
+  assert.match(game, /scale = 0\.2/, 'ralenti ×0,2 au coup final');
+  assert.match(game, /clock - shotBuf < 100/); assert.match(game, /clock - dashBuf < 100/);
+  assert.match(game, /vibrationActuator/); assert.match(game, /getGamepads/);
+  assert.match(game, /'█'\.repeat\(lag - full\), COLORS\.white/, 'barre à deux couches (perte en blanc)');
+  assert.match(sfx, /layers\(n\)/); assert.match(sfx, /duck\(amount = 0\.3, ms = 200\)/); assert.match(sfx, /tension\(on\)/);
+  assert.match(eye, /uniform float uFire;/, 'œil enflammé dans le shader');
+  assert.doesNotMatch(game, /cracks\.length && !bossHidden/, 'plus d’éclairs dessinés par-dessus l’œil');
+  const { semitones } = await mod('sfx');
+  assert.ok(Math.abs(semitones(12) - 2) < 1e-9);
 });

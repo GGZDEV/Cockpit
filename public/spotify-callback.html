@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Connexion Spotify · Cockpit</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#06080a;color:#f4f6f5;font:16px/1.5 Inter,system-ui,sans-serif}
+    main{max-width:440px;padding:24px;text-align:center}
+    a{color:#1ed760}
+    .err{color:#ff8a80}
+  </style>
+</head>
+<body>
+  <main><p id="msg">Connexion à Spotify…</p></main>
+  <script type="module">
+    // CO-102 : retour de l'autorisation Spotify (PKCE) — on échange le code puis on revient au tableau de bord.
+    import { finishLogin } from './easter-egg/blind-test/spotify.js';
+    const msg = document.getElementById('msg');
+    finishLogin().then(back => {
+      history.replaceState(null, '', location.pathname);
+      location.replace(back);
+    }).catch(e => {
+      history.replaceState(null, '', location.pathname);
+      msg.className = 'err';
+      msg.textContent = e.message;
+      msg.insertAdjacentHTML('afterend', '<p><a href="/">Revenir à Cockpit</a></p>');
+    });
+  </script>
+</body>
+</html>

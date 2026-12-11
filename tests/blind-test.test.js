@@ -56,3 +56,36 @@ test('trigger: 10 quick shuffle clicks launch the game once, a pause starts over
   for (let i = 1; i < 10; i++) { t += 1400; await click(null, 'media_player.spotify'); }
   assert.deepEqual(launched, ['media_player.spotify']);
 });
+
+test('direct Spotify: playlist items (new `item` field or old `track`) become answers, local and empty ones are skipped', async () => {
+  const sp = await import('../public/easter-egg/blind-test/spotify.js');
+  const track = { type: 'track', uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC', id: '4uLU6hMCjMI75M1A2tKUQC', name: 'Get Lucky', duration_ms: 248000, artists: [{ name: 'Daft Punk' }, { name: 'Pharrell Williams' }], album: { name: 'RAM', images: [{ url: 'big', width: 640 }, { url: 'small', width: 64 }] } };
+  assert.deepEqual(sp.toTrack({ item: track }), { uri: track.uri, id: track.id, durationMs: 248000, answer: { title: 'Get Lucky', artist: 'Daft Punk, Pharrell Williams', album: 'RAM', art: 'small' } });
+  assert.equal(sp.toTrack({ track }).answer.title, 'Get Lucky', 'ancien format');
+  assert.equal(sp.toTrack({ item: { ...track, is_local: true } }), null);
+  assert.equal(sp.toTrack({ item: { ...track, type: 'episode' } }), null);
+  assert.equal(sp.toTrack({ item: null }), null);
+  const p = sp.playlistSummary({ id: 'x', name: 'Top', owner: { id: 'spotify', display_name: 'Spotify' }, items: { total: 50 }, images: [] });
+  assert.deepEqual([p.spotifyOwned, p.total, p.owner], [true, 50, 'Spotify'], 'les playlists éditées par Spotify sont signalées (illisibles en appli personnelle)');
+  assert.equal(sp.validClientId('0123456789abcdef0123456789ABCDEF'), true);
+  assert.equal(sp.validClientId('pas-un-id'), false);
+  assert.equal(sp.redirectUri('https://cockpit.example'), 'https://cockpit.example/spotify-callback.html');
+});
+
+test('back from the Spotify login the blind test reopens once, with the same player', async () => {
+  const { reopenAfterLogin, REOPEN_KEY } = await import('../public/easter-egg/blind-test/trigger.js');
+  const data = { [REOPEN_KEY]: JSON.stringify({ entity: 'media_player.spotify' }) }, launched = [];
+  const store = { getItem: k => data[k] ?? null, removeItem: k => { delete data[k]; } };
+  const load = async () => ({ launchBlindTest: o => launched.push(o.entity) });
+  await reopenAfterLogin({ sources: {}, toast: () => {}, store, load });
+  assert.equal(reopenAfterLogin({ sources: {}, toast: () => {}, store, load }), null, 'une seule fois');
+  assert.deepEqual(launched, ['media_player.spotify']);
+  assert.ok(fs.existsSync(path.join(__dirname, '../public/spotify-callback.html')));
+});
+
+test('Home Assistant errors are explained, and shuffle is not sent to a player that cannot shuffle', async () => {
+  const { haMessage } = await import('../public/easter-egg/blind-test/game.js');
+  assert.match(haMessage(new Error('Player does not support browsing media')), /Reliez Spotify/);
+  assert.equal(haMessage(new Error('autre')), 'autre');
+  assert.match(read('public/app.js'), /features == null \|\| Number\(features\) & 32768\) await sources\.action\('media_player','shuffle_set'/);
+});

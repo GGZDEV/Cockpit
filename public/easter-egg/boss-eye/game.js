@@ -6,7 +6,7 @@
 // Commandes : ZQSD / flèches (touches physiques : WASD en QWERTY), clic gauche tir, clic droit missile, Espace dash.
 // Déroulé : phase 1 (verte, 300 → 150 PV), phase 2 (rouge, 150 → 0), fausse mort… puis forme finale (cachée).
 import { BOSS, PHASES, PLAYER, SHIELDS, SUPER, BONUS, INTRO_MS, OUTRO_MS, ATTACKS, COLORS, RAINBOW, SCORE, VICTORY_LINES, CONTROLS, CONTROLS_TOUCH } from './bossConfig.js';
-import { zoneAt, damageFor, afterHit, canGo, rankFor, hpBar, hudFields, mmss, HEART_FULL, HEART_EMPTY } from './rules.js';
+import { zoneAt, damageFor, afterHit, canGo, rankFor, hudFields, mmss } from './rules.js';
 import { createPool } from './pool.js';
 import { PATTERNS, scriptStep, GLYPHS } from './patterns.js';
 import { createSfx, semitones } from './sfx.js';
@@ -49,12 +49,22 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   });
   const log = el('ol', 'vx-log boss-log'); log.setAttribute('aria-live', 'polite');
   (term.querySelector('.vx-log') || term).after(log);
-  const ctlBar = el('div', 'boss-ctl', '<button type="button" data-b="pause" aria-label="Pause (Échap)">❚❚</button><button type="button" data-b="mute"></button><button type="button" data-b="crt" aria-pressed="false" title="Effet écran cathodique">CRT</button>');
+  // En-tête (CO-105) : mes vies à gauche, la vie de l’œil au centre, score / combo / temps, pause et son à droite.
+  const HEART_SVG = '<svg viewBox="0 0 9 8" aria-hidden="true"><path d="M1 0H4V1H5V0H8V1H9V4H8V5H7V6H6V7H5V8H4V7H3V6H2V5H1V4H0V1H1Z"/></svg>';
+  const top = el('div', 'boss-top', `
+    <div class="bt-me"><div class="bt-hearts">${HEART_SVG.repeat(PLAYER.lives)}<span class="bt-shield" hidden>◆</span><b class="bt-lives"></b></div>
+      <div class="bt-super"><span>super</span><i><s></s></i><em></em></div></div>
+    <div class="bt-boss"><div class="bt-name"></div><div class="bt-bar"><s class="bt-lag"></s><s class="bt-hp"></s><span class="bt-ticks"></span></div><div class="bt-num"></div></div>
+    <div class="bt-side"><div class="bt-score"><b></b><small></small></div><div class="boss-ctl"><button type="button" data-b="pause" aria-label="Pause (Échap)" title="Pause (Échap)"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1h2v8H2zM6 1h2v8H6z"/></svg></button><button type="button" data-b="mute"></button></div></div>`);
+  const ctlBar = top.querySelector('.boss-ctl');
+  const $ = q => top.querySelector(q);
+  const T = { hearts: [...top.querySelectorAll('.bt-hearts svg')], shield: $('.bt-shield'), lives: $('.bt-lives'), superBox: $('.bt-super'), superFill: $('.bt-super s'), superKey: $('.bt-super em'),
+    boss: $('.bt-boss'), name: $('.bt-name'), bar: $('.bt-bar'), hp: $('.bt-hp'), lag: $('.bt-lag'), ticks: $('.bt-ticks'), num: $('.bt-num'), score: $('.bt-score b'), sub: $('.bt-score small'), me: $('.bt-me') };
   const pads = el('div', 'boss-pads', '<button type="button" data-p="dash" aria-label="Dash"><span>⇢</span><small>dash</small></button><button type="button" data-p="super" aria-label="Super attaque"><span>★</span><small>super</small></button><button type="button" data-p="missile" aria-label="Missile"><span>✸</span><small>missile</small></button>');
   pads.hidden = !coarse;
   const missilePad = pads.querySelector('[data-p=missile]'), superPad = pads.querySelector('[data-p=super]');
   const menu = el('div', 'boss-menu'); menu.hidden = true;
-  root.append(ctlBar, pads, menu);
+  root.append(top, pads, menu);
   root.classList.add('boss-on');
   document.activeElement?.blur?.();
 
@@ -65,11 +75,11 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   actx?.resume?.().catch(() => {});
   const sfx = createSfx(actx, audio?.output || actx?.destination);
   const muteBtn = ctlBar.querySelector('[data-b=mute]');
-  const syncMute = () => { muteBtn.textContent = sfx.muted ? '♪̸ son' : '♪ son'; muteBtn.setAttribute('aria-pressed', String(!sfx.muted)); muteBtn.setAttribute('aria-label', sfx.muted ? 'Activer le son (M)' : 'Couper le son (M)'); };
+  const SPEAKER = '<svg viewBox="0 0 12 10" aria-hidden="true"><path d="M0 3h2l3-3v10L2 7H0z"/>', syncMute = () => { muteBtn.innerHTML = SPEAKER + (sfx.muted ? '<path d="M7 3l4 4M11 3L7 7" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>' : '<path d="M7 3.2q1.3 1.8 0 3.6M9 1.6q2.6 3.4 0 6.8" stroke="currentColor" stroke-width="1.1" fill="none"/></svg>'); muteBtn.setAttribute('aria-pressed', String(!sfx.muted)); muteBtn.setAttribute('aria-label', sfx.muted ? 'Activer le son (M)' : 'Couper le son (M)'); };
   syncMute();
 
   // ——— Monde ———
-  let W = 0, H = 0, dpr = 1, fieldBottom = 0, zoneTop = 0, charW = CW, baseScale = 100, dirty = true;
+  let W = 0, H = 0, dpr = 1, fieldBottom = 0, zoneTop = 0, topH = 80, charW = CW, baseScale = 100, dirty = true;
   const bounds = { x0: 0, x1: 0, y0: 0, y1: 0 };
   const home = () => eye.home || { cx: root.clientWidth / 2, cy: root.clientHeight / 2, scale: 160 };
   const start = home();
@@ -154,10 +164,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
 
   // Mesures : seulement quand la taille change (pas de lecture de mise en page à chaque image).
   const ro = new ResizeObserver(() => { dirty = true; });
-  ro.observe(root); ro.observe(strip);
-  const narrow = () => W < 900;   // haut de l’écran compact : barre de l’œil sous les cœurs
-  const hpY = () => narrow() ? 62 : 20;
-  const heartsY = () => hpY() + (narrow() ? 18 : 22);   // cœurs centrés sous la barre de l’œil
+  ro.observe(root); ro.observe(strip); ro.observe(top);
+  const narrow = () => W < 900;
   function measure() {
     if (!dirty) return; dirty = false;
     const w = root.clientWidth, h = root.clientHeight, d = Math.min(2, globalThis.devicePixelRatio || 1);
@@ -165,20 +173,21 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       W = w; H = h; dpr = d; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       g.font = FONT; charW = g.measureText('M').width || CW;
     }
-    const stripTop = strip.getBoundingClientRect().top - root.getBoundingClientRect().top;
+    const rootTop = root.getBoundingClientRect().top, stripTop = strip.getBoundingClientRect().top - rootTop;
+    topH = Math.max(0, top.getBoundingClientRect().bottom - rootTop);
     fieldBottom = Math.max(H * 0.6, (stripTop > 0 ? stripTop : H) - 10);
     // Mobile : les gros boutons occupent les coins du bas, on vole juste au-dessus.
     if (coarse) fieldBottom = Math.max(H * 0.55, fieldBottom - 96);
     else if (root.classList.contains('vx-narrow')) fieldBottom = Math.max(H * 0.55, fieldBottom - 20);
     zoneTop = fieldBottom - H * PLAYER.zone;
-    baseScale = Math.min(home().scale * BOSS.scale, W / 2.6, H * 0.2);
+    baseScale = Math.min(home().scale * BOSS.scale, W / 2.3, H * 0.23);
     api.W = W; api.H = H; api.zone.top = zoneTop; api.zone.bottom = fieldBottom - CH;
   }
   function frameBounds() {
     const sc = boss.scale = baseScale * boss.mul;
     bounds.x0 = Math.min(W / 2, 1.1 * sc + 8); bounds.x1 = W - bounds.x0;
-    // Sous les cœurs et la jauge de super (flammes de la forme finale comprises).
-    bounds.y0 = heartsY() + (narrow() ? 46 : 52) + (boss.final ? 1.05 : 0.75) * sc;
+    // Sous l’en-tête (flammes de la forme finale comprises).
+    bounds.y0 = topH + 14 + (boss.final ? 1.05 : 0.75) * sc;
     bounds.y1 = Math.max(bounds.y0, Math.min(H * BOSS.roam, zoneTop - 0.7 * sc - 40));
     api.eye.cx = boss.cx; api.eye.cy = boss.cy; api.eye.scale = sc;
   }
@@ -249,7 +258,6 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     if (agg.f?.on && clock - agg.at < 600) { agg.sum += dmg; agg.f.text = '-' + Math.round(agg.sum); agg.f.life = 800; agg.f.crit ||= crit; agg.f.pop = 1; }
     else { agg.sum = dmg; agg.f = floats.spawn(f => Object.assign(f, { color: '', big: false, x: x, y: y - 12, life: 800, text: '-' + dmg, crit, pop: 1, still: true })); }
     agg.at = clock;
-    if ([10, 25, 50, 75, 99].includes(stats.combo)) floats.spawn(f => Object.assign(f, { color: '', big: true, x: player.x, y: player.y - 40, life: 1100, text: `COMBO x${stats.combo}`, crit: true }));
     const p = pupil();
     for (let i = 0; i < 3; i++) flashes.spawn(f => Object.assign(f, { x: p.x + (i - 1) * 0.25 * boss.scale, y: p.y + ((i % 2) - 0.5) * 0.2 * boss.scale, life: 90, ch: '#@%'[i] }));
     boss.recoil = BOSS.recoilPx * (fromShot ? 1 : 3); boss.recoilDir = Math.sign(x - p.x) || 1;
@@ -319,7 +327,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       floats.spawn(f => Object.assign(f, { color: '', big: false, x: player.x, y: player.y - 34, life: 700, text: 'MISSILE PRÊT', crit: false }));
     }
     player.missileCd = Math.max(0, player.missileCd - dt);
-    const nx = clamp(player.x + mx, 18, W - 18), ny = clamp(player.y + my, zoneTop, fieldBottom - CH * 1.5);
+    const nx = clamp(player.x + mx, 18, W - 18), ny = clamp(player.y + my, topH + 18, fieldBottom - CH * 1.5);   // vol libre sur tout l’écran
     if (nx !== player.x + mx) player.vx = 0;
     if (ny !== player.y + my) player.vy = 0;
     player.x = nx; player.y = ny;
@@ -833,7 +841,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   function outro() {
     if (st <= STEP) {
       outroFrom = { cx: vw.x, cy: vw.y, scale: vw.s, smile: ctl.smile || 0, tint: ctl.tint || 0, irr: ctl.irr || 0 };
-      root.classList.remove('boss-on', 'boss-aberr', 'boss-zoom'); hud.remove(); log.remove(); ctlBar.remove(); pads.remove(); hideMenu();
+      root.classList.remove('boss-on', 'boss-aberr', 'boss-zoom', 'boss-crt'); hud.remove(); log.remove(); top.remove(); pads.remove(); hideMenu();
       clearHazards(); shots.clear(); sfx.drone(0); waiting = false;
       ctl.gaze = undefined; ctl.pupil = undefined; ctl.slit = undefined; ctl.openMul = 1; ctl.drop = 0; ctl.rain = 1;
       if (outroMode === 'reborn') { eye.gaze.blink(); ctl.tint = 0; ctl.irr = 0; }
@@ -946,48 +954,33 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     lines.forEach((l, i) => text(l, left, cy + i * 16, i === 0 || i === lines.length - 1 ? COLORS.mid : COLORS.hi, 'left'));
     return cy + lines.length * 16;
   }
-  // Haut de l’écran : grands cœurs ASCII (et boucliers) à gauche, barre de vie de l’œil au centre.
-  // Haut de l’écran : barre de vie de l’œil, puis cœurs ASCII (et bouclier) centrés dessous, et jauge de super.
+  // En-tête (DOM) : écrit seulement ce qui change. Vies + bouclier + super à gauche, vie de l’œil au centre
+  // (barre à deux couches : la partie perdue reste blanche 400 ms puis se vide), score / combo / temps à droite.
+  const shown = {};
+  const put = (k, v, fn) => { if (shown[k] !== v) { shown[k] = v; fn(v); } };
   function drawTop() {
-    if (state === 'outro' || state === 'idle') return;
-    // Barre à deux couches : la partie perdue reste blanche 400 ms puis se vide en glissant.
+    const on = state !== 'outro' && state !== 'idle';
+    put('on', on, v => { T.boss.hidden = !v; T.me.hidden = !v; });
+    if (!on) return;
     const k = state === 'intro' ? span(st, introShort ? 0 : 1600, introShort ? 400 : 2200) : 1;
-    g.font = `bold ${narrow() ? 12 : 15}px ${MONO}`;
     const finalBar = boss.final && (state !== 'rebirth' || st >= 3000);
-    const label = narrow() ? (finalBar ? 'FINAL' : 'EYE') : finalBar ? 'AGENT.EYE//FINAL' : 'AGENT.EYE';
-    const col = finalBar ? (Math.floor(clock / 400) % 2 ? COLORS.white : COLORS.redHi) : hostile() ? COLORS.redHi : COLORS.hi;
     const kk = finalBar && state === 'rebirth' ? span(st, 3000, 3800) : k;
-    if (kk < 1) typed(hpBar(boss.hp, boss.max, narrow() ? 10 : 24, hpChip, label), W / 2, hpY(), kk, col);
-    else {
-      const width = narrow() ? 10 : 24, cells = v => Math.max(0, Math.min(width, Math.round(width * v / boss.max)));
-      const full = cells(boss.hp), lag = Math.max(full, cells(hpChip));
-      const parts = [[`${label}  [`, col], ['█'.repeat(full), col], ['█'.repeat(lag - full), COLORS.white], ['░'.repeat(width - lag), COLORS.dim], [`]  ${String(Math.max(0, Math.ceil(boss.hp))).padStart(3, ' ')}/${boss.max}`, col]];
-      const cw = g.measureText('M').width, total = parts.reduce((n, [t]) => n + t.length, 0);
-      let x = W / 2 - total * cw / 2 + (reducedMotion ? 0 : Math.sin(clock * 1.3) * barJolt);   // la barre tressaute à chaque coup
-      for (const [t, c] of parts) { if (t) text(t, x, hpY(), barFlash > 0 && c !== COLORS.dim ? COLORS.white : c, 'left'); x += t.length * cw; }
-    }
-    // Cœurs, centrés sous la barre.
-    g.font = `bold ${narrow() ? 11 : 13}px ${MONO}`;
-    const cw = g.measureText('M').width, lh = narrow() ? 10 : 12, heartW = 8 * cw;
-    const totalW = PLAYER.lives * heartW + (player.shield ? 28 : 0), x0 = W / 2 - totalW / 2, y0 = heartsY();
-    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 8, y0 - lh, totalW + 16, lh * 3.6 + (fighting() ? 14 : 0));   // fond sombre : lisible même sur l’œil
-    for (let i = 0; i < PLAYER.lives; i++) {
-      const full = i < player.lives, last = full && player.lives === 1 && fighting();
-      const col = !full ? COLORS.dim : last ? (Math.floor(clock / 250) % 2 ? COLORS.redHi : COLORS.g) : COLORS.g;
-      (full ? HEART_FULL : HEART_EMPTY).forEach((row, r) => text(row, x0 + i * heartW, y0 + r * lh, col, 'left'));
-    }
-    if (player.shield) {
-      g.font = `bold ${narrow() ? 18 : 22}px ${MONO}`; g.shadowColor = SHIELDS.color; g.shadowBlur = 8;
-      text('◆', x0 + PLAYER.lives * heartW + 6, y0 + lh, SHIELDS.hi, 'left'); g.shadowBlur = 0;
-    }
-    // Jauge de super sous les cœurs.
-    if (fighting() || state === 'transition2') {
-      g.font = `bold ${narrow() ? 10 : 11}px ${MONO}`;
-      const n = 16, f = Math.round(n * superG / SUPER.max), ready = superG >= SUPER.max;
-      const str = `SUPER [${'■'.repeat(f)}${'·'.repeat(n - f)}]${ready ? (coarse ? ' ★' : ' [E]') : ''}`;
-      text(str, W / 2, y0 + 3 * lh + 6, ready ? (Math.floor(clock / 160) % 2 ? COLORS.white : COLORS.g) : COLORS.mid);
-    }
-    g.font = FONT;
+    put('name', narrow() ? (finalBar ? 'FINAL' : 'AGENT.EYE') : finalBar ? 'AGENT.EYE // FINAL' : 'AGENT.EYE', v => { T.name.textContent = v; });
+    put('final', finalBar, v => T.boss.classList.toggle('is-final', v));
+    put('flash', barFlash > 0, v => T.boss.classList.toggle('is-flash', v));
+    put('hp', (kk * boss.hp / boss.max).toFixed(3), v => { T.hp.style.transform = `scaleX(${v})`; });
+    put('lag', (kk * Math.max(boss.hp, hpChip) / boss.max).toFixed(3), v => { T.lag.style.transform = `scaleX(${v})`; });
+    put('jolt', reducedMotion ? 0 : Math.round(Math.sin(clock * 1.3) * barJolt), v => { T.bar.style.translate = v ? `${v}px 0` : ''; });   // la barre tressaute à chaque coup
+    put('ticks', boss.max, v => { T.ticks.innerHTML = Array.from({ length: Math.max(0, Math.round(v / 100) - 1) }, (_, i) => `<i style="left:${(100 * (i + 1) * 100 / v).toFixed(2)}%"></i>`).join(''); });
+    put('num', `${Math.max(0, Math.ceil(boss.hp * kk))} / ${boss.max}`, v => { T.num.textContent = v; });
+    const lastLife = player.lives === 1 && fighting();
+    put('lives', player.lives, v => { T.hearts.forEach((h, i) => h.classList.toggle('is-empty', i >= v)); T.lives.textContent = `${Math.max(0, v)}/${PLAYER.lives}`; });
+    put('last', lastLife, v => T.me.classList.toggle('is-last', v));
+    put('shield', player.shield, v => { T.shield.hidden = !v; });
+    const sup = fighting() || state === 'transition2', ready = superG >= SUPER.max;
+    put('super', sup, v => { T.superBox.hidden = !v; });
+    put('superF', (superG / SUPER.max).toFixed(2), v => { T.superFill.style.transform = `scaleX(${v})`; });
+    put('ready', ready, v => { T.superBox.classList.toggle('is-ready', v); T.superKey.textContent = v ? (coarse ? '★' : '[E]') : ''; });
   }
   // Repères d’une attaque annoncée : on voit où ça va tomber avant que ça tombe.
   function drawTelegraph(a) {
@@ -1057,14 +1050,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     x.fillStyle = grd; x.fillRect(0, 0, R * 2, R * 2);
     sp = { c, R }; sprites.set('halo', sp); return sp;
   }
-  let crt = false;
-  try { crt = !reducedMotion && localStorage.getItem('bossEyeCrt') === '1'; } catch {}
-  function setCrt(on) {
-    crt = on && !reducedMotion; root.classList.toggle('boss-crt', crt);
-    const b = ctlBar.querySelector('[data-b=crt]'); b.setAttribute('aria-pressed', String(crt)); b.hidden = reducedMotion;
-    try { localStorage.setItem('bossEyeCrt', crt ? '1' : '0'); } catch {}
-  }
-  setCrt(crt);
+  // Effet CRT toujours actif (sauf mouvement réduit) : plus de bouton.
+  const crt = !reducedMotion; root.classList.toggle('boss-crt', crt);
   function render() {
     // Secousse douce (bruit continu, pas de saut aléatoire d’une image à l’autre).
     const amp = reducedMotion ? 0 : 5 * shake;
@@ -1080,13 +1067,6 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     ctl.cx = lerp(vw.px, vw.x, alpha); ctl.cy = lerp(vw.py, vw.y, alpha); ctl.scale = lerp(vw.ps, vw.s, alpha);
     const fight = fighting(), hot = hostile();
     drawTop();
-    // Zone de vol : pointillés discrets (plus visibles avant le combat).
-    if (player.shown >= 1 && state !== 'outro' && state !== 'defeat') {
-      g.globalAlpha = waiting ? 0.35 + 0.25 * Math.sin(clock / 200) : 0.12;
-      text('·   '.repeat(Math.ceil(W / (charW * 4))), 0, zoneTop - 18, COLORS.g, 'left');
-      if (waiting) text('zone de vol', 12, zoneTop - 32, COLORS.mid, 'left');
-      g.globalAlpha = 1;
-    }
     // Quadrillage : traits annoncés en pointillés qui clignotent, puis rayon plein le temps du tir.
     for (const l of gridLines) {
       const live = clock >= l.fireAt, blinkOn = Math.floor(clock / 90) % 2 === 0;
@@ -1304,6 +1284,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     if (clock - hudAt < 100) return; hudAt = clock;
     const v = hudFields({ ...stats, lives: player.lives, shield: player.shield, ms: stats.ms, dash: player.dashCd, missile: player.missileCd, super: superG / SUPER.max });
     v.forEach(([, val], i) => { if (hudEls[i].textContent !== val) hudEls[i].textContent = val; });
+    put('score', String(stats.score).padStart(6, '0').replace(/(\d{3})$/, ' $1'), t => { T.score.textContent = t; });
+    put('sub', `combo ×${stats.combo} · ${mmss(stats.ms)}`, t => { T.sub.textContent = t; });
     if (coarse) {   // bouton missile : anneau de recharge
       missilePad.style.setProperty('--cd', (player.missileCd / PLAYER.missile.cooldown).toFixed(3));
       missilePad.classList.toggle('is-ready', player.missileCd <= 0);
@@ -1340,7 +1322,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   });
   ctlBar.addEventListener('click', e => {
     const b = e.target.closest('[data-b]')?.dataset.b;
-    if (b === 'pause') setPaused(!paused); else if (b === 'mute') { sfx.setMuted(!sfx.muted); syncMute(); } else if (b === 'crt') setCrt(!crt);
+    if (b === 'pause') setPaused(!paused); else if (b === 'mute') { sfx.setMuted(!sfx.muted); syncMute(); }
   });
   pads.addEventListener('pointerdown', e => {
     const p = e.target.closest('[data-p]')?.dataset.p; if (!p) return;
@@ -1445,8 +1427,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     globalThis.removeEventListener('blur', onBlur);
     root.removeEventListener('contextmenu', onContext);
     document.removeEventListener('visibilitychange', onHidden);
-    canvas.remove(); hud.remove(); log.remove(); ctlBar.remove(); pads.remove(); menu.remove();
-    root.classList.remove('boss-on', 'boss-aberr', 'boss-zoom');
+    canvas.remove(); hud.remove(); log.remove(); top.remove(); pads.remove(); menu.remove();
+    root.classList.remove('boss-on', 'boss-aberr', 'boss-zoom', 'boss-crt');
     eye.control(null); sfx.stop();
     if (ownCtx) setTimeout(() => ownCtx.close().catch(() => {}), 1600);
     try { onExit({ victory: outroMode === 'reborn' }); } catch {}

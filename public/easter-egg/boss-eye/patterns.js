@@ -150,13 +150,14 @@ export const PATTERNS = {
     eye: { tele: { openMul: 1.2, slit: 1, pupil: 0.05 }, fire: { openMul: 1.15, slit: 1, fire: 1.4 } },
     setup(api, s) {
       const flip = api.alt;
-      s.waves = GRID_WAVES.map(w => w.map(([axis, f]) => [axis, flip ? 1 - f : f]));
+      s.waves = (api.phase >= 3 ? GRID_WAVES_FINAL : GRID_WAVES).map(w => w.map(([axis, f]) => [axis, flip ? 1 - f : f]));
+      s.period = api.phase >= 3 ? ATTACKS.grid.waveFinal : ATTACKS.grid.wave;
       s.i = 0; s.look = [0, -1];
       s.line = null;
     },
     spawn(t, api, s) {
       const c = ATTACKS.grid, z = api.zone;
-      while (s.i < s.waves.length && t >= s.i * c.wave) {
+      while (s.i < s.waves.length && t >= s.i * s.period) {
         api.grid(s.waves[s.i].map(([axis, f]) => ({ axis, pos: axis === 'h' ? z.top + f * (z.bottom - z.top) : f * api.W })), c.telegraph, c.fire);
         s.i++;
       }
@@ -174,6 +175,16 @@ export const GRID_WAVES = [
   [['h', 0.2], ['h', 0.5], ['h', 0.8], ['v', 0.17], ['v', 0.5], ['v', 0.83]],
   [['h', 0.35], ['h', 0.65], ['v', 0.33], ['v', 0.67]],
 ];
+// Forme finale : quadrillage plus serré (cases d’un cinquième), vagues plus rapprochées, puis une grille décalée.
+export const GRID_WAVES_FINAL = [
+  [['h', 0.5]],
+  [['h', 0.25], ['h', 0.5], ['h', 0.75]],
+  [['h', 0.2], ['h', 0.4], ['h', 0.6], ['h', 0.8], ['v', 0.5]],
+  [['h', 0.2], ['h', 0.4], ['h', 0.6], ['h', 0.8], ['v', 0.25], ['v', 0.5], ['v', 0.75]],
+  [['h', 0.2], ['h', 0.4], ['h', 0.6], ['h', 0.8], ['v', 0.2], ['v', 0.4], ['v', 0.6], ['v', 0.8]],
+  [['h', 0.3], ['h', 0.5], ['h', 0.7], ['v', 0.3], ['v', 0.5], ['v', 0.7]],
+  [['h', 0.2], ['h', 0.4], ['h', 0.6], ['h', 0.8], ['v', 0.2], ['v', 0.4], ['v', 0.6], ['v', 0.8]],
+];
 
 // Script de chaque phase : où l’œil se place (left, center, right, player), puis quelle(s) attaque(s) il lance.
 // Tourne en boucle. Même difficulté qu’avant, mais un rythme qu’on apprend.
@@ -186,6 +197,7 @@ export const SCRIPTS = {
     { at: 'center', do: ['spiral'] }, { at: 'left', do: ['wall'] }, { at: 'player', do: ['laser'] },
     { at: 'center', do: ['minis'] }, { at: 'right', do: ['tears'] }, { at: 'center', do: ['rain'] },
     { at: 'player', do: ['laser'] }, { at: 'center', do: ['spiral'] }, { at: 'right', do: ['wall'] },
+    { at: 'center', do: ['grid'] },
   ],
   3: [
     { at: 'center', do: ['grid'] }, { at: 'left', do: ['shards'] }, { at: 'right', do: ['spiral'] },

@@ -245,11 +245,13 @@ test('game feel: hit-stop, glyph ramps, impact sparks, shock wave, flash, CRT to
 });
 
 test('final form: grid pattern builds a grid alone on screen, with free cells', async () => {
-  const { PATTERNS, SCRIPTS, GRID_WAVES } = await mod('patterns');
+  const { PATTERNS, SCRIPTS, GRID_WAVES, GRID_WAVES_FINAL } = await mod('patterns');
   assert.ok(PATTERNS.grid.solo, 'quadrillage seul à l’écran');
-  assert.ok(SCRIPTS[3].some(st => st.do.length === 1 && st.do[0] === 'grid'), 'jamais combiné à une autre attaque');
+  for (const ph of [2, 3]) assert.ok(SCRIPTS[ph].some(st => st.do.length === 1 && st.do[0] === 'grid'), `phase ${ph} : quadrillage, jamais combiné`);
+  const lines = waves => Math.max(...waves.map(w => w.length));
+  assert.ok(lines(GRID_WAVES_FINAL) > lines(GRID_WAVES), 'forme finale : quadrillage plus serré');
   assert.ok(GRID_WAVES.some(w => w.some(l => l[0] === 'h')) && GRID_WAVES.some(w => w.some(l => l[0] === 'v')));
-  for (const w of GRID_WAVES) for (const axis of ['h', 'v']) {
+  for (const w of [...GRID_WAVES, ...GRID_WAVES_FINAL]) for (const axis of ['h', 'v']) {
     const ps = [0, ...w.filter(l => l[0] === axis).map(l => l[1]).sort(), 1];
     for (let i = 1; i < ps.length; i++) assert.ok(ps[i] - ps[i - 1] >= 0.16, `case libre assez large (${axis})`);
   }
@@ -269,7 +271,9 @@ test('juice: super, bullet cancel into bonuses, combo pitch, slow-mo final blow,
   assert.match(game, /'█'\.repeat\(lag - full\), COLORS\.white/, 'barre à deux couches (perte en blanc)');
   assert.match(sfx, /layers\(n\)/); assert.match(sfx, /duck\(amount = 0\.3, ms = 200\)/); assert.match(sfx, /tension\(on\)/);
   assert.match(eye, /uniform float uFire;/, 'œil enflammé dans le shader');
-  assert.doesNotMatch(game, /cracks\.length && !bossHidden/, 'plus d’éclairs dessinés par-dessus l’œil');
+  assert.doesNotMatch(game, /cracks/, 'plus d’éclairs dessinés par-dessus l’œil');
+  assert.match(game, /ctl\.irr = 0\.25; ctl\.fire = 1\.3 \* easeOut\(span\(k, 3000, 4000\)\)/, 'il revient directement en feu (pas de veines qui battent)');
+  assert.match(game, /impact\(s\.x, y, zone === 'pupil' \? 'crit' : 'hit'\)/, 'marques d’impact');
   const { semitones } = await mod('sfx');
   assert.ok(Math.abs(semitones(12) - 2) < 1e-9);
 });

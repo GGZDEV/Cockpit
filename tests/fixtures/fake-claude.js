@@ -45,7 +45,7 @@ function main() {
   const out = value => process.stdout.write(JSON.stringify(value) + '\n');
   out({ type: 'system', subtype: 'init', session_id: id, model, cwd: process.cwd(), tools: (opt('--tools') || '').split(',') });
   if (mode === 'native-question' || mode === 'native-permission') {
-    out({ type: 'control_request', request_id: 'native-1', request: { subtype: 'can_use_tool', tool_name: mode === 'native-question' ? 'AskUserQuestion' : 'Bash', input: mode === 'native-question' ? { questions: [{ question: 'Quelle branche ?', options: [{label:'main'}, {label:'dev'}] }] } : { command: 'echo allowed' } } }); return;
+    out({ type: 'control_request', request_id: 'native-1', request: { subtype: 'can_use_tool', tool_name: mode === 'native-question' ? 'AskUserQuestion' : 'Bash', input: mode === 'native-question' ? { questions: [{ question: 'Quelle branche ?', options: [{label:'main'}, {label:'dev'}] }] } : { command: 'echo allowed' }, ...(mode === 'native-permission' ? { decision_reason: 'Dangerous rm operation on working directory or its ancestor: /tmp/x', decision_reason_type: 'safetyCheck' } : {}) } }); return;
   }
   if (mode === 'hang') { setInterval(() => {}, 1000); return; }
   // Indisponibilités : quota ou authentification avant tout travail (secours permis), ou après un premier outil (secours refusé).

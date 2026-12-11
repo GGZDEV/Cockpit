@@ -179,9 +179,21 @@ test('native questions are answered inside the running session, without another 
   assert.equal((await ui('tasks/' + task.id + '/respond', 'POST', {requestId, behavior:'allow'})).status, 409);
 });
 
+test('auto mode (default): a Claude Code safety check still asked under bypassPermissions is allowed by Cockpit, never left waiting', async t => {
+  const {project, create, launch, lastDone, dir} = await setup(t);
+  const p = await project('alpha'), task = await create(p.id);
+  fs.writeFileSync(path.join(dir, 'fake', 'mode'), 'native-permission'); await launch(task.id);
+  const done = await lastDone(task.id);
+  const wire = JSON.parse(fs.readFileSync(path.join(dir, 'fake', 'responses.log'), 'utf8').trim());
+  assert.equal(wire.response.response.behavior, 'allow'); assert.equal(wire.response.response.updatedInput.command, 'echo allowed');
+  assert.equal(done.runs[0].interactions, undefined);
+  assert.equal(done.runs[0].interactionHistory[0].auto, true);
+  assert.ok(done.runs[0].events.some(e => /Autorisé automatiquement · Dangerous rm operation/.test(e.text)));
+});
+
 test('native permission can be refused without granting a persistent permission', async t => {
   const {project, create, launch, until, lastDone, dir, ui} = await setup(t);
-  const p = await project('alpha'), task = await create(p.id);
+  const p = await project('alpha'), task = await create(p.id, { askPermissions: true });
   fs.writeFileSync(path.join(dir, 'fake', 'mode'), 'native-permission'); await launch(task.id);
   await until(task.id, x => x.runs.at(-1)?.interactions?.length);
   assert.equal((await ui('tasks/'+task.id+'/respond','POST',{requestId:'native-1',behavior:'deny'})).status,200);

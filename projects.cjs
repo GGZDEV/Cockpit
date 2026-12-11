@@ -894,6 +894,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     }
     return true;
   }
+  // Demande d'autorisation acceptée sans vous : tâche en mode auto, exécution de travail, hors question posée par Claude.
+  const autoAllow = (task, run, request) => run.engine === 'claude' && run.mode === 'work' && task.askPermissions !== true
+    && request?.subtype === 'can_use_tool' && !['AskUserQuestion', 'ExitPlanMode'].includes(request.tool_name);
   async function followDirect(task, run, s, attachmentIds, { allowFallback = true } = {}) {
     const d = task.direct, engine = engines[run.engine], label = LABEL[run.engine];
     if (!await prepareWorktree(task, run)) return;
@@ -918,8 +921,17 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         markStarted(task, run, label + ' a démarré' + (ev.model ? ' · ' + ev.model : '') + (run.effort ? ' · effort ' + run.effort : ''));
       }
       else if (ev.kind === 'interaction') {
+        const request = JSON.parse(harness.redact(JSON.stringify(ev.request))), item = { requestId: ev.requestId, request, at: now() };
+        // Mode auto (tâche sans « Demander les autorisations ») : bypassPermissions laisse encore passer les contrôles de sécurité
+        // de Claude Code (ex. rm -rf du dossier courant du shell) ; Cockpit les accepte aussitôt. Les questions restent pour vous.
+        if (autoAllow(task, run, ev.request) && engines.claude.respond(run.id, ev.requestId, { behavior: 'allow', updatedInput: ev.request.input || {} })) {
+          Object.assign(item, { response: 'allow', auto: true, answeredAt: now() });
+          (run.interactionHistory ||= []).push(item);
+          event(run, 'tool', 'Autorisé automatiquement · ' + text(request.decision_reason || request.description || request.tool_name, 160)); save();
+          return;
+        }
         run.interactions ||= [];
-        run.interactions.push({ requestId: ev.requestId, request: JSON.parse(harness.redact(JSON.stringify(ev.request))), at: now() }); save();
+        run.interactions.push(item); save();
       }
       else if (ev.kind === 'interaction_cancel') { run.interactions = (run.interactions || []).filter(x => x.requestId !== ev.requestId); save(); }
       else if (ev.kind === 'tool') { event(run, 'tool', ev.text); saveSoon(); }

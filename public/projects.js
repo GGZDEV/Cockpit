@@ -196,9 +196,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (st.project !== 'all' && task.projectId !== st.project) return false;
     return !q || [task.title, task.code, task.instructions, p.name, assignee(task)?.name].some(v => String(v || '').toLowerCase().includes(q));
   }
-  function needsMe(task) { const run = lastRun(task); return task.status === 'review' || task.status === 'deployed' || task.status === 'blocked' || (run && ['failed', 'interrupted'].includes(run.status) && task.status !== 'done'); }
+  // Claude attend une réponse (autorisation ou question) pendant son exécution.
+  const pendingAsk = task => openRun(task)?.interactions?.[0] || null;
+  const askLabel = item => item.request?.tool_name === 'AskUserQuestion' ? 'Question de l’agent' : 'Autorisation demandée';
+  function needsMe(task) { const run = lastRun(task); return !!pendingAsk(task) || task.status === 'review' || task.status === 'deployed' || task.status === 'blocked' || (run && ['failed', 'interrupted'].includes(run.status) && task.status !== 'done'); }
   function runBadge(task) {
     const run = lastRun(task); if (!run) return '';
+    if (pendingAsk(task)) return `<span class="pj-tag is-ask"><i></i>${askLabel(pendingAsk(task))}</span>`;
     if (OPEN.includes(run.status)) return `<span class="pj-tag ${run.status === 'started' ? 'is-live' : 'is-wait'}"><i></i>${run.status === 'started' ? 'Agent au travail' : 'En attente de démarrage'}</span>`;
     if (isClosed(task)) return '';
     if (run.status === 'failed') return '<span class="pj-tag is-bad"><i></i>Échec</span>';
@@ -297,9 +301,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     render();
     if (nearEnd) { const el = thread(); if (el) el.scrollTop = el.scrollHeight; }
   }
-  const dotKind = t => { const run = lastRun(t); return openRun(t) ? 'run' : deployFailed(t) ? 'block' : isClosed(t) ? 'done' : t.status === 'review' ? 'review' : t.status === 'blocked' || ['failed', 'interrupted'].includes(run?.status) ? 'block' : t.status === 'doing' ? 'run' : 'draft'; };
+  const dotKind = t => { const run = lastRun(t); return pendingAsk(t) ? 'ask' : openRun(t) ? 'run' : deployFailed(t) ? 'block' : isClosed(t) ? 'done' : t.status === 'review' ? 'review' : t.status === 'blocked' || ['failed', 'interrupted'].includes(run?.status) ? 'block' : t.status === 'doing' ? 'run' : 'draft'; };
   function taskMeta(task) {
     const run = lastRun(task), who = assignee(task)?.name || 'Manuelle';
+    if (pendingAsk(task)) return askLabel(pendingAsk(task)) + ' · en attente de vous';
     if (openRun(task)) return openRun(task).status === 'started' ? who + ' travaille…' : 'En attente de démarrage';
     if (task.status === 'deployed') return 'Déployé · à vérifier';
     if (deployFailed(task)) return 'Déploiement échoué';

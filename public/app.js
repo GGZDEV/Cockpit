@@ -4,6 +4,7 @@ import { proxmoxModel } from './proxmox.js';
 import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
 import { haActions } from './ha-actions.js';
 import { blindTestTrigger } from './easter-egg/blind-test/trigger.js';
+import { createCockpitSpotify, spotifySettingsCard, bindSpotifySettings, spotifyReturn } from './cockpit-spotify.js';
 import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
@@ -26,6 +27,8 @@ import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, h
 for (const [type, def] of Object.entries(modules)) def.title = nativeTitle(type);
 const $app = document.querySelector('#app'), modal = document.querySelector('#modal');
 const sources = new Sources();
+// CO-102 : Spotify relié à Cockpit (Paramètres › Spotify) ; le widget Spotify l'utilise en priorité sur Home Assistant.
+sources.cockpitSpotify = createCockpitSpotify({ emit: () => sources.emit(), toast: m => toast(m), showModal: (...a) => showModal(...a) });
 const serverMode = globalThis.COCKPIT_SERVER_MODE === true;
 window.MetaBoardFeedMeFetch=(route,options)=>sources.feedmeFetch(String(route).replace(/^\/api\//,''),options); sources.roomPreferences=read('mb.rooms.v1',null);
 const pages = serverMode
@@ -348,7 +351,7 @@ function settings() {
   const rssCard = `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('rss')}</span><div><h4>Flux RSS</h4><p>La veille, lue directement par Cockpit.</p></div>${tag(!!feeds && !feedError, feeds ? `${feeds.length} flux` : 'Hors ligne')}</div>${feeds?.length ? `<div class="settings-list settings-feeds">${feeds.map(f => `<div class="settings-row"><span><span>${esc(f.title || f.url)}</span><small>${esc(f.error ? 'Illisible : ' + f.error : [f.category, f.count == null ? '' : f.count + ' articles'].filter(Boolean).join(' · '))}</small></span><button type="button" class="icon-button" data-action="feed-remove" data-id="${esc(f.url)}" aria-label="Retirer ${esc(f.title || f.url)}">${icon('close')}</button></div>`).join('')}</div>` : ''}<form data-form="feed-add" class="settings-feed-form"><input name="url" type="url" required placeholder="https://exemple.fr/feed" aria-label="Adresse du flux"><input name="category" maxlength="40" placeholder="Catégorie" aria-label="Catégorie"><button class="button settings-pill">${icon('plus')} Ajouter</button></form><p class="form-status" role="status">${esc(feedError)}</p></section>`;
   // Mode serveur : l'appareil reste connecté au site (cookie de 400 jours) jusqu'à ce bouton.
   const account = serverMode ? `<section class="settings-card"><h3>Accès au site</h3><p class="settings-help">Cet appareil reste connecté à Cockpit, y compris après une mise à jour.</p><form method="post" action="/logout"><button class="button settings-pill">Se déconnecter</button></form></section>` : '';
-  showModal('Paramètres', 'Apparence, connexions et dispositions', `<div class="settings-grid"><div class="settings-col">${device}${looks}${desktop}${account}</div><div class="settings-col">${tabs}${rssCard}</div><div class="settings-col">${ha}${voiceSettingsCard()}${layout}</div></div>`, 'settings');
+  showModal('Paramètres', 'Apparence, connexions et dispositions', `<div class="settings-grid"><div class="settings-col">${device}${looks}${desktop}${account}</div><div class="settings-col">${tabs}${rssCard}</div><div class="settings-col">${ha}${spotifySettingsCard(sources.cockpitSpotify)}${voiceSettingsCard()}${layout}</div></div>`, 'settings');
   modal.classList.add('settings-dialog');
 }
 function detail(widget) {
@@ -717,11 +720,15 @@ $app.addEventListener('dblclick', event => { const head = event.target.closest('
 const advancedHA=haActions({sources,showModal,toast,opened:widget=>{detailId=widget.id;}});
 // CO-102 : 10 clics rapprochés sur « Lecture aléatoire » ouvrent le blind test secret (chargé à la demande).
 const secretBlindTest = blindTestTrigger({ sources, toast: m => toast(m) });
+bindSpotifySettings(sources.cockpitSpotify, { toast: m => toast(m), rerender: () => { if (modal.open && dialogType === 'settings') settings(); } });
+spotifyReturn(sources.cockpitSpotify, m => toast(m));
 async function originalControl(element) {
   if (editing) return;
   const widget = findWidget(element.closest('[data-widget]')?.dataset.widget || detailId);
   if (!widget) return;
   const act = element.dataset.act, arg = element.dataset.arg;
+  // Spotify relié à Cockpit : les commandes du lecteur partent vers Cockpit, pas vers Home Assistant.
+  if (widget.type === 'spotify' && sources.cockpitSpotify?.linked() && act?.startsWith('media-')) { if (act === 'media-cmd' && arg === 'shuffle') secretBlindTest(element); await sources.cockpitSpotify.control(element); return; }
   const nativeDef=HD.Modules.types[{sensors:'sensor','ha-media':'media',spotify:'media'}[widget.type] || widget.type];
   const pick=widget.entity || Array.isArray(widget.entities) ? nativeDef?.pick : nativeDef?.auto || nativeDef?.pick;
   const pool=widget.type === 'spotify' ? spotifyStatesForWidget(sources,widget,currentRoom()) : statesForWidget(sources,widget,currentRoom()).filter(pick || (()=>true));
@@ -752,7 +759,7 @@ async function originalControl(element) {
   else if (act === 'media-like') await toggleSpotifyLike(arg);
   else if (act === 'media-cmd' || act === 'media-vol' || act === 'media-source' || act === 'media-seek' || act === 'media-mute') {
     const state = selected('media_player')[0]; if (!state) return;
-    if (arg === 'shuffle') secretBlindTest(element, state.entity_id);
+    if (arg === 'shuffle') secretBlindTest(element);
     const service = { play_pause: 'media_play_pause', prev: 'media_previous_track', next: 'media_next_track' }[arg];
     if (act === 'media-source') await sources.action('media_player','select_source',state.entity_id,{source:element.value});
     else if (act === 'media-vol') await sources.action('media_player', 'volume_set', state.entity_id, { volume_level: Number(element.value) / 100 });

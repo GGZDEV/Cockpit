@@ -208,6 +208,14 @@ function calendar(c, home) {
 }
 export function nativeContent(c, fallback) {
   const home = c.home, type = c.widget.type, title = nativeTitle(type);
+  // CO-102 : Spotify relié à Cockpit (prioritaire) — même rendu que le lecteur Home Assistant, données de Cockpit.
+  const cockpitSpotify = type === 'spotify' && c.sources.cockpitSpotify?.linked?.() ? c.sources.cockpitSpotify : null;
+  if (cockpitSpotify) {
+    const m={id:c.widget.id,title:c.widget.title || 'Spotify',w:c.widget.width || (c.widget.size === 'wide' ? 2 : 1),h:c.widget.height || 2,options:c.widget.options || {}};
+    const st=cockpitSpotify.state();
+    if (!st) return head(m.title)+'<div class="mod-empty"><p class="muted small">Connexion à Spotify…</p></div>';
+    return HD.Modules.types.media.render(m,[st],{...homeContext(c),mediaUrl:url=>url ? safeUrl(url) : '',spotifySaved:id=>cockpitSpotify.saved(id)});
+  }
   if (type === 'spotify' && c.sources.status?.ha === 'connected') {
     const list=spotifyStatesForWidget(c.sources,c.widget,c.room);
     if (!list.length) return head(c.widget.title || 'Spotify')+`<div class="mod-empty"><p>Choisissez votre lecteur Spotify intégré à Home Assistant.</p><button class="btn-glass" data-act="mod-config">Choisir le compte Spotify</button></div>`;

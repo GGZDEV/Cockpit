@@ -51,3 +51,20 @@
 @keyframes bt-shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @media (max-width:480px){.bt-card{padding:18px}.bt-reveal{flex-direction:column;text-align:center}.bt-reveal .bt-chips{justify-content:center}}
 @media (prefers-reduced-motion:reduce){.bt-overlay,.bt-overlay *{animation:none!important}}
+/* Spotify relié : appareils, recherche, résultats ; sinon les étapes de connexion. */
+.bt-devices{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
+.bt-devices label{display:flex;align-items:center;gap:8px;flex:1;min-width:0}.bt-devices label span{color:rgba(244,246,245,.65);flex:none}
+.bt-devices select{flex:1;min-width:0;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px 10px;background:rgba(0,0,0,.35);color:inherit;font:inherit}
+.bt-search input{width:100%;box-sizing:border-box;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:13px 16px;background:rgba(0,0,0,.35);color:inherit;font:inherit;font-size:16px}
+.bt-search input:focus,.bt-devices select:focus{outline:2px solid #1ed760;outline-offset:1px}
+.bt-results{display:flex;flex-direction:column;gap:8px}.bt-results .bt-crumb{margin:0;font-size:13px;color:rgba(244,246,245,.6);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.bt-item>span{display:flex;flex-direction:column;min-width:0}.bt-item b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bt-item small{font-size:12px;color:rgba(244,246,245,.55);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-item:disabled{opacity:.4}
+.bt-link-btn{border:0;padding:4px 6px;background:none;color:#1ed760;text-decoration:underline;text-underline-offset:3px}
+.bt-foot{text-align:center;font-size:13px}
+.bt-connect{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08)}
+.bt-connect h3{margin:0;font-size:16px}.bt-connect ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.5;color:rgba(244,246,245,.85)}
+.bt-connect a{color:#1ed760}.bt-connect code{padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);font:13px 'JetBrains Mono',monospace;word-break:break-all}
+.bt-browser>summary{cursor:pointer;font-weight:600;color:rgba(244,246,245,.8);padding:4px 0}.bt-browser[open]>summary{margin-bottom:8px}.bt-lib{display:flex;flex-direction:column;gap:10px}
+.bt-overlay .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.bt-note.bt-error{color:#ff8a80}

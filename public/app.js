@@ -3,7 +3,7 @@ import { esc, icon, uid, read, write, safeUrl } from './core.js';
 import { proxmoxModel } from './proxmox.js';
 import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
 import { haActions } from './ha-actions.js';
-import { blindTestTrigger } from './easter-egg/blind-test/trigger.js';
+import { blindTestTrigger, reopenAfterLogin } from './easter-egg/blind-test/trigger.js';
 import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
@@ -717,6 +717,8 @@ $app.addEventListener('dblclick', event => { const head = event.target.closest('
 const advancedHA=haActions({sources,showModal,toast,opened:widget=>{detailId=widget.id;}});
 // CO-102 : 10 clics rapprochés sur « Lecture aléatoire » ouvrent le blind test secret (chargé à la demande).
 const secretBlindTest = blindTestTrigger({ sources, toast: m => toast(m) });
+// Retour de la connexion Spotify du blind test : rouvert dès que le tableau de bord est affiché.
+setTimeout(() => reopenAfterLogin({ sources, toast: m => toast(m) }), 800);
 async function originalControl(element) {
   if (editing) return;
   const widget = findWidget(element.closest('[data-widget]')?.dataset.widget || detailId);
@@ -763,7 +765,8 @@ async function originalControl(element) {
       if (level > 0) mutedVolumes.set(state.entity_id, level);
       await sources.action('media_player', 'volume_set', state.entity_id, { volume_level: level > 0 ? 0 : mutedVolumes.get(state.entity_id) || 0.5 });
     }
-    else if (arg === 'shuffle') await sources.action('media_player','shuffle_set',state.entity_id,{shuffle:!state.attributes.shuffle});
+    // Sans appareil actif, l'entité Spotify de HA ne sait plus régler l'aléatoire (bit SHUFFLE_SET) : on ne la sollicite pas.
+    else if (arg === 'shuffle') { const features = state.attributes.supported_features; if (features == null || Number(features) & 32768) await sources.action('media_player','shuffle_set',state.entity_id,{shuffle:!state.attributes.shuffle}); }
     else if (arg === 'repeat') await sources.action('media_player','repeat_set',state.entity_id,{repeat:({off:'all',all:'one',one:'off'})[state.attributes.repeat || 'off'] || 'off'});
     else if (service) await sources.action('media_player', service, state.entity_id);
     else toast('Ce réglage reste dans Cockpit.');

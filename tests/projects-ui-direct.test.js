@@ -115,6 +115,8 @@ test('native question and permission are actionable in the task composer; projec
   const p = await project('alpha'), task = await create(p.id);
   mode('native-question'); await launch(task.id); await until(task.id,x=>x.runs.at(-1)?.interactions?.length);
   const {ui, shown, click}=loadUI(api); ui.html(); await new Promise(r=>setImmediate(r)); await new Promise(r=>setImmediate(r));
+  // La carte du tableau signale l'attente, pas seulement la conversation.
+  assert.match(ui.html(),/pj-dot d-ask[\s\S]*?AL-1 · Question de l’agent · en attente de vous/);
   await click('open-task',task.id);
   // Both board/drawer and conversational views use composerHTML.
   const html=shown() + ui.html();

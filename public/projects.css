@@ -344,7 +344,7 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-side-foot .icon-button{width:36px;height:36px}.pj-side-foot .icon-button .icon{width:17px;height:17px}
 .pj-dot{flex:none;width:8px;height:8px;border-radius:50%;box-sizing:border-box;display:inline-block;margin-top:5px}
 .pj-side-meta .pj-dot,dd .pj-dot{margin-top:0}
-.pj-dot.d-run{background:#ff9f43;animation:pj-pulse 1.6s ease-in-out infinite}.pj-dot.d-block{background:#ff6b6b}.pj-dot.d-review{background:var(--accent)}
+.pj-dot.d-run{background:#ff9f43;animation:pj-pulse 1.6s ease-in-out infinite}.pj-dot.d-ask{background:#ffb86b;box-shadow:0 0 0 3px rgba(255,184,107,.3);animation:pj-pulse 1s ease-in-out infinite}.pj-dot.d-block{background:#ff6b6b}.pj-dot.d-review{background:var(--accent)}
 .pj-dot.d-draft{border:1.5px solid var(--pj-muted)}.pj-dot.d-done{background:#4c9dff}
 .pj-chat-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg,transparent)}
 .pj-chat-main>.pj-banner{margin:12px 24px 0}
@@ -556,7 +556,7 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-filters>.pj-usage .pj-usage-reset{opacity:.8}
 .pj-filters>.pj-usage.is-off,.pj-filters>.pj-usage.is-loading{flex-wrap:nowrap}
 /* Statuts des cartes : toujours une pastille avec un point de la couleur de l'état. */
-.pj-tag.d-run i{background:#ff9f43}.pj-tag.d-block i{background:#ff6b6b}.pj-tag.d-review i,.pj-tag.is-ok i{background:#b48cff}
+.pj-tag.d-run i{background:#ff9f43}.pj-tag.d-ask i{background:#ffb86b}.pj-tag.d-block i{background:#ff6b6b}.pj-tag.d-review i,.pj-tag.is-ok i{background:#b48cff}
 .pj-tag.d-deployed i{background:#34c77b}.pj-tag.d-done i{background:#4c9dff}.pj-tag.d-draft i{background:none;box-shadow:inset 0 0 0 1.5px var(--pj-muted)}
 /* « À valider » en violet, distinct de « Déployé » (vert). */
 .pj-dot.d-review{background:#b48cff}

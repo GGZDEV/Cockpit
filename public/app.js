@@ -3,6 +3,7 @@ import { esc, icon, uid, read, write, safeUrl } from './core.js';
 import { proxmoxModel } from './proxmox.js';
 import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
 import { haActions } from './ha-actions.js';
+import { blindTestTrigger } from './easter-egg/blind-test/trigger.js';
 import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
@@ -714,6 +715,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !s
 
 $app.addEventListener('dblclick', event => { const head = event.target.closest('.widget-head'); if (head && !event.target.closest('button')) { const w = current().find(w => w.id === head.closest('[data-widget]').dataset.widget); if (w) { w.collapsed = !w.collapsed; persist(); render(true); } } });
 const advancedHA=haActions({sources,showModal,toast,opened:widget=>{detailId=widget.id;}});
+// CO-102 : 10 clics rapprochés sur « Lecture aléatoire » ouvrent le blind test secret (chargé à la demande).
+const secretBlindTest = blindTestTrigger({ sources, toast: m => toast(m) });
 async function originalControl(element) {
   if (editing) return;
   const widget = findWidget(element.closest('[data-widget]')?.dataset.widget || detailId);
@@ -749,6 +752,7 @@ async function originalControl(element) {
   else if (act === 'media-like') await toggleSpotifyLike(arg);
   else if (act === 'media-cmd' || act === 'media-vol' || act === 'media-source' || act === 'media-seek' || act === 'media-mute') {
     const state = selected('media_player')[0]; if (!state) return;
+    if (arg === 'shuffle') secretBlindTest(element, state.entity_id);
     const service = { play_pause: 'media_play_pause', prev: 'media_previous_track', next: 'media_next_track' }[arg];
     if (act === 'media-source') await sources.action('media_player','select_source',state.entity_id,{source:element.value});
     else if (act === 'media-vol') await sources.action('media_player', 'volume_set', state.entity_id, { volume_level: Number(element.value) / 100 });

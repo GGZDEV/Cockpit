@@ -1,0 +1,53 @@
+/* CO-102 : blind test secret — chargé seulement au lancement. */
+.bt-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:radial-gradient(circle at 30% 20%,rgba(29,185,84,.28),transparent 55%),radial-gradient(circle at 80% 90%,rgba(140,60,220,.3),transparent 50%),rgba(6,8,10,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:#f4f6f5;font-family:Inter,system-ui,sans-serif;animation:bt-in .35s ease-out}
+.bt-card{width:min(560px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:16px;padding:22px;border-radius:24px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.bt-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.bt-head h2{margin:0;font:700 30px/1.1 Unbounded,Outfit,Inter,sans-serif;letter-spacing:-.02em;background:linear-gradient(90deg,#1ed760,#b98cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.bt-kicker{margin:0 0 4px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#1ed760}
+.bt-sub{margin:6px 0 0;font-size:14px;line-height:1.45;color:rgba(244,246,245,.7)}
+.bt-x{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:inherit;font-size:16px;cursor:pointer}
+.bt-overlay button{font:inherit;cursor:pointer}.bt-overlay button:disabled{opacity:.45;cursor:default}
+.bt-primary{border:0;border-radius:99px;padding:12px 20px;background:#1ed760;color:#06140b;font-weight:700}
+.bt-primary:hover:not(:disabled){background:#3be477}
+.bt-ghost{border:1px solid rgba(255,255,255,.16);border-radius:99px;padding:10px 16px;background:none;color:inherit}
+.bt-last{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border-radius:16px;text-align:left}.bt-last span{font-size:11px;text-transform:uppercase;letter-spacing:.1em;opacity:.7}
+.bt-link,.bt-guess{display:flex;gap:8px}
+.bt-link input,.bt-guess input{flex:1;min-width:0;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;background:rgba(0,0,0,.35);color:inherit;font:inherit;font-size:16px}
+.bt-guess input{font-size:18px;padding:14px 16px}
+.bt-link input:focus,.bt-guess input:focus{outline:2px solid #1ed760;outline-offset:1px}
+.bt-browser{display:flex;flex-direction:column;gap:10px}
+.bt-crumb{display:flex;align-items:center;gap:10px;font-weight:600}
+.bt-list{display:flex;flex-direction:column;gap:4px;max-height:42vh;overflow:auto}
+.bt-item{display:flex;align-items:center;gap:12px;padding:8px;border:0;border-radius:12px;background:none;color:inherit;text-align:left}
+.bt-item:hover{background:rgba(255,255,255,.07)}
+.bt-item img,.bt-item i{flex:none;width:40px;height:40px;border-radius:8px;object-fit:cover;display:grid;place-items:center;background:rgba(255,255,255,.08);font-style:normal}
+.bt-muted{margin:0;color:rgba(244,246,245,.6);font-size:14px}.bt-center{text-align:center;padding:30px 0}.bt-best{text-align:center}
+.bt-error{margin:0;color:#ff8a80;font-size:14px}
+.bt-stage{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.bt-disc{display:flex;align-items:flex-end;gap:5px;height:64px}
+.bt-disc i{width:9px;height:12px;border-radius:4px;background:#1ed760}
+.bt-disc.is-spinning i{animation:bt-eq .9s ease-in-out infinite alternate}
+.bt-disc.is-spinning i:nth-child(2){animation-delay:-.3s;background:#62e08f}.bt-disc.is-spinning i:nth-child(3){animation-delay:-.6s;background:#b98cff}.bt-disc.is-spinning i:nth-child(4){animation-delay:-.15s;background:#8f6bff}.bt-disc.is-spinning i:nth-child(5){animation-delay:-.45s}
+.bt-score{font-size:15px;color:rgba(244,246,245,.75)}.bt-score b{font-size:34px;color:#fff;font-variant-numeric:tabular-nums}
+.bt-timer{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.bt-timer i{display:block;height:100%;background:linear-gradient(90deg,#1ed760,#b98cff);transition:width 1s linear}
+.bt-chips{display:flex;flex-wrap:wrap;gap:8px}
+.bt-chip{padding:8px 12px;border-radius:99px;background:rgba(255,255,255,.08);font-size:14px}
+.bt-chip.is-ok{background:rgba(30,215,96,.18);color:#7dffab}
+.bt-note{min-height:20px;margin:0;font-size:14px;color:rgba(244,246,245,.75)}
+.bt-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px}.bt-actions .bt-score{margin-right:auto}
+.bt-reveal{display:flex;gap:18px;align-items:center}
+.bt-art-ph{flex:none;width:132px;height:132px;border-radius:16px;display:grid;place-items:center;font-size:48px;background:linear-gradient(135deg,rgba(30,215,96,.35),rgba(185,140,255,.35))}
+.bt-reveal img{flex:none;width:132px;height:132px;border-radius:16px;object-fit:cover;box-shadow:0 14px 40px rgba(0,0,0,.5);animation:bt-pop .4s ease-out}
+.bt-r-title{margin:0;font-size:22px;font-weight:700;line-height:1.25}.bt-r-artist{margin:4px 0 12px;color:rgba(244,246,245,.7)}
+.bt-pts{margin:12px 0 0;font-weight:700;color:#1ed760}
+.bt-final{display:flex;align-items:baseline;justify-content:center;gap:10px;padding:10px 0}.bt-final b{font-size:72px;line-height:1;background:linear-gradient(90deg,#1ed760,#b98cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.bt-recap{margin:0;padding:0 0 0 22px;display:flex;flex-direction:column;gap:6px;font-size:14px;color:rgba(244,246,245,.8)}
+.bt-recap li span{display:inline-block;max-width:calc(100% - 40px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}.bt-recap li b{float:right;color:#1ed760;letter-spacing:2px}
+.bt-overlay.bt-hit .bt-chips{animation:bt-pop .35s ease-out}.bt-overlay.bt-miss .bt-guess{animation:bt-shake .35s}
+@keyframes bt-in{from{opacity:0;transform:scale(1.03)}}
+@keyframes bt-eq{from{height:10px}to{height:62px}}
+@keyframes bt-pop{0%{transform:scale(.9)}60%{transform:scale(1.05)}}
+@keyframes bt-shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media (max-width:480px){.bt-card{padding:18px}.bt-reveal{flex-direction:column;text-align:center}.bt-reveal .bt-chips{justify-content:center}}
+@media (prefers-reduced-motion:reduce){.bt-overlay,.bt-overlay *{animation:none!important}}

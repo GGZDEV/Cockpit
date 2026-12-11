@@ -22,7 +22,7 @@ const image = images => (images || []).slice().sort((a, b) => (a.width || 300) -
 const text = (v, max = 300) => String(v ?? '').slice(0, max);
 function slimTrack(t) {
   if (!t || !t.uri || t.is_local && !t.name) return null;
-  return { id: ID.test(t.id || '') ? t.id : '', uri: text(t.uri, 100), title: text(t.name), artist: (t.artists || t.show && [t.show] || []).map(a => a.name).filter(Boolean).join(', ').slice(0, 300), album: text(t.album?.name || t.show?.name), art: image(t.album?.images || t.images || t.show?.images), durationMs: Number(t.duration_ms) || 0, local: !!t.is_local, type: t.type === 'episode' ? 'episode' : 'track' };
+  return { id: ID.test(t.id || '') ? t.id : '', uri: text(t.uri, 100), title: text(t.name), artist: (t.artists || t.show && [t.show] || []).map(a => a.name).filter(Boolean).join(', ').slice(0, 300), album: text(t.album?.name || t.show?.name), art: image(t.album?.images || t.images || t.show?.images), durationMs: Number(t.duration_ms) || 0, year: text(t.album?.release_date, 4), local: !!t.is_local, type: t.type === 'episode' ? 'episode' : 'track' };
 }
 const slimDevice = d => d && ({ id: text(d.id, 100), name: text(d.name, 100) || 'Appareil', type: text(d.type, 30), active: !!d.is_active, volume: d.volume_percent == null ? null : Number(d.volume_percent), restricted: !!d.is_restricted, supportsVolume: d.supports_volume !== false });
 function slimPlayer(p, now = Date.now()) {

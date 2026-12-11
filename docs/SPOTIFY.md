@@ -22,6 +22,8 @@ L’appli personnelle de Spotify accepte son propriétaire et 5 autres comptes, 
 - **Widget** : si Spotify est relié, il passe avant le lecteur Home Assistant. Sinon, le widget garde le chemin Home Assistant. L’état de lecture est relu toutes les 3 s pendant la lecture, toutes les 10 s sinon. Le serveur le garde 1,5 s en cache, partagé entre les écrans.
 - **Commandes** : lecture, titre suivant ou précédent, aléatoire, répétition, volume, position, appareil Spotify Connect, favori, choix d’une de vos playlists.
 - **Blind test** : 10 clics rapprochés sur « Lecture aléatoire ». Il cherche dans vos playlists et dans tout Spotify. L’artiste et le titre viennent de la playlist : aucune attente du lecteur.
+  - Depuis CO-104 : 10 manches de 30 s. Artiste et titre se trouvent séparément, en plusieurs essais. Chaque élément trouvé rapporte `(50 + secondes restantes × 2) × multiplicateur`. Le multiplicateur vaut ×1,5 après 3 manches parfaites consécutives et ×2 après 5. Deux indices par manche (−20 chacun). Un record perso est gardé par playlist (`localStorage`, clé `mb.blindtest.best.<id>`). « Ajouter à mes titres likés » utilise la portée `user-library-modify` déjà demandée. Il n'y a pas d'ajout à une playlist : il faudrait une portée `playlist-modify` en plus.
+  - Code : `public/easter-egg/blind-test/` — `store.js` (logique, chrono), `components.js` (RoundHeader, Player, AnswerInput, RevealCard, ResultsScreen), `game.js` (BlindTestModal : playlist, musique, événements), `match.js` (correspondance ; `TYPO_TOLERANCE` coupe la tolérance aux fautes).
 
 ## Limites imposées par Spotify (2026)
 

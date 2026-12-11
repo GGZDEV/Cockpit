@@ -2,12 +2,14 @@
 // Passe par le Spotify relié à Cockpit (Paramètres › Spotify) : appareils Spotify Connect, vos playlists et la recherche
 // dans tout Spotify. Chaque titre arrive avec son artiste : la manche démarre et se corrige sans attendre le lecteur.
 // Il faut trouver l'artiste ET le titre, dans une seule zone de texte. Chargé seulement au lancement.
-import { check, roundPoints, shuffle, normalize } from './match.js';
+// CO-104 : BlindTestModal — logique dans store.js, affichage dans components.js (RoundHeader, Player, AnswerInput,
+// RevealCard, ResultsScreen) ; ce module garde le choix de playlist, la musique et le branchement des événements.
+import { shuffle, normalize } from './match.js';
+import { createBlindTest, recordResult, readBest } from './store.js';
+import { esc, icon, CloseButton, RoundScreen, ResultsScreen, shareText } from './components.js';
 import { spotifyApi } from '../../cockpit-spotify.js';
 
-const ROUNDS = 10, ROUND_SECONDS = 30, REVEAL_SECONDS = 6;
-const PLAYLIST_KEY = 'mb.blindtest.playlist', BEST_KEY = 'mb.blindtest.best', DEVICE_KEY = 'mb.blindtest.device';
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const PLAYLIST_KEY = 'mb.blindtest.playlist', DEVICE_KEY = 'mb.blindtest.device';
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
@@ -16,6 +18,27 @@ export const filterPlaylists = (list, q) => { const n = normalize(q); return n ?
 export const startAt = (durationMs, rand = Math.random) => durationMs > 90000 ? Math.round(durationMs * (0.2 + rand() * 0.2)) : 0;
 // Appareil proposé : celui choisi la dernière fois s'il est là, sinon l'actif, sinon le premier.
 export const pickDevice = (devices, saved) => (devices.find(d => d.id === saved) || devices.find(d => d.active) || devices[0])?.id || '';
+
+// Met à jour `el` pour qu'il ait le contenu de `html`, en gardant les nœuds identiques : égaliseur animé, barre de temps
+// en transition, champ de saisie (valeur, focus) survivent au rendu de chaque seconde. data-key distingue les blocs.
+export function morph(el, html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  patchChildren(el, tpl.content);
+}
+function patchChildren(from, to) {
+  const a = [...from.childNodes], b = [...to.childNodes];
+  b.forEach((y, i) => {
+    const x = a[i];
+    if (!x) return from.append(y);
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || x.nodeType === 1 && x.getAttribute('data-key') !== y.getAttribute('data-key')) return from.replaceChild(y, x);
+    if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; return; }
+    for (const { name } of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
+    for (const { name, value } of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
+    patchChildren(x, y);
+  });
+  for (let i = a.length - 1; i >= b.length; i--) a[i].remove();
+}
 
 let current = null;
 
@@ -30,12 +53,12 @@ export function launchBlindTest({ sources }) {
   root.className = 'bt-overlay'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Blind test');
   document.body.append(root);
   const linked = () => !!sources?.cockpitSpotify?.linked?.();
-  let screen = 'setup', game = null, timer = 0, closed = false, searchTimer = 0;
+  let screen = 'setup', game = null, vm = null, closed = false, searchTimer = 0;
   const pick = { playlists: null, devices: null, device: '', deviceError: '', query: '', error: '', busy: false };
   const remote = { results: null, busy: false, error: '', seq: 0 };
 
   const paint = html => { root.innerHTML = `<div class="bt-card">${html}</div>`; };
-  const head = sub => `<header class="bt-head"><div><p class="bt-kicker">Mode secret</p><h2>Blind test</h2>${sub ? `<p class="bt-sub">${sub}</p>` : ''}</div><button class="bt-x" data-bt="quit" aria-label="Quitter le blind test">✕</button></header>`;
+  const head = sub => `<header class="bt-head"><div class="bt-head-main"><p class="bt-kicker">Mode secret</p><h1 class="bt-h1">Blind test</h1>${sub ? `<p class="bt-sub">${sub}</p>` : ''}</div><div class="bt-head-side">${CloseButton()}</div></header>`;
   const part = (sel, html) => { const el = root.querySelector(sel); if (el) el.innerHTML = html; };
   const deviceId = () => pick.device;
 
@@ -45,16 +68,16 @@ export function launchBlindTest({ sources }) {
     if (!linked()) {
       return paint(`${head('Le blind test utilise le Spotify relié à Cockpit.')}
         <section class="bt-connect"><p>Reliez votre compte dans <b>Paramètres › Spotify</b> : identifiant et secret de l’appli Spotify, puis « Relier mon compte ». Revenez ensuite ici avec les 10 clics sur la lecture aléatoire.</p>
-        <div class="bt-actions"><button class="bt-primary" data-action="settings" data-bt-pass>Ouvrir les paramètres</button></div></section>`);
+        <div class="bt-actions"><button class="bt-btn bt-primary" data-action="settings" data-bt-pass>Ouvrir les paramètres</button></div></section>`);
     }
-    const last = load(PLAYLIST_KEY, null), best = load(BEST_KEY, 0);
+    const last = load(PLAYLIST_KEY, null), best = last?.id ? readBest(localStorage, last.id) : 0;
     paint(`${head('Choisissez une playlist : un titre au hasard, trouvez l’artiste <b>et</b> le titre.')}
-      ${last?.id && last.source === 'cockpit' ? `<button class="bt-primary bt-last" data-bt="replay"><span>Rejouer</span><b>${esc(last.title)}</b></button>` : ''}
+      ${last?.id && last.source === 'cockpit' ? `<button class="bt-btn bt-primary bt-last" data-bt="replay">${icon('replay', 18)}<span><small>Rejouer</small><b>${esc(last.title)}</b></span></button>` : ''}
       <div class="bt-devices"></div>
       <label class="bt-search"><span class="sr-only">Chercher une playlist</span><input type="search" data-bt-search placeholder="Chercher une playlist : les vôtres et tout Spotify" autocomplete="off" spellcheck="false" value="${esc(pick.query)}"></label>
       <div class="bt-results" aria-live="polite"></div>
       <div class="bt-global" aria-live="polite"></div>
-      ${best ? `<p class="bt-muted bt-best">Meilleur score : ${best} pts</p>` : ''}`);
+      ${best ? `<p class="bt-muted bt-best">Record perso sur « ${esc(last.title)} » : ${best} pts</p>` : ''}`);
     renderDevices(); renderList(); renderGlobal();
     if (!pick.playlists && !pick.busy) loadPlaylists();
     if (!pick.devices) loadDevices();
@@ -71,19 +94,19 @@ export function launchBlindTest({ sources }) {
     if (!pick.devices) return;
     const list = pick.devices;
     part('.bt-devices', list.length
-      ? `<label><span>Lecture sur</span><select data-bt-device>${list.map(d => `<option value="${esc(d.id)}"${d.id === pick.device ? ' selected' : ''}>${esc(d.name)}${d.active ? ' · actif' : ''}</option>`).join('')}</select></label><button class="bt-link-btn" data-bt="devices" aria-label="Actualiser les appareils">↻</button>`
-      : `<span class="bt-muted">${esc(pick.deviceError || 'Aucun appareil Spotify disponible : ouvrez Spotify sur le PC ou le téléphone, ou allumez une enceinte.')}</span><button class="bt-link-btn" data-bt="devices">↻ Actualiser</button>`);
+      ? `<label><span>Lecture sur</span><select data-bt-device>${list.map(d => `<option value="${esc(d.id)}"${d.id === pick.device ? ' selected' : ''}>${esc(d.name)}${d.active ? ' · actif' : ''}</option>`).join('')}</select></label><button class="bt-icon-btn" data-bt="devices" aria-label="Actualiser les appareils">${icon('replay', 18)}</button>`
+      : `<span class="bt-muted">${esc(pick.deviceError || 'Aucun appareil Spotify disponible : ouvrez Spotify sur le PC ou le téléphone, ou allumez une enceinte.')}</span><button class="bt-btn bt-secondary" data-bt="devices">${icon('replay', 18)}<span>Actualiser</span></button>`);
   }
   async function loadPlaylists() {
     pick.busy = true; pick.error = ''; renderList();
     try { pick.playlists = (await spotifyApi('playlists')).playlists || []; } catch (e) { pick.error = e.message; }
     pick.busy = false; renderList();
   }
-  const item = (p, bt, i) => `<button class="bt-item" data-bt="${bt}" data-i="${i}"${p.spotifyOwned ? ' disabled title="Spotify ne laisse pas lire les titres de ses playlists éditoriales"' : ''}>${p.art ? `<img src="${esc(p.art)}" alt="" loading="lazy">` : '<i>♪</i>'}<span><b>${esc(p.title)}</b><small>${esc([p.owner && 'par ' + p.owner, p.total != null && p.total + ' titres', p.spotifyOwned && 'réservée à Spotify'].filter(Boolean).join(' · '))}</small></span></button>`;
+  const item = (p, bt, i) => `<button type="button" class="bt-item" data-bt="${bt}" data-i="${i}"${p.spotifyOwned ? ' disabled title="Spotify ne laisse pas lire les titres de ses playlists éditoriales"' : ''}>${p.art ? `<img src="${esc(p.art)}" alt="" loading="lazy">` : `<i>${icon('list', 20)}</i>`}<span><b>${esc(p.title)}</b><small>${esc([p.owner && 'par ' + p.owner, p.total != null && p.total + ' titres', p.spotifyOwned && 'réservée à Spotify'].filter(Boolean).join(' · '))}</small></span></button>`;
   function renderList() {
     const all = pick.playlists || [], list = filterPlaylists(all, pick.query);
     part('.bt-results', pick.busy ? '<p class="bt-muted">Lecture de vos playlists…</p>'
-      : pick.error ? `<p class="bt-error">${esc(pick.error)}</p><button class="bt-ghost" data-bt="reload">Réessayer</button>`
+      : pick.error ? `<p class="bt-error">${esc(pick.error)}</p><button class="bt-btn bt-secondary" data-bt="reload">Réessayer</button>`
       : `<p class="bt-crumb">Vos playlists${pick.query.trim() ? ` · ${list.length} sur ${all.length}` : ''}</p>
          <div class="bt-list">${list.map(p => item(p, 'pick', all.indexOf(p))).join('') || '<p class="bt-muted">Aucune de vos playlists ne correspond.</p>'}</div>`);
   }
@@ -106,88 +129,80 @@ export function launchBlindTest({ sources }) {
       : `<div class="bt-list">${list.map((p, i) => item(p, 'global-pick', i)).join('')}</div>`}`);
   }
 
-  // ——— Partie ———
+  // ——— Partie : le store gère la logique, les composants l'affichage, ce module la musique et le DOM ———
   async function start(playlist) {
-    screen = 'loading'; paint(`${head()}<p class="bt-muted bt-center">Préparation de « ${esc(playlist.title)} »…</p>`);
+    stopGame(); screen = 'loading'; vm = null;
+    paint(`${head()}<p class="bt-muted bt-center">Préparation de « ${esc(playlist.title)} »…</p>`);
     try {
       const tracks = shuffle((await spotifyApi('playlists/' + playlist.id + '/tracks')).tracks || []);
+      if (closed) return;
       if (!tracks.length) throw new Error('Aucun titre jouable dans cette playlist.');
       if (!deviceId()) { await loadDevices(); if (!deviceId()) throw new Error('Aucun appareil Spotify disponible : ouvrez Spotify sur un appareil ou allumez une enceinte.'); }
+      if (closed) return;
       save(PLAYLIST_KEY, { source: 'cockpit', id: playlist.id, title: playlist.title });
-      game = { playlist, tracks, round: 0, total: Math.min(ROUNDS, tracks.length), score: 0, history: [] };
-      nextRound();
-    } catch (e) { screen = 'setup'; renderSetup(); part('.bt-results', `<p class="bt-error">${esc(e.message)}</p><button class="bt-ghost" data-bt="reload">Revenir à vos playlists</button>`); }
+      screen = 'game';
+      vm = { playlist, liked: {}, summary: null, record: null, shareNote: '' };
+      game = createBlindTest({ tracks, onChange: () => render() });
+      vm.state = game.state;
+      render(); playRound();
+    } catch (e) { if (closed) return; screen = 'setup'; renderSetup(); part('.bt-results', `<p class="bt-error">${esc(e.message)}</p><button class="bt-btn bt-secondary" data-bt="reload">Revenir à vos playlists</button>`); }
   }
-  async function nextRound() {
-    if (closed) return;
-    clearInterval(timer);
-    if (game.round >= game.total) return finish();
-    const track = game.tracks[game.round++];
-    screen = 'round';
-    const r = game.cur = { track, found: { artist: false, title: false }, left: ROUND_SECONDS, answer: { title: track.title, artist: track.artist, album: track.album, art: track.art }, live: false };
-    paintRound('Lancement du titre…');
-    try { await spotifyApi('player/play', { method: 'POST', body: { deviceId: deviceId(), uris: [track.uri], positionMs: startAt(track.durationMs) } }); }
-    catch (e) { if (game?.cur === r && !closed) paintRound(e.message, true); return; }
-    if (closed || game?.cur !== r) return;
-    r.live = true; paintRound();
-    timer = setInterval(() => { if (--r.left <= 0) reveal(); else tick(); }, 1000);
+  // Lance le titre de la manche ; le chrono ne part qu'une fois la musique lancée.
+  async function playRound(replay = false) {
+    const r = game?.state.cur; if (!r || closed) return;
+    if (!replay) r.startMs = startAt(r.track.durationMs);
+    try { await spotifyApi('player/play', { method: 'POST', body: { deviceId: deviceId(), uris: [r.track.uri], positionMs: r.startMs } }); }
+    catch (e) { if (!replay && game?.state.cur === r && !closed) game.fail(e.message); return; }
+    if (!replay && !closed && game?.state.cur === r) game.begin();
   }
-  const chip = (label, ok, value, plain = false) => `<span class="bt-chip${ok ? ' is-ok' : ''}">${ok ? '✓' : plain ? '✗' : '?'} ${label}${ok && !plain && value ? ` : <b>${esc(value)}</b>` : ''}</span>`;
-  const chips = (r, plain = false) => chip('Artiste', r.found.artist, r.answer.artist, plain) + chip('Titre', r.found.title, r.answer.title, plain);
-  function paintRound(note = '', failed = false) {
-    const r = game.cur, live = r.live && !failed;
-    paint(`${head(`Manche ${game.round}/${game.total} · ${esc(game.playlist.title)}`)}
-      <div class="bt-stage"><div class="bt-eq${live ? ' is-live' : ''}" aria-hidden="true">${'<i></i>'.repeat(9)}</div>
-        <div class="bt-score"><b>${game.score}</b> pts</div></div>
-      <div class="bt-timer"><i style="width:${r.left / ROUND_SECONDS * 100}%"></i></div>
-      <div class="bt-chips">${chips(r)}</div>
-      <form class="bt-guess" data-bt-form="guess"><input name="guess" placeholder="Artiste, titre… ou les deux" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Votre réponse" ${live ? '' : 'disabled'}><button class="bt-primary" ${live ? '' : 'disabled'}>Valider</button></form>
-      <p class="bt-note${failed ? ' bt-error' : ''}" aria-live="polite">${esc(note)}</p>
-      <div class="bt-actions">${failed ? '<button class="bt-ghost" data-bt="change">Changer de playlist</button><button class="bt-ghost" data-bt="retry">Réessayer</button><button class="bt-primary" data-bt="skip">Titre suivant</button>' : '<button class="bt-ghost" data-bt="skip">Passer</button>'}</div>`);
-    root.querySelector('[name=guess]:not([disabled])')?.focus();
+  function advance() {
+    if (!game) return;
+    game.next();
+    if (game.state.phase === 'round') { playRound(); focusSoon('#bt-guess'); }
   }
-  function tick() { const bar = root.querySelector('.bt-timer i'); if (bar) bar.style.width = game.cur.left / ROUND_SECONDS * 100 + '%'; }
-  function guess(text) {
-    const r = game.cur; if (!r?.live || screen !== 'round') return;
-    const hit = check(text, r.answer), before = { ...r.found };
-    r.found = { artist: r.found.artist || hit.artist, title: r.found.title || hit.title };
-    const fresh = [r.found.artist && !before.artist && 'artiste', r.found.title && !before.title && 'titre'].filter(Boolean);
-    if (r.found.artist && r.found.title) return reveal();
-    paintRound(fresh.length ? `Bien vu : ${fresh.join(' et ')} !` : `« ${text} » : non.`);
-    root.classList.remove('bt-hit', 'bt-miss'); void root.offsetWidth; root.classList.add(fresh.length ? 'bt-hit' : 'bt-miss');
+  // Affichage : différence avec le DOM en place (garde animations, transitions et focus).
+  let lastPhase = '', lastIndex = -1;
+  function render() {
+    if (closed || screen !== 'game' || !game) return;
+    const st = game.state;
+    if (st.phase === 'end' && !vm.summary) {
+      vm.summary = game.summary();
+      vm.record = recordResult(localStorage, vm.playlist.id, vm.summary.score);
+      pause();
+    }
+    card().classList.toggle('is-wide', st.phase === 'end');
+    morph(card(), st.phase === 'end' ? ResultsScreen(vm) : RoundScreen({ ...vm, liked: st.cur?.track?.id ? (vm.liked[st.cur.track.id] ?? false) : undefined }));
+    // Focus utile à chaque changement d'écran : la saisie en jeu, « Manche suivante » à la révélation, « Rejouer » à la fin.
+    if (st.phase !== lastPhase || st.index !== lastIndex) {
+      if (st.phase === 'reveal') focusSoon('[data-bt=next]');
+      else if (st.phase === 'end') focusSoon('[data-bt=again]');
+    }
+    if (st.phase === 'round' && st.cur?.live && !root.contains(document.activeElement)) focusSoon('#bt-guess');
+    lastPhase = st.phase; lastIndex = st.index;
   }
-  function reveal() {
-    clearInterval(timer);
-    const r = game.cur; if (!r || screen !== 'round') return;
-    screen = 'reveal';
-    const pts = roundPoints(r.found); game.score += pts;
-    const a = r.answer;
-    game.history.push({ ...a, found: r.found, pts });
-    paint(`${head(`Manche ${game.round}/${game.total}`)}
-      <div class="bt-reveal">${a.art ? `<img src="${esc(a.art)}" alt="Pochette">` : '<div class="bt-art-ph" aria-hidden="true">♪</div>'}
-        <div><p class="bt-r-title">${esc(a.title)}</p><p class="bt-r-artist">${esc(a.artist)}</p>
-        <div class="bt-chips">${chips(r, true)}</div>
-        <p class="bt-pts">${pts ? `+${pts} pt${pts > 1 ? 's' : ''}${pts === 3 ? ' · carton plein !' : ''}` : 'Raté !'}</p></div></div>
-      <div class="bt-actions"><span class="bt-score"><b>${game.score}</b> pts</span><button class="bt-primary" data-bt="next">${game.round >= game.total ? 'Résultats' : 'Titre suivant'} ›</button></div>`);
-    root.querySelector('[data-bt=next]')?.focus();
-    let left = REVEAL_SECONDS;
-    timer = setInterval(() => { if (--left <= 0) nextRound(); }, 1000);
-  }
+  const card = () => root.querySelector('.bt-card');
+  const focusSoon = sel => requestAnimationFrame(() => { const el = root.querySelector(sel); if (el && !el.disabled) el.focus({ preventScroll: true }); });
+  function stopGame() { game?.destroy(); game = null; }
   const pause = () => spotifyApi('player/pause', { method: 'POST', body: { deviceId: deviceId() } }).catch(() => {});
-  function finish() {
-    clearInterval(timer); screen = 'end';
-    pause();
-    const max = game.total * 3, best = load(BEST_KEY, 0), record = game.score > best;
-    if (record) save(BEST_KEY, game.score);
-    paint(`${head('Partie terminée')}
-      <div class="bt-final"><b>${game.score}</b><span>/ ${max} pts${record ? ' · nouveau record !' : best ? ` · record : ${best}` : ''}</span></div>
-      <ol class="bt-recap">${game.history.map(h => `<li><span>${esc(h.artist)} — ${esc(h.title)}</span><b>${h.found.artist ? '✓' : '·'}${h.found.title ? '✓' : '·'}</b></li>`).join('')}</ol>
-      <div class="bt-actions"><button class="bt-ghost" data-bt="change">Changer de playlist</button><button class="bt-primary" data-bt="replay">Rejouer</button></div>`);
+  async function share() {
+    const text = shareText(vm);
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Blind test', text }); vm.shareNote = 'Défi envoyé !'; }
+      else { await navigator.clipboard.writeText(text); vm.shareNote = 'Score copié : collez-le à qui vous voulez défier.'; }
+    } catch (e) { if (e?.name === 'AbortError') return; vm.shareNote = text; }
+    render();
+  }
+  async function like() {
+    const id = game?.state.cur?.track?.id; if (!id || vm.liked[id]) return;
+    vm.liked[id] = true; render();
+    try { await spotifyApi('saved', { method: 'POST', body: { id, saved: true } }); }
+    catch { vm.liked[id] = false; render(); }
   }
   function close() {
     if (closed) return;
-    closed = true; clearInterval(timer); clearTimeout(searchTimer);
-    if (game && screen !== 'end') pause();
+    closed = true; clearTimeout(searchTimer);
+    if (game && game.state.phase !== 'end') pause();
+    stopGame();
     document.removeEventListener('keydown', onKey, true);
     root.remove(); current = null;
   }
@@ -205,17 +220,24 @@ export function launchBlindTest({ sources }) {
     else if (act === 'reload') loadPlaylists();
     else if (act === 'devices') loadDevices();
     else if (act === 'replay') { const last = load(PLAYLIST_KEY, null); if (last?.id) start(last); }
-    else if (act === 'change') { clearInterval(timer); if (game) pause(); screen = 'setup'; game = null; renderSetup(); }
-    else if (act === 'skip') reveal();
-    else if (act === 'retry') { game.round--; nextRound(); }
-    else if (act === 'next') nextRound();
+    else if (act === 'again') start(vm.playlist);
+    else if (act === 'change') { if (game && game.state.phase !== 'end') pause(); stopGame(); vm = null; screen = 'setup'; card().classList.remove('is-wide'); renderSetup(); }
+    else if (act === 'skip') { if (game?.state.phase === 'reveal') advance(); else game?.skip(); }
+    else if (act === 'next') advance();
+    else if (act === 'retry') { game?.retry(); playRound(); }
+    else if (act === 'hint') game?.hint();
+    else if (act === 'replay-track') playRound(true);
+    else if (act === 'share') share();
+    else if (act === 'like') like();
   });
   root.addEventListener('input', e => { if (e.target.matches('[data-bt-search]')) { pick.query = e.target.value; renderList(); globalSearch(pick.query); } });
   root.addEventListener('change', e => { if (e.target.matches('[data-bt-device]')) { pick.device = e.target.value; save(DEVICE_KEY, pick.device); } });
   root.addEventListener('submit', e => {
     e.preventDefault();
-    const text = e.target.querySelector('input')?.value.trim() || '';
-    if (text) guess(text);
+    const input = e.target.querySelector('input'), text = input?.value.trim() || '';
+    if (!text || !game) return;
+    input.value = '';
+    game.guess(text);
   });
   document.addEventListener('keydown', onKey, true);
   renderSetup();

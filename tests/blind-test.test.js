@@ -31,9 +31,18 @@ test('accents, articles, punctuation and small typos are forgiven', async () => 
   assert.equal(check('u3', { artist: 'U2', title: 'One' }).artist, false, 'pas de faute sur les noms courts');
 });
 
-test('scoring, shuffle and Spotify ids', async () => {
-  const { roundPoints, shuffle, trackId, playlistId } = await mod();
-  assert.deepEqual([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, t]) => roundPoints({ artist: !!a, title: !!t })), [0, 1, 1, 3]);
+test('typo tolerance: Levenshtein ≤ 2 on words of 6+ letters, and it can be switched off', async () => {
+  const { check, TYPO_TOLERANCE } = await mod();
+  assert.equal(TYPO_TOLERANCE, true);
+  const s = { artist: 'Daft Punk', title: 'Harder Better Faster Stronger' };
+  assert.equal(check('hardr bettr fastre stronger', s).title, true, 'deux fautes par mot long');
+  assert.equal(check('daft pank', s).artist, false, 'pas de faute sur les mots de 5 lettres ou moins');
+  assert.equal(check('hardr bettr fastre stronger', s, { typos: false }).title, false, 'désactivable');
+  assert.equal(check('j’adore Daft Punk !', s).artist, true, 'la saisie contient l’artiste');
+});
+
+test('shuffle and Spotify ids', async () => {
+  const { shuffle, trackId, playlistId } = await mod();
   const list = [1, 2, 3, 4, 5];
   assert.deepEqual(shuffle(list).sort(), list); assert.deepEqual(list, [1, 2, 3, 4, 5], 'liste d’origine intacte');
   assert.equal(trackId('spotify://abc/spotify:track:4uLU6hMCjMI75M1A2tKUQC'), '4uLU6hMCjMI75M1A2tKUQC');
@@ -69,5 +78,141 @@ test('game helpers: playlist filter, start inside the song, device choice', asyn
   assert.equal(pickDevice(devices, 'a'), 'a', 'le choix mémorisé'); assert.equal(pickDevice(devices, 'zz'), 'b', 'sinon l’actif'); assert.equal(pickDevice([], 'a'), '');
   const game = read('public/easter-egg/blind-test/game.js');
   assert.doesNotMatch(game, /sources\.action|browseMedia|api\.spotify\.com/, 'ni Home Assistant ni appel direct à Spotify : tout passe par le serveur Cockpit');
-  assert.match(game, /player\/play', \{ method: 'POST', body: \{ deviceId: deviceId\(\), uris: \[track\.uri\]/);
+  assert.match(game, /player\/play', \{ method: 'POST', body: \{ deviceId: deviceId\(\), uris: \[r\.track\.uri\]/);
+});
+
+// ——— CO-104 : store du blind test (logique pure) ———
+const store = () => import('../public/easter-egg/blind-test/store.js');
+const songs = n => Array.from({ length: n }, (_, i) => ({ id: '', uri: 'u' + i, artist: 'Artiste' + 'abcdefghij'[i], title: 'Chanson ' + 'klmnopqrst'[i] }));
+// Faux chrono : tick() avance d'une seconde, on compte les intervalles vivants.
+function fakeTimers() {
+  const live = new Map(); let id = 0;
+  return { live, setInterval: f => { live.set(++id, f); return id; }, clearInterval: i => live.delete(i), tick() { for (const f of [...live.values()]) f(); } };
+}
+
+test('store: artist then title are two separate gains, scored with the time left', async () => {
+  const { createBlindTest, gain, atStake } = await store();
+  const timers = fakeTimers(), tracks = songs(10);
+  const g = createBlindTest({ tracks, timers });
+  g.begin();
+  assert.equal(atStake(g.state.cur.found, 30, 1), 160, '(100 + 30 × 2) × 1');
+  for (let i = 0; i < 5; i++) timers.tick();
+  const a = g.guess(tracks[0].artist);
+  assert.deepEqual(a, { fresh: ['artist'], points: gain(1, 25, 1) }); assert.equal(a.points, 100);
+  assert.equal(g.state.phase, 'round');
+  assert.equal(atStake(g.state.cur.found, 25, 1), 100, 'il reste le titre en jeu');
+  const miss = g.guess('nimporte quoi');
+  assert.equal(miss.points, 0); assert.equal(g.state.cur.feedback.text, 'Raté — essaie encore'); assert.equal(g.state.cur.error, true);
+  timers.tick();
+  const t = g.guess(tracks[0].title);
+  assert.equal(t.points, 98, '(50 + 24 × 2)');
+  assert.equal(g.state.score, 198);
+  assert.equal(g.state.phase, 'reveal', 'les deux trouvés : réponse révélée');
+  assert.equal(g.state.history[0].status, 'full');
+  assert.equal(timers.live.size, 0, 'chrono arrêté à la révélation');
+});
+
+test('store: the multiplier kicks in once 3 perfect rounds are chained, ×2 from 5, and a miss resets it', async () => {
+  const { createBlindTest, multiplier } = await store();
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(multiplier), [1, 1, 1, 1.5, 1.5, 2, 2]);
+  const timers = fakeTimers(), tracks = songs(10);
+  const g = createBlindTest({ tracks, timers });
+  const perfect = () => { g.begin(); const r = g.guess(tracks[g.state.index].artist + ' ' + tracks[g.state.index].title); g.next(); return r.points; };
+  assert.deepEqual([perfect(), perfect(), perfect()], [160, 160, 160]);
+  assert.equal(g.state.streak, 3);
+  assert.equal(g.state.cur.mult, 1.5);
+  assert.equal(perfect(), 240, '(100 + 60) × 1,5');
+  perfect();
+  assert.equal(g.state.cur.mult, 2);
+  g.begin(); g.guess(tracks[g.state.index].artist); g.skip();
+  assert.equal(g.state.history.at(-1).status, 'half'); assert.equal(g.state.streak, 0);
+  g.skip(); assert.equal(g.state.cur.mult, 1);
+});
+
+test('store: hints cost 20 (never below 0), two at most; time out reveals; skip twice moves on', async () => {
+  const { createBlindTest, titleHint, artistHint } = await store();
+  assert.equal(titleHint('Get Lucky (feat. Pharrell Williams) - Radio Edit'), 'G__ L____');
+  assert.equal(titleHint("Don't Stop Me Now"), "D__'_ S___ M_ N__");
+  assert.equal(artistHint('daft Punk, Pharrell Williams'), 'D');
+  const timers = fakeTimers(), tracks = songs(10);
+  const g = createBlindTest({ tracks, timers });
+  assert.equal(g.hint(), null, 'pas d’indice avant que la musique joue');
+  g.begin();
+  assert.equal(g.hint(), 'C______ k'); assert.equal(g.state.score, 0, 'score minimum 0');
+  g.guess(tracks[0].artist);
+  assert.equal(g.hint(), 'A'); assert.equal(g.hint(), null, 'deux indices maximum');
+  assert.equal(g.state.hintsUsed, 2); assert.equal(g.state.score, 110 - 20, '(50 + 30 × 2) − 20');
+  for (let i = 0; i < 30; i++) timers.tick();
+  assert.equal(g.state.phase, 'reveal', 'à 0 s la réponse est révélée');
+  assert.equal(g.state.cur.result.status, 'half');
+  assert.equal(timers.live.size, 0);
+  g.skip(); assert.equal(g.state.phase, 'round'); assert.equal(g.state.index, 1);
+  g.begin(); g.skip(); assert.equal(g.state.phase, 'reveal', 'premier Passer : révèle'); g.skip(); assert.equal(g.state.index, 2, 'second Passer : manche suivante');
+});
+
+test('store: the timer never outlives a round change or the modal', async () => {
+  const { createBlindTest } = await store();
+  const timers = fakeTimers(), tracks = songs(10);
+  const g = createBlindTest({ tracks, timers });
+  g.begin(); timers.tick(); assert.equal(timers.live.size, 1);
+  g.next(); assert.equal(timers.live.size, 0, 'changement de manche');
+  assert.equal(g.state.cur.left, 30);
+  g.begin(); g.begin(); assert.equal(timers.live.size, 1, 'un seul chrono');
+  g.destroy(); assert.equal(timers.live.size, 0, 'fermeture du modal');
+  timers.tick(); assert.equal(g.state.cur.left, 30);
+});
+
+test('store: a full 10-round game ends with a summary', async () => {
+  const { createBlindTest } = await store();
+  const timers = fakeTimers(), tracks = songs(12);
+  const g = createBlindTest({ tracks, timers });
+  for (let i = 0; i < 10; i++) {
+    g.begin(); timers.tick(); timers.tick();
+    if (i % 3 === 0) g.guess(tracks[i].artist + ' ' + tracks[i].title);
+    else if (i % 3 === 1) g.guess(tracks[i].title);
+    else for (let s = 0; s < 30; s++) timers.tick();
+    g.next();
+  }
+  assert.equal(g.state.phase, 'end');
+  const s = g.summary();
+  assert.equal(s.total, 10); assert.equal(s.rounds.length, 10);
+  assert.deepEqual(s.rounds.map(r => r.status).join(','), 'full,half,miss,full,half,miss,full,half,miss,full');
+  assert.equal(s.full, 4); assert.equal(s.avgTime, 2); assert.equal(s.bestStreak, 1);
+  assert.equal(s.score, s.rounds.reduce((a, r) => a + r.points, 0));
+  g.next(); assert.equal(g.state.phase, 'end');
+});
+
+test('store: the personal best is kept per playlist in storage (survives a reload)', async () => {
+  const { recordResult, readBest, bestKey, verdict } = await store();
+  const data = new Map(), storage = { getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, String(v)) };
+  assert.deepEqual(recordResult(storage, 'A', 500), { previous: 0, best: 500, isRecord: true, delta: 500 });
+  assert.deepEqual(recordResult(storage, 'A', 300), { previous: 500, best: 500, isRecord: false, delta: -200 });
+  assert.equal(recordResult(storage, 'A', 620).delta, 120);
+  assert.equal(readBest(storage, 'A'), 620); assert.equal(readBest(storage, 'B'), 0, 'une clé par playlist');
+  assert.equal(data.get(bestKey('A')), '620');
+  assert.equal(verdict(1600), 'Oreille absolue'); assert.equal(verdict(600), 'Pas mal'); assert.equal(verdict(100), 'Faut réviser');
+});
+
+test('components: accessible markup — real buttons, labelled input and close button, SVG icons, no emoji', async () => {
+  const { RoundScreen, ResultsScreen } = await import('../public/easter-egg/blind-test/components.js');
+  const { createBlindTest } = await store();
+  const timers = fakeTimers(), tracks = songs(10);
+  const g = createBlindTest({ tracks, timers });
+  const playlist = { id: 'A', title: 'Rock <FR>' };
+  g.begin();
+  let html = RoundScreen({ state: g.state, playlist });
+  assert.match(html, /Mode secret · Rock &lt;FR&gt;/);
+  assert.match(html, /<label class="sr-only" for="bt-guess">/);
+  assert.match(html, /<button type="button" class="bt-x" data-bt="quit" aria-label="Fermer le blind test">/);
+  assert.match(html, /160 pts en jeu/);
+  assert.equal((html.match(/class="bt-pip /g) || []).length, 10);
+  assert.match(html, /bt-pip is-current/);
+  g.skip(); html = RoundScreen({ state: g.state, playlist });
+  assert.match(html, /C'était/); assert.match(html, /Manche suivante/); assert.doesNotMatch(html, /bt-eq is-live/, 'égaliseur en pause');
+  while (g.state.phase !== 'end') g.skip();
+  html = ResultsScreen({ playlist, summary: g.summary(), record: { isRecord: false, previous: 0 } });
+  assert.match(html, /Partie terminée · Rock &lt;FR&gt;/); assert.match(html, /Faut réviser/); assert.match(html, /0\/10/);
+  const css = read('public/easter-egg/blind-test/blind-test.css');
+  assert.match(css, /focus-visible/); assert.match(css, /max-width:639px/);
+  for (const f of ['components.js', 'game.js']) assert.doesNotMatch(read('public/easter-egg/blind-test/' + f), /[✓✕✗↻♪]|\p{Extended_Pictographic}/u, f + ' : pas d’emoji');
 });

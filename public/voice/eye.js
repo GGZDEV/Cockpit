@@ -145,7 +145,15 @@ void main(){
     // Onde au clic sur le mur : un anneau de chiffres vifs qui s’élargit.
     float age=uRipple.z;
     if(age<1.4){float rd=length(frag*uCell-uRipple.xy)/uPx;float ring=exp(-pow((rd-age*560.)/30.,2.))*(1.-age/1.4);rain=max(rain*(1.-ring),ring*max(smoothstep(.95,1.3,d),1.-vis));}
-    gl_FragColor=vec4(e.x/1.2,e.y,rain,(digit+.5)/10.);
+    // Flammes (CO-100, forme finale) calculées une fois par cellule et rangées avec le chiffre : a = (chiffre + 10 × niveau) / 80.
+    float flv=0.;
+    if(uFire>0.&&d<1.95){
+      vec2 q=vec2(p.x*2.6+sin(uTime*1.7+p.y*4.)*.18,p.y*1.8-uTime*1.9);
+      float n=fbm(q*1.6)+.35*noise(q*5.+vec2(uTime));
+      float shape=(1.-smoothstep(1.,1.9,d))*smoothstep(.9,1.05,d)*mix(.5,1.3,smoothstep(-.3,.5,p.y-.08));
+      flv=floor(clamp((n-.42)*2.6*shape*uFire,0.,1.)*7.+.5);
+    }
+    gl_FragColor=vec4(e.x/1.2,e.y,rain,(digit+10.*flv+.5)/80.);
     return;
   }
   // Passe 2 : glyphes de la rampe (œil) ou chiffres (pluie), halo vert autour de l’œil.
@@ -166,7 +174,7 @@ void main(){
   col=mix(col,vec3(1.),uFlash*smoothstep(.25,.7,lum));   // impact (CO-100) : l’œil flashe en blanc une image
   if(uRedSpots>0.&&lum>.12&&hash(cell+floor(uTime*18.))<.22*uRedSpots)col=vec3(1.,.231,.231)*(.6+.5*lum);
   if(v.b>.02&&v.b*.9>lum){
-    idx=uGlyphs+floor(v.a*10.);
+    idx=uGlyphs+mod(floor(v.a*80.),10.);
     col=mix(mix(G_DIM,G,v.b),G_HI,pow(v.b,8.))*.55*mix(1.,.6,uRed);
   }
   vec2 local=fract(gpos);
@@ -178,26 +186,21 @@ void main(){
   vec3 outc=col*glyph+G*.45*uGlow*h*.15;
   // Colère (CO-100) : toute la palette de l’œil et de la pluie passe au rouge (#7a1f1f → #ff3b3b → #ff8080).
   if(uRed>0.){float l=dot(outc,vec3(.3,.59,.11))*1.25;vec3 r=mix(vec3(.478,.122,.122),vec3(1.,.231,.231),smoothstep(0.,.5,l));r=mix(r,vec3(1.,.5,.5),smoothstep(.6,1.,l));outc=mix(outc,r*min(1.,l*1.6),uRed);}
-  // Œil enflammé (CO-100, forme finale) : l’iris vire aux braises (rouge → orange → jaune) et des langues de feu
-  // montent autour de l’amande en oscillant, dessinées avec les mêmes glyphes que l’œil.
+  // Œil enflammé (CO-100, forme finale) : l’iris vire aux braises (rouge → orange → jaune), et les langues de feu
+  // calculées en passe 1 montent autour de l’amande en oscillant, avec les mêmes glyphes que l’œil.
   if(uFire>0.){
-    vec2 pc=((cell+.5)*uCell-uCenter)/uScale;
-    float dA=almond(pc);
-    if(dA<1.95){
-      float l=dot(outc,vec3(.3,.59,.11));
+    float fl=floor(floor(v.a*80.)/10.)/7.;
+    float l=dot(outc,vec3(.3,.59,.11));
+    if(v.b<.02&&l>.02){
       vec3 ember=mix(vec3(.55,.06,.02),vec3(1.,.36,.05),smoothstep(.05,.35,l));
       ember=mix(ember,vec3(1.,.84,.3),smoothstep(.4,.85,l));
-      if(dA<1.)outc=mix(outc,ember*min(1.,l*2.3),uFire*.8);
-      vec2 q=vec2(pc.x*2.6+sin(uTime*1.7+pc.y*4.)*.18,pc.y*1.8-uTime*1.9);
-      float n=fbm(q*1.6)+.35*noise(q*5.+vec2(uTime));
-      float shape=(1.-smoothstep(1.,1.9,dA))*smoothstep(.9,1.05,dA)*mix(.5,1.3,smoothstep(-.3,.5,pc.y-.08));
-      float fl=clamp((n-.42)*2.6,0.,1.)*shape*uFire;
-      if(fl>.08){
-        vec3 fc=mix(vec3(.6,.08,.02),vec3(1.,.42,.05),smoothstep(.1,.5,fl));
-        fc=mix(fc,vec3(1.,.88,.38),smoothstep(.6,1.,fl));
-        float gl=texture2D(uAtlas,vec2((floor(clamp(fl,0.,.999)*uGlyphs)+local.x)/uAtlasN,1.-local.y)).r;
-        outc=max(outc,fc*gl*(.65+.6*fl));
-      }
+      outc=mix(outc,ember*min(1.,l*2.3),uFire*.8);
+    }
+    if(fl>.08){
+      vec3 fc=mix(vec3(.6,.08,.02),vec3(1.,.42,.05),smoothstep(.1,.5,fl));
+      fc=mix(fc,vec3(1.,.88,.38),smoothstep(.6,1.,fl));
+      float gl=texture2D(uAtlas,vec2((floor(clamp(fl,0.,.999)*uGlyphs)+local.x)/uAtlasN,1.-local.y)).r;
+      outc=max(outc,fc*gl*(.65+.6*fl));
     }
   }
   gl_FragColor=vec4(outc,1.);

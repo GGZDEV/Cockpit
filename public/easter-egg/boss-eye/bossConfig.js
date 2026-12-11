@@ -37,7 +37,7 @@ export const PHASES = {
 export const SHIELDS = { max: 1, everyMs: [38000, 48000], firstMs: 28000, fall: 90, hoverMs: 6000, magnet: 60, dropFromMini: 0.2, breakIframes: 900, color: '#4db8ff', hi: '#a8dcff' };
 
 // Super attaque (touche E / bouton ★) : jauge remplie par les frôlements et les critiques.
-export const SUPER = { max: 100, graze: 5, crit: 2, missileCrit: 8, freezeMs: 200, beamMs: 1000, beamTick: 60, beamDamage: 1.2 };
+export const SUPER = { max: 100, graze: 5, crit: 2, missileCrit: 8, freezeMs: 200, beamMs: 1000, beamTick: 80, beamDamage: 2 };
 
 // Bonus (balles annulées au changement de phase et par la super) : aimantés vers le vaisseau.
 export const BONUS = { magnet: 80, accel: 1600, maxSpeed: 900, score: 50, life: 6000, color: '#3dff8f' };
@@ -72,7 +72,7 @@ export const ATTACKS = {
   shards: { telegraph: 650, duration: 1600, every: 170, speed: 110, gravity: 200 },
   // Quadrillage (forme finale) : des traits horizontaux qui se multiplient, puis des verticaux, jusqu’à une grille ;
   // seul à l’écran (toutes les balles sont annulées avant). Chaque vague s’annonce, tire, et reste en repère.
-  grid: { telegraph: 800, duration: 7600, wave: 1300, fire: 420, band: 9 },
+  grid: { telegraph: 800, duration: 8000, wave: 1300, fire: 420, band: 9 },
 };
 
 // Explosions du missile : multicolores.

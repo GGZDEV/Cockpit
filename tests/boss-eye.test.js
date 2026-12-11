@@ -291,3 +291,35 @@ test('v2 (CO-105): DOM header, CRT always on, no combo over the ship, free fligh
   assert.ok(BOSS.scale >= 0.7, 'œil plus grand');
   assert.match(css, /\.boss-top\{position:absolute/);
 });
+
+test('phase 4 (CO-105): fake end, the wall tears again, rainbow flames, then the real end', async () => {
+  const { canGo, afterHit } = await mod('rules');
+  const { BOSS } = await mod('bossConfig');
+  const { SCRIPTS } = await mod('patterns');
+  for (const [a, b] of [['phase3', 'victory'], ['victory', 'ascend'], ['ascend', 'phase4'], ['phase4', 'victory'], ['phase4', 'defeat'], ['victory', 'outro']]) assert.ok(canGo(a, b), `${a} → ${b}`);
+  assert.ok(!canGo('phase3', 'ascend') && !canGo('ascend', 'victory'), 'la forme ultime ne se saute pas');
+  assert.equal(afterHit('phase4', 1), 'phase4');
+  assert.equal(afterHit('phase4', 0), 'victory');
+  assert.ok(BOSS.ultraForm && BOSS.ultraHp > BOSS.finalHp && BOSS.ultraScale > BOSS.finalScale);
+  assert.ok(SCRIPTS[4].some(st => st.do.length === 1 && st.do[0] === 'grid'), 'quadrillage seul, comme avant');
+  assert.ok(SCRIPTS[4].filter(st => st.do.length > 1).length > SCRIPTS[3].filter(st => st.do.length > 1).length, 'plus de doublés qu’en phase 3');
+  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js');
+  assert.match(game, /data-m="done">\$\{coarse \? '' : '\[Entrée\] '\}terminé/, 'bouton « terminé » à la fausse fin');
+  assert.match(game, /if \(fakeEnd\(\)\) \{ if \(scoreShown && st > 2900\) advance\('ascend'\); return; \}/);
+  assert.match(game, /ctl\.reveal = easeInOut\(span\(k, 900, 2700\)\)/, 'le mur se redéchire');
+  assert.match(game, /ctl\.rainbow = boss\.ultra \? 1 : 0/, 'flammes multicolores pendant la phase 4');
+  assert.match(eye, /uniform float uRainbow;/);
+  assert.match(eye, /const reveal = ctl\?\.reveal != null/);
+});
+
+test('difficulty (CO-105): every knob ramps steadily from phase 1 to 4', async () => {
+  const { PHASES } = await mod('bossConfig');
+  const ph = [1, 2, 3, 4].map(n => PHASES[n]);
+  const rate = p => p.speed * p.density;   // tirs par seconde, relatif
+  for (let i = 1; i < ph.length; i++) {
+    const [a, b] = [ph[i - 1], ph[i]];
+    assert.ok(b.speed > a.speed && b.tele <= a.tele && b.pause < a.pause && b.maxBullets > a.maxBullets && rate(b) > rate(a), `phase ${i} → ${i + 1} plus dure`);
+    assert.ok(b.speed - a.speed <= 0.12 && a.pause - b.pause <= 220 && rate(b) / rate(a) < 1.1, `phase ${i} → ${i + 1} : pas de marche brutale`);
+  }
+  assert.ok(ph.every(p => p.maxBullets < 100));
+});

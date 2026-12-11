@@ -7,7 +7,7 @@ import { check, roundPoints, shuffle, trackId, normalize } from './match.js';
 const ROUNDS = 10, ROUND_SECONDS = 30, REVEAL_SECONDS = 6, WAKE_TIMEOUT = 12000;
 const PLAYLIST_KEY = 'mb.blindtest.playlist', BEST_KEY = 'mb.blindtest.best', DEVICE_KEY = 'mb.blindtest.device';
 // MediaPlayerEntityFeature : sans appareil actif, l'entité Spotify de HA n'expose plus que le choix de la source.
-export const FEATURE = { PLAY_MEDIA: 512, SELECT_SOURCE: 2048, BROWSE_MEDIA: 131072 };
+export const FEATURE = { PLAY_MEDIA: 512, SELECT_SOURCE: 2048, SHUFFLE_SET: 32768, BROWSE_MEDIA: 131072 };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -48,9 +48,26 @@ export function launchBlindTest({ sources, entity }) {
   const ha = sources.ha;
   const state = () => (sources.data.states || []).find(s => s.entity_id === entity);
   const media = url => !url ? '' : /^https?:/.test(url) ? url : ha.baseUrl ? ha.baseUrl + url : '';
-  const nudge = () => sources.action('homeassistant', 'update_entity', entity).catch(() => {});
+  // Relance de l'état Spotify : chaque commande de l'intégration est suivie d'un rafraîchissement immédiat (1 s après),
+  // alors que update_entity est limité à un toutes les 10 s. On renvoie donc l'aléatoire tel quel, sans effet audible.
+  const nudge = () => {
+    const st = state(), shuffle = st?.attributes?.shuffle;
+    return (shuffle != null && supports(st, FEATURE.SHUFFLE_SET) ? sources.action('media_player', 'shuffle_set', entity, { shuffle: !!shuffle }) : sources.action('homeassistant', 'update_entity', entity)).catch(() => {});
+  };
   let screen = 'setup', game = null, timer = 0, closed = false;
   const lib = { playlists: null, extras: [], query: '', error: '', busy: false, waking: false };
+  // Serveur Cockpit (facultatif) : recherche dans tout Spotify et fiches des titres, avec l'appli Spotify de HA.
+  const remote = { search: false, results: null, busy: false, error: '', q: '', seq: 0, form: false, formError: '' };
+  const server = async (route, opts = {}) => {
+    const r = await fetch('/api/blindtest/' + route, { ...opts, headers: { 'Content-Type': 'application/json' } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
+    return j;
+  };
+  const infos = new Map();
+  const info = id => { if (!infos.has(id)) infos.set(id, server('track/' + id).catch(e => { infos.delete(id); throw e; })); return infos.get(id); };
+  let globalTimer = 0;
+  server('status').then(st => { remote.search = !!st.search; if (remote.search && screen === 'setup') renderSetup(); }).catch(() => {});
 
   const paint = html => { root.innerHTML = `<div class="bt-card">${html}</div>`; };
   const head = sub => `<header class="bt-head"><div><p class="bt-kicker">Mode secret</p><h2>Blind test</h2>${sub ? `<p class="bt-sub">${sub}</p>` : ''}</div><button class="bt-x" data-bt="quit" aria-label="Quitter le blind test">✕</button></header>`;
@@ -90,14 +107,46 @@ export function launchBlindTest({ sources, entity }) {
   function renderSetup() {
     if (closed || screen !== 'setup') return;
     const last = load(PLAYLIST_KEY, null), best = load(BEST_KEY, 0);
-    paint(`${head('Choisissez une de vos playlists : un titre au hasard, trouvez l’artiste <b>et</b> le titre.')}
+    paint(`${head((remote.search ? 'Choisissez une playlist' : 'Choisissez une de vos playlists') + ' : un titre au hasard, trouvez l’artiste <b>et</b> le titre.')}
       ${last?.id && last.source !== 'spotify' ? `<button class="bt-primary bt-last" data-bt="replay"><span>Rejouer</span><b>${esc(last.title)}</b></button>` : ''}
       <div class="bt-devices">${deviceRow()}</div>
-      <label class="bt-search"><span class="sr-only">Chercher dans vos playlists</span><input type="search" data-bt-search placeholder="Chercher dans vos playlists" autocomplete="off" spellcheck="false" value="${esc(lib.query)}"></label>
+      <label class="bt-search"><span class="sr-only">Chercher une playlist</span><input type="search" data-bt-search placeholder="${remote.search ? 'Chercher une playlist : les vôtres et tout Spotify' : 'Chercher dans vos playlists'}" autocomplete="off" spellcheck="false" value="${esc(lib.query)}"></label>
       <div class="bt-results" aria-live="polite"></div>
+      <div class="bt-global" aria-live="polite"></div>
       ${best ? `<p class="bt-muted bt-best">Meilleur score : ${best} pts</p>` : ''}`);
-    renderList();
+    renderList(); renderGlobal();
     if (!lib.playlists && !lib.busy) loadLibrary();
+    root.querySelector('[data-bt-search]')?.focus();
+  }
+  // ——— Recherche dans tout Spotify (serveur Cockpit) ———
+  function globalSearch(q) {
+    clearTimeout(globalTimer);
+    remote.q = q.trim();
+    if (!remote.search || remote.q.length < 2) { remote.results = null; return renderGlobal(); }
+    remote.busy = true; renderGlobal();
+    const seq = ++remote.seq;
+    globalTimer = setTimeout(async () => {
+      try { const j = await server('search?q=' + encodeURIComponent(remote.q)); if (seq === remote.seq) { remote.results = j.playlists || []; remote.error = ''; } }
+      catch (e) { if (seq === remote.seq) { remote.results = []; remote.error = e.message; } }
+      if (seq === remote.seq) { remote.busy = false; renderGlobal(); }
+    }, 350);
+  }
+  function renderGlobal() {
+    if (!remote.search) {
+      return part('.bt-global', remote.form
+        ? `<form class="bt-cred" data-bt-form="cred"><p class="bt-crumb">Recherche dans tout Spotify</p>
+            <p class="bt-muted">Collez l’identifiant et le secret de l’appli Spotify déjà utilisée par Home Assistant (developer.spotify.com › votre appli › <i>Settings</i>). Ils restent sur le serveur Cockpit et ne servent qu’à chercher des playlists et lire la fiche des titres.</p>
+            <input name="clientId" placeholder="Client ID" autocomplete="off" spellcheck="false" aria-label="Client ID Spotify">
+            <input name="clientSecret" type="password" placeholder="Client secret" autocomplete="off" aria-label="Client secret Spotify">
+            ${remote.formError ? `<p class="bt-error">${esc(remote.formError)}</p>` : ''}
+            <div class="bt-actions"><button type="button" class="bt-ghost" data-bt="cred-cancel">Annuler</button><button class="bt-primary">Activer</button></div></form>`
+        : '<p class="bt-muted bt-foot"><button class="bt-link-btn" data-bt="cred-open">Chercher aussi dans tout Spotify…</button></p>');
+    }
+    if (remote.q.length < 2) return part('.bt-global', '');
+    const list = remote.results || [];
+    part('.bt-global', `<p class="bt-crumb">Sur Spotify</p>
+      ${remote.busy ? '<p class="bt-muted">Recherche…</p>' : remote.error ? `<p class="bt-error">${esc(remote.error)}</p>` : !list.length ? '<p class="bt-muted">Aucune playlist.</p>' : ''}
+      ${remote.busy ? '' : `<div class="bt-list">${list.map((p, i) => `<button class="bt-item" data-bt="global-pick" data-i="${i}"${p.spotifyOwned ? ' disabled title="Spotify ne laisse pas lire les titres de ses playlists éditoriales"' : ''}>${p.art ? `<img src="${esc(p.art)}" alt="" loading="lazy">` : '<i>♪</i>'}<span><b>${esc(p.title)}</b><small>${esc([p.owner && 'par ' + p.owner, p.total != null && p.total + ' titres', p.spotifyOwned && 'réservée à Spotify'].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`}`);
   }
   async function loadLibrary(wake = false) {
     lib.busy = true; lib.error = ''; renderList();
@@ -143,6 +192,8 @@ export function launchBlindTest({ sources, entity }) {
     screen = 'round';
     // Le titre est connu par la bibliothèque ; l'artiste arrivera avec l'état du lecteur, sans bloquer la manche.
     const r = game.cur = { track, found: { artist: false, title: false }, left: ROUND_SECONDS, answer: { title: track.title, artist: '', art: track.art }, tries: [], live: false };
+    const id = trackId(track.uri), card = remote.search && id ? info(id) : null;
+    card?.catch(() => {});
     paintRound('Lancement du titre…');
     try {
       await ensureDevice();
@@ -152,13 +203,20 @@ export function launchBlindTest({ sources, entity }) {
     r.live = true; paintRound();
     const startedAt = Date.now();
     timer = setInterval(() => { if (--r.left <= 0) reveal(); else tick(); }, 1000);
-    const id = trackId(track.uri), want = normalize(track.title);
-    const st = await waitState(s => id ? trackId(s.attributes.media_content_id) === id : normalize(s.attributes.media_title) === want, ROUND_SECONDS * 1000, [1500, 6000, 15000]);
-    if (!st || closed || game?.cur !== r) return;
-    const a = st.attributes;
-    r.answer = { title: a.media_title || track.title, artist: a.media_artist || '', album: a.media_album_name || '', art: media(a.entity_picture) || track.art };
-    // Démarrage dans le morceau, seulement si l'état est arrivé vite (sinon on a déjà entendu le début).
-    const dur = Number(a.media_duration) || 0;
+    const next = game.tracks[game.round] && trackId(game.tracks[game.round].uri);
+    if (remote.search && next) info(next).catch(() => {}); // fiche du titre suivant préparée pendant la manche
+    // Fiche du serveur (instantanée) ; à défaut, l'état du lecteur HA, relancé souvent jusqu'à ce qu'il annonce ce titre.
+    let fresh = null;
+    if (card) { try { const t = await card; fresh = { title: t.title || track.title, artist: t.artist, album: t.album, art: t.art || track.art, dur: t.durationMs / 1000 }; } catch {} }
+    if (!fresh) {
+      const want = normalize(track.title);
+      const st = await waitState(s => id ? trackId(s.attributes.media_content_id) === id : normalize(s.attributes.media_title) === want, ROUND_SECONDS * 1000, [1200, 3000, 5500, 9000, 14000, 20000]);
+      if (st) { const a = st.attributes; fresh = { title: a.media_title || track.title, artist: a.media_artist || '', album: a.media_album_name || '', art: media(a.entity_picture) || track.art, dur: Number(a.media_duration) || 0 }; }
+    }
+    if (!fresh || closed || game?.cur !== r) return;
+    const { dur, ...answer } = fresh;
+    r.answer = answer;
+    // Démarrage dans le morceau, seulement si la réponse est arrivée vite (sinon on a déjà entendu le début).
     if (dur > 90 && Date.now() - startedAt < 3000) sources.action('media_player', 'media_seek', entity, { seek_position: Math.round(dur * (0.2 + Math.random() * 0.2)) }).catch(() => {});
     // Ce qui a été tapé avant l'arrivée de l'artiste compte aussi.
     for (const t of r.tries) { const hit = check(t, r.answer); r.found = { artist: r.found.artist || hit.artist, title: r.found.title || hit.title }; }
@@ -238,6 +296,9 @@ export function launchBlindTest({ sources, entity }) {
       if (p) start({ id: p.media_content_id, type: p.media_content_type, title: p.title });
     }
     else if (act === 'reload') loadLibrary(true);
+    else if (act === 'global-pick') { const p = remote.results?.[Number(el.dataset.i)]; if (p) start({ id: p.uri, type: lib.playlists?.find(c => /playlist/.test(c.media_content_type || ''))?.media_content_type || 'playlist', title: p.title }); }
+    else if (act === 'cred-open') { remote.form = true; remote.formError = ''; renderGlobal(); root.querySelector('[name=clientId]')?.focus(); }
+    else if (act === 'cred-cancel') { remote.form = false; renderGlobal(); }
     else if (act === 'refresh') { nudge().then(() => setTimeout(() => part('.bt-devices', deviceRow()), 1500)); }
     else if (act === 'replay') { const last = load(PLAYLIST_KEY, null); if (last?.id) start({ id: last.id, type: last.type, title: last.title }); }
     else if (act === 'change') { clearInterval(timer); if (game) pause(); screen = 'setup'; game = null; renderSetup(); }
@@ -245,7 +306,7 @@ export function launchBlindTest({ sources, entity }) {
     else if (act === 'retry') { game.round--; nextRound(); }
     else if (act === 'next') nextRound();
   });
-  root.addEventListener('input', e => { if (e.target.matches('[data-bt-search]')) { lib.query = e.target.value; renderList(); } });
+  root.addEventListener('input', e => { if (e.target.matches('[data-bt-search]')) { lib.query = e.target.value; renderList(); globalSearch(lib.query); } });
   root.addEventListener('change', e => {
     if (!e.target.matches('[data-bt-device]')) return;
     save(DEVICE_KEY, e.target.value);
@@ -254,6 +315,13 @@ export function launchBlindTest({ sources, entity }) {
   });
   root.addEventListener('submit', e => {
     e.preventDefault();
+    if (e.target.dataset.btForm === 'cred') {
+      const f = new FormData(e.target);
+      server('credentials', { method: 'PUT', body: JSON.stringify({ clientId: f.get('clientId'), clientSecret: f.get('clientSecret') }) })
+        .then(() => { remote.search = true; remote.form = false; renderSetup(); globalSearch(lib.query); })
+        .catch(err => { remote.formError = err.message; renderGlobal(); });
+      return;
+    }
     const text = e.target.querySelector('input')?.value.trim() || '';
     if (text) guess(text);
   });

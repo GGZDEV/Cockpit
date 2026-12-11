@@ -89,3 +89,50 @@ test('the round does not wait for the player: the HA state only completes the an
   assert.match(game, /r\.live = true; paintRound\(\);[\s\S]*await waitState\(/, 'la manche démarre avant l’état du lecteur');
   assert.match(game, /select_source/, 'appareil choisi via les sources Spotify Connect de HA');
 });
+
+test('server: global Spotify search and track cards with app credentials, secret kept on the server', async () => {
+  const os = require('node:os');
+  const { createBlindtest, handles } = require('../blindtest.cjs');
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'co102-'));
+  const calls = [];
+  const fetch = async (url, opts = {}) => {
+    calls.push(String(url));
+    const J = (j, status = 200) => ({ ok: status < 400, status, json: async () => j });
+    if (String(url).includes('/api/token')) return opts.headers.Authorization === 'Basic ' + Buffer.from('a'.repeat(32) + ':' + 'b'.repeat(32)).toString('base64') ? J({ access_token: 't', expires_in: 3600 }) : J({ error: 'invalid_client' }, 400);
+    if (String(url).includes('/search')) return J({ playlists: { items: [{ id: '37i9dQZF1DXcBWIGoYBM5M', name: 'Today', owner: { id: 'spotify' }, images: [] }, null, { id: '5xddIVAtLrZKtt4YGLM1SQ', name: 'Rock FR', owner: { id: 'u', display_name: 'Alex' }, items: { total: 80 }, images: [{ url: 'img', width: 300 }] }] } });
+    if (String(url).includes('/tracks/')) return J({ name: 'Get Lucky', artists: [{ name: 'Daft Punk' }, { name: 'Pharrell Williams' }], album: { name: 'RAM', images: [] }, duration_ms: 248000 });
+    return J({}, 404);
+  };
+  const bt = createBlindtest({ stateDir, env: {}, fetch });
+  const call = async (method, route, body) => {
+    let out; const res = {};
+    const req = { method, async *[Symbol.asyncIterator]() { if (body) yield Buffer.from(JSON.stringify(body)); } };
+    await bt.handle(req, res, new URL('http://x/api/blindtest/' + route), (r, status, value) => { out = { status, value }; });
+    return out;
+  };
+  assert.equal(handles('/api/blindtest/search'), true);
+  assert.deepEqual((await call('GET', 'status')).value.search, false);
+  assert.equal((await call('GET', 'search?q=rock')).status, 409, 'non configuré');
+  assert.equal((await call('PUT', 'credentials', { clientId: 'a'.repeat(32), clientSecret: 'c'.repeat(32) })).status, 502, 'secret refusé par Spotify : rien d’enregistré');
+  assert.equal(fs.existsSync(path.join(stateDir, 'spotify-app.json')), false);
+  assert.equal((await call('PUT', 'credentials', { clientId: 'a'.repeat(32), clientSecret: 'b'.repeat(32) })).status, 200);
+  assert.equal(fs.statSync(path.join(stateDir, 'spotify-app.json')).mode & 0o777, 0o600);
+  const status = (await call('GET', 'status')).value;
+  assert.equal(status.search, true); assert.doesNotMatch(JSON.stringify(status), /bbbb/, 'le secret ne repart pas');
+  const found = (await call('GET', 'search?q=rock')).value.playlists;
+  assert.deepEqual(found.map(p => [p.uri, p.spotifyOwned]), [['spotify:playlist:37i9dQZF1DXcBWIGoYBM5M', true], ['spotify:playlist:5xddIVAtLrZKtt4YGLM1SQ', false]]);
+  const card = (await call('GET', 'track/4uLU6hMCjMI75M1A2tKUQC')).value;
+  assert.deepEqual([card.title, card.artist, card.durationMs], ['Get Lucky', 'Daft Punk, Pharrell Williams', 248000]);
+  await call('GET', 'track/4uLU6hMCjMI75M1A2tKUQC');
+  assert.equal(calls.filter(u => u.includes('/tracks/')).length, 1, 'fiche en cache');
+  assert.equal(calls.filter(u => u.includes('/api/token')).length, 3, 'un seul jeton réutilisé après la vérification');
+  assert.equal((await call('GET', 'track/abc%2F..')).status, 400);
+  assert.equal((await call('DELETE', 'credentials')).value.search, false);
+  fs.rmSync(stateDir, { recursive: true, force: true });
+});
+
+test('server routes the blind test module behind the usual session and origin checks', () => {
+  const server = read('server.js');
+  const at = server.indexOf("require('./blindtest.cjs').handles"), auth = server.indexOf('if (!trusted(req, !url.pathname.startsWith');
+  assert.ok(auth > 0 && at > auth, 'après l’authentification et le contrôle d’origine');
+});

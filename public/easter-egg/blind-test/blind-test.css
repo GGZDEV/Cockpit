@@ -66,3 +66,7 @@
 .bt-eq.is-live i{animation:bt-eq var(--d,.9s) ease-in-out var(--l,0s) infinite}
 .bt-eq.is-live i:nth-child(1){--d:.82s;--l:-.2s}.bt-eq.is-live i:nth-child(2){--d:.61s;--l:-.5s}.bt-eq.is-live i:nth-child(3){--d:1.07s;--l:-.1s}.bt-eq.is-live i:nth-child(4){--d:.7s;--l:-.35s}.bt-eq.is-live i:nth-child(5){--d:.93s;--l:-.6s}.bt-eq.is-live i:nth-child(6){--d:.56s;--l:-.15s}.bt-eq.is-live i:nth-child(7){--d:1.15s;--l:-.45s}.bt-eq.is-live i:nth-child(8){--d:.74s;--l:-.05s}.bt-eq.is-live i:nth-child(9){--d:.88s;--l:-.3s}
 @keyframes bt-eq{0%{transform:scaleY(.15)}18%{transform:scaleY(.95)}34%{transform:scaleY(.35)}52%{transform:scaleY(.8)}68%{transform:scaleY(.22)}84%{transform:scaleY(1)}100%{transform:scaleY(.15)}}
+.bt-global{display:flex;flex-direction:column;gap:8px}.bt-global .bt-crumb{margin:0;font-size:13px;color:rgba(244,246,245,.6);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.bt-cred{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08)}
+.bt-cred input{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:11px 14px;background:rgba(0,0,0,.35);color:inherit;font:inherit}
+.bt-cred input:focus{outline:2px solid #1ed760;outline-offset:1px}

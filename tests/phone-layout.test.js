@@ -31,7 +31,8 @@ test('phone.css only styles the phone layout, after the safe-area sheet, with a 
   const rail = rules(css).find(r => /^body\[data-profile="phone"\] \.rail\{/.test(r));
   assert.match(rail, /position:fixed/); assert.match(rail, /left:0;right:0;bottom:0/); assert.match(rail, /env\(safe-area-inset-bottom\)/);
   assert.match(css, /\.rail>\.cockpit-rail-brand,[^{]*\.rail>\.native-rail-mode[^{]*\{display:none\}/, 'logo et libellé de connexion masqués : la barre tient en largeur');
-  assert.match(css, /body\[data-profile="phone"\]::before\{[^}]*position:fixed[^}]*height:env\(safe-area-inset-top\)/, 'bandeau sous la barre d’état');
+  assert.match(read('styles.css'), /\.status-band\{[^}]*position:fixed[^}]*top:0[^}]*height:max\(2px,env\(safe-area-inset-top\)\)/, 'bandeau sous la barre d’état');
+  assert.match(html, /<body>\s*<div class="status-band" aria-hidden="true"><\/div>/, 'vrai élément fixe : Safari en reprend la couleur pour la barre d’état');
   assert.match(css, /body\[data-profile="phone"\] #app\{[^}]*env\(safe-area-inset-top\)[^}]*env\(safe-area-inset-bottom\)/);
   assert.match(css, /\.mods>\.mod\.type-rooms\{height:auto\}/, 'toutes les pièces restent visibles');
 });
@@ -108,7 +109,8 @@ test('on the phone the side margin is 10 px, the status bar band is not blurred 
   assert.match(find(/ #app\{/), /calc\(10px \+ env\(safe-area-inset-right\)\)/);
   assert.match(find(/ \.panel\.native-home-panel\{/), /padding:0/, 'passe devant [data-theme="home"][data-design="home"] .panel de polish.css');
   assert.match(read('polish.css'), /\[data-theme="home"\]\[data-design="home"\] \.panel\{padding:14px 16px 8px/);
-  assert.doesNotMatch(find(/\]::before\{/), /backdrop-filter/, 'pas de flou sous la barre d’état');
+  assert.doesNotMatch(rules(read('styles.css')).find(r => /^\.status-band\{/.test(r)) || 'x', /backdrop-filter|rgba|transparent/, 'bandeau opaque, sans flou');
+  assert.match(rules(read('styles.css')).find(r => /^\.status-band\{/.test(r)) || '', /background:var\(--bg,#0a0a0b\)/);
   const dialog = find(/ dialog\.settings-dialog\[open\]\{/);
   assert.match(dialog, /height:100dvh/); assert.match(dialog, /max-height:none/, 'la règle générale des dialogues ne la raccourcit plus');
   const head = find(/ \.settings-dialog \.dialog-heading\{/);

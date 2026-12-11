@@ -144,3 +144,7 @@ body[data-design="home"]{--ui-text:var(--fg);--ui-muted:var(--fg-muted);--ui-bg:
 .reader-loading .sk-line.short{width:60%}
 @keyframes reader-pulse{50%{opacity:.45}}
 @container (max-width:720px){.rss-split>.articles-grid{display:none!important}.rss-reader{border-left:0}.reader-body{padding:18px 14px 40px}.reader-title{font-size:21px}}
+/* Bandeau opaque fixé en haut (CO-101). Safari (iOS 26) reprend la couleur d'un élément fixe et opaque collé au haut de la page
+   pour la barre d'état ; sans lui, il dessine son propre dégradé flouté par-dessus le contenu qui défile.
+   Un vrai élément (pas un ::before) et au moins 2 px : en navigateur, env(safe-area-inset-top) vaut 0. */
+.status-band{position:fixed;z-index:6;top:0;left:0;right:0;height:max(2px,env(safe-area-inset-top));background:var(--bg,#0a0a0b);pointer-events:none}

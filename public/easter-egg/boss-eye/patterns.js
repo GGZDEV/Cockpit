@@ -10,7 +10,9 @@
 //         bullet(x, y, vx, vy, ch, ay, r), laser(y, ms), wall(opts), minis(spots), sweep(from, to, ms), bounds }.
 import { ATTACKS } from './bossConfig.js';
 
-const DIGITS = '0123456789';
+// Glyphes des tirs ennemis : denses, lisibles en mouvement sur la pluie (jamais « . , ' ` - _ »).
+export const GLYPHS = { standard: '●', rain: 'O0', fast: '✦', tear: '◉', shard: '■#', mini: '●' };
+export const ENEMY_GLYPHS = '●◆■▲▼✦*@#O0¤※◉';
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const towards = (api, x) => clamp((x - api.eye.cx) / (api.W * 0.45), -1, 1);
@@ -37,7 +39,7 @@ export const PATTERNS = {
     spawn(t, api, s) {
       const c = ATTACKS.rain;
       while (s.next <= t) {
-        for (const x of s.lanes) for (let k = 0; k < c.width; k++) api.bullet(x + (k - (c.width - 1) / 2) * 7, s.y0, 0, c.speed * api.mul, DIGITS[(s.k + k) % 10], 0, 3);
+        for (const x of s.lanes) for (let k = 0; k < c.width; k++) api.bullet(x + (k - (c.width - 1) / 2) * 9, s.y0, 0, c.speed * api.mul, GLYPHS.rain[(s.k + k) % 2], 0, 3);
         s.k++; s.next += cadence(api, c.every);
       }
     },
@@ -62,13 +64,13 @@ export const PATTERNS = {
       s.ay = c.gravity * api.mul * api.mul;
       s.paths = [0, Math.floor(c.drops / 2), c.drops - 1].map(k => arc(s.x0, s.y0, s.drops[k][0], s.drops[k][1], s.ay, api.H));
       s.wave = 0; s.look = [s.side * 0.85, -0.25];
-      s.marks = [{ x: s.x0, y: s.y0, ch: 'o' }];
+      s.marks = [{ x: s.x0, y: s.y0, ch: GLYPHS.tear }];
     },
     spawn(t, api, s) {
       const c = ATTACKS.tears;
       while (s.wave < 2 && t >= s.wave * c.waveMs) {
         // Deuxième vague décalée d’une demi-largeur : les trous de la première deviennent pleins, et inversement.
-        for (let k = 0; k < s.drops.length; k++) { const [vx, vy] = s.drops[k]; api.bullet(s.x0, s.y0, vx * (s.wave ? 0.85 : 1), vy, 'o', s.ay, 4); }
+        for (let k = 0; k < s.drops.length; k++) { const [vx, vy] = s.drops[k]; api.bullet(s.x0, s.y0, vx * (s.wave ? 0.85 : 1), vy, GLYPHS.tear, s.ay, 5); }
         s.wave++;
       }
     },
@@ -83,7 +85,7 @@ export const PATTERNS = {
       while (s.next <= t) {
         for (let k = 0; k < s.arms; k++) {
           const a = s.a0 + s.dir * s.next * c.turn + k * Math.PI * 2 / s.arms, v = c.speed * api.mul;
-          api.bullet(o.x, o.y, Math.cos(a) * v, Math.sin(a) * v, '*', 0, 3);
+          api.bullet(o.x, o.y, Math.cos(a) * v, Math.sin(a) * v, GLYPHS.fast, 0, 3);
         }
         s.next += cadence(api, c.every);
       }
@@ -136,7 +138,7 @@ export const PATTERNS = {
       const c = ATTACKS.shards, offsets = [-2, 1, -1, 2, 0];
       while (s.next <= t) {
         const o = offsets[s.k % offsets.length], p = api.irisPoint(o / 2.5);
-        api.bullet(p.x, p.y, o * 40 * api.mul, c.speed * api.mul, s.k % 2 ? '▓' : '#', c.gravity, 4);
+        api.bullet(p.x, p.y, o * 40 * api.mul, c.speed * api.mul, GLYPHS.shard[s.k % 2], c.gravity, 4);
         s.k++; s.next += cadence(api, c.every);
       }
     },

@@ -53,31 +53,36 @@ test('damage: blink absorbs everything, pupil ×2, iris ×1, sclera 0', async ()
   assert.equal(damageFor('pupil', { invulnerable: true }), 0, 'transitions : invulnérable');
 });
 
-test('phases: thresholds at 150 and 50 HP, victory at 0, only enabled phases', async () => {
+test('phases: 300→150, 150→0, then a fake death and a hidden final form', async () => {
   const { phaseFor, afterHit } = await mod('rules');
-  const all = { enabled: 3 };
-  assert.deepEqual([300, 151, 150, 51, 50, 1].map(hp => phaseFor(hp, all)), [1, 1, 2, 2, 3, 3]);
-  assert.equal(afterHit('phase1', 151, all), 'phase1');
-  assert.equal(afterHit('phase1', 150, all), 'transition2');
-  assert.equal(afterHit('phase2', 50, all), 'phase3');
-  assert.equal(afterHit('phase3', 0, all), 'victory');
-  // Livraison actuelle : phase 1 seule, elle va jusqu’à 0 PV.
-  assert.equal(phaseFor(20, { enabled: 1 }), 1);
-  assert.equal(afterHit('phase1', 100, { enabled: 1 }), 'phase1');
-  assert.equal(afterHit('phase1', 0, { enabled: 1 }), 'victory');
+  const { BOSS } = await mod('bossConfig');
+  assert.deepEqual([300, 151, 150, 1, 0].map(hp => phaseFor(hp)), [1, 1, 2, 2, 2]);
+  assert.equal(afterHit('phase1', 151), 'phase1');
+  assert.equal(afterHit('phase1', 150), 'transition2');
+  assert.equal(afterHit('phase2', 1), 'phase2');
+  assert.equal(afterHit('phase2', 0), 'rebirth', 'à 0 PV il fait le mort…');
+  assert.equal(afterHit('phase3', 1), 'phase3');
+  assert.equal(afterHit('phase3', 0), 'victory', '… puis la forme finale meurt pour de bon');
+  assert.equal(afterHit('phase2', 0, { finalForm: false }), 'victory');
+  assert.ok(BOSS.finalForm && BOSS.finalHp > 0);
 });
 
-test('state machine follows idle → arming → intro → phases → victory | defeat → outro → idle', async () => {
+test('state machine follows idle → arming → intro → phase1 → transition2 → phase2 → rebirth → phase3 → victory | defeat → outro → idle', async () => {
   const { canGo } = await mod('rules');
-  for (const [a, b] of [['idle', 'arming'], ['arming', 'intro'], ['intro', 'phase1'], ['phase1', 'transition2'], ['transition2', 'phase2'], ['phase2', 'phase3'], ['phase3', 'victory'], ['phase1', 'defeat'], ['defeat', 'intro'], ['victory', 'outro'], ['outro', 'idle']]) assert.ok(canGo(a, b), `${a} → ${b}`);
-  for (const [a, b] of [['idle', 'phase1'], ['victory', 'phase1'], ['phase1', 'phase3'], ['outro', 'phase1']]) assert.ok(!canGo(a, b), `${a} ↛ ${b}`);
+  for (const [a, b] of [['idle', 'arming'], ['arming', 'intro'], ['intro', 'phase1'], ['phase1', 'transition2'], ['transition2', 'phase2'], ['phase2', 'rebirth'], ['rebirth', 'phase3'], ['phase3', 'victory'], ['phase1', 'defeat'], ['phase3', 'defeat'], ['defeat', 'intro'], ['victory', 'outro'], ['outro', 'idle']]) assert.ok(canGo(a, b), `${a} → ${b}`);
+  for (const [a, b] of [['idle', 'phase1'], ['victory', 'phase1'], ['phase1', 'phase3'], ['phase2', 'phase3'], ['phase1', 'victory'], ['outro', 'phase1']]) assert.ok(!canGo(a, b), `${a} ↛ ${b}`);
 });
 
 test('HUD, rank and pool', async () => {
   const { hpBar, hudFields, rankFor } = await mod('rules');
   const { createPool } = await mod('pool');
   assert.equal(hpBar(212), 'AGENT.EYE  [██████████████░░░░░░]  212/300');
-  assert.deepEqual(hudFields({ lives: 2, shield: 1, score: 4250, combo: 7, shots: 100, hits: 64, phase: 2, ms: 102000, dash: 0, missile: 2100 }).map(f => f[1]), ['♥♥♡', '◆', '004250', 'x7', '64%', '2/3', '01:42', 'prêt', '2.1s']);
+  assert.deepEqual(hudFields({ lives: 2, shield: 1, score: 4250, combo: 7, shots: 100, hits: 64, ms: 102000, dash: 0, missile: 2100 }).map(f => f[1]), ['♥♥♡', '◆', '004250', 'x7', '64%', '01:42', 'prêt', '2.1s'], 'pas de numéro de phase');
+  assert.equal(hpBar(50, 100, 10, 50, 'AGENT.EYE//FINAL'), 'AGENT.EYE//FINAL  [█████░░░░░]   50/100');
+  const { heartRows } = await mod('rules');
+  const rows = heartRows(2);
+  assert.equal(rows.length, 3, 'grands cœurs sur 3 lignes');
+  assert.ok(rows[0].startsWith('▄██▄██▄ ▄██▄██▄ ▄▀▀▄▀▀▄'), 'deux pleins, un creux');
   assert.equal(hpBar(150, 300, 20, 210), 'AGENT.EYE  [██████████▓▓▓▓░░░░░░]  150/300', 'dégâts récents en ▓');
   assert.equal(rankFor({ accuracy: 0.6, hitsTaken: 0 }), 'S');
   assert.equal(rankFor({ accuracy: 0.6, hitsTaken: 1 }), 'A');
@@ -89,29 +94,37 @@ test('HUD, rank and pool', async () => {
   assert.equal(pool.items[0], first);
 });
 
-test('patterns are declarative and spawn bullets, in every phase', async () => {
-  const { PATTERNS, PHASE_PATTERNS, pickPattern, SOLO } = await mod('patterns');
-  let n = 0, lasers = 0; const calls = new Set();
-  const api = {
-    W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1.3, phase: 2, rand: Math.random,
-    pupil: () => ({ x: 600, y: 170 }), irisPoint: () => ({ x: 610, y: 175 }),
-    density: 0.8, bullet: () => n++, laser: () => lasers++, wall: () => calls.add('wall'), minis: () => calls.add('minis'), sweep: () => calls.add('sweep'),
+test('patterns are declarative, deterministic, with an eye attitude and on-screen guides', async () => {
+  const { PATTERNS, SCRIPTS, scriptStep } = await mod('patterns');
+  const run = alt => {
+    const out = { n: 0, lasers: 0, calls: new Set(), xs: [] };
+    const api = {
+      W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1.15, density: 0.85, phase: 2, alt, side: -1,
+      bounds: { x0: 140, x1: 1060, y0: 120, y1: 330 }, rand: () => { throw new Error('aucun hasard dans les attaques'); },
+      pupil: () => ({ x: 600, y: 170 }), irisPoint: k => ({ x: 610 + k * 30, y: 175 }),
+      bullet: (x, y) => { out.n++; out.xs.push(Math.round(x)); }, laser: () => out.lasers++,
+      wall: () => out.calls.add('wall'), minis: () => out.calls.add('minis'), sweep: () => out.calls.add('sweep'),
+    };
+    const names = [...new Set(Object.values(SCRIPTS).flat().flatMap(st => st.do))];
+    for (const name of names) {
+      const p = PATTERNS[name], s = {};
+      assert.ok(p.telegraph >= 500 && p.telegraph <= 800, `${name} : télégraphie 0,5–0,8 s`);
+      assert.ok(p.eye?.tele && p.eye?.fire, `${name} : attitude de l’œil`);
+      p.setup(api, s); assert.ok(Array.isArray(s.look));
+      assert.ok(s.lanes || s.line != null || s.paths || s.arc || s.spots || name === 'spiral' || name === 'shards', `${name} : repère à l’écran`);
+      for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
+    }
+    return { ...out, names };
   };
-  const names = [...new Set([...PHASE_PATTERNS[1], ...PHASE_PATTERNS[2], ...PHASE_PATTERNS[3]])];
-  assert.deepEqual(names.sort(), ['laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall'], 'plus d’écran noir');
-  for (const name of names) {
-    const p = PATTERNS[name], s = {};
-    assert.ok(p.telegraph >= 500 && p.telegraph <= 800, `${name} : télégraphie 0,5–0,8 s`);
-    assert.ok(p.duration > 0 && typeof p.spawn === 'function');
-    p.setup(api, s); assert.ok(Array.isArray(s.look));
-    for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
-  }
-  assert.ok(n > 100); assert.equal(lasers, 1);
-  assert.deepEqual([...calls].sort(), ['minis', 'sweep', 'wall']);
-  for (let i = 0; i < 30; i++) assert.notEqual(pickPattern(1, 'rain'), 'rain');
-  for (let i = 0; i < 30; i++) assert.ok(!['spiral', 'rain'].includes(pickPattern(2, 'rain', Math.random, ['spiral'])));
-  assert.ok(PHASE_PATTERNS[1].every(n => !['spiral', 'wall', 'sweep', 'minis'].includes(n)), 'phase 1 : attaques simples');
-  assert.ok(SOLO.has('sweep') && SOLO.has('wall'));
+  const a = run(false), b = run(false), c = run(true);
+  assert.deepEqual(a.xs, b.xs, 'mêmes entrées, mêmes tirs');
+  assert.notDeepEqual(a.xs, c.xs, 'une fois sur deux, la variante alternée');
+  assert.deepEqual(a.names.sort(), ['laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall'], 'plus d’écran noir');
+  assert.ok(a.n > 100); assert.equal(a.lasers, 1);
+  assert.deepEqual([...a.calls].sort(), ['minis', 'sweep', 'wall']);
+  assert.ok(SCRIPTS[1].every(st => st.do.every(n => ['rain', 'laser', 'tears'].includes(n))), 'phase 1 : attaques simples');
+  assert.deepEqual(scriptStep(1, SCRIPTS[1].length), SCRIPTS[1][0], 'le script tourne en boucle');
+  for (const ph of [1, 2, 3]) assert.ok(SCRIPTS[ph].every(st => ['left', 'right', 'center', 'player'].includes(st.at)), 'l’œil se place avant d’attaquer');
 });
 
 test('gaze: smooth pursuit follows a moving target', async () => {
@@ -147,10 +160,9 @@ test('boss roams within bounds and moves far enough to be seen', async () => {
     const [, yLow] = pickSpot({ W: 1200, bounds, range: 0.2, low: 0.45 });
     assert.ok(yLow <= bounds.y0 + (bounds.y1 - bounds.y0) * 0.45 + 1e-9, 'phase 1 : reste en haut');
   }
-  const { BOSS, PHASES } = await mod('bossConfig');
-  assert.equal(BOSS.enabledPhases, 3);
-  assert.equal(PHASES[1].move.teleport, 0, 'phase 1 : il dérive seulement');
-  assert.ok(PHASES[2].move.teleport > 0 && PHASES[3].move.teleport > 0, 'phases 2 et 3 : téléportations');
+  const { PHASES } = await mod('bossConfig');
+  assert.equal(PHASES[1].move.teleportFrom, Infinity, 'phase 1 : il dérive seulement');
+  assert.ok(PHASES[2].move.teleportFrom < 1 && PHASES[3].move.teleportFrom < 1, 'ensuite : téléportations sur les longs trajets');
 });
 
 test('controls: ZQSD by physical key, left click fire, right click missile, Space dash', async () => {
@@ -183,4 +195,13 @@ test('shields: config, HUD and pickups exist; no black-screen attack', async () 
   assert.doesNotMatch(game, /blackout|blackUntil/);
   assert.match(game, /RAINBOW/, 'explosions multicolores');
   assert.match(game, /player\.ready = 650/, 'le vaisseau clignote quand le missile est prêt');
+});
+
+test('smoothness: interpolated rendering, eye at 60 fps in game, no layout read per frame', async () => {
+  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js');
+  assert.match(game, /alpha = paused \? 1 : clamp\(acc \/ STEP\)/, 'rendu interpolé');
+  assert.match(game, /new ResizeObserver\(\(\) => \{ dirty = true; \}\)/, 'mesures seulement au redimensionnement');
+  assert.match(game, /if \(!dirty\) return;/);
+  assert.match(eye, /this\._ctl \? 60 : FPS/, 'œil à 60 im/s pendant le jeu');
+  assert.doesNotMatch(game, /showBanner|PHASE 1|phase 2\/3/, 'pas d’annonce de phase');
 });

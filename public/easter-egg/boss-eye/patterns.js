@@ -1,136 +1,164 @@
-// CO-100 : attaques du « Boss Eye », déclaratives : { telegraph, duration, warn, setup(api, s), spawn(t, api, s) }.
-// setup prépare l’attaque (s.look : où l’œil fixe pendant la télégraphie ; repères affichés : s.marks, s.line, s.ray) ;
-// spawn est appelé à chaque pas de jeu une fois la télégraphie passée, t = ms écoulées depuis le tir.
-// api : { W, H, eye: { cx, cy, scale }, player: { x, y }, mul, phase, rand(), pupil(), irisPoint(),
-//         bullet(x, y, vx, vy, ch, ay, r), laser(y, ms), wall({ y, speed, gaps }), minis(n), sweep(from, to, ms) }.
-// Les vitesses de base sont multipliées par api.mul (phase 2 et 3 : plus rapides).
+// CO-100 : attaques du « Boss Eye », déclaratives et lisibles.
+// Chaque attaque : { telegraph, duration, warn, eye: { tele, fire }, setup(api, s), spawn(t, api, s) }.
+//   eye.tele / eye.fire : attitude de l’œil pendant l’annonce et pendant le tir (ouverture, pupille, fente, rotation de
+//   l’iris, tremblement, glitch) — chaque attaque a sa « tête », on la reconnaît avant qu’elle parte.
+//   setup prépare l’attaque et ses repères à l’écran (s.look : où l’œil regarde ; s.lanes : couloirs verticaux ;
+//   s.line : ligne horizontale ; s.paths : trajectoires ; s.ray / s.arc : rayon et balayage ; s.spots : apparitions ;
+//   s.gap : brèche du mur) ; spawn est appelé à chaque pas de jeu une fois l’annonce passée (t = ms depuis le tir).
+// Rien d’aléatoire : couloirs fixes, éventails réguliers, rotations constantes ; api.alt alterne d’une fois sur l’autre.
+// api : { W, H, eye: { cx, cy, scale }, player: { x, y }, mul, density, phase, alt, side, pupil(), irisPoint(k),
+//         bullet(x, y, vx, vy, ch, ay, r), laser(y, ms), wall(opts), minis(spots), sweep(from, to, ms), bounds }.
 import { ATTACKS } from './bossConfig.js';
 
-const between = (api, [a, b]) => a + (b - a) * api.rand();
 const DIGITS = '0123456789';
-const towards = (api, x) => Math.max(-1, Math.min(1, (x - api.eye.cx) / (api.W * 0.45)));
 const DEG = Math.PI / 180;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const towards = (api, x) => clamp((x - api.eye.cx) / (api.W * 0.45), -1, 1);
+const cadence = (api, every) => every / (api.mul * (api.density || 1));
+
+// Trajectoire d’une goutte (aperçu en pointillés pendant l’annonce).
+function arc(x, y, vx, vy, ay, H, step = 0.07) {
+  const pts = [];
+  for (let t = 0; t < 4 && y < H; t += step) { pts.push([x, y]); x += vx * step; vy += ay * step; y += vy * step; }
+  return pts;
+}
 
 export const PATTERNS = {
-  // Pluie ciblée : 3–5 colonnes de chiffres tombent de la hauteur de l’œil ; l’une vise le joueur, les trous restent.
+  // Pluie : 4–5 couloirs de chiffres à intervalles réguliers ; les couloirs se décalent d’une demi-case une fois sur deux.
   rain: {
     ...ATTACKS.rain, warn: 'rain incoming',
+    eye: { tele: { openMul: 0.7, pupil: 0.1 }, fire: { openMul: 0.78, pupil: 0.14 } },
     setup(api, s) {
-      const c = ATTACKS.rain, n = Math.min(Math.round(between(api, c.columns)), api.phase >= 2 ? 4 : 5), w = c.width * 7, gap = Math.max(w * 4, api.W / (n + 1.5));
-      const xs = [Math.max(w, Math.min(api.W - w, api.player.x))];
-      for (let tries = 0; xs.length < n && tries < 60; tries++) {
-        const x = w + api.rand() * (api.W - 2 * w);
-        if (xs.every(o => Math.abs(o - x) >= gap)) xs.push(x);
-      }
-      s.cols = xs.map(x => ({ x, speed: between(api, c.speed) * api.mul }));
-      s.y0 = api.eye.cy + api.eye.scale * 0.45; s.next = 0;
+      const n = api.phase >= 3 ? 5 : 4, off = api.alt ? 0.5 : 0;
+      s.lanes = Array.from({ length: n }, (_, i) => api.W * (i + 0.5 + off) / (n + 0.5));
+      s.y0 = api.eye.cy + api.eye.scale * 0.45; s.next = 0; s.k = 0;
       s.look = [0, -1];
-      s.marks = xs.map(x => ({ x, y: s.y0, ch: '▼' }));
     },
     spawn(t, api, s) {
       const c = ATTACKS.rain;
       while (s.next <= t) {
-        for (const col of s.cols) for (let k = 0; k < c.width; k++) {
-          api.bullet(col.x + (k - (c.width - 1) / 2) * 7, s.y0, 0, col.speed, DIGITS[Math.floor(api.rand() * 10)], 0, 3);
-        }
-        s.next += c.every / (api.mul * (api.density || 1));
+        for (const x of s.lanes) for (let k = 0; k < c.width; k++) api.bullet(x + (k - (c.width - 1) / 2) * 7, s.y0, 0, c.speed * api.mul, DIGITS[(s.k + k) % 10], 0, 3);
+        s.k++; s.next += cadence(api, c.every);
       }
     },
   },
-  // Regard laser : l’œil fixe le joueur, une ligne de « - » clignote, puis un rayon ═══ traverse l’écran 0,6 s.
+  // Regard laser : l’œil s’écarquille, pupille en fente, une ligne clignote sur ta hauteur, puis le rayon ═══ part.
   laser: {
     ...ATTACKS.laser, warn: 'laser incoming',
+    eye: { tele: { openMul: 1.2, slit: 1, pupil: 0.05 }, fire: { openMul: 1.25, slit: 1, glitch: 0.35 } },
     setup(api, s) { s.y = api.player.y; s.fired = false; s.look = [towards(api, api.player.x), -1]; s.line = s.y; },
     spawn(t, api, s) { if (!s.fired) { s.fired = true; api.laser(s.y, ATTACKS.laser.duration); } },
   },
-  // Larmes : gouttes « o » qui partent en arc du coin de l’œil vers le joueur.
+  // Larmes : l’œil plisse (il « pleure »), deux vagues de gouttes en éventail régulier depuis son coin.
   tears: {
     ...ATTACKS.tears, warn: 'tears incoming',
+    eye: { tele: { openMul: 0.5, pupil: 0.55 }, fire: { openMul: 0.55, pupil: 0.5 } },
     setup(api, s) {
-      s.side = api.player.x < api.eye.cx ? -1 : 1;
-      if (api.rand() < 0.3) s.side = -s.side;
-      s.x0 = api.eye.cx + s.side * 0.92 * api.eye.scale; s.y0 = api.eye.cy + 0.02 * api.eye.scale; s.next = 0;
-      s.look = [s.side * 0.85, -0.25];
+      const c = ATTACKS.tears;
+      s.side = api.side || (api.player.x < api.eye.cx ? -1 : 1);
+      s.x0 = api.eye.cx + s.side * 0.92 * api.eye.scale; s.y0 = api.eye.cy + 0.04 * api.eye.scale;
+      const dir = s.x0 > api.W / 2 ? -1 : 1;   // vers le centre de l’écran
+      s.drops = Array.from({ length: c.drops }, (_, k) => [dir * (c.spread[0] + (c.spread[1] - c.spread[0]) * k / (c.drops - 1)) * api.mul, -c.lift * api.mul]);
+      s.ay = c.gravity * api.mul * api.mul;
+      s.paths = [0, Math.floor(c.drops / 2), c.drops - 1].map(k => arc(s.x0, s.y0, s.drops[k][0], s.drops[k][1], s.ay, api.H));
+      s.wave = 0; s.look = [s.side * 0.85, -0.25];
       s.marks = [{ x: s.x0, y: s.y0, ch: 'o' }];
     },
     spawn(t, api, s) {
       const c = ATTACKS.tears;
-      while (s.next <= t) {
-        const reach = (api.player.x - s.x0) * (0.5 + api.rand() * 0.6) + (api.rand() - 0.5) * 160;
-        api.bullet(s.x0, s.y0, reach / 1.6 * api.mul, -between(api, c.speed) * 0.55 * api.mul, 'o', c.gravity * api.mul * api.mul, 4);
-        s.next += c.every / (api.mul * (api.density || 1));
+      while (s.wave < 2 && t >= s.wave * c.waveMs) {
+        // Deuxième vague décalée d’une demi-largeur : les trous de la première deviennent pleins, et inversement.
+        for (let k = 0; k < s.drops.length; k++) { const [vx, vy] = s.drops[k]; api.bullet(s.x0, s.y0, vx * (s.wave ? 0.85 : 1), vy, 'o', s.ay, 4); }
+        s.wave++;
       }
     },
   },
-  // Spirale : salve de « * » en spirale depuis la pupille, bras réguliers pour rester lisible.
+  // Spirale : l’iris tourne sur lui-même, puis 3 bras d’étoiles réguliers partent de la pupille (sens alterné).
   spiral: {
     ...ATTACKS.spiral, warn: 'spiral incoming',
-    setup(api, s) { s.next = 0; s.a = api.rand() * Math.PI * 2; s.dir = api.rand() < 0.5 ? -1 : 1; s.look = [0, -0.15]; },
+    eye: { tele: { spin: 1, pupil: 0.14 }, fire: { spin: 1.4, pupil: 0.2 } },
+    setup(api, s) { s.next = 0; s.dir = api.alt ? -1 : 1; s.a0 = Math.PI / 2; s.arms = ATTACKS.spiral.arms + (api.phase >= 3 ? 1 : 0); s.look = [0, -0.1]; s.spin = s.dir; },
     spawn(t, api, s) {
-      const c = ATTACKS.spiral, o = api.pupil(), arms = c.arms + (api.phase >= 3 ? 1 : 0);
+      const c = ATTACKS.spiral, o = api.pupil();
       while (s.next <= t) {
-        for (let k = 0; k < arms; k++) {
-          const a = s.a + s.dir * s.next * c.turn + k * Math.PI * 2 / arms, v = c.speed * api.mul;
-          api.bullet(o.x, o.y, Math.cos(a) * v, Math.abs(Math.sin(a)) * v * 0.85 + 25, '*', 0, 3);
+        for (let k = 0; k < s.arms; k++) {
+          const a = s.a0 + s.dir * s.next * c.turn + k * Math.PI * 2 / s.arms, v = c.speed * api.mul;
+          api.bullet(o.x, o.y, Math.cos(a) * v, Math.sin(a) * v, '*', 0, 3);
         }
-        s.next += c.every / (api.density || 1);
+        s.next += cadence(api, c.every);
       }
     },
   },
-  // Mur de code : une ligne pleine descend, avec 1–2 brèches qui se déplacent.
+  // Mur de code : une ligne pleine descend ; une seule brèche qui oscille doucement (on peut la suivre des yeux).
   wall: {
     ...ATTACKS.wall, warn: 'wall incoming',
-    setup(api, s) { s.y = api.eye.cy + api.eye.scale * 0.55; s.line = s.y; s.look = [0, -1]; s.fired = false; },
+    eye: { tele: { openMul: 0.85, pupil: 0.3 }, fire: { openMul: 0.9 } },
+    setup(api, s) {
+      const c = ATTACKS.wall;
+      s.y = api.eye.cy + api.eye.scale * 0.6; s.line = s.y; s.look = [0, -1]; s.fired = false;
+      s.phase0 = api.alt ? Math.PI : 0;
+      s.gap = { x: api.W / 2 + Math.sin(s.phase0) * api.W * c.amp, w: c.gap * 7, dir: Math.cos(s.phase0) >= 0 ? 1 : -1 };
+    },
     spawn(t, api, s) {
       if (s.fired) return; s.fired = true;
-      const c = ATTACKS.wall, n = api.rand() < 0.5 ? 1 : 2, w = c.gap * 7;
-      const gaps = Array.from({ length: n }, (_, i) => ({ x: api.W * (n === 1 ? 0.2 + 0.6 * api.rand() : 0.15 + 0.35 * i + 0.3 * api.rand()), w, vx: (api.rand() < 0.5 ? -1 : 1) * between(api, c.gapSpeed) }));
-      api.wall({ y: s.y, speed: c.speed * api.mul, gaps });
+      const c = ATTACKS.wall;
+      api.wall({ y: s.y, speed: c.speed * api.mul, base: api.W / 2, amp: api.W * c.amp, period: c.period, phase: s.phase0, w: c.gap * 7 });
     },
   },
-  // Mini-yeux : 2–3 petits yeux ASCII sur les côtés, qui tirent des balles simples (10 PV chacun).
+  // Mini-yeux : l’œil se dédouble — deux clones apparaissent sur les côtés, à des places annoncées.
   minis: {
     ...ATTACKS.minis, warn: 'spawning mini-eyes',
-    setup(api, s) { s.look = [api.rand() < 0.5 ? -1 : 1, -0.4]; s.fired = false; },
-    spawn(t, api, s) { if (!s.fired) { s.fired = true; api.minis(Math.round(between(api, ATTACKS.minis.count))); } },
+    eye: { tele: { openMul: 1.1, glitch: 0.45, pupil: 0.1 }, fire: { openMul: 1 } },
+    setup(api, s) {
+      const b = api.bounds, y = Math.min(b.y1 + 40, api.H * 0.45);
+      s.spots = [[Math.max(64, api.W * 0.12), y], [Math.min(api.W - 64, api.W * 0.88), y]];
+      s.look = [api.alt ? 1 : -1, -0.3]; s.fired = false;
+    },
+    spawn(t, api, s) { if (!s.fired) { s.fired = true; api.minis(s.spots); } },
   },
-  // Laser balayant : le rayon part de la pupille et tourne lentement comme un phare.
+  // Laser balayant : pupille en fente, un rayon part de la pupille et tourne comme un phare ; sens alterné, arc annoncé.
   sweep: {
     ...ATTACKS.sweep, warn: 'sweeping laser',
+    eye: { tele: { slit: 1, pupil: 0.05, openMul: 1.15 }, fire: { slit: 1, openMul: 1.2, glitch: 0.2 } },
     setup(api, s) {
-      const [a, b] = ATTACKS.sweep.arc, flip = api.player.x > api.eye.cx;
-      s.from = (flip ? b : a) * DEG; s.to = (flip ? a : b) * DEG; s.ray = s.from; s.fired = false;
+      const [a, b] = ATTACKS.sweep.arc;
+      s.from = (api.alt ? b : a) * DEG; s.to = (api.alt ? a : b) * DEG; s.ray = s.from; s.arc = [s.from, s.to]; s.fired = false;
       s.look = [Math.cos(s.from), -Math.sin(s.from)];
     },
     spawn(t, api, s) { if (!s.fired) { s.fired = true; api.sweep(s.from, s.to, ATTACKS.sweep.duration); } },
   },
-  // Éclats : l’iris fissuré perd des morceaux qui tombent et deviennent des projectiles.
+  // Éclats : l’œil tremble, l’iris fissuré lâche des morceaux en rythme, alternés gauche / droite.
   shards: {
     ...ATTACKS.shards, warn: 'iris fracture',
-    setup(api, s) { s.next = 0; s.look = [0, -0.6]; },
+    eye: { tele: { shake: 5, openMul: 0.9 }, fire: { shake: 2.5, openMul: 0.95 } },
+    setup(api, s) { s.next = 0; s.k = 0; s.look = [0, -0.6]; },
     spawn(t, api, s) {
-      const c = ATTACKS.shards;
+      const c = ATTACKS.shards, offsets = [-2, 1, -1, 2, 0];
       while (s.next <= t) {
-        const p = api.irisPoint();
-        api.bullet(p.x, p.y, (api.rand() - 0.5) * 140 * api.mul, between(api, c.speed) * api.mul, api.rand() < 0.5 ? '▓' : '#', c.gravity, 4);
-        s.next += c.every / (api.mul * (api.density || 1));
+        const o = offsets[s.k % offsets.length], p = api.irisPoint(o / 2.5);
+        api.bullet(p.x, p.y, o * 40 * api.mul, c.speed * api.mul, s.k % 2 ? '▓' : '#', c.gravity, 4);
+        s.k++; s.next += cadence(api, c.every);
       }
     },
   },
 };
 
-export const PHASE_PATTERNS = {
-  1: ['rain', 'laser', 'tears'],
-  2: ['rain', 'laser', 'tears', 'spiral', 'wall', 'minis'],
-  3: ['rain', 'laser', 'tears', 'spiral', 'wall', 'minis', 'sweep', 'shards', 'sweep', 'shards'],
+// Script de chaque phase : où l’œil se place (left, center, right, player), puis quelle(s) attaque(s) il lance.
+// Tourne en boucle. Même difficulté qu’avant, mais un rythme qu’on apprend.
+export const SCRIPTS = {
+  1: [
+    { at: 'center', do: ['rain'] }, { at: 'player', do: ['laser'] }, { at: 'left', do: ['tears'] },
+    { at: 'center', do: ['rain'] }, { at: 'right', do: ['tears'] }, { at: 'player', do: ['laser'] },
+  ],
+  2: [
+    { at: 'center', do: ['spiral'] }, { at: 'left', do: ['wall'] }, { at: 'player', do: ['laser'] },
+    { at: 'center', do: ['minis'] }, { at: 'right', do: ['tears'] }, { at: 'center', do: ['rain'] },
+    { at: 'player', do: ['laser'] }, { at: 'center', do: ['spiral'] }, { at: 'right', do: ['wall'] },
+  ],
+  3: [
+    { at: 'center', do: ['sweep'] }, { at: 'left', do: ['shards'] }, { at: 'right', do: ['spiral'] },
+    { at: 'player', do: ['laser', 'shards'] }, { at: 'center', do: ['wall'] }, { at: 'center', do: ['minis'] },
+    { at: 'right', do: ['sweep'] }, { at: 'left', do: ['tears', 'shards'] }, { at: 'center', do: ['rain'] },
+  ],
 };
-// Attaques qu’on ne double pas (elles prennent déjà tout l’écran ou se gênent).
-export const SOLO = new Set(['sweep', 'minis', 'wall']);
-
-// Attaque suivante : jamais deux fois la même d’affilée, ni une attaque déjà en cours.
-export function pickPattern(phase, last, rand = Math.random, exclude = []) {
-  const list = PHASE_PATTERNS[phase] || PHASE_PATTERNS[1];
-  let options = list.filter(n => n !== last && !exclude.includes(n));
-  if (!options.length) options = list;
-  return options[Math.floor(rand() * options.length)];
-}
+export const scriptStep = (phase, i) => { const list = SCRIPTS[phase] || SCRIPTS[1]; return list[((i % list.length) + list.length) % list.length]; };

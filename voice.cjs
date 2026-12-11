@@ -213,7 +213,9 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
         engine = { baseUrl: GEMINI_OPENAI, model: cfg.text.model, key, label: 'Gemini' };
       } else engine = { baseUrl: cfg.chat.baseUrl, model: cfg.chat.model, key: settings.key('chat').value, label: 'Le modèle texte' };
       // final : dernière étape d'un tour, sans outils, pour obtenir une réponse avec ce qui a été trouvé.
-      const request = { ...engine, system: text(mode) + (body.final ? '\nRéponds maintenant avec les informations déjà obtenues, sans nouvel outil.' : ''), messages: cleanMessages(body.messages), tools: body.final ? [] : TOOLS, fetch: fetchImpl };
+      // CO-103 : écran que l'utilisateur a sous les yeux derrière le panneau (« Projets › Cockpit »), simple indication.
+      const where = typeof body.context === 'string' ? body.context.replace(/[\u0000-\u001f\s]+/g, ' ').trim().slice(0, 160) : '';
+      const request = { ...engine, system: text(mode) + (where ? '\nÉcran affiché par l\'utilisateur dans Cockpit : ' + where + '.' : '') + (body.final ? '\nRéponds maintenant avec les informations déjà obtenues, sans nouvel outil.' : ''), messages: cleanMessages(body.messages), tools: body.final ? [] : TOOLS, fetch: fetchImpl };
       if (!body.stream) return json(res, 200, await chatCompletion(request));
       // Flux NDJSON : {t:'d', v:texte} au fil de l'eau, puis {t:'end', content, tool_calls} ou {t:'err', v}.
       const abort = new AbortController(); res.on('close', () => abort.abort());

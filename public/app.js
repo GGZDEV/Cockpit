@@ -71,7 +71,12 @@ let pendingRender, dragged, lastFocus, homeEditor, homeCells = new Map();
 const projectsUI = createProjectsUI({ sources, modal, showModal: (...a) => showModal(...a), toast: m => toast(m), render: () => render(true), isActive: () => page === 'projects' });
 const tvUI = createTvUI({ toast: m => toast(m) }); // CO-72 : page TV
 const streamingUI = createStreamingUI({ tvUI }); // page Streaming : Jellyfin (cadre direct) ou TV, un seul à la fois
-attachAssistant({ sources, toast: m => toast(m) }); // CO-56 : assistant général, écrit et vocal
+// CO-56 : assistant général, écrit et vocal — CO-103 : en panneau, avec l’écran affiché pour contexte (« Projets › Cockpit »).
+const assistantContext = () => {
+  const pick = page === 'projects' ? document.querySelector('.pj-side-proj select') : null, project = pick && pick.value !== 'all' ? pick.selectedOptions[0]?.textContent : '';
+  return [pages[page]?.[0] || pageNames[page], project].filter(Boolean).join(' › ');
+};
+attachAssistant({ sources, toast: m => toast(m), context: assistantContext });
 
 const syncAccount=accountSync(sources,()=>({layouts,notes,todos,tasks,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme(),themeVersion}),data=>{
   if (data.feedmePreferences) importFeedmePreferences(data.feedmePreferences);

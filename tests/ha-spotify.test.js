@@ -18,13 +18,13 @@ test('Spotify uses the HA integration and its source list even when FeedMe is co
  widget.entities=[];assert.equal(c.spotifyStatesForWidget(sources,widget,null).length,0);
 });
 test('Spotify playback, source, volume, shuffle and repeat commands target the same HA account that is rendered',async()=>{
- const {c,sources,spotify,widget}=setup(),calls=[];sources.action=async(...args)=>calls.push(args);
- Object.assign(c,{editing:false,sources,currentRoom:()=>null,findWidget:()=>widget,advancedHA:async()=>false,toast:()=>{throw Error('unhandled control');},detailId:null});
+ const {c,sources,spotify,widget}=setup(),calls=[],secret=[];sources.action=async(...args)=>calls.push(args);
+ Object.assign(c,{editing:false,sources,currentRoom:()=>null,findWidget:()=>widget,advancedHA:async()=>false,toast:()=>{throw Error('unhandled control');},detailId:null,secretBlindTest:(el,id)=>secret.push(id)});
  const app=fs.readFileSync('public/app.js','utf8'),start=app.indexOf('async function originalControl(element)');vm.runInContext(app.slice(start,app.indexOf('\ndocument.addEventListener',start)),c);
  for(const [act,arg,value] of [['media-source',null,'Echo Dot'],['media-vol',null,'65'],['media-cmd','play_pause'],['media-cmd','next'],['media-cmd','prev'],['media-cmd','shuffle'],['media-cmd','repeat']])await c.originalControl({dataset:{act,arg},value,closest:()=>({dataset:{widget:'music'}})});
  assert.equal(calls.length,7);assert.ok(calls.every(call=>call[0]==='media_player'&&call[2]===spotify.entity_id));
  assert.deepEqual(Array.from(calls,call=>call[1]),['select_source','volume_set','media_play_pause','media_next_track','media_previous_track','shuffle_set','repeat_set']);
- assert.equal(calls[0][3].source,'Echo Dot');assert.equal(calls[1][3].volume_level,.65);assert.equal(calls[5][3].shuffle,true);assert.equal(calls[6][3].repeat,'all');
+ assert.deepEqual(secret,[spotify.entity_id],'le bouton aléatoire alimente le blind test secret');assert.equal(calls[0][3].source,'Echo Dot');assert.equal(calls[1][3].volume_level,.65);assert.equal(calls[5][3].shuffle,true);assert.equal(calls[6][3].repeat,'all');
 });
 test('Spotify mini player keeps volume, like and seek at every size, like the Spotify mini player',()=>{
  const {c,sources,spotify,widget}=setup(),asked=[];
@@ -43,7 +43,7 @@ test('Spotify mini player keeps volume, like and seek at every size, like the Sp
 test('Seek, mute and like reach HA and the Cockpit Spotify account',async()=>{
  const {c,sources,spotify,widget}=setup(),calls=[],posts=[];sources.action=async(...args)=>calls.push(args);sources.emit=()=>{};
  sources.api=async(route,opts)=>{posts.push([route,JSON.parse(opts.body)]);return {ok:true};};
- Object.assign(c,{editing:false,sources,currentRoom:()=>null,findWidget:()=>widget,advancedHA:async()=>false,toast:()=>{},detailId:null,document:{addEventListener(){}},setInterval(){}});
+ Object.assign(c,{editing:false,sources,currentRoom:()=>null,findWidget:()=>widget,advancedHA:async()=>false,toast:()=>{},detailId:null,secretBlindTest:()=>{},document:{addEventListener(){}},setInterval(){}});
  const app=fs.readFileSync('public/app.js','utf8'),start=app.indexOf('async function originalControl(element)');vm.runInContext(app.slice(start,app.indexOf("\ndocument.addEventListener('click'",start)),c);
  const el=(act,arg,value)=>({dataset:{act,arg},value,closest:()=>({dataset:{widget:'music'}})});
  await c.originalControl(el('media-seek',null,'42'));

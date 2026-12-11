@@ -148,3 +148,5 @@ body[data-design="home"]{--ui-text:var(--fg);--ui-muted:var(--fg-muted);--ui-bg:
    pour la barre d'état ; sans lui, il dessine son propre dégradé flouté par-dessus le contenu qui défile.
    Un vrai élément (pas un ::before) et au moins 2 px : en navigateur, env(safe-area-inset-top) vaut 0. */
 .status-band{position:fixed;z-index:6;top:0;left:0;right:0;height:max(2px,env(safe-area-inset-top));background:var(--bg,#0a0a0b);pointer-events:none}
+/* CO-102 : petit tressaillement du bouton aléatoire juste avant le blind test secret. */
+.media-btn.bt-tease{animation:bt-tease .25s ease-in-out}@keyframes bt-tease{30%{transform:rotate(-14deg) scale(1.1)}70%{transform:rotate(14deg) scale(1.1)}}

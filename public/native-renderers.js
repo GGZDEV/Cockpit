@@ -150,6 +150,23 @@ function music(c, home) {
   const reauth = c.sources.data.spotifyStatus?.missingScopes?.length ? `<div class="sp-reauth">${icon('sparkle')}<span>Nouvelles fonctions disponibles (favoris, historique). Reconnectez votre compte dans Cockpit pour autoriser ces accès.</span><button class="btn" data-action="spotify-settings">Reconnecter</button></div>` : '';
   return `<div class="sp ${c.widget.bigArt ? 'big-art' : ''}"><div class="sp-top"><div class="sp-art">${art || icon('music')}</div><div class="sp-main"><div class="sp-title">${esc(t?.title || 'Rien en lecture')}</div><div class="sp-sub">${esc(t?.artist || (connected ? 'Ouvrez Spotify pour lancer un titre.' : 'Spotify non connecté'))}</div></div><div class="sp-controls">${control('open-music','star','Ouvrir Spotify',!!t)}${control('spotify-previous','previous','Morceau précédent',connected)}${control(c.sources.demo ? 'demo-music' : 'spotify-toggle',d.playing ? 'pause' : 'play',d.playing ? 'Mettre en pause' : 'Lire',connected)}${control('spotify-next','next','Morceau suivant',connected)}</div></div><div class="sp-progress mono"><span>${duration(d.progressMs)}</span><div class="sp-seek"><div class="sp-seek-fill" style="width:${progress}%"></div></div><span>${duration(t?.durationMs)}</span></div><div class="sp-row"><span class="sp-vol-icon" title="${esc(d.device?.name || 'Appareil actif')}">${icon('monitor')}</span><input class="player-volume" type="range" min="0" max="100" value="${Number(d.device?.volume) || 0}" data-spotify-volume aria-label="Volume Spotify" ${connected ? '' : 'disabled'}><button class="player-btn open" data-action="open-music" aria-label="Ouvrir Spotify">${icon('expand')}</button></div></div>${reauth}${!connected ? '<p class="settings-help">Connectez Spotify depuis Cockpit.</p>' : ''}`;
 }
+// CO-102 : lecteur compact (designs Instrument et Graphite) pour le Spotify relié à Cockpit. Les boutons portent les mêmes
+// commandes data-act que le lecteur Home Assistant (aléatoire compris, d'où le blind test secret).
+function cockpitMusic(c, sp) {
+  const p = sp.player || {}, t = p.active ? p.track : null, d = p.device, devices = sp.devices || [];
+  const dur = (t?.durationMs || 0) / 1000, pos = Math.min(dur || Infinity, (p.progressMs || 0) / 1000), pct = dur ? Math.min(100, pos / dur * 100) : 0;
+  const mmss = sec => { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+  const btn = (arg, glyph, label, on = false) => `<button class="player-btn${glyph === 'play' || glyph === 'pause' ? ' play' : ''}${on ? ' is-on' : ''}" data-act="media-cmd" data-arg="${arg}" aria-label="${label}" title="${label}"${on ? ' aria-pressed="true"' : ''}>${icon(glyph)}</button>`;
+  const liked = t?.id ? sp.saved(t.id) : undefined;
+  const like = t?.id ? `<button class="player-btn${liked ? ' is-on' : ''}" data-act="media-like" data-arg="${esc(t.id)}" aria-pressed="${!!liked}" aria-label="${liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés'}" title="${liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés'}">${icon(liked ? 'check' : 'plus')}</button>` : '';
+  const art = t?.art ? `<img src="${esc(safeUrl(t.art))}" alt="Pochette" loading="lazy">` : '';
+  const repeatLabel = { off: 'Répéter', context: 'Répéter tout', track: 'Répéter le titre' }[p.repeat] || 'Répéter';
+  const devicePicker = devices.length ? `<select class="sp-device" data-act="media-source" aria-label="Appareil de lecture">${d ? '' : '<option value="">Choisir un appareil…</option>'}${devices.map(x => `<option${x.id === d?.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : `<span class="sp-device muted">${esc(d?.name || 'Aucun appareil')}</span>`;
+  return `<div class="sp cockpit-sp ${c.widget.bigArt ? 'big-art' : ''}"><div class="sp-top"><div class="sp-art">${art || icon('music')}</div><div class="sp-main"><div class="sp-title">${esc(t?.title || 'Rien en lecture')}</div><div class="sp-sub">${esc(t ? [t.artist, t.album].filter(Boolean).join(' · ') : 'Choisissez une playlist ou reprenez la lecture.')}</div></div>${like}</div>
+    <div class="sp-progress mono" data-media-pos data-pos="${pos}" data-at="${p.at || Date.now()}" data-dur="${dur || 1}" data-playing="${p.playing && dur ? 1 : 0}"><span data-cur>${mmss(pos)}</span><div class="sp-seek mp-bar"><i class="sp-seek-fill" style="width:${pct.toFixed(2)}%"></i>${dur ? `<input class="mp-seek" type="range" min="0" max="${Math.round(dur)}" step="1" value="${Math.round(pos)}" data-act="media-seek" aria-label="Position dans le morceau">` : ''}</div><span>${mmss(dur)}</span></div>
+    <div class="sp-controls">${btn('shuffle', 'shuffle', p.shuffle ? 'Lecture aléatoire activée' : 'Lecture aléatoire', !!p.shuffle)}${btn('prev', 'previous', 'Morceau précédent')}${btn('play_pause', p.playing ? 'pause' : 'play', p.playing ? 'Pause' : 'Lecture')}${btn('next', 'next', 'Morceau suivant')}${btn('repeat', 'repeat', repeatLabel, p.repeat && p.repeat !== 'off')}</div>
+    <div class="sp-row"><span class="sp-vol-icon">${icon('monitor')}</span>${devicePicker}<input class="player-volume" type="range" min="0" max="100" value="${Number(d?.volume) || 0}" data-act="media-vol" aria-label="Volume Spotify" ${d?.volume == null ? 'disabled' : ''}><button class="player-btn" data-act="media-browse" aria-label="Vos playlists" title="Vos playlists">${icon('list')}</button></div></div>`;
+}
 function rss(c) {
   const raw = c.sources.data.articles; if (!Array.isArray(raw)) return empty('Votre veille se connecte à Cockpit.');
   const all = raw.filter(a => !c.hiddenSources.includes(a.source)), category = c.widget.category || '';
@@ -214,6 +231,8 @@ export function nativeContent(c, fallback) {
     const m={id:c.widget.id,title:c.widget.title || 'Spotify',w:c.widget.width || (c.widget.size === 'wide' ? 2 : 1),h:c.widget.height || 2,options:c.widget.options || {}};
     const st=cockpitSpotify.state();
     if (!st) return head(m.title)+'<div class="mod-empty"><p class="muted small">Connexion à Spotify…</p></div>';
+    // Design « Verre » : le lecteur habituel ; Instrument et Graphite : le lecteur compact de Cockpit, mêmes commandes.
+    if (!home) return cockpitMusic(c, cockpitSpotify);
     return HD.Modules.types.media.render(m,[st],{...homeContext(c),mediaUrl:url=>url ? safeUrl(url) : '',spotifySaved:id=>cockpitSpotify.saved(id)});
   }
   if (type === 'spotify' && c.sources.status?.ha === 'connected') {

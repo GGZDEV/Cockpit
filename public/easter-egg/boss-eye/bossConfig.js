@@ -3,31 +3,34 @@
 
 export const BOSS = {
   hp: 300,
-  // Phases : on y reste tant que les PV sont au-dessus de `until`. Seules les `enabledPhases` premières existent :
-  // la dernière phase active va jusqu’à 0 PV.
+  // Phase 1 de 300 à 150 PV, phase 2 de 150 à 0. Puis l’œil fait le mort… et revient en forme finale (phase cachée)
+  // avec ses propres PV.
   phases: [
     { id: 1, name: 'Observation', until: 150 },
-    { id: 2, name: 'Colère', until: 50 },
-    { id: 3, name: 'Fissures', until: 0 },
+    { id: 2, name: 'Colère', until: 0 },
   ],
-  enabledPhases: 3,
+  finalForm: true,
+  finalHp: 100,
+  finalScale: 1.2,               // la forme finale est plus grosse
+  rebirthMs: 5600,               // fausse mort → renaissance
   shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0 (≈1–2 min de combat)
   critMul: 2,
   recoilPx: 6,                   // micro-recul de l’œil à chaque impact
   scale: 0.6,                    // taille de l’œil en combat (part de sa taille normale)
   topMargin: 0.2,                // centre de l’œil au départ : 20 % de la hauteur
-  roam: 0.42,                    // l’œil se promène dans le haut de l’écran (part de la hauteur)
+  roam: 0.42,                    // l’œil se déplace dans le haut de l’écran (part de la hauteur)
   transitionMs: 2000,
-  teleport: { outMs: 260, hideMs: 380, inMs: 300 },
+  teleport: { outMs: 260, hideMs: 420, inMs: 300 },
 };
 
-// Réglages propres à chaque phase : vitesse des projectiles, durée de télégraphie, pauses, attaques doublées,
-// plafond de projectiles à l’écran (l’œil attend qu’il y en ait moins avant d’attaquer), densité (cadence des salves),
-// déplacements de l’œil (dérive, téléportation) et clignements forcés.
+// Réglages propres à chaque phase : vitesse des projectiles, durée de télégraphie, pause fixe entre deux attaques
+// (rythme régulier, lisible), densité (cadence des salves), plafond de projectiles à l’écran, déplacements de l’œil
+// (vitesse de dérive, téléportation au-delà d’une distance) et clignements forcés. Les attaques suivent un script
+// (patterns.js, SCRIPTS) : l’œil se place, puis attaque.
 export const PHASES = {
-  1: { speed: 1, tele: 1, density: 1, pauseMs: [900, 1500], pair: 0, maxBullets: 70, move: { every: [2600, 4200], range: 0.22, rate: 1.4, teleport: 0 } },
-  2: { speed: 1.18, tele: 0.85, density: 0.8, pauseMs: [700, 1200], pair: 0.18, maxBullets: 85, move: { every: [2000, 3400], range: 0.46, rate: 2.2, teleport: 0.35 } },
-  3: { speed: 1.28, tele: 0.8, density: 0.75, pauseMs: [350, 700], pair: 0.12, maxBullets: 95, blinkEvery: [1100, 2000], move: { every: [1300, 2200], range: 0.5, rate: 3.2, teleport: 0.3 } },
+  1: { speed: 1, tele: 1, density: 1, pause: 1100, maxBullets: 70, move: { rate: 2.2, teleportFrom: Infinity, sway: 0.025 } },
+  2: { speed: 1.15, tele: 1, density: 0.85, pause: 900, maxBullets: 80, move: { rate: 2.6, teleportFrom: 0.3, sway: 0.03 } },
+  3: { speed: 1.22, tele: 0.9, density: 0.8, pause: 650, maxBullets: 90, blinkEvery: [1400, 2200], move: { rate: 3, teleportFrom: 0.22, sway: 0.04 } },
 };
 
 // Boucliers bleus à ramasser : ils tombent régulièrement (et parfois d’un mini-œil détruit), absorbent un coup chacun.
@@ -50,16 +53,17 @@ export const TRIGGER = { clicks: 10, gapMs: 1200 };
 export const INTRO_MS = 2600;
 export const OUTRO_MS = 1400;
 
-// Attaques (vitesses de base, multipliées par PHASES[n].speed). Télégraphie 0,5–0,8 s.
+// Attaques (vitesses de base, multipliées par PHASES[n].speed). Télégraphie 0,5–0,8 s. Tout est régulier :
+// couloirs fixes, éventails, rotations constantes, qui alternent d’une fois sur l’autre.
 export const ATTACKS = {
-  rain: { telegraph: 650, duration: 2400, columns: [3, 5], width: 3, every: 110, speed: [190, 240] },
-  laser: { telegraph: 750, duration: 600, warnBlink: 90, band: 9 },
-  tears: { telegraph: 550, duration: 1500, every: 210, speed: [140, 260], gravity: 260 },
-  spiral: { telegraph: 650, duration: 2000, every: 95, arms: 2, speed: 140, turn: 0.0042 },
-  wall: { telegraph: 700, duration: 500, speed: 75, gap: 6, gapSpeed: [40, 90] },
-  minis: { telegraph: 600, duration: 500, count: [2, 2], hp: 6, fireMs: 1700, speed: 150 },
-  sweep: { telegraph: 750, duration: 2600, arc: [160, 20] },
-  shards: { telegraph: 500, duration: 1600, every: 210, speed: [60, 140], gravity: 200 },
+  rain: { telegraph: 750, duration: 2200, width: 3, every: 120, speed: 210 },
+  laser: { telegraph: 800, duration: 600, warnBlink: 110, band: 9 },
+  tears: { telegraph: 700, duration: 1500, drops: 6, waveMs: 700, spread: [50, 300], lift: 120, gravity: 260 },
+  spiral: { telegraph: 700, duration: 2000, every: 120, arms: 3, speed: 135, turn: 0.0028 },
+  wall: { telegraph: 750, duration: 500, speed: 70, gap: 8, amp: 0.28, period: 3600 },
+  minis: { telegraph: 700, duration: 500, hp: 6, fireMs: 1800, speed: 150 },
+  sweep: { telegraph: 800, duration: 2600, arc: [160, 20] },
+  shards: { telegraph: 650, duration: 1600, every: 170, speed: 110, gravity: 200 },
 };
 
 // Explosions du missile : multicolores.

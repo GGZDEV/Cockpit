@@ -350,7 +350,7 @@ export class VoiceEye extends Base {
   }
 
   _tick(now) {
-    if (now - this._last < 1000 / FPS - 2) return;   // 30 images/s au plus
+    if (now - this._last < 1000 / (this._ctl ? 60 : FPS) - 2) return;   // 30 images/s au plus (60 pendant le jeu caché)
     this.frames = (this.frames || 0) + 1;
     const dt = Math.min(0.1, this._last ? (now - this._last) / 1000 : 0.033); this._last = now;
     if (this._ctl) this.gaze.activity();   // jamais de veille pendant le jeu
@@ -398,7 +398,7 @@ export class VoiceEye extends Base {
     gl.uniform2f(u.uGaze, gx, gy);
     gl.uniform1f(u.uPupil, pupil);
     gl.uniform1f(u.uOpen, open);
-    gl.uniform1f(u.uThink, this._think);
+    gl.uniform1f(u.uThink, ctl?.spin ?? this._think);   // spin : l’iris tourne (attaque en spirale)
     gl.uniform1f(u.uGlow, s.glow);
     gl.uniform1f(u.uDim, this._dim);
     gl.uniform1f(u.uRain, this._reduced ? 0.25 : 1);

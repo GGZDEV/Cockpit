@@ -22,12 +22,16 @@ export const BOSS = {
 };
 
 // Réglages propres à chaque phase : vitesse des projectiles, durée de télégraphie, pauses, attaques doublées,
+// plafond de projectiles à l’écran (l’œil attend qu’il y en ait moins avant d’attaquer), densité (cadence des salves),
 // déplacements de l’œil (dérive, téléportation) et clignements forcés.
 export const PHASES = {
-  1: { speed: 1, tele: 1, pauseMs: [900, 1500], pair: 0, move: { every: [2600, 4200], range: 0.22, rate: 1.4, teleport: 0 } },
-  2: { speed: 1.3, tele: 0.8, pauseMs: [450, 850], pair: 0.35, move: { every: [2000, 3400], range: 0.46, rate: 2.2, teleport: 0.35 } },
-  3: { speed: 1.45, tele: 0.75, pauseMs: [80, 220], pair: 0.25, blinkEvery: [900, 1700], move: { every: [1100, 1900], range: 0.5, rate: 3.2, teleport: 0.3 } },
+  1: { speed: 1, tele: 1, density: 1, pauseMs: [900, 1500], pair: 0, maxBullets: 70, move: { every: [2600, 4200], range: 0.22, rate: 1.4, teleport: 0 } },
+  2: { speed: 1.18, tele: 0.85, density: 0.8, pauseMs: [700, 1200], pair: 0.18, maxBullets: 85, move: { every: [2000, 3400], range: 0.46, rate: 2.2, teleport: 0.35 } },
+  3: { speed: 1.28, tele: 0.8, density: 0.75, pauseMs: [350, 700], pair: 0.12, maxBullets: 95, blinkEvery: [1100, 2000], move: { every: [1300, 2200], range: 0.5, rate: 3.2, teleport: 0.3 } },
 };
+
+// Boucliers bleus à ramasser : ils tombent régulièrement (et parfois d’un mini-œil détruit), absorbent un coup chacun.
+export const SHIELDS = { max: 2, everyMs: [9000, 13000], firstMs: 6000, fall: 90, hoverMs: 7000, magnet: 70, dropFromMini: 0.6, breakIframes: 900, color: '#4db8ff', hi: '#a8dcff' };
 
 export const PLAYER = {
   lives: 3,
@@ -50,14 +54,16 @@ export const OUTRO_MS = 1400;
 export const ATTACKS = {
   rain: { telegraph: 650, duration: 2400, columns: [3, 5], width: 3, every: 110, speed: [190, 240] },
   laser: { telegraph: 750, duration: 600, warnBlink: 90, band: 9 },
-  tears: { telegraph: 550, duration: 1600, every: 180, speed: [140, 260], gravity: 260 },
-  spiral: { telegraph: 650, duration: 2200, every: 60, arms: 2, speed: 150, turn: 0.0042 },
+  tears: { telegraph: 550, duration: 1500, every: 210, speed: [140, 260], gravity: 260 },
+  spiral: { telegraph: 650, duration: 2000, every: 95, arms: 2, speed: 140, turn: 0.0042 },
   wall: { telegraph: 700, duration: 500, speed: 75, gap: 6, gapSpeed: [40, 90] },
-  blink: { telegraph: 600, duration: 700, darkMs: 300, fan: 7, speed: 230 },
-  minis: { telegraph: 600, duration: 500, count: [2, 3], hp: 6, fireMs: 1150, speed: 165 },
+  minis: { telegraph: 600, duration: 500, count: [2, 2], hp: 6, fireMs: 1700, speed: 150 },
   sweep: { telegraph: 750, duration: 2600, arc: [160, 20] },
-  shards: { telegraph: 500, duration: 1800, every: 130, speed: [60, 150], gravity: 210 },
+  shards: { telegraph: 500, duration: 1600, every: 210, speed: [60, 140], gravity: 200 },
 };
+
+// Explosions du missile : multicolores.
+export const RAINBOW = ['#ff3b3b', '#ff9f3b', '#ffe83b', '#3dff8f', '#3bd5ff', '#6b7bff', '#c13bff', '#ff3bc8'];
 
 export const COLORS = {
   g: '#3dff8f', hi: '#9dffc4', mid: '#4fae78', dim: '#1f7a45',
@@ -84,10 +90,12 @@ export const CONTROLS = [
   ['clic gauche', 'tirer (maintenir)'],
   ['clic droit', 'missile vers le curseur'],
   ['Espace', 'dash (invulnérable)'],
+  ['◆ bleu', 'bouclier : encaisse un coup'],
   ['Échap', 'pause          M  son'],
 ];
 export const CONTROLS_TOUCH = [
   ['glisser', 'se déplacer, tir auto'],
   ['bouton ⇢', 'dash'],
   ['bouton ✸', 'missile'],
+  ['◆ bleu', 'bouclier : encaisse un coup'],
 ];

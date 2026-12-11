@@ -234,7 +234,7 @@ body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
 .voice-overlay.boss-on.vx-narrow .vx-term-bar,.voice-overlay.boss-on.vx-narrow .vx-tmux{display:none}
 .voice-overlay.boss-on.vx-narrow .boss-log{height:calc(3 * 11px * 1.55 + 8px);padding:4px 8px}
 .voice-overlay.boss-on.vx-narrow .boss-log .vx-line{font-size:11px}
-.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(3),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(4),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(6),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(7){display:none}
+.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(4),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(5),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(7),.voice-overlay.boss-on.vx-narrow .boss-f:nth-child(8){display:none}
 .voice-overlay.boss-on.vx-narrow .vx-viz{display:none}
 .voice-overlay.boss-on.vx-narrow .boss-hud{gap:10px;font-size:11px}
 .vx-aside{color:var(--g-hi)}

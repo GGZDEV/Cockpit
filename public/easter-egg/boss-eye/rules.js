@@ -53,16 +53,17 @@ export function rankFor({ accuracy = 0, hitsTaken = 0 } = {}, ranks = RANKS) {
 const two = n => String(Math.floor(n)).padStart(2, '0');
 export const mmss = ms => `${two(Math.max(0, ms) / 60000)}:${two((Math.max(0, ms) / 1000) % 60)}`;
 
-// `AGENT.EYE  [██████████████░░░░░░]  212/300`
-export function hpBar(hp, max = BOSS.hp, width = 20) {
-  const full = Math.max(0, Math.min(width, Math.round(width * hp / max)));
-  return `AGENT.EYE  [${'█'.repeat(full)}${'░'.repeat(width - full)}]  ${String(Math.max(0, Math.ceil(hp))).padStart(3, ' ')}/${max}`;
+// `AGENT.EYE  [██████████████░░░░░░]  212/300` ; chip : PV affichés en retard (dégâts récents en ▓, qui fondent).
+export function hpBar(hp, max = BOSS.hp, width = 20, chip = hp) {
+  const cells = v => Math.max(0, Math.min(width, Math.round(width * v / max)));
+  const full = cells(hp), lag = Math.max(full, cells(chip));
+  return `AGENT.EYE  [${'█'.repeat(full)}${'▓'.repeat(lag - full)}${'░'.repeat(width - lag)}]  ${String(Math.max(0, Math.ceil(hp))).padStart(3, ' ')}/${max}`;
 }
 export const hearts = (lives, max = 3) => '♥'.repeat(Math.max(0, lives)) + '♡'.repeat(Math.max(0, max - lives));
 const ready = ms => ms > 0 ? (ms / 1000).toFixed(1) + 's' : 'prêt';
-export function hudFields({ lives, score, combo, shots, hits, phase, phases = 3, ms, dash = 0, missile = 0 }) {
+export function hudFields({ lives, shield = 0, score, combo, shots, hits, phase, phases = 3, ms, dash = 0, missile = 0 }) {
   return [
-    ['vies', hearts(lives)], ['score', String(score).padStart(6, '0')], ['combo', 'x' + combo],
+    ['vies', hearts(lives)], ['bouclier', shield > 0 ? '◆'.repeat(shield) : '—'], ['score', String(score).padStart(6, '0')], ['combo', 'x' + combo],
     ['précision', `${shots ? Math.round(100 * hits / shots) : 0}%`], ['phase', `${phase}/${phases}`], ['temps', mmss(ms)],
     ['dash', ready(dash)], ['missile', ready(missile)],
   ];

@@ -12,6 +12,7 @@ const ICON = {
   send: '<path d="M5 12h14M13 6l6 6-6 6"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', kanban: '<rect x="4" y="5" width="4" height="14" rx="1"/><rect x="10" y="5" width="4" height="9" rx="1"/><rect x="16" y="5" width="4" height="5" rx="1"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', check: '<path d="M5 12l5 5 9-10"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -25,7 +26,7 @@ const TOOL_LABEL = { web_rechercher: a => 'Recherche web : ' + (a.requete || '')
   confirmer_action: () => 'Confirmation', annuler_action: () => 'Annulation' };
 // CO-83 : suggestions en liste sous la saisie, chacune avec son icône.
 const SUGGESTIONS = [['sun', 'Quel temps fera-t-il demain ?'], ['list', 'Fais le point sur mes projets'], ['globe', 'Quoi de neuf dans l’actualité aujourd’hui ?'], ['radio', 'Mets France Inter'], ['cart', 'Qu’y a-t-il sur ma liste de courses ?']];
-const greeting = (h = new Date().getHours()) => (h >= 5 && h < 18 ? 'Bonjour' : 'Bonsoir') + ', que puis-je faire pour vous ?';
+const greeting = (h = new Date().getHours()) => (h >= 5 && h < 18 ? 'Bonjour' : 'Bonsoir') + ', que puis-je faire pour vous\u00a0?';
 const uid = () => (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '');
 
 async function api(method, path, body) {
@@ -35,8 +36,8 @@ async function api(method, path, body) {
   return data;
 }
 // Réponse en flux : une ligne JSON par morceau ({t:'d'}, puis {t:'end'} ou {t:'err'}).
-async function streamChat(messages, signal, onDelta, final = false) {
-  const r = await fetch('/api/voice/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, mode: 'text', stream: true, final }), signal });
+async function streamChat(messages, signal, onDelta, final = false, context = '') {
+  const r = await fetch('/api/voice/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, mode: 'text', stream: true, final, ...(context ? { context } : {}) }), signal });
   if (!r.ok) { const data = await r.json().catch(() => ({})); throw new Error(data.error || 'Cockpit a refusé la demande (' + r.status + ').'); }
   const reader = r.body.getReader(), decoder = new TextDecoder(); let buffer = '', end = null;
   for (;;) {
@@ -55,12 +56,23 @@ async function streamChat(messages, signal, onDelta, final = false) {
 // La découpe ne commence jamais par une réponse d’outil orpheline.
 export const apiMessages = list => { let from = Math.max(0, list.length - 60); while (from > 0 && list[from].role === 'tool') from--; return list.slice(from).map(({ role, content, tool_calls, tool_call_id, name }) => ({ role, content: content || '', ...(tool_calls ? { tool_calls } : {}), ...(tool_call_id ? { tool_call_id, name } : {}) })); };
 
-export function attachAssistant({ sources, toast = () => {} }) {
+// CO-103 : heure d’une conversation dans l’historique — « 21:04 » aujourd’hui, « hier », sinon « 9 déc. ».
+export function whenLabel(iso, now = new Date()) {
+  const d = new Date(iso); if (!iso || Number.isNaN(+d)) return '';
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(now) - day(d)) / 864e5);
+  if (diff <= 0) return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (diff === 1) return 'hier';
+  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+}
+
+// CO-103 : l’assistant s’ouvre en panneau flottant à côté du rail (bas de page en feuille sur téléphone),
+// sans masquer la page ; context() décrit l’écran affiché (« Projets › Cockpit ») et accompagne chaque demande.
+export function attachAssistant({ sources, toast = () => {}, context = () => '' }) {
   if (typeof document === 'undefined' || document.querySelector('.voice-fab')) return;
   const fab = document.createElement('button');
   fab.className = 'voice-fab'; fab.type = 'button'; fab.innerHTML = svg('chat');
   fab.setAttribute('aria-label', 'Ouvrir l’assistant'); fab.title = 'Assistant (écrit et vocal)';
-  fab.addEventListener('click', () => open());
+  fab.addEventListener('click', () => { if (view) view.close(); else open(); });
   fab.insertAdjacentHTML('beforeend', '<span class="voice-fab-dot" aria-hidden="true"></span>');
   document.body.append(fab);
   let view = null, unreadId = '';
@@ -81,21 +93,34 @@ export function attachAssistant({ sources, toast = () => {} }) {
   document.addEventListener('visibilitychange', checkUnread);
 
   function createView(resumeId = '') {
-    const root = document.createElement('div');
-    root.className = 'ast'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Assistant Cockpit');
-    // CO-83 : disposition façon appli de chat — barre latérale sobre (titre, recherche, nouvelle conversation, récentes),
-    // colonne centrale commune aux messages et à la saisie, saisie au centre de l’écran tant que la conversation est vide.
-    root.innerHTML = `<aside class="ast-side" aria-label="Conversations"><div class="ast-side-head"><span class="ast-brand">Assistant</span><button type="button" class="ast-icon ast-find" aria-label="Rechercher une conversation" aria-expanded="false">${svg('search')}</button></div>
-<input type="search" class="ast-filter" placeholder="Rechercher…" aria-label="Rechercher une conversation" hidden>
-<button type="button" class="ast-new">${svg('edit')}<span>Nouvelle conversation</span></button><p class="ast-side-label">Récentes</p><ol class="ast-list"></ol></aside>
-<section class="ast-main"><header class="ast-top"><button type="button" class="ast-icon ast-menu" aria-label="Conversations" aria-expanded="false">${svg('menu')}</button><h2 class="ast-title">Assistant</h2><button type="button" class="ast-icon ast-new-icon" aria-label="Nouvelle conversation" title="Nouvelle conversation">${svg('edit')}</button><button type="button" class="ast-icon ast-close" aria-label="Fermer l’assistant" title="Fermer (Échap)">${svg('close')}</button></header>
+    const root = document.createElement('section'), scrim = document.createElement('div');
+    root.className = 'ast is-empty'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'false'); root.setAttribute('aria-label', 'Assistant Cockpit');
+    scrim.className = 'ast-scrim'; scrim.setAttribute('aria-hidden', 'true');
+    // CO-103 : panneau compact — en-tête (assistant, historique, nouvelle conversation, fermer), fil de discussion,
+    // contexte de l’écran et saisie ; l’historique remplace le fil dans le même panneau.
+    root.innerHTML = `<div class="ast-grip" aria-hidden="true"></div>
+<header class="ast-top"><span class="ast-led" aria-hidden="true"></span><h2 class="ast-title">Assistant</h2><button type="button" class="ast-icon ast-hist" aria-label="Historique des conversations" aria-expanded="false" title="Historique">${svg('history')}</button><button type="button" class="ast-icon ast-new-icon" aria-label="Nouvelle conversation" title="Nouvelle conversation">${svg('edit')}</button><button type="button" class="ast-icon ast-close" aria-label="Fermer l’assistant" title="Fermer (Échap)">${svg('close')}</button></header>
+<div class="ast-history" hidden><label class="ast-search">${svg('search')}<input type="search" class="ast-filter" placeholder="Rechercher une conversation" aria-label="Rechercher une conversation"></label>
+<button type="button" class="ast-new">${svg('plus')}<span>Nouvelle conversation</span></button><p class="ast-side-label">Récentes</p><ol class="ast-list"></ol></div>
 <div class="ast-log" aria-live="polite"></div>
 <button type="button" class="ast-icon ast-bottom" aria-label="Aller au dernier message" hidden>${svg('down')}</button>
 <div class="voice-confirm ast-confirm" hidden role="alertdialog" aria-label="Confirmation demandée"><p></p><div><button type="button" class="button primary" data-ast="confirm">Confirmer</button><button type="button" class="button" data-ast="cancel">Annuler</button></div></div>
-<form class="ast-compose"><textarea name="text" rows="1" maxlength="8000" placeholder="Demandez n’importe quoi…" aria-label="Message à l’assistant"></textarea><button type="button" class="ast-icon ast-mic" aria-label="Passer en mode vocal" title="Mode vocal">${svg('mic')}</button><button class="ast-icon ast-send" aria-label="Envoyer">${svg('send')}</button></form>
-<div class="ast-below"><ul class="ast-suggest">${SUGGESTIONS.map(([icon, t]) => `<li><button type="button" class="ast-suggestion">${svg(icon)}<span>${esc(t)}</span></button></li>`).join('')}</ul></div></section>`;
-    document.body.append(root); document.body.classList.add('ast-open');
-    const $ = s => root.querySelector(s), log = $('.ast-log'), input = $('textarea'), sendBtn = $('.ast-send'), list = $('.ast-list'), confirmBox = $('.ast-confirm'), filter = $('.ast-filter'), toBottom = $('.ast-bottom');
+<div class="ast-foot"><span class="ast-context" hidden>${svg('kanban')}<span></span></span>
+<form class="ast-compose"><textarea name="text" rows="1" maxlength="8000" placeholder="Demandez n’importe quoi…" aria-label="Message à l’assistant"></textarea><button type="button" class="ast-icon ast-mic" aria-label="Passer en mode vocal" title="Mode vocal">${svg('mic')}</button><button class="ast-icon ast-send" aria-label="Envoyer">${svg('send')}</button></form></div>`;
+    document.body.append(scrim, root); document.body.classList.add('ast-open');
+    const $ = s => root.querySelector(s), log = $('.ast-log'), input = $('textarea'), sendBtn = $('.ast-send'), list = $('.ast-list'), confirmBox = $('.ast-confirm'), filter = $('.ast-filter'), toBottom = $('.ast-bottom'), histBtn = $('.ast-hist'), history = $('.ast-history'), contextChip = $('.ast-context');
+    // Contexte : l’écran derrière le panneau, relu à chaque ouverture, envoi et retour sur le fil.
+    let where = '';
+    const readContext = () => { try { where = String(context() || '').replace(/\s+/g, ' ').trim().slice(0, 160); } catch { where = ''; } contextChip.hidden = !where; contextChip.lastElementChild.textContent = 'Contexte : ' + where; return where; };
+    // Panneau posé à droite du rail vertical (ou au-dessus d’un rail horizontal du bas) ; la feuille du téléphone est en CSS.
+    function place() {
+      const rail = document.querySelector('.rail'), r = rail?.getBoundingClientRect();
+      root.style.removeProperty('--ast-left'); root.style.removeProperty('--ast-bottom');
+      if (!r || !r.width || !r.height) return;
+      if (r.height > r.width && r.left < innerWidth / 2) root.style.setProperty('--ast-left', Math.round(r.right + 12) + 'px');
+      else if (r.width >= r.height && r.top > innerHeight / 2) root.style.setProperty('--ast-bottom', Math.round(innerHeight - r.top + 12) + 'px');
+    }
+    place(); addEventListener('resize', place);
     const previousFocus = document.activeElement;
     let conv = { id: uid(), title: '', messages: [] }, busy = null, tools = null, toolDefs = null, closed = false;
 
@@ -104,13 +129,13 @@ export function attachAssistant({ sources, toast = () => {} }) {
       toolDefs ||= (await api('GET', 'tools')).tools;
       return tools = createToolRunner({ sources, radio: radioControl, tools: toolDefs });
     };
-    const save = () => api('PUT', 'conversations/' + conv.id, { title: conv.title, messages: conv.messages }).then(r => { conv.title = r.title; if (!closed) $('.ast-title').textContent = r.title; loadList(); }).catch(() => {});
+    const save = () => api('PUT', 'conversations/' + conv.id, { title: conv.title, messages: conv.messages }).then(r => { conv.title = r.title; loadList(); }).catch(() => {});
     let all = [], listError = false;
     function drawList() {
       if (listError) { list.innerHTML = '<li class="ast-empty-list">Conversations indisponibles.</li>'; return; }
       const q = filter.value.trim().toLocaleLowerCase('fr');
       const shown = q ? all.filter(c => (c.title || '').toLocaleLowerCase('fr').includes(q)) : all;
-      list.innerHTML = shown.map(c => `<li class="${c.id === conv.id ? 'is-on' : ''}"><button type="button" class="ast-conv" data-id="${esc(c.id)}" title="${esc(c.title)}">${esc(c.title)}</button><button type="button" class="ast-icon ast-del" data-id="${esc(c.id)}" aria-label="Supprimer « ${esc(c.title)} »" title="Supprimer">${svg('trash')}</button></li>`).join('')
+      list.innerHTML = shown.map(c => `<li class="${c.id === conv.id ? 'is-on' : ''}"><button type="button" class="ast-conv" data-id="${esc(c.id)}" title="${esc(c.title)}"><span>${esc(c.title)}</span><time>${esc(whenLabel(c.updatedAt))}</time></button><button type="button" class="ast-icon ast-del" data-id="${esc(c.id)}" aria-label="Supprimer « ${esc(c.title)} »" title="Supprimer">${svg('trash')}</button></li>`).join('')
         || `<li class="ast-empty-list">${q ? 'Aucun résultat.' : 'Aucune conversation.'}</li>`;
     }
     async function loadList() {
@@ -128,8 +153,7 @@ export function attachAssistant({ sources, toast = () => {} }) {
     function render() {
       const empty = !conv.messages.length;
       root.classList.toggle('is-empty', empty);
-      log.innerHTML = empty ? `<div class="ast-hello"><h3>${greeting()}</h3></div>` : conv.messages.map(messageHTML).join('');
-      $('.ast-title').textContent = conv.title || 'Assistant';
+      log.innerHTML = empty ? `<div class="ast-hello"><h3>${greeting()}</h3><ul class="ast-suggest">${SUGGESTIONS.map(([, t]) => `<li><button type="button" class="ast-suggestion"><span aria-hidden="true">›</span><span>${esc(t)}</span></button></li>`).join('')}</ul></div>` : conv.messages.map(messageHTML).join('');
       for (const a of log.querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
       log.scrollTop = log.scrollHeight; syncBottom();
     }
@@ -153,7 +177,7 @@ export function attachAssistant({ sources, toast = () => {} }) {
           const out = await streamChat(apiMessages(conv.messages), controller.signal, delta => {
             text += delta; cancelAnimationFrame(frame);
             frame = requestAnimationFrame(() => { live.innerHTML = richText(text); log.scrollTop = log.scrollHeight; });
-          }, step === STEPS - 1);
+          }, step === STEPS - 1, readContext());
           cancelAnimationFrame(frame);
           const msg = { role: 'assistant', content: out.content || text, at: new Date().toISOString(), ...(out.tool_calls?.length ? { tool_calls: out.tool_calls } : {}) };
           conv.messages.push(msg); if (msg.content) t.assistantSpoke(); render();
@@ -185,18 +209,19 @@ export function attachAssistant({ sources, toast = () => {} }) {
     });
     input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); root.querySelector('form').requestSubmit(); } });
     input.addEventListener('input', () => { input.style.height = ''; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; });
-    $('.ast-below').addEventListener('click', event => { const s = event.target.closest('.ast-suggestion'); if (s) send(s.textContent); });
     log.addEventListener('click', async event => {
+      const s = event.target.closest('.ast-suggestion'); if (s) { send(s.lastElementChild.textContent); return; }
       const b = event.target.closest('.ast-copy'); if (!b) return;
       try { await navigator.clipboard.writeText(conv.messages[+b.dataset.i]?.content || ''); b.innerHTML = svg('check'); setTimeout(() => { b.innerHTML = svg('copy'); }, 1500); }
       catch { toast('Copie impossible.'); }
     });
-    $('.ast-find').addEventListener('click', () => {
-      const on = filter.hidden; filter.hidden = !on; $('.ast-find').setAttribute('aria-expanded', String(on));
-      if (on) filter.focus(); else { filter.value = ''; drawList(); }
-    });
+    // Historique : remplace le fil dans le panneau ; le bouton de l’en-tête ou Échap y revient.
+    function showHistory(on) {
+      root.classList.toggle('is-history', on); history.hidden = !on; histBtn.setAttribute('aria-expanded', String(on));
+      if (on) { filter.value = ''; loadList(); filter.focus(); } else { readContext(); input.focus(); }
+    }
+    histBtn.addEventListener('click', () => showHistory(history.hidden));
     filter.addEventListener('input', drawList);
-    filter.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); $('.ast-find').click(); } });
     confirmBox.addEventListener('click', async event => {
       const act = event.target.closest('[data-ast]')?.dataset.ast; if (!act || !tools || busy) return;
       if (act === 'cancel') { const p = tools.cancel(); showPending(); if (p) await send('Non, annule : ' + p.label + '.'); return; }
@@ -211,22 +236,28 @@ export function attachAssistant({ sources, toast = () => {} }) {
         conv.messages.push(...transcript.map(m => ({ ...m, via: 'voice', at: new Date().toISOString() }))); render(); save();
       } });
     });
-    const fresh = () => { if (busy) busy.abort(); conv = { id: uid(), title: '', messages: [] }; tools?.cancel(); showPending(); render(); loadList(); root.classList.remove('side-open'); input.focus(); };
+    const fresh = () => { if (busy) busy.abort(); conv = { id: uid(), title: '', messages: [] }; tools?.cancel(); showPending(); render(); showHistory(false); };
     $('.ast-new').addEventListener('click', fresh); $('.ast-new-icon').addEventListener('click', fresh);
-    $('.ast-menu').addEventListener('click', () => { const on = root.classList.toggle('side-open'); $('.ast-menu').setAttribute('aria-expanded', String(on)); });
     list.addEventListener('click', async event => {
       const del = event.target.closest('.ast-del'), pick = event.target.closest('.ast-conv');
       if (del) { if (!confirm('Supprimer cette conversation ?')) return; await api('DELETE', 'conversations/' + del.dataset.id).catch(e => toast(e.message)); if (del.dataset.id === conv.id) fresh(); else loadList(); return; }
-      if (pick && !busy) { try { const c = await api('GET', 'conversations/' + pick.dataset.id); conv = { id: c.id, title: c.title, messages: c.messages || [] }; tools?.cancel(); showPending(); render(); loadList(); root.classList.remove('side-open'); } catch (e) { toast(e.message); } }
+      if (pick && !busy) { try { const c = await api('GET', 'conversations/' + pick.dataset.id); conv = { id: c.id, title: c.title, messages: c.messages || [] }; tools?.cancel(); showPending(); showHistory(false); render(); } catch (e) { toast(e.message); } }
     });
     function close() {
       if (closed) return; closed = true; markRead();
-      document.removeEventListener('keydown', onKey); root.remove(); document.body.classList.remove('ast-open'); view = null; previousFocus?.focus?.();
+      document.removeEventListener('keydown', onKey); removeEventListener('resize', place); root.remove(); scrim.remove(); document.body.classList.remove('ast-open'); view = null;
+      if (root.contains(document.activeElement) || document.activeElement === document.body) previousFocus?.focus?.();
     }
-    const onKey = event => { if (event.key === 'Escape' && !document.querySelector('.voice-overlay')) close(); };
+    // Panneau non modal : Échap le ferme quand on y travaille (ou que rien d’autre n’a le focus), jamais pendant une boîte de dialogue.
+    const onKey = event => {
+      if (event.key !== 'Escape' || document.querySelector('.voice-overlay, dialog[open]')) return;
+      if (!root.contains(event.target) && event.target !== document.body) return;
+      if (!history.hidden) { event.preventDefault(); showHistory(false); return; }
+      close();
+    };
     document.addEventListener('keydown', onKey);
-    $('.ast-close').addEventListener('click', close);
-    render(); loadList(); input.focus();
+    $('.ast-close').addEventListener('click', close); scrim.addEventListener('click', close);
+    readContext(); render(); loadList(); input.focus();
     // Ouvert depuis la pastille : on reprend la conversation qui a une réponse non lue.
     if (resumeId) api('GET', 'conversations/' + resumeId).then(c => { if (closed || busy || conv.messages.length) return; conv = { id: c.id, title: c.title, messages: c.messages || [] }; render(); loadList(); }).catch(() => {});
     return { close };

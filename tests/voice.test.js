@@ -277,3 +277,26 @@ test('unread replies: each conversation exposes its last reply time, and reading
   assert.equal((await call('GET', '/api/voice/conversations', { stateDir })).value.readAt, readAt);
   assert.equal(fs.statSync(path.join(stateDir, 'assistant-read.json')).mode & 0o777, 0o600);
 });
+
+// CO-103 : le panneau transmet l’écran affiché ; il complète le prompt système, nettoyé et borné.
+test('assistant panel: the displayed screen is added to the system prompt as a single clean line', async () => {
+  const stateDir = tmpState(), seen = [];
+  await call('PUT', '/api/voice/settings', { stateDir, body: { provider: 'chat', chat: { model: 'qwen3:8b' }, text: { engine: 'chat' } } });
+  const fetch = async (url, options) => { seen.push(JSON.parse(options.body)); return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) }; };
+  await call('POST', '/api/voice/chat', { stateDir, fetch, body: { messages: [{ role: 'user', content: 'Point ?' }], context: 'Projets ›\nCockpit' + ' x'.repeat(200) } });
+  const system = seen[0].messages[0].content, line = system.split('\n').find(l => l.startsWith('Écran affiché'));
+  assert.ok(line.startsWith('Écran affiché par l\'utilisateur dans Cockpit : Projets › Cockpit x'), line);
+  assert.ok(line.length < 220, 'contexte borné');
+  await call('POST', '/api/voice/chat', { stateDir, fetch, body: { messages: [{ role: 'user', content: 'Point ?' }], context: { evil: 1 } } });
+  assert.doesNotMatch(seen[1].messages[0].content, /Écran affiché/);
+});
+
+test('assistant panel: conversation times read as a clock today, « hier », then a short date', async () => {
+  const { whenLabel } = await import('../public/voice/chat.js');
+  const now = new Date(2026, 11, 11, 22, 0);
+  assert.equal(whenLabel(new Date(2026, 11, 11, 21, 4).toISOString(), now), '21:04');
+  assert.equal(whenLabel(new Date(2026, 11, 10, 18, 0).toISOString(), now), 'hier');
+  assert.match(whenLabel(new Date(2026, 11, 9, 8, 0).toISOString(), now), /^9 déc/);
+  assert.match(whenLabel(new Date(2025, 11, 9).toISOString(), now), /2025/);
+  assert.equal(whenLabel('', now), '');
+});

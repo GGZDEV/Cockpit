@@ -84,7 +84,9 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   secousse proportionnelle aux dégâts, flash blanc de l’œil, onde de choc qui déforme la grille (shader) ; bouton
   « CRT » (scanlines, vignette, rémanence du phosphore). Effets de mouvement coupés avec prefers-reduced-motion.
   Forme finale : œil enflammé (braises et flammes calculées dans le shader, par cellule) et quadrillage (traits
-  horizontaux puis verticaux, seul à l’écran). Super (E / ★ / manette Y) : jauge remplie par frôlements et critiques,
+  horizontaux puis verticaux, seul à l’écran ; aussi en phase 2, plus serré en forme finale). L’œil revient de la
+  fausse mort directement en feu. Impacts : ✱ et tir écrasé, critique ✹ doré avec anneau, ricochet dévié sur la sclère,
+  « clank » sur la paupière, barre de vie qui tressaute (et flashe sur un critique). Super (E / ★ / manette Y) : jauge remplie par frôlements et critiques,
   arrêt 200 ms, balles changées en bonus aspirés, rayon vers l’œil. Balles annulées en chaîne (onde depuis l’œil) au
   changement de phase, transformées en bonus aimantés (« ding » qui monte). Combo sonore (+1 demi-ton par coup),
   tir ±5 %, barre de vie à deux couches, chiffres cumulés avec « pop », œil qui plisse / serre la pupille / détourne

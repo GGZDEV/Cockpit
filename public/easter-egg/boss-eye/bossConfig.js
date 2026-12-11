@@ -72,7 +72,7 @@ export const ATTACKS = {
   shards: { telegraph: 650, duration: 1600, every: 170, speed: 110, gravity: 200 },
   // Quadrillage (forme finale) : des traits horizontaux qui se multiplient, puis des verticaux, jusqu’à une grille ;
   // seul à l’écran (toutes les balles sont annulées avant). Chaque vague s’annonce, tire, et reste en repère.
-  grid: { telegraph: 800, duration: 8000, wave: 1300, fire: 420, band: 9 },
+  grid: { telegraph: 800, duration: 9300, wave: 1300, waveFinal: 1150, fire: 420, band: 9 },
 };
 
 // Explosions du missile : multicolores.

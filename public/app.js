@@ -3,7 +3,7 @@ import { esc, icon, uid, read, write, safeUrl } from './core.js';
 import { proxmoxModel } from './proxmox.js';
 import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
 import { haActions } from './ha-actions.js';
-import { blindTestTrigger, reopenAfterLogin } from './easter-egg/blind-test/trigger.js';
+import { blindTestTrigger } from './easter-egg/blind-test/trigger.js';
 import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
@@ -717,8 +717,6 @@ $app.addEventListener('dblclick', event => { const head = event.target.closest('
 const advancedHA=haActions({sources,showModal,toast,opened:widget=>{detailId=widget.id;}});
 // CO-102 : 10 clics rapprochés sur « Lecture aléatoire » ouvrent le blind test secret (chargé à la demande).
 const secretBlindTest = blindTestTrigger({ sources, toast: m => toast(m) });
-// Retour de la connexion Spotify du blind test : rouvert dès que le tableau de bord est affiché.
-setTimeout(() => reopenAfterLogin({ sources, toast: m => toast(m) }), 800);
 async function originalControl(element) {
   if (editing) return;
   const widget = findWidget(element.closest('[data-widget]')?.dataset.widget || detailId);

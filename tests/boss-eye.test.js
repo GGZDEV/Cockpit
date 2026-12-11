@@ -205,3 +205,39 @@ test('smoothness: interpolated rendering, eye at 60 fps in game, no layout read 
   assert.match(eye, /this\._ctl \? 60 : FPS/, 'œil à 60 im/s pendant le jeu');
   assert.doesNotMatch(game, /showBanner|PHASE 1|phase 2\/3/, 'pas d’annonce de phase');
 });
+
+test('enemy projectiles use dense glyphs only (never thin characters)', async () => {
+  const { PATTERNS, SCRIPTS, ENEMY_GLYPHS, GLYPHS } = await mod('patterns');
+  const seen = new Set();
+  const api = {
+    W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1, density: 1, phase: 3, alt: false, side: 1,
+    bounds: { x0: 140, x1: 1060, y0: 120, y1: 330 }, pupil: () => ({ x: 600, y: 170 }), irisPoint: k => ({ x: 600 + k * 30, y: 175 }),
+    bullet: (x, y, vx, vy, ch) => seen.add(ch), laser() {}, wall() {}, minis() {}, sweep() {},
+  };
+  for (const name of new Set(Object.values(SCRIPTS).flat().flatMap(st => st.do))) {
+    const p = PATTERNS[name], s = {}; p.setup(api, s);
+    for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
+  }
+  seen.add(GLYPHS.mini);
+  for (const ch of seen) {
+    assert.doesNotMatch(ch, /[.,'`\-_:]/, `glyphe fin interdit : ${ch}`);
+    assert.ok(ENEMY_GLYPHS.includes(ch), `glyphe dense attendu : ${ch}`);
+  }
+  const game = read('public/easter-egg/boss-eye/game.js');
+  assert.doesNotMatch(game, /'01#=%'/, 'le mur n’utilise plus de caractères fins');
+});
+
+test('game feel: hit-stop, glyph ramps, impact sparks, shock wave, flash, CRT toggle', async () => {
+  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css');
+  assert.match(game, /const EXPLODE = '@#\*\+:'/, 'explosions : rampe de densité');
+  assert.match(game, /const FADE = 'Oo°·'/, 'glyphes qui se transforment');
+  assert.match(game, /hitStop\(fromShot \? 55 : 80\)/, 'arrêt sur image sur un critique');
+  assert.match(game, /hitStop\(120\)/, 'arrêt sur image quand le joueur est touché');
+  assert.match(game, /kick\(0\.06 \+ dmg \* 0\.04\)/, 'secousse proportionnelle aux dégâts');
+  assert.match(game, /if \(stopT > 0 && !paused\)/);
+  assert.match(game, /haloSprite\(\)/, 'halo sombre qui atténue la pluie autour des balles');
+  assert.match(game, /destination-out/, 'rémanence du phosphore en mode CRT');
+  assert.match(eye, /uniform float uFlash;uniform vec3 uShock;/);
+  assert.match(css, /\.voice-overlay\.boss-crt::after/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.voice-overlay\.boss-crt::after\{display:none\}/);
+});

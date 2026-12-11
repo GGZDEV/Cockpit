@@ -78,6 +78,11 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   `{ telegraph, duration, eye, setup, spawn }` et SCRIPTS), `sfx.js`, `pool.js`, `bossConfig.js` (équilibrage).
   `./boss` relance après une victoire. `?bossdebug` : hitbox, 1/2/3 (3 = fausse mort puis forme finale), I invincible,
   B bouclier, X explosion, F figer.
+  Game feel : tirs ennemis en glyphes denses (● O 0 ✦ ◉ ■ #, jamais de caractère fin), couleur pleine de la phase,
+  lueur, halo sombre qui atténue la pluie autour (sprites pré-rendus) ; explosions en rampe @ # * + :, glyphes qui
+  se transforment (O o ° ·), étincelles d’impact, traînées ; arrêt sur image (critique 55–80 ms, coup reçu 120 ms),
+  secousse proportionnelle aux dégâts, flash blanc de l’œil, onde de choc qui déforme la grille (shader) ; bouton
+  « CRT » (scanlines, vignette, rémanence du phosphore). Effets de mouvement coupés avec prefers-reduced-motion.
 ## Actions sensibles
 Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer un article : le premier appel répond
 « confirmation_requise » et une carte Confirmer/Annuler s’affiche. L’action n’est exécutée que si, **après** la

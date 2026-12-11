@@ -35,7 +35,7 @@ uniform vec2 uCenter;uniform float uScale;uniform float uPx;
 uniform vec2 uGaze;uniform float uPupil;uniform float uOpen;uniform float uThink;uniform float uGlow;uniform float uDim;uniform float uRain;
 uniform float uGlyphs;uniform float uAtlasN;uniform sampler2D uAtlas;uniform sampler2D uEye;
 uniform float uReveal;uniform float uTear;uniform float uGlitch;uniform float uIrr;uniform float uSlit;uniform vec3 uRipple;
-uniform float uRainT;uniform float uRainA;uniform float uDrop;uniform float uRedSpots;uniform float uFade;uniform float uSmile;uniform float uRed;
+uniform float uRainT;uniform float uRainA;uniform float uDrop;uniform float uRedSpots;uniform float uFade;uniform float uSmile;uniform float uRed;uniform float uFlash;uniform vec3 uShock;
 
 const vec3 G_DIM=vec3(.122,.478,.271);   // #1f7a45
 const vec3 G_MID=vec3(.31,.682,.471);    // #4fae78
@@ -150,6 +150,8 @@ void main(){
   }
   // Passe 2 : glyphes de la rampe (œil) ou chiffres (pluie), halo vert autour de l’œil.
   vec2 gpos=frag/uCell;
+  // Onde de choc (CO-100) : un anneau qui s’élargit décale les caractères de 1–2 px, puis ils reviennent.
+  if(uShock.z<1.2){vec2 dv=frag-uShock.xy;float dd=length(dv);float w=exp(-pow((dd-uShock.z*900.*uPx)/(28.*uPx),2.))*(1.-uShock.z/1.2);gpos+=dv/max(dd,1.)*w*2.*uPx/uCell;}
   // Glitch : des bandes de lignes se décalent horizontalement.
   if(uGlitch>0.){float band=step(.72,hash(vec2(floor(gpos.y/3.),floor(uTime*24.))));gpos.x+=band*(hash(vec2(floor(gpos.y),floor(uTime*31.)))-.5)*14.*uGlitch;}
   vec2 cell=floor(gpos);
@@ -161,6 +163,7 @@ void main(){
   col=mix(col,G_HI,v.g*smoothstep(.55,1.,lum)*.85);
   col*=.75+.35*lum;
   // Avertissement (CO-100) : quelques caractères de l’œil virent au rouge un instant.
+  col=mix(col,vec3(1.),uFlash*smoothstep(.25,.7,lum));   // impact (CO-100) : l’œil flashe en blanc une image
   if(uRedSpots>0.&&lum>.12&&hash(cell+floor(uTime*18.))<.22*uRedSpots)col=vec3(1.,.231,.231)*(.6+.5*lum);
   if(v.b>.02&&v.b*.9>lum){
     idx=uGlyphs+floor(v.a*10.);
@@ -214,7 +217,7 @@ export class VoiceEye extends Base {
 
   // ——— Easter egg (CO-100) ———
   // Pilotage par le jeu : { cx, cy, scale, pupil?, open?, openMul?, slit?, glitch?, rain?, rainA?, drop?, red?, fade?, smile?, gaze?,
-  // tint? (0..1 palette rouge), irr? (veines) }
+  // tint? (0..1 palette rouge), irr? (veines), spin?, flash? (0..1 blanc), shockX/shockY/shockAt (onde de choc, performance.now) }
   // (px CSS ; les champs absents gardent le comportement normal). control(null) rend l’œil à l’agent.
   // Place normale de l’œil (px CSS), pour que le jeu l’en fasse partir et l’y ramène.
   // Dernière image dessinée : { cx, cy, scale, gaze, pupil, open, closure } (px CSS).
@@ -318,7 +321,7 @@ export class VoiceEye extends Base {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
       this._u = {};
-      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed']) this._u[name] = gl.getUniformLocation(prog, name);
+      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed', 'uFlash', 'uShock']) this._u[name] = gl.getUniformLocation(prog, name);
       gl.uniform1i(this._u.uAtlas, 0); gl.uniform1i(this._u.uEye, 1);
       gl.uniform1f(this._u.uGlyphs, RAMP.length); gl.uniform1f(this._u.uAtlasN, RAMP.length + DIGITS.length);
       this._gl = gl;
@@ -414,6 +417,8 @@ export class VoiceEye extends Base {
     gl.uniform1f(u.uFade, ctl?.fade ?? 1);
     gl.uniform1f(u.uSmile, ctl?.smile ?? 0);
     gl.uniform1f(u.uRed, ctl?.tint || 0);
+    gl.uniform1f(u.uFlash, ctl?.flash || 0);
+    gl.uniform3f(u.uShock, (ctl?.shockX || 0) * d, H - (ctl?.shockY || 0) * d, ctl?.shockAt != null ? (now - ctl.shockAt) / 1000 : 99);
     gl.uniform3f(u.uRipple, this._ripple[0], this._ripple[1], (now - this._rippleAt) / 1000);
 
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this._eyeTex);

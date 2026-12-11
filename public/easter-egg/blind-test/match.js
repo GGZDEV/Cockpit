@@ -1,4 +1,4 @@
-// CO-102 : correspondance des réponses du blind test — pure, sans DOM, testée.
+// CO-102/CO-104 : correspondance des réponses du blind test — pure, sans DOM, testée.
 // Une seule zone de texte : la saisie peut contenir l'artiste, le titre, ou les deux (« daft punk get lucky »).
 
 // Minuscules, sans accents ni ponctuation, « & » → « et », espaces simples.
@@ -11,10 +11,9 @@ const ARTICLE = /^(the|le|la|les|l|un|une|a|an|el|los|las|die|der|das) /;
 const strip = s => s.replace(ARTICLE, '');
 
 // Titre « propre » : sans « - Remastered 2011 », « (feat. X) », « [Radio Edit] »…
+export const cleanTitle = title => String(title || '').replace(/\s*[([].*?[)\]]/g, ' ').replace(/\s+[-–—]\s+.*$/, '').replace(/\s+(feat|ft|featuring)\.?\s.*$/i, '').replace(/\s+/g, ' ').trim();
 export function titleVariants(title) {
-  const raw = String(title || '');
-  const cut = raw.replace(/\s*[([].*?[)\]]/g, ' ').replace(/\s+[-–—]\s+.*$/, '').replace(/\s+(feat|ft|featuring)\.?\s.*$/i, '');
-  return [...new Set([normalize(raw), normalize(cut)].filter(Boolean))];
+  return [...new Set([normalize(title), normalize(cleanTitle(title))].filter(Boolean))];
 }
 
 // Chaque artiste compte : « Daft Punk, Pharrell Williams » → l'un ou l'autre suffit.
@@ -35,37 +34,37 @@ export function distance(a, b) {
   return prev[b.length];
 }
 
-// Fautes tolérées selon la longueur : aucune sous 4 lettres, puis environ une sur cinq.
-const tolerance = n => n < 4 ? 0 : n < 7 ? 1 : n < 11 ? 2 : Math.floor(n / 5);
+// CO-104 : tolérance aux fautes de frappe — Levenshtein ≤ 2, seulement sur les mots de plus de 5 lettres.
+// Passer à false pour n'accepter que l'orthographe exacte (après normalisation).
+export const TYPO_TOLERANCE = true;
+const TYPO_MIN_LENGTH = 6, TYPO_MAX = 2;
+const sameWord = (w, t, typos) => w === t || typos && t.length >= TYPO_MIN_LENGTH && Math.abs(w.length - t.length) <= TYPO_MAX && distance(w, t) <= TYPO_MAX;
 
-// La cible (normalisée) est-elle dans la saisie ? On compare la cible à chaque fenêtre de mots de la saisie.
-function found(guess, target) {
+// La cible (normalisée) est-elle contenue dans la saisie ? On compare la cible, mot à mot, à chaque fenêtre de mots de la saisie.
+function found(guess, target, typos) {
   const t = strip(target), words = guess.split(' ');
   if (!t) return false;
-  const n = t.split(' ').length, tol = tolerance(t.replace(/ /g, '').length);
+  const tw = t.split(' '), n = tw.length, joined = tw.join('');
   for (let size = Math.max(1, n - 1); size <= n + 1; size++) {
     for (let i = 0; i + size <= words.length; i++) {
-      const w = strip(words.slice(i, i + size).join(' '));
-      if (w === t || tol && Math.abs(w.length - t.length) <= tol && distance(w, t) <= tol) return true;
+      const w = strip(words.slice(i, i + size).join(' ')), ww = w.split(' ');
+      if (ww.length === n && ww.every((x, k) => sameWord(x, tw[k], typos))) return true;
       // Mots collés ou espacés autrement (« acdc », « day tripper » / « daytripper »).
-      if (t.length >= 4 && w.replace(/ /g, '') === t.replace(/ /g, '')) return true;
+      if (joined.length >= 4 && ww.join('') === joined) return true;
     }
   }
   return false;
 }
 
-// Renvoie { artist, title } : ce que la saisie a trouvé.
-export function check(guess, { artist, title }) {
+// Renvoie { artist, title } : ce que la saisie a trouvé. Artiste et titre sont jugés séparément.
+export function check(guess, { artist, title }, { typos = TYPO_TOLERANCE } = {}) {
   const g = normalize(guess);
   if (!g) return { artist: false, title: false };
   return {
-    artist: artistVariants(artist).some(v => found(g, v)),
-    title: titleVariants(title).some(v => found(g, v)),
+    artist: artistVariants(artist).some(v => found(g, v, typos)),
+    title: titleVariants(title).some(v => found(g, v, typos)),
   };
 }
-
-// Points d'une manche : 1 pour l'artiste, 1 pour le titre, 1 de bonus pour le carton plein.
-export const roundPoints = ({ artist, title }) => (artist ? 1 : 0) + (title ? 1 : 0) + (artist && title ? 1 : 0);
 
 // Mélange de Fisher-Yates (rand injectable pour les tests).
 export function shuffle(list, rand = Math.random) {

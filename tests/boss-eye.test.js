@@ -268,7 +268,7 @@ test('juice: super, bullet cancel into bonuses, combo pitch, slow-mo final blow,
   assert.match(game, /scale = 0\.2/, 'ralenti ×0,2 au coup final');
   assert.match(game, /clock - shotBuf < 100/); assert.match(game, /clock - dashBuf < 100/);
   assert.match(game, /vibrationActuator/); assert.match(game, /getGamepads/);
-  assert.match(game, /'█'\.repeat\(lag - full\), COLORS\.white/, 'barre à deux couches (perte en blanc)');
+  assert.match(game, /T\.lag\.style\.transform/, 'barre à deux couches (perte en blanc)');
   assert.match(sfx, /layers\(n\)/); assert.match(sfx, /duck\(amount = 0\.3, ms = 200\)/); assert.match(sfx, /tension\(on\)/);
   assert.match(eye, /uniform float uFire;/, 'œil enflammé dans le shader');
   assert.doesNotMatch(game, /cracks/, 'plus d’éclairs dessinés par-dessus l’œil');
@@ -276,4 +276,18 @@ test('juice: super, bullet cancel into bonuses, combo pitch, slow-mo final blow,
   assert.match(game, /impact\(s\.x, y, zone === 'pupil' \? 'crit' : 'hit'\)/, 'marques d’impact');
   const { semitones } = await mod('sfx');
   assert.ok(Math.abs(semitones(12) - 2) < 1e-9);
+});
+
+test('v2 (CO-105): DOM header, CRT always on, no combo over the ship, free flight, bigger eye', async () => {
+  const game = read('public/easter-egg/boss-eye/game.js'), css = read('public/voice.css');
+  const { BOSS } = await mod('bossConfig');
+  assert.match(game, /<div class="bt-me">[\s\S]*<div class="bt-boss">[\s\S]*<div class="bt-side">/, 'vies à gauche, œil au centre, score à droite');
+  assert.match(game, /data-b="pause"[\s\S]*data-b="mute"/);
+  assert.doesNotMatch(game, /data-b="crt"/, 'plus de bouton CRT');
+  assert.match(game, /const crt = !reducedMotion;/, 'CRT actif par défaut');
+  assert.doesNotMatch(game, /COMBO x\$\{/, 'plus de combo affiché sur le vaisseau');
+  assert.match(game, /ny = clamp\(player\.y \+ my, topH \+ 18,/, 'vol libre jusqu’à l’en-tête');
+  assert.doesNotMatch(game, /zone de vol/);
+  assert.ok(BOSS.scale >= 0.7, 'œil plus grand');
+  assert.match(css, /\.boss-top\{position:absolute/);
 });

@@ -16,7 +16,7 @@ export const BOSS = {
   shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0 (≈1–2 min de combat)
   critMul: 2,
   recoilPx: 6,                   // micro-recul de l’œil à chaque impact
-  scale: 0.6,                    // taille de l’œil en combat (part de sa taille normale)
+  scale: 0.7,                    // taille de l’œil en combat (part de sa taille normale)
   topMargin: 0.2,                // centre de l’œil au départ : 20 % de la hauteur
   roam: 0.42,                    // l’œil se déplace dans le haut de l’écran (part de la hauteur)
   transitionMs: 2000,
@@ -46,7 +46,7 @@ export const PLAYER = {
   lives: 3,
   speed: 470,                    // vitesse max (px/s), les deux axes
   accel: 25, decel: 25,          // réactivité : ~40 ms pour atteindre la vitesse visée ou s’arrêter (nerveux sans être rigide)
-  zone: 0.42,                    // zone de vol : bas de l’écran (part de la hauteur, au-dessus du bandeau)
+  zone: 0.42,                    // bas de l’écran visé par les attaques (le vaisseau vole partout, sous l’en-tête)
   fireRate: 9, shotSpeed: 980,
   dashPx: 140, dashMs: 110, dashIframes: 260, dashCooldown: 900,
   hitIframes: 1500,

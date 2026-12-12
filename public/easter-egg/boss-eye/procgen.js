@@ -6,7 +6,8 @@
 //   cfg : vitesse, télégraphie, densité, pause entre attaques, plafond de balles, déplacements, clignements ;
 //   mods : variantes des attaques (couloirs de pluie, bras de spirale, quadrillage serré) ;
 //   look : l’œil (couleur, iris d’une autre couleur, veines, fente, glitch, rotation, taille, pluie, design d’élite) ;
-//   entry : comment il arrive (crack, tear, left, right, top, bottom, rebirth = fausse mort, fakeEnd = fausse fin).
+//   entry : comment il arrive (roar = il s’énerve sur place, crack, tear, left, right, top, bottom, rebirth = fausse
+//   mort, fakeEnd = fausse fin).
 //   ultra : l’œil rare multicolore (un élite, plus de score, feu d’artifice quand il tombe).
 // Couleurs et attaques sont tirées indépendamment (aucun lien entre les deux).
 // Règles d’équité : quadrillage toujours seul, jamais deux rayons ensemble, deux attaques simultanées au plus (la
@@ -50,8 +51,8 @@ function shuffle(rand, list) {
 export const difficulty = (n, elite = false) => Math.min(1, 1 - Math.exp(-(n - 1) / INFINITE.curve) + (elite ? 0.15 : 0));
 export const hpFor = (n, elite = false, ultra = false) => Math.round(INFINITE.hp * Math.min(INFINITE.hpCap, 1 + INFINITE.grow * (n - 1)) * (elite ? INFINITE.eliteHp : 1) * (ultra ? BOSS.ultraHp : 1) / 10) * 10;
 export const isElite = n => n % INFINITE.cycle === 0;
-// Fausse fin (« terminé, merci d’avoir joué ») après les phases 2, 4, 8, 16, 32…
-export const fakeEndAfter = n => n >= 2 && (n & (n - 1)) === 0;
+// Fausse fin (« terminé, merci d’avoir joué ») après le premier et le deuxième élite seulement (phases 3 et 6).
+export const fakeEndAfter = n => isElite(n) && n / INFINITE.cycle <= INFINITE.fakeEnds;
 // Niveau d’attaque le plus dur tirable en phase n (un cycle plus tôt pour un élite).
 export const maxTier = (n, elite = false) => { const m = n + (elite ? INFINITE.cycle : 0); return m >= INFINITE.tiers[3] ? 3 : m >= INFINITE.tiers[2] ? 2 : 1; };
 export const tierPool = (n, elite = false) => Object.keys(PATTERNS).filter(a => PATTERNS[a].tier <= maxTier(n, elite));
@@ -116,12 +117,14 @@ export function genScript(n, rand, { elite = false, d = difficulty(n, elite), pi
   return script;
 }
 
-const LOOK = { tint: 1, rgb: null, color2: null, rgb2: null, duo: 0, irr: 0, slit: 0, glitch: 0, spin: 0, pupil: null, scale: 1, rain: 0.7, rainA: 0.12, fire: 0, aura: null, auraRgb: null, rainbow: 0 };
+const LOOK = { tint: 1, rgb: null, color2: null, rgb2: null, duo: 0, red: 0, irr: 0, slit: 0, glitch: 0, spin: 0, pupil: null, scale: 1, rain: 0.7, rainA: 0.12, fire: 0, aura: null, auraRgb: null, rainbow: 0 };
 const COLORS = Object.keys(PALETTES).filter(c => c !== 'rainbow');
 export function genLook(n, rand, { elite = false, ultra = false, prevColor = null, prevAura = null } = {}) {
   // Premier cycle : l’œil vert d’origine, puis vert à l’iris rouge, puis l’élite rouge en feu.
   if (n === 1) return { ...LOOK, color: 'green', tint: 0, rain: 1, rainA: 0 };
-  if (n === 2) return { ...LOOK, color: 'green', rgb: PALETTES.green.rgb, color2: 'red', rgb2: PALETTES.red.rgb, duo: 1, irr: 0.85 };
+  // Phase 2 : l’œil vert « agacé » du déclenchement — veines gonflées et caractères qui virent au rouge un peu
+  // partout (ctl.red) ; une balle sur deux est rouge.
+  if (n === 2) return { ...LOOK, color: 'green', tint: 0, color2: 'red', rgb2: PALETTES.red.rgb, red: 0.75, irr: 0.85, rain: 1, rainA: 0.12 };
   if (elite) {
     const aura = n === 3 ? 'fire' : pick(rand, INFINITE.auras.filter(a => a !== prevAura));
     const elite = { ...LOOK, irr: 0.25, slit: 0.65, scale: INFINITE.elite.scale, rain: 1.6, rainA: 0.2, fire: 1.3, aura };
@@ -149,6 +152,7 @@ export function genLook(n, rand, { elite = false, ultra = false, prevColor = nul
 // entrée tirée au hasard (pas deux fois la même d’affilée).
 function entryFor(n, rand, { elite, prevEntry }) {
   if (n === 1) return 'intro';
+  if (n <= INFINITE.cycle) return 'roar';   // premier cycle : transitions scriptées (il s’énerve, puis devient rouge)
   if (fakeEndAfter(n - 1)) return 'fakeEnd';
   if (elite && rand() < INFINITE.eliteRebirth) return 'rebirth';
   return pick(rand, INFINITE.entries.filter(e => e !== prevEntry));

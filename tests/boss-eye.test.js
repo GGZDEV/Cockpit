@@ -350,7 +350,8 @@ test('procgen (CO-108): 100 phases stay fair — cycles of 3, picks from the lib
       // L’œil : premier cycle fixe, puis couleurs au hasard.
       if (n === 1) assert.deepEqual([p.look.color, p.look.tint, p.look.duo], ['green', 0, 0], 'phase 1 : l’œil vert');
       if (n === 1) assert.ok(p.picks.every(a => PATTERNS[a].tier === 1), 'phase 1 : attaques simples');
-      if (n === 2) assert.deepEqual([p.look.color, p.look.color2, p.look.duo], ['green', 'red', 1], 'phase 2 : vert à l’iris rouge');
+      if (n === 2) assert.deepEqual([p.look.color, p.look.tint, p.look.duo, p.look.red > 0, p.look.color2], ['green', 0, 0, true, 'red'], 'phase 2 : vert piqué de rouge, comme au déclenchement');
+      if (n === 2 || n === 3) assert.equal(p.entry, 'roar', 'premier cycle : il s’énerve sur place');
       if (n === 3) assert.deepEqual([p.look.color, p.look.aura, p.look.auraRgb, p.ultra], ['red', 'fire', null, false], 'phase 3 : l’élite rouge en feu');
       assert.ok(PALETTES[p.look.color]); if (p.look.duo) { duos++; assert.ok(PALETTES[p.look.color2] && p.look.color2 !== p.look.color); }
       if (prev && n > 2) assert.notEqual(p.look.color, prev.look.color, 'chaque œil change de couleur');
@@ -361,19 +362,19 @@ test('procgen (CO-108): 100 phases stay fair — cycles of 3, picks from the lib
         if (p.ultra) { rares++; assert.ok(n >= INFINITE.elite.rareFrom && p.look.rainbow === 1 && p.look.color === 'rainbow'); }
         prevElite = p;
       } else assert.ok(!p.look.aura && !p.ultra && p.look.fire === 0);
-      // Arrivée : fausse fin après 2, 4, 8, 16, 32, 64 ; sinon une des transitions.
+      // Arrivée : fausse fin après le premier et le deuxième élite seulement ; sinon une des transitions.
       if (n > 1) { assert.equal(p.entry === 'fakeEnd', fakeEndAfter(n - 1), `phase ${n} : ${p.entry}`); entries.add(p.entry); }
       if (p.entry === 'rebirth') assert.ok(p.elite, 'la fausse mort annonce un élite');
       if (prev && !p.elite && !prev.elite) assert.ok(p.hp >= prev.hp && p.d >= prev.d, 'jamais plus facile');
       prev = p;
     }
   }
-  assert.deepEqual([2, 4, 8, 16, 32, 64].map(fakeEndAfter), [true, true, true, true, true, true]);
-  assert.deepEqual([1, 3, 5, 6, 12].map(fakeEndAfter), [false, false, false, false, false]);
+  assert.deepEqual([3, 6].map(fakeEndAfter), [true, true]);
+  assert.deepEqual([1, 2, 4, 8, 9, 12, 16].map(fakeEndAfter), [false, false, false, false, false, false, false]);
   assert.ok(seen.size >= 45, `la bibliothèque sert presque entière (${seen.size}/50)`);
   assert.ok(new Set([...auras].map(a => a.split(':')[0])).size === 3 && auras.size >= 12, 'trois designs, déclinés en plusieurs couleurs');
   assert.ok(rares >= 2 && rares <= 40, `œil rare : rare (${rares})`); assert.ok(duos > 20, 'des yeux bicolores');
-  for (const e of [...INFINITE.entries, 'rebirth', 'fakeEnd']) assert.ok(entries.has(e), `transition ${e}`);
+  for (const e of [...INFINITE.entries, 'roar', 'rebirth', 'fakeEnd']) assert.ok(entries.has(e), `transition ${e}`);
   assert.equal(difficulty(1), 0);
   assert.ok(difficulty(10) > 0.5 && difficulty(100) <= 1);
   assert.ok(maxTier(1) === 1 && maxTier(3, true) === 2 && maxTier(7) === 3, 'attaques plus dures au fil des cycles');
@@ -434,6 +435,16 @@ test('CO-108: transitions, elite designs in the shader, two-tone eyes, mobile HP
   assert.match(game, /const DASH = \{ left: \[-1, 0\], right: \[1, 0\], top: \[0, -1\], bottom: \[0, 1\] \}/, 'arrivée en trombe depuis un bord');
   assert.match(game, /ctl\.reveal = easeInOut\(span\(e, 100, 1300\)\)/, 'le fond se déchire sur le nouvel œil');
   assert.match(game, /skipPhase\('entry'\)/, 'debug : faire défiler les transitions');
+  assert.match(game, /function roar\(dt\)/, 'transition scriptée : rugissement');
+  assert.match(game, /for \(let i = 0; i < 1 \+ 2 \* R; i\+\+\) if \(crossed\(k, dt, cry \+ i \* 230\)\) shockwave/, 'ondes de choc en anneaux, plus nombreuses la seconde fois');
+  assert.match(game, /shocks\.push/, 'plusieurs anneaux à la fois');
+  assert.match(game, /function cells\(str, x, y, color\)/, 'panneaux alignés sur la grille');
+  assert.match(game, /const draw = \(t\) => align === 'left' \? cells/);
+  // Cadres de fin de partie et de fausse fin : toutes les lignes ont la même largeur (36 caractères).
+  const ctx = { fakeEnd: { n: 12, ms: 83000, score: 525680 }, cur: { n: 6 }, stats: { ms: 180000, crits: 310, kills: 0, score: 525680 }, rec: '★ NOUVEAU', count: 'ERR', accuracy: 0.53, mmss: () => '03:00', seedLabel: () => '7433D912', run: {} };
+  const rows = [...game.matchAll(/^\s+([`'][┌└│].*[`']),$/gm)].map(m => new Function(...Object.keys(ctx), `return ${m[1]}`)(...Object.values(ctx)));
+  assert.ok(rows.length >= 20);
+  for (const r of rows) assert.equal([...r].length, 36, `ligne de cadre : ${r}`);
   assert.match(eye, /uniform float uAura;uniform vec3 uAuraC;uniform float uAuraT;uniform vec3 uRedC2;uniform float uDuo;/);
   assert.match(eye, /if\(uAura<\.5\)\{[\s\S]*\}else if\(uAura<1\.5\)\{[\s\S]*\}else\{/, 'flammes, orage, couronne');
   assert.match(game, /aura: AURAS\[look\.aura\] \|\| 0, auraColor: look\.auraRgb/);

@@ -22,7 +22,21 @@ export function createTrigger({ clicks = TRIGGER.clicks, gapMs = TRIGGER.gapMs }
   };
 }
 
-// Relance par « ./boss » dans le terminal après une première victoire.
+// Relance par « ./boss » dans le terminal, une fois la phase INFINITE.unlockAt passée.
 export const UNLOCK_KEY = 'bossEyeUnlocked';
 export function unlocked(store = globalThis.localStorage) { try { return store?.getItem(UNLOCK_KEY) === 'true'; } catch { return false; } }
 export function unlock(store = globalThis.localStorage) { try { store?.setItem(UNLOCK_KEY, 'true'); } catch {} }
+
+// CO-106 : record du jeu infini (score et phase atteinte), gardé dans le navigateur.
+export const BEST_KEY = 'bossEyeBest';
+export function best(store = globalThis.localStorage) {
+  try { const v = JSON.parse(store?.getItem(BEST_KEY) || 'null'); return v && Number.isFinite(v.score) ? v : { score: 0, phase: 0 }; } catch { return { score: 0, phase: 0 }; }
+}
+// Enregistre la partie si elle bat le record (au score) ; renvoie { best, record } (record : nouveau record ?).
+export function saveBest({ score, phase }, store = globalThis.localStorage) {
+  const prev = best(store);
+  if (score <= prev.score) return { best: prev, record: false };
+  const next = { score, phase };
+  try { store?.setItem(BEST_KEY, JSON.stringify(next)); } catch {}
+  return { best: next, record: true };
+}

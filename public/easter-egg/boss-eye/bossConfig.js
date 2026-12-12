@@ -1,37 +1,52 @@
-// CO-100 : easter egg « Boss Eye » — réglages centralisés (PV, vitesses, cadences, couleurs, durées).
+// CO-100 / CO-106 : easter egg « Boss Eye » (jeu infini) — réglages centralisés (PV, vitesses, cadences, couleurs, durées).
 // Tout l’équilibrage se fait ici. Vitesses en px CSS/s, durées en ms sauf mention contraire.
 
 export const BOSS = {
-  hp: 300,
-  // Phase 1 de 300 à 150 PV, phase 2 de 150 à 0. Puis l’œil fait le mort… et revient en forme finale (phase cachée)
-  // avec ses propres PV.
-  phases: [
-    { id: 1, name: 'Observation', until: 150 },
-    { id: 2, name: 'Colère', until: 0 },
-  ],
-  finalForm: true,
-  finalHp: 100,
-  finalScale: 1.2,               // la forme finale est plus grosse
-  rebirthMs: 5600,               // fausse mort → renaissance
-  shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0 (≈1–2 min de combat)
+  shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0
   critMul: 2,
   recoilPx: 6,                   // micro-recul de l’œil à chaque impact
   scale: 0.7,                    // taille de l’œil en combat (part de sa taille normale)
   topMargin: 0.2,                // centre de l’œil au départ : 20 % de la hauteur
   roam: 0.42,                    // l’œil se déplace dans le haut de l’écran (part de la hauteur)
-  transitionMs: 2000,
+  rebirthMs: 5600,               // fausse mort → renaissance (arrivée d’un œil élite)
   teleport: { outMs: 260, hideMs: 420, inMs: 300 },
 };
 
-// Réglages propres à chaque phase : vitesse des projectiles, durée de télégraphie, pause fixe entre deux attaques
-// (rythme régulier, lisible), densité (cadence des salves), plafond de projectiles à l’écran, déplacements de l’œil
-// (vitesse de dérive, téléportation au-delà d’une distance) et clignements forcés. Les attaques suivent un script
-// (patterns.js, SCRIPTS) : l’œil se place, puis attaque.
-export const PHASES = {
-  1: { speed: 1, tele: 1, density: 1, pause: 1100, maxBullets: 70, move: { rate: 2.2, teleportFrom: Infinity, sway: 0.025 } },
-  2: { speed: 1.15, tele: 1, density: 0.85, pause: 900, maxBullets: 80, move: { rate: 2.6, teleportFrom: 0.3, sway: 0.03 } },
-  3: { speed: 1.22, tele: 0.9, density: 0.8, pause: 650, maxBullets: 90, blinkEvery: [1400, 2200], move: { rate: 3, teleportFrom: 0.22, sway: 0.04 } },
+// CO-106 : jeu infini — chaque phase est générée (procgen.js) à partir d’une graine aléatoire. La difficulté monte vite
+// puis plafonne (d = 1 − e^(−(n−1)/curve), de 0 vers 1) : chaque réglage [from, to] va de la phase 1 au plafond.
+// PV : hp × (1 + grow × (n − 1)), plafonnés à hp × hpCap. Un œil « élite » (fausse mort, renaissance en feu,
+// quadrillage serré, +1 vie quand on l’abat) revient de temps en temps : au plus tôt à la phase elite.first, puis
+// au moins elite.min phases après le précédent, au plus tard elite.max.
+export const INFINITE = {
+  curve: 8,
+  hp: 150, grow: 0.08, hpCap: 3, eliteHp: 1.4,
+  speed: [1, 1.3], tele: [1, 0.85], density: [1, 0.85], pause: [1100, 600], maxBullets: [70, 95],
+  move: { rate: [2.2, 3.2], teleportFrom: [0.35, 0.2], sway: [0.025, 0.045] },
+  blinkFrom: 0.5, blinkEvery: [1400, 2400],
+  steps: [5, 10],                // longueur du script d’une phase (il tourne en boucle le temps de la phase)
+  combo: { from: 6, chance: [0.15, 0.35] },
+  elite: { first: 6, min: 7, max: 12, chance: 0.3, scale: 1.2 },
+  // Phase d’apparition de chaque attaque, et poids de tirage.
+  unlock: { rain: 1, laser: 1, tears: 1, spiral: 2, wall: 3, minis: 4, grid: 4, sweep: 5, shards: 6 },
+  weight: { rain: 3, laser: 3, tears: 3, spiral: 3, wall: 2, minis: 1, grid: 1, sweep: 2, shards: 3 },
+  shiftMs: 2000,                 // transition entre deux phases (shift() dans game.js)
+  unlockAt: 3,                   // « ./boss » débloqué une fois la phase 3 passée
+  // Bonus de fin de phase n : n × clear, + n × noHit sans vie perdue, + speed par seconde d’avance sur hp × parMsPerHp.
+  bonus: { clear: 1000, noHit: 500, speed: 100, parMsPerHp: 300, eliteMul: 2 },
 };
+
+// Yeux générés : couleur (palette), veines, pupille en fente, glitch, rotation de l’iris, taille, pluie de fond.
+// La phase 1 est toujours l’œil vert d’origine ; l’élite brûle (flammes du shader). rgb : teinte envoyée au shader.
+export const PALETTES = {
+  green: { c: '#3dff8f', hi: '#9dffc4', dim: '#1f7a45', rgb: null },
+  red: { c: '#ff3b3b', hi: '#ff8080', dim: '#7a1f1f', rgb: [1, 0.231, 0.231] },
+  amber: { c: '#ffa21f', hi: '#ffd08a', dim: '#7a4a0c', rgb: [1, 0.635, 0.122] },
+  cyan: { c: '#3bd5ff', hi: '#9be9ff', dim: '#17607a', rgb: [0.231, 0.835, 1] },
+  magenta: { c: '#ff3bc8', hi: '#ff8fe0', dim: '#7a1c60', rgb: [1, 0.231, 0.784] },
+  violet: { c: '#a56bff', hi: '#d2b5ff', dim: '#4a2d7a', rgb: [0.647, 0.42, 1] },
+  ice: { c: '#d8f6ff', hi: '#ffffff', dim: '#5e7f8a', rgb: [0.847, 0.965, 1] },
+};
+export const EYE_NAMES = ['ARGUS', 'VIGIL', 'OCULUS', 'HORUS', 'PANOPTES', 'SENTINEL', 'WARDEN', 'NYX', 'IRIS', 'LYNX', 'ORACLE', 'SPECTRE', 'HALO', 'MONITOR', 'WATCHER', 'GAZER'];
 
 // Boucliers bleus à ramasser : ils tombent régulièrement (et parfois d’un mini-œil détruit), absorbent un coup chacun.
 export const SHIELDS = { max: 1, everyMs: [38000, 48000], firstMs: 28000, fall: 90, hoverMs: 6000, magnet: 60, dropFromMini: 0.2, breakIframes: 900, color: '#4db8ff', hi: '#a8dcff' };
@@ -59,7 +74,7 @@ export const TRIGGER = { clicks: 10, gapMs: 1200 };
 export const INTRO_MS = 2600;
 export const OUTRO_MS = 1400;
 
-// Attaques (vitesses de base, multipliées par PHASES[n].speed). Télégraphie 0,5–0,8 s. Tout est régulier :
+// Attaques (vitesses de base, multipliées par la vitesse de la phase générée). Télégraphie 0,5–0,8 s. Tout est régulier :
 // couloirs fixes, éventails, rotations constantes, qui alternent d’une fois sur l’autre.
 export const ATTACKS = {
   rain: { telegraph: 750, duration: 2200, width: 3, every: 120, speed: 210 },
@@ -95,7 +110,8 @@ export const SCORE = { perDamage: 10, comboWindow: 2000, comboMax: 99, miniEye: 
 
 export const AUDIO = { quietFrom: 21, quietTo: 8, volume: 0.18 };
 
-export const VICTORY_LINES = ['Bon. Ça va pour cette fois.', 'Tu as eu de la chance.', 'Je te laissais gagner, évidemment.', 'Hm. Je note.', 'On reprend le travail, tu veux bien ?'];
+// Dites par l’agent (vexé) quand on a battu son record puis qu’on quitte.
+export const RECORD_LINES = ['Nouveau record. Ne t’habitue pas.', 'Tu as eu de la chance.', 'Hm. Je note.', 'Je te laissais gagner, évidemment.', 'On reprend le travail, tu veux bien ?'];
 
 // Écran des commandes, affiché avant le premier combat et en pause.
 export const CONTROLS = [

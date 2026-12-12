@@ -71,27 +71,34 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   Commandes (écran affiché avant le premier combat et en pause) : ZQSD ou flèches (touches physiques), clic gauche
   maintenu = tir, clic droit = missile (souffle multicolore, recharge 4 s), Espace = dash ; tactile : glisser + gros
   boutons dash (gauche) / missile (droite, anneau de recharge, visée automatique). Boucliers bleus à ramasser.
-  Vies en grands cœurs ASCII en haut. Déroulé : phase 1 verte (300 → 150 PV), phase 2 rouge (150 → 0), fausse mort…
-  puis forme finale cachée (ses propres PV). Attaques régulières suivant un script par phase (l’œil se place, puis
-  attaque), chacune avec sa « tête » d’œil et ses repères à l’écran. Rendu interpolé, œil à 60 im/s en jeu.
-  `trigger.js` (seul fichier chargé d’avance), `game.js` (importé au lancement), `rules.js`, `patterns.js` (attaques
-  `{ telegraph, duration, eye, setup, spawn }` et SCRIPTS), `sfx.js`, `pool.js`, `bossConfig.js` (équilibrage).
-  `./boss` relance après une victoire. `?bossdebug` : hitbox, 1/2/3 (3 = fausse mort puis forme finale), I invincible,
-  B bouclier, X explosion, F figer.
+  Vies en grands cœurs ASCII en haut. Jeu infini orienté score (CO-106) : des phases générées à la suite
+  (`procgen.js`, graine aléatoire à chaque partie, affichée en fin de partie), chacune avec son œil (couleur parmi
+  `PALETTES`, veines, fente, glitch, rotation de l’iris, taille, pluie de fond ; phase 1 verte, phase 2 rouge), ses PV
+  et son script d’attaques (joué en boucle le temps de la phase). Difficulté qui monte vite puis plafonne
+  (`INFINITE` dans `bossConfig.js`), attaques débloquées au fil des phases, règles d’équité (quadrillage seul,
+  jamais deux rayons ensemble, deux attaques simultanées au plus). De temps en temps un œil élite : fausse mort de
+  l’œil précédent, renaissance en feu, quadrillage serré ; abattu au ralenti, il rend une vie. Bonus de fin de
+  phase (phase, sans dégât, rapidité), record dans `localStorage.bossEyeBest`. Transition entre phases : `shift()`
+  dans `game.js` (point d’accroche de l’animation). Attaques régulières, chacune avec sa « tête » d’œil et ses
+  repères à l’écran. Rendu interpolé, œil à 60 im/s en jeu. Le shader de l’œil prend une teinte (`ctl.tintColor`).
+  `trigger.js` (seul fichier chargé d’avance), `game.js` (importé au lancement), `rules.js`, `procgen.js`,
+  `patterns.js` (attaques `{ telegraph, duration, eye, setup, spawn }`), `sfx.js`, `pool.js`, `bossConfig.js`
+  (équilibrage). `./boss` relance une fois la phase 3 passée. `?bossdebug` : hitbox, 1 phase suivante, 2 élite
+  ensuite, K game over, I invincible, B bouclier, X explosion, F figer.
   Game feel : tirs ennemis en glyphes denses (● O 0 ✦ ◉ ■ #, jamais de caractère fin), couleur pleine de la phase,
   lueur, halo sombre qui atténue la pluie autour (sprites pré-rendus) ; explosions en rampe @ # * + :, glyphes qui
   se transforment (O o ° ·), étincelles d’impact, traînées ; arrêt sur image (critique 55–80 ms, coup reçu 120 ms),
   secousse proportionnelle aux dégâts, flash blanc de l’œil, onde de choc qui déforme la grille (shader) ; bouton
   « CRT » (scanlines, vignette, rémanence du phosphore). Effets de mouvement coupés avec prefers-reduced-motion.
-  Forme finale : œil enflammé (braises et flammes calculées dans le shader, par cellule) et quadrillage (traits
-  horizontaux puis verticaux, seul à l’écran ; aussi en phase 2, plus serré en forme finale). L’œil revient de la
+  Élite : œil enflammé (braises et flammes calculées dans le shader, par cellule) et quadrillage (traits
+  horizontaux puis verticaux, seul à l’écran ; plus serré pour l’élite et les phases avancées). L’élite revient de la
   fausse mort directement en feu. Impacts : ✱ et tir écrasé, critique ✹ doré avec anneau, ricochet dévié sur la sclère,
   « clank » sur la paupière, barre de vie qui tressaute (et flashe sur un critique). Super (E / ★ / manette Y) : jauge remplie par frôlements et critiques,
   arrêt 200 ms, balles changées en bonus aspirés, rayon vers l’œil. Balles annulées en chaîne (onde depuis l’œil) au
   changement de phase, transformées en bonus aimantés (« ding » qui monte). Combo sonore (+1 demi-ton par coup),
   tir ±5 %, barre de vie à deux couches, chiffres cumulés avec « pop », œil qui plisse / serre la pupille / détourne
   le regard. Dernière vie : battement de cœur et musique étouffée ; œil < 10 % : tempo plus rapide, larmes rouges.
-  Coup final : ralenti ×0,2, zoom, silence, explosion, averse de victoire. Tampon d’entrée 100 ms, manette (Gamepad
+  Élite abattu : ralenti ×0,2, zoom, silence, explosion, averse de chiffres. Record battu : l’agent le commente. Tampon d’entrée 100 ms, manette (Gamepad
   API, vibrations), musique en couches avec ducking. Boucliers rares (1 max). `?bossdebug` : G remplit la super.
 ## Actions sensibles
 Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer un article : le premier appel répond

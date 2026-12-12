@@ -1,5 +1,5 @@
-// CO-100 : règles pures du « Boss Eye » — zones de l’œil, dégâts, phases, machine à états, rang, HUD.
-import { BOSS, RANKS } from './bossConfig.js';
+// CO-100 / CO-106 : règles pures du « Boss Eye » — zones de l’œil, dégâts, machine à états, bonus, rang, HUD.
+import { BOSS, RANKS, INFINITE } from './bossConfig.js';
 
 // Zone touchée par un tir montant à l’abscisse px (unités de l’œil, comme le shader : demi-largeur 1).
 // La pupille et l’iris sont des disques centrés sur gaze × (0,42 ; 0,2), de rayon 0,4 (iris) et
@@ -19,31 +19,37 @@ export function damageFor(zone, { base = BOSS.shotDamage, critMul = BOSS.critMul
   return zone === 'pupil' ? base * critMul : base * (ZONE_MUL[zone] ?? 0);
 }
 
-// Phase visible (1 ou 2) pour des PV donnés : phase 1 de 300 à 150, phase 2 de 150 à 0.
-// La phase 3 (forme finale) est cachée : elle a ses propres PV (BOSS.finalHp) et ne se déduit pas des PV.
-export function phaseFor(hp, { phases = BOSS.phases } = {}) {
-  for (const p of phases) if (hp > p.until) return p.id;
-  return phases[phases.length - 1].id;
-}
-
-// Machine à états : idle → arming → intro → phase1 → transition2 → phase2 → rebirth (fausse mort) → phase3 (forme
-// finale) → victory | defeat → outro → idle.
-export const STATES = ['idle', 'arming', 'intro', 'phase1', 'transition2', 'phase2', 'rebirth', 'phase3', 'victory', 'defeat', 'outro'];
+// CO-106 : jeu infini. Machine à états : idle → arming → intro → fight → shift (transition) → fight → … ; quand
+// l’œil suivant est un élite : fight → rebirth (fausse mort, renaissance en feu) → fight. defeat → intro (rejouer)
+// ou outro → idle.
+export const STATES = ['idle', 'arming', 'intro', 'fight', 'shift', 'rebirth', 'defeat', 'outro'];
 const NEXT = {
-  idle: ['arming', 'intro'], arming: ['idle', 'intro'], intro: ['phase1', 'outro'],
-  phase1: ['transition2', 'defeat', 'outro'], transition2: ['phase2', 'outro'],
-  phase2: ['rebirth', 'victory', 'defeat', 'outro'], rebirth: ['phase3', 'outro'], phase3: ['victory', 'defeat', 'outro'],
-  victory: ['outro'], defeat: ['intro', 'outro'], outro: ['idle'],
+  idle: ['arming', 'intro'], arming: ['idle', 'intro'], intro: ['fight', 'outro'],
+  fight: ['shift', 'rebirth', 'defeat', 'outro'], shift: ['fight', 'outro'], rebirth: ['fight', 'outro'],
+  defeat: ['intro', 'outro'], outro: ['idle'],
 };
 export const canGo = (from, to) => !!NEXT[from]?.includes(to);
 
-// Après un impact : état suivant selon les PV. Phase 1 → transition au seuil ; phase 2 à 0 → fausse mort puis forme
-// finale (ou victoire si elle est désactivée) ; forme finale à 0 → victoire.
-export function afterHit(state, hp, { phases = BOSS.phases, finalForm = BOSS.finalForm } = {}) {
-  if (state === 'phase1') return hp <= phases[0].until ? 'transition2' : state;
-  if (state === 'phase2') return hp <= 0 ? (finalForm ? 'rebirth' : 'victory') : state;
-  if (state === 'phase3') return hp <= 0 ? 'victory' : state;
-  return state;
+// Après un impact : à 0 PV, la phase est finie — transition, ou fausse mort si l’œil suivant est un élite.
+export function afterHit(state, hp, { nextElite = false } = {}) {
+  if (state !== 'fight' || hp > 0) return state;
+  return nextElite ? 'rebirth' : 'shift';
+}
+
+// Bonus de fin de phase : n × clear, + n × noHit sans vie perdue, + speed par seconde d’avance sur le temps de
+// référence (PV × parMsPerHp) ; tout est doublé pour un élite.
+export function phaseBonus({ n, ms, hp, taken = 0, elite = false }, B = INFINITE.bonus) {
+  const mul = elite ? B.eliteMul : 1;
+  const clear = n * B.clear * mul, noHit = taken ? 0 : n * B.noHit * mul;
+  const speed = Math.max(0, Math.floor((hp * B.parMsPerHp - ms) / 1000)) * B.speed * mul;
+  return { clear, noHit, speed, total: clear + noHit + speed };
+}
+
+// Nom affiché dans l’en-tête : « #07 ARGUS.3f », « // ÉLITE » en plus ; version courte sur écran étroit.
+export function bossLabel({ n, name, elite }, narrow = false) {
+  const num = '#' + String(n).padStart(2, '0');
+  if (narrow) return elite ? `${num} ÉLITE` : `${num} ${name.split('.')[0]}`;
+  return `${num} ${name}${elite ? ' // ÉLITE' : ''}`;
 }
 
 export function rankFor({ accuracy = 0, hitsTaken = 0 } = {}, ranks = RANKS) {
@@ -55,7 +61,7 @@ const two = n => String(Math.floor(n)).padStart(2, '0');
 export const mmss = ms => `${two(Math.max(0, ms) / 60000)}:${two((Math.max(0, ms) / 1000) % 60)}`;
 
 // `AGENT.EYE  [██████████████░░░░░░]  212/300` ; chip : PV affichés en retard (dégâts récents en ▓, qui fondent).
-export function hpBar(hp, max = BOSS.hp, width = 20, chip = hp, label = 'AGENT.EYE') {
+export function hpBar(hp, max = 300, width = 20, chip = hp, label = 'AGENT.EYE') {
   const cells = v => Math.max(0, Math.min(width, Math.round(width * v / max)));
   const full = cells(hp), lag = Math.max(full, cells(chip));
   return `${label}  [${'█'.repeat(full)}${'▓'.repeat(lag - full)}${'░'.repeat(width - lag)}]  ${String(Math.max(0, Math.ceil(hp))).padStart(3, ' ')}/${max}`;

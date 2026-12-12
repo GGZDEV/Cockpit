@@ -1,4 +1,4 @@
-// CO-100 : attaques du « Boss Eye », déclaratives et lisibles.
+// CO-100 : attaques du « Boss Eye », déclaratives et lisibles (CO-106 : enchaînées par des scripts générés).
 // Chaque attaque : { telegraph, duration, warn, eye: { tele, fire }, setup(api, s), spawn(t, api, s) }.
 //   eye.tele / eye.fire : attitude de l’œil pendant l’annonce et pendant le tir (ouverture, pupille, fente, rotation de
 //   l’iris, tremblement, glitch) — chaque attaque a sa « tête », on la reconnaît avant qu’elle parte.
@@ -6,7 +6,7 @@
 //   s.line : ligne horizontale ; s.paths : trajectoires ; s.ray / s.arc : rayon et balayage ; s.spots : apparitions ;
 //   s.gap : brèche du mur) ; spawn est appelé à chaque pas de jeu une fois l’annonce passée (t = ms depuis le tir).
 // Rien d’aléatoire : couloirs fixes, éventails réguliers, rotations constantes ; api.alt alterne d’une fois sur l’autre.
-// api : { W, H, zone: { top, bottom }, eye: { cx, cy, scale }, player: { x, y }, mul, density, phase, alt, side, pupil(), irisPoint(k), grid(lines, tele, fire),
+// api : { W, H, zone: { top, bottom }, eye: { cx, cy, scale }, player: { x, y }, mul, density, mods, alt, side, pupil(), irisPoint(k), grid(lines, tele, fire),
 //         bullet(x, y, vx, vy, ch, ay, r), laser(y, ms), wall(opts), minis(spots), sweep(from, to, ms), bounds }.
 import { ATTACKS } from './bossConfig.js';
 
@@ -31,7 +31,7 @@ export const PATTERNS = {
     ...ATTACKS.rain, warn: 'rain incoming',
     eye: { tele: { openMul: 0.7, pupil: 0.1 }, fire: { openMul: 0.78, pupil: 0.14 } },
     setup(api, s) {
-      const n = api.phase >= 3 ? 5 : 4, off = api.alt ? 0.5 : 0;
+      const n = api.mods?.lanes ?? 4, off = api.alt ? 0.5 : 0;
       s.lanes = Array.from({ length: n }, (_, i) => api.W * (i + 0.5 + off) / (n + 0.5));
       s.y0 = api.eye.cy + api.eye.scale * 0.45; s.next = 0; s.k = 0;
       s.look = [0, -1];
@@ -79,7 +79,7 @@ export const PATTERNS = {
   spiral: {
     ...ATTACKS.spiral, warn: 'spiral incoming',
     eye: { tele: { spin: 1, pupil: 0.14 }, fire: { spin: 1.4, pupil: 0.2 } },
-    setup(api, s) { s.next = 0; s.dir = api.alt ? -1 : 1; s.a0 = Math.PI / 2; s.arms = ATTACKS.spiral.arms + (api.phase >= 3 ? 1 : 0); s.look = [0, -0.1]; s.spin = s.dir; },
+    setup(api, s) { s.next = 0; s.dir = api.alt ? -1 : 1; s.a0 = Math.PI / 2; s.arms = api.mods?.arms ?? ATTACKS.spiral.arms; s.look = [0, -0.1]; s.spin = s.dir; },
     spawn(t, api, s) {
       const c = ATTACKS.spiral, o = api.pupil();
       while (s.next <= t) {
@@ -150,8 +150,8 @@ export const PATTERNS = {
     eye: { tele: { openMul: 1.2, slit: 1, pupil: 0.05 }, fire: { openMul: 1.15, slit: 1, fire: 1.4 } },
     setup(api, s) {
       const flip = api.alt;
-      s.waves = (api.phase >= 3 ? GRID_WAVES_FINAL : GRID_WAVES).map(w => w.map(([axis, f]) => [axis, flip ? 1 - f : f]));
-      s.period = api.phase >= 3 ? ATTACKS.grid.waveFinal : ATTACKS.grid.wave;
+      s.waves = (api.mods?.gridFinal ? GRID_WAVES_FINAL : GRID_WAVES).map(w => w.map(([axis, f]) => [axis, flip ? 1 - f : f]));
+      s.period = api.mods?.gridFinal ? ATTACKS.grid.waveFinal : ATTACKS.grid.wave;
       s.i = 0; s.look = [0, -1];
       s.line = null;
     },
@@ -175,7 +175,7 @@ export const GRID_WAVES = [
   [['h', 0.2], ['h', 0.5], ['h', 0.8], ['v', 0.17], ['v', 0.5], ['v', 0.83]],
   [['h', 0.35], ['h', 0.65], ['v', 0.33], ['v', 0.67]],
 ];
-// Forme finale : quadrillage plus serré (cases d’un cinquième), vagues plus rapprochées, puis une grille décalée.
+// Élite et phases avancées : quadrillage plus serré (cases d’un cinquième), vagues plus rapprochées, puis une grille décalée.
 export const GRID_WAVES_FINAL = [
   [['h', 0.5]],
   [['h', 0.25], ['h', 0.5], ['h', 0.75]],
@@ -186,24 +186,6 @@ export const GRID_WAVES_FINAL = [
   [['h', 0.2], ['h', 0.4], ['h', 0.6], ['h', 0.8], ['v', 0.2], ['v', 0.4], ['v', 0.6], ['v', 0.8]],
 ];
 
-// Script de chaque phase : où l’œil se place (left, center, right, player), puis quelle(s) attaque(s) il lance.
-// Tourne en boucle. Même difficulté qu’avant, mais un rythme qu’on apprend.
-export const SCRIPTS = {
-  1: [
-    { at: 'center', do: ['rain'] }, { at: 'player', do: ['laser'] }, { at: 'left', do: ['tears'] },
-    { at: 'center', do: ['rain'] }, { at: 'right', do: ['tears'] }, { at: 'player', do: ['laser'] },
-  ],
-  2: [
-    { at: 'center', do: ['spiral'] }, { at: 'left', do: ['wall'] }, { at: 'player', do: ['laser'] },
-    { at: 'center', do: ['minis'] }, { at: 'right', do: ['tears'] }, { at: 'center', do: ['rain'] },
-    { at: 'player', do: ['laser'] }, { at: 'center', do: ['spiral'] }, { at: 'right', do: ['wall'] },
-    { at: 'center', do: ['grid'] },
-  ],
-  3: [
-    { at: 'center', do: ['grid'] }, { at: 'left', do: ['shards'] }, { at: 'right', do: ['spiral'] },
-    { at: 'center', do: ['sweep'] }, { at: 'player', do: ['laser', 'shards'] }, { at: 'center', do: ['wall'] },
-    { at: 'center', do: ['grid'] }, { at: 'center', do: ['minis'] }, { at: 'right', do: ['sweep'] },
-    { at: 'left', do: ['tears', 'shards'] }, { at: 'center', do: ['rain'] },
-  ],
-};
-export const scriptStep = (phase, i) => { const list = SCRIPTS[phase] || SCRIPTS[1]; return list[((i % list.length) + list.length) % list.length]; };
+// Script d’une phase (généré par procgen.js) : où l’œil se place (left, center, right, player), puis quelle(s)
+// attaque(s) il lance. Tourne en boucle le temps de la phase : un rythme qu’on apprend, renouvelé à chaque phase.
+export const scriptStep = (script, i) => script[((i % script.length) + script.length) % script.length];

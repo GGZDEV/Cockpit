@@ -215,6 +215,8 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       event.preventDefault();
       const text = input.value.trim();
       if (text === './boss') { input.value = ''; term.user(text); if (unlocked()) launchBoss(); else term.note('zsh: permission denied: ./boss'); return; }
+      // CO-109 : mode édition de l’apparence du jeu (curseurs + écran test), accessible sans avoir débloqué ./boss.
+      if (text === './boss edit' || text === './boss --edit') { input.value = ''; term.user(text); launchBoss({ edit: true }); return; }
       if (!text || !provider) return;
       input.value = ''; term.user(text); glanced = false;
       audio?.flush(); tools?.heard(text); awaiting = true; provider.sendText(text);
@@ -262,7 +264,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       if (r.stage === 2) term.aside(r.count === 9 ? 'dernier avertissement.' : '...arrête.');
       if (r.fire) launchBoss();
     });
-    async function launchBoss() {
+    async function launchBoss({ edit = false } = {}) {
       if (boss || closed) return;
       boss = {};
       try {
@@ -270,7 +272,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
         if (closed) { boss = null; return; }
         audio?.flush(); micBefore = micOn; if (micOn) { micOn = false; audio?.setMic(false); syncMic(); }
         boss = launchBossEye({
-          root, eye, term: termEl, strip, audio, reducedMotion, debug: /[?&]bossdebug\b/.test(location.search),
+          root, eye, term: termEl, strip, audio, reducedMotion, edit: edit || /[?&]bossedit\b/.test(location.search), debug: /[?&]bossdebug\b/.test(location.search),
           speak(line) {
             if (provider) provider.sendText(`[Easter egg : l’utilisateur vient de battre son record dans un mini-jeu caché contre toi. Dis uniquement, à voix haute et d’un ton vexé : « ${line} »]`);
             else try { const u = new SpeechSynthesisUtterance(line); u.lang = 'fr-FR'; speechSynthesis.speak(u); } catch {}

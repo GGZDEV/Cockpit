@@ -67,7 +67,7 @@ function toolHint(block) {
 const ctx = u => (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
 // activity : réponses et outils vus (le message init seul n'en est pas) ; sert à refuser un secours après un début de travail.
 function createCollector() {
-  const st = { sessionId: '', model: '', calls: new Map(), models: new Set(), text: '', plan: '', tools: 0, activity: 0, result: null };
+  const st = { sessionId: '', model: '', calls: new Map(), models: new Set(), text: '', plan: '', tools: 0, activity: 0, result: null, replies: [] };
   function push(raw) {
     let m; try { m = JSON.parse(raw); } catch { return null; }
     if (!m || typeof m !== 'object') return null;
@@ -84,7 +84,14 @@ function createCollector() {
       }
       return out;
     }
-    if (m.type === 'result') { st.result = m; return { kind: 'result' }; }
+    // Une tâche de fond (Bash ou agent en arrière-plan) qui se termine après la réponse finale relance un tour : son résultat
+    // arrive après celui de la réponse et ne doit pas l'effacer. On garde toutes les réponses réussies, dans l'ordre (CO-105).
+    if (m.type === 'result') {
+      st.result = m;
+      const reply = !m.is_error && typeof m.result === 'string' ? m.result.trim() : '';
+      if (reply && st.replies[st.replies.length - 1] !== reply) st.replies.push(reply);
+      return { kind: 'result' };
+    }
     return null;
   }
   // Compteurs de cette exécution. Le flux ne donne les sorties qu'en partie (le compteur final d'un message arrive après lui) :
@@ -111,7 +118,9 @@ function createCollector() {
   // Issue normalisée : réussite, texte final, erreur lisible, budget atteint.
   function outcome({ code, stderr = '' } = {}) {
     const r = st.result;
-    if (r && !r.is_error && code === 0) return { ok: true, text: r.result || '' };
+    if (r && !r.is_error && code === 0) return { ok: true, text: st.replies.join('\n\n---\n\n') || r.result || '' };
+    // Réponse déjà rendue, puis échec d'un tour relancé par une tâche de fond : la réponse reste la sortie de l'exécution.
+    if (st.replies.length && r?.is_error && code === 0) return { ok: true, text: st.replies.join('\n\n---\n\n') };
     return { ok: false, budget: r?.subtype === 'error_max_budget_usd', lostSession: /No conversation found/i.test(stderr + ' ' + (r?.result || '')),
       error: r?.result || (Array.isArray(r?.errors) ? r.errors.join(' ') : '') || stderr || 'Claude Code s’est arrêté sans résultat (code ' + code + ').' };
   }

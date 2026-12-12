@@ -151,7 +151,7 @@ export const PATTERNS = {
     setup(api, s) {
       const flip = api.alt;
       s.waves = (api.phase >= 3 ? GRID_WAVES_FINAL : GRID_WAVES).map(w => w.map(([axis, f]) => [axis, flip ? 1 - f : f]));
-      s.period = api.phase >= 3 ? ATTACKS.grid.waveFinal : ATTACKS.grid.wave;
+      s.period = api.phase >= 4 ? ATTACKS.grid.waveUltra : api.phase >= 3 ? ATTACKS.grid.waveFinal : ATTACKS.grid.wave;
       s.i = 0; s.look = [0, -1];
       s.line = null;
     },
@@ -187,7 +187,9 @@ export const GRID_WAVES_FINAL = [
 ];
 
 // Script de chaque phase : où l’œil se place (left, center, right, player), puis quelle(s) attaque(s) il lance.
-// Tourne en boucle. Même difficulté qu’avant, mais un rythme qu’on apprend.
+// Tourne en boucle. Chaque phase apprend une ou deux attaques nouvelles, intercalées entre des attaques connues :
+// 1 les bases (pluie, laser, larmes) ; 2 spirale, mur, mini-yeux puis quadrillage ; 3 éclats, balayage et premiers
+// doublés ; 4 (forme ultime) presque tout en doublé, toujours lisible (une attaque qui place + une qui gêne).
 export const SCRIPTS = {
   1: [
     { at: 'center', do: ['rain'] }, { at: 'player', do: ['laser'] }, { at: 'left', do: ['tears'] },
@@ -204,6 +206,12 @@ export const SCRIPTS = {
     { at: 'center', do: ['sweep'] }, { at: 'player', do: ['laser', 'shards'] }, { at: 'center', do: ['wall'] },
     { at: 'center', do: ['grid'] }, { at: 'center', do: ['minis'] }, { at: 'right', do: ['sweep'] },
     { at: 'left', do: ['tears', 'shards'] }, { at: 'center', do: ['rain'] },
+  ],
+  4: [
+    { at: 'center', do: ['grid'] }, { at: 'left', do: ['spiral', 'tears'] }, { at: 'player', do: ['laser', 'rain'] },
+    { at: 'right', do: ['sweep', 'shards'] }, { at: 'center', do: ['minis'] }, { at: 'center', do: ['wall'] },
+    { at: 'player', do: ['laser', 'shards'] }, { at: 'center', do: ['grid'] }, { at: 'left', do: ['sweep', 'tears'] },
+    { at: 'right', do: ['spiral', 'shards'] }, { at: 'center', do: ['rain', 'tears'] },
   ],
 };
 export const scriptStep = (phase, i) => { const list = SCRIPTS[phase] || SCRIPTS[1]; return list[((i % list.length) + list.length) % list.length]; };

@@ -12,6 +12,11 @@ export const BOSS = {
   finalForm: true,
   finalHp: 100,
   finalScale: 1.2,               // la forme finale est plus grosse
+  // CO-105 : après la forme finale, fausse fin (« terminé »)… puis le mur se redéchire : forme ultime, flammes multicolores.
+  ultraForm: true,
+  ultraHp: 120,
+  ultraScale: 1.25,
+  ascendMs: 5400,
   rebirthMs: 5600,               // fausse mort → renaissance
   shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0 (≈1–2 min de combat)
   critMul: 2,
@@ -27,10 +32,13 @@ export const BOSS = {
 // (rythme régulier, lisible), densité (cadence des salves), plafond de projectiles à l’écran, déplacements de l’œil
 // (vitesse de dérive, téléportation au-delà d’une distance) et clignements forcés. Les attaques suivent un script
 // (patterns.js, SCRIPTS) : l’œil se place, puis attaque.
+// CO-105 : difficulté en paliers réguliers — chaque phase ajoute ~10 % de vitesse, ~6 % de cadence de tir
+// (cadence = every / (speed × density)), 5 % d’annonce en moins, ~200 ms de pause en moins et 12 balles de plafond.
 export const PHASES = {
-  1: { speed: 1, tele: 1, density: 1, pause: 1100, maxBullets: 70, move: { rate: 2.2, teleportFrom: Infinity, sway: 0.025 } },
-  2: { speed: 1.15, tele: 1, density: 0.85, pause: 900, maxBullets: 80, move: { rate: 2.6, teleportFrom: 0.3, sway: 0.03 } },
-  3: { speed: 1.22, tele: 0.9, density: 0.8, pause: 650, maxBullets: 90, blinkEvery: [1400, 2200], move: { rate: 3, teleportFrom: 0.22, sway: 0.04 } },
+  1: { speed: 1, tele: 1, density: 1, pause: 1200, maxBullets: 60, move: { rate: 2.2, teleportFrom: Infinity, sway: 0.025 } },
+  2: { speed: 1.1, tele: 0.95, density: 0.97, pause: 1000, maxBullets: 72, move: { rate: 2.6, teleportFrom: 0.3, sway: 0.03 } },
+  3: { speed: 1.2, tele: 0.9, density: 0.94, pause: 800, maxBullets: 84, blinkEvery: [1400, 2200], move: { rate: 3, teleportFrom: 0.24, sway: 0.04 } },
+  4: { speed: 1.3, tele: 0.85, density: 0.92, pause: 620, maxBullets: 96, blinkEvery: [1300, 2000], move: { rate: 3.4, teleportFrom: 0.2, sway: 0.045 } },
 };
 
 // Boucliers bleus à ramasser : ils tombent régulièrement (et parfois d’un mini-œil détruit), absorbent un coup chacun.
@@ -72,7 +80,7 @@ export const ATTACKS = {
   shards: { telegraph: 650, duration: 1600, every: 170, speed: 110, gravity: 200 },
   // Quadrillage (forme finale) : des traits horizontaux qui se multiplient, puis des verticaux, jusqu’à une grille ;
   // seul à l’écran (toutes les balles sont annulées avant). Chaque vague s’annonce, tire, et reste en repère.
-  grid: { telegraph: 800, duration: 9300, wave: 1300, waveFinal: 1150, fire: 420, band: 9 },
+  grid: { telegraph: 800, duration: 9300, wave: 1300, waveFinal: 1150, waveUltra: 1050, fire: 420, band: 9 },
 };
 
 // Explosions du missile : multicolores.

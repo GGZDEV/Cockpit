@@ -27,13 +27,13 @@ export function phaseFor(hp, { phases = BOSS.phases } = {}) {
 }
 
 // Machine à états : idle → arming → intro → phase1 → transition2 → phase2 → rebirth (fausse mort) → phase3 (forme
-// finale) → victory | defeat → outro → idle.
-export const STATES = ['idle', 'arming', 'intro', 'phase1', 'transition2', 'phase2', 'rebirth', 'phase3', 'victory', 'defeat', 'outro'];
+// finale) → victory (fausse fin, CO-105) → ascend (le mur se redéchire) → phase4 (forme ultime) → victory | defeat → outro → idle.
+export const STATES = ['idle', 'arming', 'intro', 'phase1', 'transition2', 'phase2', 'rebirth', 'phase3', 'victory', 'ascend', 'phase4', 'defeat', 'outro'];
 const NEXT = {
   idle: ['arming', 'intro'], arming: ['idle', 'intro'], intro: ['phase1', 'outro'],
   phase1: ['transition2', 'defeat', 'outro'], transition2: ['phase2', 'outro'],
   phase2: ['rebirth', 'victory', 'defeat', 'outro'], rebirth: ['phase3', 'outro'], phase3: ['victory', 'defeat', 'outro'],
-  victory: ['outro'], defeat: ['intro', 'outro'], outro: ['idle'],
+  victory: ['ascend', 'outro'], ascend: ['phase4', 'outro'], phase4: ['victory', 'defeat', 'outro'], defeat: ['intro', 'outro'], outro: ['idle'],
 };
 export const canGo = (from, to) => !!NEXT[from]?.includes(to);
 
@@ -42,7 +42,7 @@ export const canGo = (from, to) => !!NEXT[from]?.includes(to);
 export function afterHit(state, hp, { phases = BOSS.phases, finalForm = BOSS.finalForm } = {}) {
   if (state === 'phase1') return hp <= phases[0].until ? 'transition2' : state;
   if (state === 'phase2') return hp <= 0 ? (finalForm ? 'rebirth' : 'victory') : state;
-  if (state === 'phase3') return hp <= 0 ? 'victory' : state;
+  if (state === 'phase3' || state === 'phase4') return hp <= 0 ? 'victory' : state;
   return state;
 }
 

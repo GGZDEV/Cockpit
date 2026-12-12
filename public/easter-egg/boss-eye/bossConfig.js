@@ -3,11 +3,12 @@
 
 export const BOSS = {
   shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0
-  // CO-105 : forme ultime — fausse fin (« terminé »)… puis le mur se redéchire, flammes multicolores. CO-106 : c’est un
-  // élite plus rare (un élite sur INFINITE.elite.ultraEvery), qui arrive par cette séquence (ascend) ; ses PV : × ultraHp.
+  // CO-105 : forme ultime — flammes multicolores ; CO-108 : c’est l’œil rare multicolore (un élite sur ~INFINITE.elite.rare),
+  // PV × ultraHp. Fausse fin (ascend) après les phases 2, 4, 8, 16… : écran « terminé » pendant fakeEndMs, puis le mur
+  // se redéchire et l’œil suivant arrive.
   ultraScale: 1.25,
   ultraHp: 1.25,
-  fakeEndMs: 1600,               // « terminé » affiché avant que le mur se redéchire
+  fakeEndMs: 3000,
   ascendMs: 5400,
   critMul: 2,
   recoilPx: 6,                   // micro-recul de l’œil à chaque impact
@@ -18,43 +19,58 @@ export const BOSS = {
   teleport: { outMs: 260, hideMs: 420, inMs: 300 },
 };
 
-// CO-106 : jeu infini — chaque phase est générée (procgen.js) à partir d’une graine aléatoire. La difficulté monte vite
+// CO-106 : jeu infini — chaque phase est générée (procgen.js) à partir d’une graine aléatoire. La difficulté monte
 // puis plafonne (d = 1 − e^(−(n−1)/curve), de 0 vers 1) : chaque réglage [from, to] va de la phase 1 au plafond.
-// PV : hp × (1 + grow × (n − 1)), plafonnés à hp × hpCap. Un œil « élite » (fausse mort, renaissance en feu,
-// quadrillage serré, +1 vie quand on l’abat) revient de temps en temps : au plus tôt à la phase elite.first, puis
-// au moins elite.min phases après le précédent, au plus tard elite.max ; un élite sur ultraEvery est une forme ultime
-// (CO-105 : fausse fin, le mur se redéchire, flammes multicolores, quadrillage plus rapide).
+// PV : hp × (1 + grow × (n − 1)), plafonnés à hp × hpCap ; × touchHp sur écran tactile.
+// CO-108 : cycles de trois phases — deux yeux, puis un élite (fausse mort ou entrée fracassante, +1 vie quand on
+// l’abat). Le premier cycle est toujours vert, vert/rouge, puis l’élite rouge en feu ; ensuite couleurs et attaques
+// sont tirées au hasard, sans lien entre elles. Chaque œil reçoit `picks` attaques de la bibliothèque (patterns.js),
+// un élite `elitePicks` ; une attaque de niveau 2 ou 3 n’est tirable qu’à partir de la phase `tiers[t]` (un cycle
+// plus tôt pour un élite). Un élite sur ~`elite.rare` est l’œil rare multicolore (score × bonus.rareMul,
+// feu d’artifice quand il tombe). Fausse fin (« terminé, merci d’avoir joué ») après les phases 2, 4, 8, 16…
 export const INFINITE = {
-  curve: 8,
-  hp: 150, grow: 0.08, hpCap: 3, eliteHp: 1.4,
+  curve: 10,
+  hp: 150, grow: 0.08, hpCap: 3.2, eliteHp: 1.4, touchHp: 0.75,
   // CO-105 : paliers réguliers (~10 % de vitesse, ~6 % de cadence, 5 % d’annonce et ~200 ms de pause en moins,
   // 12 balles de plafond en plus par phase) : bornes reprises ici, atteintes progressivement par la courbe.
-  speed: [1, 1.3], tele: [1, 0.85], density: [1, 0.92], pause: [1200, 620], maxBullets: [60, 96],
+  speed: [1, 1.32], tele: [1, 0.84], density: [1, 0.9], pause: [1200, 580], maxBullets: [60, 96],
   move: { rate: [2.2, 3.4], teleportFrom: [0.3, 0.2], sway: [0.025, 0.045] },
   blinkFrom: 0.5, blinkEvery: [1400, 2400],
   steps: [5, 10],                // longueur du script d’une phase (il tourne en boucle le temps de la phase)
-  combo: { from: 6, chance: [0.15, 0.35] },
-  elite: { first: 6, min: 7, max: 12, chance: 0.3, scale: 1.2, ultraEvery: 2 },
-  // Phase d’apparition de chaque attaque, et poids de tirage.
-  unlock: { rain: 1, laser: 1, tears: 1, spiral: 2, wall: 3, minis: 4, grid: 4, sweep: 5, shards: 6 },
-  weight: { rain: 3, laser: 3, tears: 3, spiral: 3, wall: 2, minis: 1, grid: 1, sweep: 2, shards: 3 },
-  shiftMs: 2000,                 // transition entre deux phases (shift() dans game.js)
+  combo: { from: 4, chance: [0.15, 0.4] },
+  cycle: 3, picks: 3, elitePicks: 5,
+  tiers: { 2: 3, 3: 7 },
+  // Poids d’une attaque selon son niveau, de la phase 1 au plafond : les dures deviennent de plus en plus fréquentes.
+  tierWeight: { 1: [3, 0.6], 2: [2, 2], 3: [0.6, 2.6] },
+  duo: 0.3,                      // part des yeux bicolores (iris d’une autre couleur) après le premier cycle
+  elite: { scale: 1.2, rare: 0.15, rareFrom: 6 },
+  auras: ['fire', 'storm', 'corona'],   // designs d’élite : flammes, éclairs, couronne de pointes (shader de l’œil)
+  // Arrivée d’un nouvel œil : l’ancien se referme et craque, le mur se déchire, ou il déboule d’un bord de l’écran.
+  entries: ['crack', 'tear', 'left', 'right', 'top', 'bottom'],
+  eliteRebirth: 0.5,             // part des élites qui arrivent par la fausse mort (sinon : déchirure ou entrée en trombe)
+  shiftMs: 2000, tearMs: 2700,   // transition entre deux phases (shift() dans game.js)
   unlockAt: 3,                   // « ./boss » débloqué une fois la phase 3 passée
-  // Bonus de fin de phase n : n × clear, + n × noHit sans vie perdue, + speed par seconde d’avance sur hp × parMsPerHp.
-  bonus: { clear: 1000, noHit: 500, speed: 100, parMsPerHp: 300, eliteMul: 2 },
+  // Bonus de fin de phase n : n × clear, + n × noHit sans vie perdue, + speed par seconde d’avance sur hp × parMsPerHp ;
+  // × eliteMul pour un élite, × rareMul pour l’œil rare multicolore.
+  bonus: { clear: 1000, noHit: 500, speed: 100, parMsPerHp: 300, eliteMul: 2, rareMul: 4 },
 };
 
 // Yeux générés : couleur (palette), veines, pupille en fente, glitch, rotation de l’iris, taille, pluie de fond.
-// La phase 1 est toujours l’œil vert d’origine ; l’élite brûle (flammes du shader). rgb : teinte envoyée au shader.
+// La phase 1 est toujours l’œil vert d’origine. rgb : teinte envoyée au shader.
 export const PALETTES = {
-  green: { c: '#3dff8f', hi: '#9dffc4', dim: '#1f7a45', rgb: null },
+  green: { c: '#3dff8f', hi: '#9dffc4', dim: '#1f7a45', rgb: [0.239, 1, 0.561] },
   red: { c: '#ff3b3b', hi: '#ff8080', dim: '#7a1f1f', rgb: [1, 0.231, 0.231] },
   amber: { c: '#ffa21f', hi: '#ffd08a', dim: '#7a4a0c', rgb: [1, 0.635, 0.122] },
   cyan: { c: '#3bd5ff', hi: '#9be9ff', dim: '#17607a', rgb: [0.231, 0.835, 1] },
   magenta: { c: '#ff3bc8', hi: '#ff8fe0', dim: '#7a1c60', rgb: [1, 0.231, 0.784] },
   violet: { c: '#a56bff', hi: '#d2b5ff', dim: '#4a2d7a', rgb: [0.647, 0.42, 1] },
   ice: { c: '#d8f6ff', hi: '#ffffff', dim: '#5e7f8a', rgb: [0.847, 0.965, 1] },
-  rainbow: { c: '#ffffff', hi: '#ffffff', dim: '#8a8a8a', rgb: null, cycle: true },   // forme ultime : les tirs défilent dans RAINBOW
+  blue: { c: '#4d7bff', hi: '#a5bcff', dim: '#22387a', rgb: [0.302, 0.482, 1] },
+  lime: { c: '#c6ff3b', hi: '#e4ff9d', dim: '#5c7a1c', rgb: [0.776, 1, 0.231] },
+  gold: { c: '#ffd23f', hi: '#ffe89a', dim: '#7a6420', rgb: [1, 0.824, 0.247] },
+  teal: { c: '#2bffd5', hi: '#9dfff0', dim: '#147a66', rgb: [0.169, 1, 0.835] },
+  rose: { c: '#ff6b8f', hi: '#ffb3c5', dim: '#7a3343', rgb: [1, 0.42, 0.561] },
+  rainbow: { c: '#ffffff', hi: '#ffffff', dim: '#8a8a8a', rgb: null, cycle: true },   // œil rare : les tirs défilent dans RAINBOW
 };
 export const EYE_NAMES = ['ARGUS', 'VIGIL', 'OCULUS', 'HORUS', 'PANOPTES', 'SENTINEL', 'WARDEN', 'NYX', 'IRIS', 'LYNX', 'ORACLE', 'SPECTRE', 'HALO', 'MONITOR', 'WATCHER', 'GAZER'];
 

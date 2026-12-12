@@ -34,33 +34,64 @@ function parse(raw) {
   return windows.sort((a, b) => (a.id === 'session' ? -1 : 1) - (b.id === 'session' ? -1 : 1));
 }
 
+// Lecture de secours (CO-107) : un jeton « claude setup-token » (CLAUDE_CODE_OAUTH_TOKEN) n'a que le droit user:inference,
+// refusé par /api/oauth/usage (403). Un appel minimal à /v1/messages (Haiku, 1 jeton) renvoie les mêmes taux dans ses en-têtes.
+const MESSAGES = 'https://api.anthropic.com/v1/messages';
+function parseHeaders(get) {
+  const windows = [];
+  for (const [key, id] of [['5h', 'session'], ['7d', 'weekly']]) {
+    const raw = get('anthropic-ratelimit-unified-' + key + '-utilization');
+    if (raw == null || raw === '' || !Number.isFinite(Number(raw))) continue;
+    const percent = Math.max(0, Math.min(100, Math.round(Number(raw) * 1000) / 10));
+    const reset = Number(get('anthropic-ratelimit-unified-' + key + '-reset'));
+    const status = String(get('anthropic-ratelimit-unified-' + key + '-status') || '');
+    const severity = status === 'rejected' || percent >= 90 ? 'critical' : status === 'allowed_warning' || percent >= 75 ? 'warning' : 'normal';
+    windows.push({ id, label: LABELS[id], percent, resetsAt: reset > 0 ? new Date(reset * 1000).toISOString() : null, severity });
+  }
+  return windows;
+}
+
 // Anthropic limite fortement cette lecture (429 + retry-after) : 5 min de cache, 30 s minimum entre deux relectures forcées,
 // respect du retry-after, et dernière valeur conservée sur disque pour survivre à un redémarrage.
-function createUsage({ fetchImpl = fetch, file = credentialsFile(), ttl = 5 * 60000, minGap = 30000, clock = Date.now, cacheFile = '' } = {}) {
-  let cache = null, pending = null, retryAt = 0;
+function createUsage({ fetchImpl = fetch, file = credentialsFile(), env = process.env, probeModel = env.COCKPIT_USAGE_MODEL || 'claude-haiku-5-5', ttl = 5 * 60000, minGap = 30000, clock = Date.now, cacheFile = '' } = {}) {
+  let cache = null, pending = null, retryAt = 0, endpointRetryAt = 0;
   try { const saved = cacheFile && JSON.parse(fs.readFileSync(cacheFile, 'utf8')); if (saved?.value?.windows) cache = { at: Date.parse(saved.value.fetchedAt) || 0, value: saved.value }; } catch { /* pas encore de valeur */ }
+  // Jeton du fichier de Claude Code s'il est valide, sinon jeton longue durée de l'environnement.
   function token() {
-    let data;
+    let data, problem;
     try { data = JSON.parse(fs.readFileSync(file, 'utf8')); }
-    catch (error) { throw Object.assign(new Error(error.code === 'ENOENT' ? 'Claude Code n’est pas connecté sur le serveur : aucun abonnement à lire.' : 'Identifiants Claude Code illisibles.'), { quiet: true }); }
+    catch (error) { problem = error.code === 'ENOENT' ? 'Claude Code n’est pas connecté sur le serveur : aucun abonnement à lire.' : 'Identifiants Claude Code illisibles.'; }
     const o = data?.claudeAiOauth;
-    if (!o?.accessToken) throw Object.assign(new Error('Claude Code n’est pas connecté à un abonnement sur le serveur.'), { quiet: true });
-    if (o.expiresAt && o.expiresAt < clock()) throw Object.assign(new Error('Jeton Claude expiré : il sera renouvelé au prochain lancement de Claude Code.'), { quiet: true });
-    return { accessToken: o.accessToken, plan: PLANS[o.subscriptionType] || (o.subscriptionType ? String(o.subscriptionType) : '') };
+    if (!problem && !o?.accessToken) problem = 'Claude Code n’est pas connecté à un abonnement sur le serveur.';
+    if (!problem && o.expiresAt && o.expiresAt < clock()) problem = 'Jeton Claude expiré : il sera renouvelé au prochain lancement de Claude Code.';
+    const plan = PLANS[o?.subscriptionType] || (o?.subscriptionType ? String(o.subscriptionType) : '');
+    if (!problem) return { accessToken: o.accessToken, plan, source: 'file' };
+    if (env.CLAUDE_CODE_OAUTH_TOKEN) return { accessToken: env.CLAUDE_CODE_OAUTH_TOKEN, plan, source: 'env' };
+    throw Object.assign(new Error(problem), { quiet: true });
   }
-  async function load() {
-    const { accessToken, plan } = token();
-    const response = await fetchImpl(ENDPOINT, { headers: { Authorization: 'Bearer ' + accessToken, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': 'cockpit', Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10000) });
+  const retryDelay = response => Math.max(60, Math.min(1800, Number(response.headers?.get?.('retry-after')) || 120));
+  async function probe({ accessToken, plan }) {
+    const response = await fetchImpl(MESSAGES, { method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'anthropic-beta': 'oauth-2025-04-20', 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'User-Agent': 'cockpit', Accept: 'application/json' },
+      body: JSON.stringify({ model: probeModel, max_tokens: 1, system: 'You are Claude Code, Anthropic\'s official CLI for Claude.', messages: [{ role: 'user', content: '.' }] }), redirect: 'error', signal: AbortSignal.timeout(15000) });
+    // Même un 429 (quota épuisé) porte les en-têtes de quota.
+    const windows = parseHeaders(name => response.headers?.get?.(name));
+    if (windows.length) return { plan, windows };
     if (response.status === 401 || response.status === 403) throw new Error('Abonnement Claude refusé (' + response.status + ') : reconnectez Claude Code sur le serveur.');
     if (response.status === 429) {
-      const wait = Math.max(60, Math.min(1800, Number(response.headers?.get?.('retry-after')) || 120));
-      retryAt = clock() + wait * 1000;
+      const wait = retryDelay(response); retryAt = clock() + wait * 1000;
       throw new Error('Lecture du quota limitée par Anthropic : nouvel essai dans ' + Math.ceil(wait / 60) + ' min.');
     }
-    if (!response.ok) throw new Error('Quota Claude indisponible (' + response.status + ').');
-    const windows = parse(await response.json());
-    if (!windows.length) throw new Error('Quota Claude non communiqué pour cet abonnement.');
-    return { plan, windows };
+    throw new Error(response.ok ? 'Quota Claude non communiqué pour cet abonnement.' : 'Quota Claude indisponible (' + response.status + ').');
+  }
+  async function load() {
+    const auth = token();
+    if (auth.source !== 'file' || clock() < endpointRetryAt) return probe(auth);
+    const response = await fetchImpl(ENDPOINT, { headers: { Authorization: 'Bearer ' + auth.accessToken, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': 'cockpit', Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (response.status === 401) throw new Error('Abonnement Claude refusé (401) : reconnectez Claude Code sur le serveur.');
+    if (response.ok) { const windows = parse(await response.json()); if (windows.length) return { plan: auth.plan, windows }; }
+    // 403 (droit user:profile absent), 429 ou panne : on passe par les en-têtes, l'API de quota est laissée au repos.
+    endpointRetryAt = clock() + (response.status === 429 ? retryDelay(response) * 1000 : 3600000);
+    return probe(auth);
   }
   // En cas d'échec, la dernière valeur connue reste affichée (marquée « stale »).
   async function read({ force = false } = {}) {
@@ -102,4 +133,4 @@ function parisToIso(local) {
 }
 const parisLabel = iso => new Date(iso).toLocaleString('fr-FR', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-module.exports = { createUsage, parse, parisToIso, parisLabel, credentialsFile, TZ };
+module.exports = { createUsage, parse, parseHeaders, parisToIso, parisLabel, credentialsFile, TZ };

@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { createUsage, parse, parisToIso } = require('../claude-usage.cjs');
+const { createUsage, parse, parseHeaders, parisToIso } = require('../claude-usage.cjs');
 const { setup } = require('./helpers/direct-setup.js');
 
 const SAMPLE = { five_hour: { utilization: 9, resets_at: '2026-12-07T23:00:00.05+00:00' }, seven_day: { utilization: 48, utilization_precise: 47.7, resets_at: '2026-12-11T04:00:00+00:00' },
@@ -25,7 +25,7 @@ test('usage is read with the local Claude Code token, cached, and kept when the 
   const file = path.join(dir, '.credentials.json');
   let clock = Date.parse('2026-12-07T18:00:00Z'), calls = [], status = 200, retryAfter = '';
   const fetchImpl = async (url, options) => { calls.push({ url, auth: options.headers.Authorization }); return { status, ok: status === 200, headers: new Headers(retryAfter ? { 'retry-after': retryAfter } : {}), json: async () => SAMPLE }; };
-  const cacheFile = path.join(dir, 'usage.json'), usage = createUsage({ fetchImpl, file, clock: () => clock, cacheFile });
+  const cacheFile = path.join(dir, 'usage.json'), usage = createUsage({ fetchImpl, file, env: {}, clock: () => clock, cacheFile });
   assert.match((await usage.read()).error, /pas connecté/);
   fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'tok', subscriptionType: 'pro', expiresAt: clock + 3600000 } }));
   const first = await usage.read({ force: true });
@@ -41,8 +41,45 @@ test('usage is read with the local Claude Code token, cached, and kept when the 
   assert.match((await usage.read({ force: true })).error, /10 min/); const n = calls.length;
   clock += 300000; await usage.read({ force: true }); assert.equal(calls.length, n, 'no call before retry-after');
   // Redémarrage : la dernière lecture réussie est relue sur disque.
-  const again = createUsage({ fetchImpl, file, clock: () => clock, cacheFile }); assert.equal((await again.read()).windows.length, 2);
+  const again = createUsage({ fetchImpl, file, env: {}, clock: () => clock, cacheFile }); assert.equal((await again.read()).windows.length, 2);
   clock += 7200000; assert.match((await usage.read({ force: true })).error, /expiré/);
+});
+
+// CO-107 : jeton « setup-token » (user:inference seulement) → l'API de quota répond 403, les taux sont lus dans les en-têtes.
+const HEADERS = { 'anthropic-ratelimit-unified-5h-utilization': '0.36', 'anthropic-ratelimit-unified-5h-reset': '1797081600', 'anthropic-ratelimit-unified-5h-status': 'allowed',
+  'anthropic-ratelimit-unified-7d-utilization': '0.27', 'anthropic-ratelimit-unified-7d-reset': '1797566400', 'anthropic-ratelimit-unified-7d-status': 'allowed_warning' };
+
+test('quota windows from the rate-limit headers of a message', () => {
+  const h = new Headers(HEADERS);
+  assert.deepEqual(parseHeaders(n => h.get(n)), [
+    { id: 'session', label: 'Session (5 h)', percent: 36, resetsAt: '2026-12-12T13:20:00.000Z', severity: 'normal' },
+    { id: 'weekly', label: 'Semaine', percent: 27, resetsAt: '2026-12-18T04:00:00.000Z', severity: 'warning' }]);
+  assert.deepEqual(parseHeaders(() => null), []);
+});
+
+test('usage falls back to the long-lived CLAUDE_CODE_OAUTH_TOKEN and to the message headers', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, '.credentials.json'), calls = [];
+  // Fichier vidé par Claude Code à la fin de la connexion : jeton vide.
+  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: '', expiresAt: 0, subscriptionType: 'pro' } }));
+  let clock = Date.parse('2026-12-12T10:00:00Z'), usageStatus = 403;
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, auth: options.headers.Authorization, model: options.body && JSON.parse(options.body).model });
+    if (url.endsWith('/usage')) return { status: usageStatus, ok: false, headers: new Headers(), json: async () => ({}) };
+    return { status: 200, ok: true, headers: new Headers(HEADERS), json: async () => ({}) };
+  };
+  const usage = createUsage({ fetchImpl, file, env: { CLAUDE_CODE_OAUTH_TOKEN: 'long' }, probeModel: 'haiku', clock: () => clock });
+  const value = await usage.read();
+  assert.equal(value.error, undefined); assert.equal(value.plan, 'Pro');
+  assert.deepEqual(value.windows.map(w => [w.id, w.percent]), [['session', 36], ['weekly', 27]]);
+  assert.deepEqual(calls, [{ url: 'https://api.anthropic.com/v1/messages', auth: 'Bearer long', model: 'haiku' }]);
+  // Le bouton « Relire » relit bien après 30 s.
+  clock += 31000; await usage.read({ force: true }); assert.equal(calls.length, 2);
+  // Jeton du fichier sans droit user:profile : un seul essai de l'API de quota, puis les en-têtes.
+  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: clock + 86400000 } }));
+  clock += 31000; assert.equal((await usage.read({ force: true })).windows.length, 2);
+  assert.deepEqual(calls.slice(2).map(c => [new URL(c.url).pathname, c.auth]), [['/api/oauth/usage', 'Bearer tok'], ['/v1/messages', 'Bearer tok']]);
+  clock += 31000; await usage.read({ force: true }); assert.equal(calls.at(-1).url, 'https://api.anthropic.com/v1/messages'); assert.equal(calls.length, 5);
 });
 
 test('a task can be scheduled at the quota reset or at a Paris time, then Cockpit launches it', async t => {

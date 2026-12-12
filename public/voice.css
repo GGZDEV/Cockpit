@@ -309,10 +309,13 @@ body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
 .voice-overlay.boss-on.vx-narrow .vx-viz{display:none}
 .voice-overlay.boss-on.vx-narrow .boss-hud{gap:10px;font-size:11px}
 .vx-aside{color:var(--g-hi)}
-/* Boutons tactiles : gros, dans les coins du bas (dash à gauche, missile à droite avec anneau de recharge). */
-.boss-pads{position:absolute;z-index:3;left:0;right:0;bottom:calc(50px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 calc(14px + env(safe-area-inset-left)) 0 calc(14px + env(safe-area-inset-right));pointer-events:none}
+/* Boutons tactiles (CO-108 : tous regroupés en bas à droite, le pouce gauche reste libre pour glisser) :
+   missile dans le coin avec son anneau de recharge, dash à sa gauche, super au-dessus. */
+.boss-pads{position:absolute;z-index:3;right:calc(14px + env(safe-area-inset-right));bottom:calc(50px + env(safe-area-inset-bottom));width:168px;height:150px;pointer-events:none}
+.boss-pads [data-p=missile]{right:0;bottom:0}
+.boss-pads [data-p=dash]{right:90px;bottom:4px;width:68px;height:68px}
 .boss-pads[hidden]{display:none}
-.boss-pads button{--cd:0;pointer-events:auto;position:relative;width:78px;height:78px;display:grid;place-items:center;align-content:center;gap:0;border:1px solid var(--g-mid);border-radius:50%;background:rgba(0,0,0,.55);color:var(--g-hi)!important;touch-action:none;-webkit-user-select:none;user-select:none}
+.boss-pads button{--cd:0;pointer-events:auto;position:absolute;width:78px;height:78px;display:grid;place-items:center;align-content:center;gap:0;border:1px solid var(--g-mid);border-radius:50%;background:rgba(0,0,0,.55);color:var(--g-hi)!important;touch-action:none;-webkit-user-select:none;user-select:none}
 .boss-pads button span{font-size:26px;line-height:1}
 .boss-pads button small{font-size:10px;letter-spacing:.12em;color:var(--g-mid)}
 .boss-pads button:active{background:rgba(61,255,143,.22)}
@@ -335,7 +338,7 @@ body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
 .boss-ctl button[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.voice-overlay.boss-crt::after{display:none}}
 /* CO-100 : bouton super (au-dessus du missile, anneau qui se remplit) et zoom du coup final. */
-.boss-pads [data-p=super]{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:88px;width:58px;height:58px;background:conic-gradient(rgba(0,0,0,.7) calc(var(--cd) * 360deg),rgba(61,255,143,.16) 0)}
+.boss-pads [data-p=super]{right:10px;bottom:88px;width:58px;height:58px;background:conic-gradient(rgba(0,0,0,.7) calc(var(--cd) * 360deg),rgba(61,255,143,.16) 0)}
 .boss-pads [data-p=super] span{font-size:20px}
 .boss-pads [data-p=super].is-ready{border-color:#fff;box-shadow:0 0 16px rgba(255,255,255,.6);animation:boss-ready .6s ease-in-out infinite}
 .voice-overlay.boss-on .voice-eye,.voice-overlay.boss-on .boss-layer{transition:transform .3s ease-out}

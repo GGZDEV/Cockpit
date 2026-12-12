@@ -38,6 +38,7 @@ uniform vec2 uGaze;uniform float uPupil;uniform float uOpen;uniform float uThink
 uniform float uGlyphs;uniform float uAtlasN;uniform sampler2D uAtlas;uniform sampler2D uEye;
 uniform float uReveal;uniform float uTear;uniform float uGlitch;uniform float uIrr;uniform float uSlit;uniform vec3 uRipple;
 uniform float uRainT;uniform float uRainA;uniform float uDrop;uniform float uRedSpots;uniform float uFade;uniform float uSmile;uniform float uRed;uniform vec3 uRedC;uniform float uFlash;uniform vec3 uShock;uniform float uFire;uniform float uRainbow;
+uniform float uAura;uniform vec3 uAuraC;uniform float uAuraT;uniform vec3 uRedC2;uniform float uDuo;
 
 const vec3 G_DIM=vec3(.122,.478,.271);   // #1f7a45
 const vec3 G_MID=vec3(.31,.682,.471);    // #4fae78
@@ -150,12 +151,31 @@ void main(){
     float age=uRipple.z;
     if(age<1.4){float rd=length(frag*uCell-uRipple.xy)/uPx;float ring=exp(-pow((rd-age*560.)/30.,2.))*(1.-age/1.4);rain=max(rain*(1.-ring),ring*max(smoothstep(.95,1.3,d),1.-vis));}
     // Flammes (CO-100, forme finale) calculées une fois par cellule et rangées avec le chiffre : a = (chiffre + 10 × niveau) / 80.
+    // CO-108 : trois designs d’élite (uAura) — 0 flammes, 1 orage (éclairs qui crépitent autour de l’amande),
+    // 2 couronne (pointes qui tournent et respirent) ; même rangement, colorés en passe 2.
     float flv=0.;
     if(uFire>0.&&d<1.95){
-      vec2 q=vec2(p.x*2.6+sin(uTime*1.7+p.y*4.)*.18,p.y*1.8-uTime*1.9);
-      float n=fbm(q*1.6)+.35*noise(q*5.+vec2(uTime));
-      float shape=(1.-smoothstep(1.,1.9,d))*smoothstep(.9,1.05,d)*mix(.5,1.3,smoothstep(-.3,.5,p.y-.08));
-      flv=floor(clamp((n-.42)*2.6*shape*uFire,0.,1.)*7.+.5);
+      float lv=0.;
+      vec2 ap=vec2(p.x/1.02,(p.y-.08)/.56);
+      if(uAura<.5){
+        vec2 q=vec2(p.x*2.6+sin(uTime*1.7+p.y*4.)*.18,p.y*1.8-uTime*1.9);
+        float n=fbm(q*1.6)+.35*noise(q*5.+vec2(uTime));
+        float shape=(1.-smoothstep(1.,1.9,d))*smoothstep(.9,1.05,d)*mix(.5,1.3,smoothstep(-.3,.5,p.y-.08));
+        lv=(n-.42)*2.6*shape;
+      }else if(uAura<1.5){
+        float tick=floor(uTime*9.),a=atan(ap.y,ap.x)/6.2832*9.,idx=floor(a+.5);
+        float jag=(noise(vec2(d*7.,idx*3.1+tick))-.5)*.9;
+        float len=1.3+.55*hash(vec2(idx+7.,tick));
+        float bolt=fall(.16,.04,abs(a-idx-jag*.5))*step(.4,hash(vec2(idx,tick)))*smoothstep(1.,1.06,d)*fall(len,len-.15,d);
+        float arcR=exp(-pow((d-1.07)/.035,2.))*step(.55,noise(vec2(atan(ap.y,ap.x)*4.,uTime*14.)));
+        lv=max(bolt*(.7+.3*fall(len,1.,d)),arcR*.8);
+      }else{
+        float a=atan(ap.y,ap.x)/6.2832*14.+uTime*.25,idx=floor(a),tri=1.-abs(fract(a)-.5)*2.;
+        float len=.3+.35*(.5+.5*sin(uTime*2.3+idx*1.9))+.18*step(.5,mod(idx,2.));
+        float edge=1.+len*pow(tri,2.2);
+        lv=smoothstep(.98,1.04,d)*fall(edge,edge-.1,d)*(.5+.5*tri);
+      }
+      flv=floor(clamp(lv*uFire,0.,1.)*7.+.5);
     }
     gl_FragColor=vec4(e.x/1.2,e.y,rain,(digit+10.*flv+.5)/80.);
     return;
@@ -191,22 +211,33 @@ void main(){
   vec3 outc=col*glyph+G*.45*uGlow*h*.15;
   // Colère (CO-100) : toute la palette de l’œil et de la pluie passe à la teinte uRedC (rouge par défaut :
   // #7a1f1f → #ff3b3b → #ff8080) ; CO-106 : chaque œil généré a sa couleur.
-  if(uRed>0.){float l=dot(outc,vec3(.3,.59,.11))*1.25;vec3 r=mix(uRedC*.478,uRedC,smoothstep(0.,.5,l));r=mix(r,mix(uRedC,vec3(1.),.35),smoothstep(.6,1.,l));outc=mix(outc,r*min(1.,l*1.6),uRed);}
+  // CO-108 : œil bicolore — l’iris prend une seconde teinte (uRedC2), le reste garde la première.
+  if(uRed>0.){
+    vec2 pe=((cell+.5)*uCell-uCenter)/uScale;
+    vec3 rc=mix(uRedC,uRedC2,uDuo*fall(1.05,.9,length(pe-uGaze*vec2(.42,.2))/.4));
+    float l=dot(outc,vec3(.3,.59,.11))*1.25;vec3 r=mix(rc*.478,rc,smoothstep(0.,.5,l));r=mix(r,mix(rc,vec3(1.),.35),smoothstep(.6,1.,l));outc=mix(outc,r*min(1.,l*1.6),uRed);
+  }
   // Œil enflammé (CO-100, forme finale) : l’iris vire aux braises (rouge → orange → jaune), et les langues de feu
   // calculées en passe 1 montent autour de l’amande en oscillant, avec les mêmes glyphes que l’œil.
   if(uFire>0.){
     float fl=floor(floor(v.a*80.)/10.)/7.;
     float l=dot(outc,vec3(.3,.59,.11));
-    if(v.b<.02&&l>.02){
+    if(v.b<.02&&l>.02&&(uAura<.5||uRainbow>0.)){
       vec3 ember=mix(vec3(.55,.06,.02),vec3(1.,.36,.05),smoothstep(.05,.35,l));
       ember=mix(ember,vec3(1.,.84,.3),smoothstep(.4,.85,l));
+      if(uAuraT>.5){ember=mix(uAuraC*.3,uAuraC,smoothstep(.05,.4,l));ember=mix(ember,mix(uAuraC,vec3(1.),.6),smoothstep(.45,.9,l));}
       // Forme ultime (CO-105) : l’iris passe par toutes les couleurs, en anneaux qui tournent.
       if(uRainbow>0.)ember=mix(ember,mix(hue(fract(l*1.4+cell.y*.035-uTime*.35)),vec3(1.),smoothstep(.7,1.,l)*.35)*1.1,uRainbow);
       outc=mix(outc,ember*min(1.,l*2.3),uFire*.8);
     }
+    // Orage : l’iris crépite (cases qui flashent en blanc).
+    if(uAura>.5&&uAura<1.5&&v.b<.02&&l>.05&&hash(cell+floor(uTime*20.))<.05*uFire)outc=mix(outc,vec3(1.),.7);
     if(fl>.08){
       vec3 fc=mix(vec3(.6,.08,.02),vec3(1.,.42,.05),smoothstep(.1,.5,fl));
       fc=mix(fc,vec3(1.,.88,.38),smoothstep(.6,1.,fl));
+      // Design décliné dans la couleur de l’œil : sombre à la base, presque blanc aux pointes.
+      if(uAuraT>.5){fc=mix(uAuraC*.3,uAuraC,smoothstep(.1,.5,fl));fc=mix(fc,mix(uAuraC,vec3(1.),.55),smoothstep(.6,1.,fl));}
+      if(uAura>.5&&uAura<1.5)fc=mix(fc,vec3(1.),.45*step(.7,fl));   // éclairs : cœur blanc
       // Flammes multicolores : la teinte monte avec la flamme et défile, pointes presque blanches.
       if(uRainbow>0.)fc=mix(fc,mix(hue(fract(cell.x*.021-cell.y*.045+fl*.35+uTime*.6)),vec3(1.),smoothstep(.75,1.,fl)*.4),uRainbow);
       float gl=texture2D(uAtlas,vec2((floor(clamp(fl,0.,.999)*uGlyphs)+local.x)/uAtlasN,1.-local.y)).r;
@@ -255,7 +286,9 @@ export class VoiceEye extends Base {
   // ——— Easter egg (CO-100) ———
   // Pilotage par le jeu : { cx, cy, scale, pupil?, open?, openMul?, slit?, glitch?, rain?, rainA?, drop?, red?, fade?, smile?, gaze?,
   // tint? (0..1 palette rouge), irr? (veines), spin?, flash? (0..1 blanc), fire? (0..1+ flammes), shockX/shockY/shockAt (onde de choc, performance.now),
-  // rainbow? (0..1 flammes, iris et pluie multicolores), reveal? (0..1 déchirure du mur rejouée par le jeu) }
+  // rainbow? (0..1 flammes, iris et pluie multicolores), reveal? (0..1 déchirure du mur rejouée par le jeu),
+  // CO-108 : aura? (0 flammes, 1 orage, 2 couronne), auraColor? ([r,g,b] du design, sinon braises),
+  // tintColor2? + duo? (0..1 : l’iris prend une seconde teinte) }
   // (px CSS ; les champs absents gardent le comportement normal). control(null) rend l’œil à l’agent.
   // Place normale de l’œil (px CSS), pour que le jeu l’en fasse partir et l’y ramène.
   // Dernière image dessinée : { cx, cy, scale, gaze, pupil, open, closure } (px CSS).
@@ -359,7 +392,7 @@ export class VoiceEye extends Base {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
       this._u = {};
-      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed', 'uRedC', 'uFlash', 'uShock', 'uFire', 'uRainbow']) this._u[name] = gl.getUniformLocation(prog, name);
+      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed', 'uRedC', 'uFlash', 'uShock', 'uFire', 'uRainbow', 'uAura', 'uAuraC', 'uAuraT', 'uRedC2', 'uDuo']) this._u[name] = gl.getUniformLocation(prog, name);
       gl.uniform1i(this._u.uAtlas, 0); gl.uniform1i(this._u.uEye, 1);
       gl.uniform1f(this._u.uGlyphs, RAMP.length); gl.uniform1f(this._u.uAtlasN, RAMP.length + DIGITS.length);
       this._gl = gl;
@@ -461,6 +494,9 @@ export class VoiceEye extends Base {
     gl.uniform1f(u.uFlash, ctl?.flash || 0);
     gl.uniform1f(u.uFire, ctl?.fire || 0);
     gl.uniform1f(u.uRainbow, ctl?.rainbow || 0);
+    // CO-108 : design d’élite (0 flammes, 1 orage, 2 couronne), sa couleur (sinon braises), iris d’une seconde teinte.
+    const ac = ctl?.auraColor; gl.uniform1f(u.uAura, ctl?.aura || 0); gl.uniform1f(u.uAuraT, ac ? 1 : 0); gl.uniform3f(u.uAuraC, ac ? ac[0] : 1, ac ? ac[1] : 0.4, ac ? ac[2] : 0.1);
+    const rc2 = ctl?.tintColor2 || rc; gl.uniform3f(u.uRedC2, rc2[0], rc2[1], rc2[2]); gl.uniform1f(u.uDuo, ctl?.duo || 0);
     gl.uniform3f(u.uShock, (ctl?.shockX || 0) * d, H - (ctl?.shockY || 0) * d, ctl?.shockAt != null ? (now - ctl.shockAt) / 1000 : 99);
     gl.uniform3f(u.uRipple, this._ripple[0], this._ripple[1], (now - this._rippleAt) / 1000);
 

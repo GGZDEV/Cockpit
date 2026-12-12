@@ -19,10 +19,10 @@ export function damageFor(zone, { base = BOSS.shotDamage, critMul = BOSS.critMul
   return zone === 'pupil' ? base * critMul : base * (ZONE_MUL[zone] ?? 0);
 }
 
-// CO-106 : jeu infini. Machine à états : idle → arming → intro → fight → shift (transition) → fight → … ; quand
-// l’œil suivant est un élite : fight → rebirth (fausse mort, renaissance en feu) → fight ; une forme ultime (CO-105) :
-// fight → ascend (fausse fin « terminé », le mur se redéchire, flammes multicolores) → fight. defeat → intro (rejouer)
-// ou outro → idle.
+// CO-106 : jeu infini. Machine à états : idle → arming → intro → fight → shift (transition) → fight → … ; selon
+// l’arrivée de l’œil suivant (CO-108, phase.entry) : fight → rebirth (fausse mort, renaissance de l’élite) → fight ;
+// fight → ascend (fausse fin « terminé » après les phases 2, 4, 8, 16…, le mur se redéchire) → fight.
+// defeat → intro (rejouer) ou outro → idle.
 export const STATES = ['idle', 'arming', 'intro', 'fight', 'shift', 'rebirth', 'ascend', 'defeat', 'outro'];
 const NEXT = {
   idle: ['arming', 'intro'], arming: ['idle', 'intro'], intro: ['fight', 'outro'],
@@ -31,26 +31,26 @@ const NEXT = {
 };
 export const canGo = (from, to) => !!NEXT[from]?.includes(to);
 
-// Après un impact : à 0 PV, la phase est finie — transition, fausse mort si l’œil suivant est un élite, fausse fin
-// si c’est une forme ultime.
-export function afterHit(state, hp, { nextElite = false, nextUltra = false } = {}) {
+// Après un impact : à 0 PV, la phase est finie — fausse fin, fausse mort ou transition, selon l’arrivée (entry) de
+// l’œil suivant.
+export function afterHit(state, hp, { entry = 'crack' } = {}) {
   if (state !== 'fight' || hp > 0) return state;
-  return nextUltra ? 'ascend' : nextElite ? 'rebirth' : 'shift';
+  return entry === 'fakeEnd' ? 'ascend' : entry === 'rebirth' ? 'rebirth' : 'shift';
 }
 
 // Bonus de fin de phase : n × clear, + n × noHit sans vie perdue, + speed par seconde d’avance sur le temps de
-// référence (PV × parMsPerHp) ; tout est doublé pour un élite.
-export function phaseBonus({ n, ms, hp, taken = 0, elite = false }, B = INFINITE.bonus) {
-  const mul = elite ? B.eliteMul : 1;
+// référence (PV × parMsPerHp) ; tout est doublé pour un élite, quadruplé pour l’œil rare multicolore (CO-108).
+export function phaseBonus({ n, ms, hp, taken = 0, elite = false, ultra = false }, B = INFINITE.bonus) {
+  const mul = ultra ? B.rareMul : elite ? B.eliteMul : 1;
   const clear = n * B.clear * mul, noHit = taken ? 0 : n * B.noHit * mul;
   const speed = Math.max(0, Math.floor((hp * B.parMsPerHp - ms) / 1000)) * B.speed * mul;
   return { clear, noHit, speed, total: clear + noHit + speed };
 }
 
-// Nom affiché dans l’en-tête : « #07 ARGUS.3f », « // ÉLITE » ou « // ∞ » (forme ultime) en plus ; version courte
+// Nom affiché dans l’en-tête : « #07 ARGUS.3f », « // ÉLITE » ou « // RARE » (œil multicolore) en plus ; version courte
 // sur écran étroit.
 export function bossLabel({ n, name, elite, ultra }, narrow = false) {
-  const num = '#' + String(n).padStart(2, '0'), tag = ultra ? '∞' : elite ? 'ÉLITE' : '';
+  const num = '#' + String(n).padStart(2, '0'), tag = ultra ? 'RARE' : elite ? 'ÉLITE' : '';
   if (narrow) return tag ? `${num} ${tag}` : `${num} ${name.split('.')[0]}`;
   return `${num} ${name}${tag ? ' // ' + tag : ''}`;
 }

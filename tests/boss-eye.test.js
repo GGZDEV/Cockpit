@@ -57,12 +57,14 @@ test('infinite: at 0 HP a phase ends — transition, or a fake death when the ne
   const { afterHit, phaseBonus, bossLabel } = await mod('rules');
   assert.equal(afterHit('fight', 1), 'fight');
   assert.equal(afterHit('fight', 0), 'shift');
-  assert.equal(afterHit('fight', 0, { nextElite: true }), 'rebirth', 'il fait le mort… et revient en élite');
+  assert.equal(afterHit('fight', 0, { entry: 'rebirth' }), 'rebirth', 'il fait le mort… et revient en élite');
+  for (const entry of ['crack', 'tear', 'left', 'right', 'top', 'bottom']) assert.equal(afterHit('fight', 0, { entry }), 'shift');
   assert.equal(afterHit('shift', 0), 'shift', 'invulnérable pendant la transition');
   const b = phaseBonus({ n: 3, ms: 30000, hp: 170, taken: 0 });
   assert.deepEqual(b, { clear: 3000, noHit: 1500, speed: 2100, total: 6600 });
   assert.equal(phaseBonus({ n: 3, ms: 999999, hp: 170, taken: 1 }).total, 3000, 'lent et touché : juste le bonus de phase');
   assert.equal(phaseBonus({ n: 6, ms: 999999, hp: 290, taken: 1, elite: true }).total, 12000, 'élite : doublé');
+  assert.equal(phaseBonus({ n: 6, ms: 999999, hp: 290, taken: 1, elite: true, ultra: true }).total, 24000, 'œil rare : quadruplé');
   assert.equal(bossLabel({ n: 7, name: 'ARGUS.3f', elite: false }), '#07 ARGUS.3f');
   assert.equal(bossLabel({ n: 12, name: 'NYX.0a', elite: true }), '#12 NYX.0a // ÉLITE');
   assert.equal(bossLabel({ n: 12, name: 'NYX.0a', elite: true }, true), '#12 ÉLITE');
@@ -112,7 +114,8 @@ test('patterns are declarative, deterministic, with an eye attitude and on-scree
       assert.ok(p.telegraph >= 500 && p.telegraph <= 800, `${name} : télégraphie 0,5–0,8 s`);
       assert.ok(p.eye?.tele && p.eye?.fire, `${name} : attitude de l’œil`);
       p.setup(api, s); assert.ok(Array.isArray(s.look));
-      assert.ok(s.lanes || s.line != null || s.paths || s.arc || s.spots || name === 'spiral' || name === 'shards' || name === 'grid', `${name} : repère à l’écran`);
+      assert.ok(s.lanes || s.line != null || s.paths || s.arc || s.spots || s.rays || s.rows || s.cols || name === 'spiral' || name === 'shards' || name === 'grid', `${name} : repère à l’écran`);
+      assert.ok([1, 2, 3].includes(p.tier) && ['center', 'side', 'player', 'any'].includes(p.at), `${name} : fiche (niveau, placement)`);
       for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
     }
     return out;
@@ -120,7 +123,10 @@ test('patterns are declarative, deterministic, with an eye attitude and on-scree
   const a = run(false), b = run(false), c = run(true);
   assert.deepEqual(a.xs, b.xs, 'mêmes entrées, mêmes tirs');
   assert.notDeepEqual(a.xs, c.xs, 'une fois sur deux, la variante alternée');
-  assert.deepEqual(Object.keys(PATTERNS).sort(), ['grid', 'laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall'], 'plus d’écran noir');
+  assert.equal(Object.keys(PATTERNS).length, 50, 'bibliothèque de 50 attaques');
+  for (const n of ['grid', 'laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall']) assert.ok(PATTERNS[n], `attaque d’origine conservée : ${n}`);
+  assert.ok(!Object.keys(PATTERNS).some(n => /black|dark/i.test(n)), 'plus d’écran noir');
+  for (const t of [1, 2, 3]) assert.ok(Object.values(PATTERNS).filter(p => p.tier === t).length >= 7, `assez d’attaques de niveau ${t}`);
   assert.ok(a.n > 100); assert.equal(a.lasers, 1);
   assert.deepEqual([...a.calls].sort(), ['grid', 'minis', 'sweep', 'wall']);
   const script = [{ at: 'center', do: ['rain'] }, { at: 'left', do: ['tears'] }];
@@ -304,51 +310,73 @@ test('procgen: same seed, same run; different seeds, different runs', async () =
   assert.equal(seedLabel(255), '000000FF');
 });
 
-test('procgen: 100 phases stay fair — known attacks, grid alone, no double beam, caps, rising HP and difficulty', async () => {
-  const { createRun, unlockedAt, difficulty, hpFor, BEAMS } = await mod('procgen');
+test('procgen (CO-108): 100 phases stay fair — cycles of 3, picks from the library, grid alone, no double beam, caps', async () => {
+  const { createRun, maxTier, difficulty, hpFor, BEAMS, fakeEndAfter } = await mod('procgen');
   const { PATTERNS } = await mod('patterns');
   const { INFINITE, PALETTES } = await mod('bossConfig');
-  for (const seed of [1, 2, 3, 0xdeadbeef, 123456789]) {
+  const seen = new Set(), auras = new Set(), entries = new Set();
+  let rares = 0, duos = 0;
+  for (const seed of [1, 2, 3, 0xdeadbeef, 123456789, 77, 4242]) {
     const r = createRun(seed);
-    let prev = null, lastElite = 0, elites = 0;
+    let prev = null, prevElite = null;
     for (let n = 1; n <= 100; n++) {
       const p = r.next();
       assert.equal(p.n, n);
+      assert.equal(p.elite, n % 3 === 0, 'cycle de trois : deux yeux puis un élite');
       assert.ok(p.hp > 0 && p.hp <= hpFor(100, true, true));
       const c = p.cfg;
       assert.ok(c.speed >= 1 && c.speed <= INFINITE.speed[1] + 1e-9, 'vitesse plafonnée');
       assert.ok(c.maxBullets <= INFINITE.maxBullets[1] && c.maxBullets < 100, 'plafond de balles');
       assert.ok(c.pause >= INFINITE.pause[1] && c.tele >= INFINITE.tele[1] - 1e-9, 'toujours une respiration et une annonce lisible');
-      assert.ok(p.script.length >= INFINITE.steps[0]);
-      const pool = unlockedAt(p.elite ? Math.max(n, 6) : n);
+      // Les attaques de l’œil : 3 (5 pour un élite), distinctes, du bon niveau, au moins une à balles.
+      assert.equal(p.picks.length, p.elite ? INFINITE.elitePicks : INFINITE.picks);
+      assert.equal(new Set(p.picks).size, p.picks.length);
+      for (const a of p.picks) { assert.ok(PATTERNS[a], a); assert.ok(PATTERNS[a].tier <= maxTier(n, p.elite), `${a} trop dur en phase ${n}`); seen.add(a); }
+      assert.ok(p.picks.filter(a => PATTERNS[a].alone).length <= (p.elite ? 2 : 1), 'peu d’attaques qui occupent l’écran seules');
+      assert.ok(p.picks.some(a => !PATTERNS[a].beam && !PATTERNS[a].lines && !PATTERNS[a].alone), 'au moins une attaque à balles');
+      assert.ok(p.script.length >= Math.max(p.picks.length, INFINITE.steps[0]));
+      assert.deepEqual(new Set(p.script.map(st => st.do[0])), new Set(p.picks), 'le script joue toutes les attaques de l’œil, et seulement elles');
       for (let i = 0; i < p.script.length; i++) {
         const st = p.script[i];
         assert.ok(['left', 'right', 'center', 'player'].includes(st.at));
         assert.ok(st.do.length >= 1 && st.do.length <= 2, 'deux attaques simultanées au plus');
-        for (const a of st.do) { assert.ok(PATTERNS[a], `attaque connue : ${a}`); assert.ok(pool.includes(a), `${a} pas encore débloquée en phase ${n}`); }
-        if (st.do.includes('grid') || st.do.includes('minis') || st.do.includes('wall')) assert.equal(st.do.length, 1, 'quadrillage, mini-yeux et mur toujours seuls');
-        assert.ok(st.do.filter(a => BEAMS.includes(a)).length <= 1, 'jamais deux rayons ensemble');
+        for (const a of st.do) assert.ok(p.picks.includes(a), `${a} : une attaque de cet œil`);
+        if (st.do.some(a => PATTERNS[a].alone)) assert.equal(st.do.length, 1, 'quadrillage, mini-yeux et murs toujours seuls');
+        if (st.do.length === 2) assert.ok(PATTERNS[st.do[1]].light && st.do[0] !== st.do[1], 'la seconde attaque est légère');
+        assert.ok(st.do.filter(a => BEAMS.includes(a) || PATTERNS[a].lines).length <= 1, 'jamais deux rayons ensemble');
         if (i) assert.notEqual(st.do[0], p.script[i - 1].do[0], 'pas deux fois la même attaque d’affilée');
       }
       assert.ok(p.script.filter(st => st.do[0] === 'grid').length <= 1, 'un seul quadrillage par script');
-      if (n === 1) { assert.equal(p.look.color, 'green'); assert.ok(p.script.every(st => st.do.every(a => ['rain', 'laser', 'tears'].includes(a))), 'phase 1 : attaques simples'); }
-      if (n === 2) assert.equal(p.look.color, 'red', 'phase 2 : l’œil rouge d’origine');
-      assert.ok(PALETTES[p.look.color]);
-      if (prev) {
-        assert.notEqual(p.look.color, prev.look.color, 'chaque œil change de couleur');
-        if (!p.elite && !prev.elite) assert.ok(p.hp >= prev.hp && p.d >= prev.d, 'jamais plus facile');
-      }
+      // L’œil : premier cycle fixe, puis couleurs au hasard.
+      if (n === 1) assert.deepEqual([p.look.color, p.look.tint, p.look.duo], ['green', 0, 0], 'phase 1 : l’œil vert');
+      if (n === 1) assert.ok(p.picks.every(a => PATTERNS[a].tier === 1), 'phase 1 : attaques simples');
+      if (n === 2) assert.deepEqual([p.look.color, p.look.color2, p.look.duo], ['green', 'red', 1], 'phase 2 : vert à l’iris rouge');
+      if (n === 3) assert.deepEqual([p.look.color, p.look.aura, p.look.auraRgb, p.ultra], ['red', 'fire', null, false], 'phase 3 : l’élite rouge en feu');
+      assert.ok(PALETTES[p.look.color]); if (p.look.duo) { duos++; assert.ok(PALETTES[p.look.color2] && p.look.color2 !== p.look.color); }
+      if (prev && n > 2) assert.notEqual(p.look.color, prev.look.color, 'chaque œil change de couleur');
       if (p.elite) {
-        assert.ok(n >= INFINITE.elite.first && (!lastElite || n - lastElite >= INFINITE.elite.min), 'élite rare');
-        assert.equal(p.script[0].do[0], 'grid'); assert.ok(p.look.fire > 0 && p.mods.gridFinal);
-        lastElite = n; elites++;
-      } else { const E = INFINITE.elite; assert.ok(lastElite ? n - lastElite < E.max : n < E.first + E.max - E.min, 'un élite revient au plus tard après elite.max phases'); }
+        assert.ok(INFINITE.auras.includes(p.look.aura) && p.look.fire > 0 && p.mods.gridFinal, 'élite : un design (flammes, orage, couronne)');
+        if (prevElite && !p.ultra) assert.notEqual(p.look.aura, prevElite.look.aura, 'deux élites de suite n’ont pas le même design');
+        auras.add(`${p.look.aura}:${p.look.color}`);
+        if (p.ultra) { rares++; assert.ok(n >= INFINITE.elite.rareFrom && p.look.rainbow === 1 && p.look.color === 'rainbow'); }
+        prevElite = p;
+      } else assert.ok(!p.look.aura && !p.ultra && p.look.fire === 0);
+      // Arrivée : fausse fin après 2, 4, 8, 16, 32, 64 ; sinon une des transitions.
+      if (n > 1) { assert.equal(p.entry === 'fakeEnd', fakeEndAfter(n - 1), `phase ${n} : ${p.entry}`); entries.add(p.entry); }
+      if (p.entry === 'rebirth') assert.ok(p.elite, 'la fausse mort annonce un élite');
+      if (prev && !p.elite && !prev.elite) assert.ok(p.hp >= prev.hp && p.d >= prev.d, 'jamais plus facile');
       prev = p;
     }
-    assert.ok(elites >= Math.floor(94 / INFINITE.elite.max) && elites <= Math.ceil(94 / INFINITE.elite.min) + 1, `élites ${elites}`);
   }
+  assert.deepEqual([2, 4, 8, 16, 32, 64].map(fakeEndAfter), [true, true, true, true, true, true]);
+  assert.deepEqual([1, 3, 5, 6, 12].map(fakeEndAfter), [false, false, false, false, false]);
+  assert.ok(seen.size >= 45, `la bibliothèque sert presque entière (${seen.size}/50)`);
+  assert.ok(new Set([...auras].map(a => a.split(':')[0])).size === 3 && auras.size >= 12, 'trois designs, déclinés en plusieurs couleurs');
+  assert.ok(rares >= 2 && rares <= 40, `œil rare : rare (${rares})`); assert.ok(duos > 20, 'des yeux bicolores');
+  for (const e of [...INFINITE.entries, 'rebirth', 'fakeEnd']) assert.ok(entries.has(e), `transition ${e}`);
   assert.equal(difficulty(1), 0);
-  assert.ok(difficulty(10) > 0.6 && difficulty(100) <= 1);
+  assert.ok(difficulty(10) > 0.5 && difficulty(100) <= 1);
+  assert.ok(maxTier(1) === 1 && maxTier(3, true) === 2 && maxTier(7) === 3, 'attaques plus dures au fil des cycles');
   assert.equal(hpFor(1), INFINITE.hp);
 });
 
@@ -374,28 +402,47 @@ test('infinite integration: game uses generated phases, eye tint per phase, tran
   assert.match(css, /\.bt-hp\{background:var\(--bt-c\)/, 'barre de vie à la couleur de l’œil');
 });
 
-test('ultimate form (CO-105, now a rarer elite): fake end, the wall tears again, rainbow flames', async () => {
+test('rare eye and fake end (CO-105 → CO-108): multicolour elite worth more, fake end screen, the wall tears again', async () => {
   const { canGo, afterHit, bossLabel } = await mod('rules');
   const { BOSS, INFINITE } = await mod('bossConfig');
-  const { createRun } = await mod('procgen');
   for (const [a, b] of [['fight', 'ascend'], ['ascend', 'fight'], ['ascend', 'outro']]) assert.ok(canGo(a, b), `${a} → ${b}`);
   assert.ok(!canGo('ascend', 'defeat') && !canGo('shift', 'ascend'), 'la séquence ne se saute pas');
-  assert.equal(afterHit('fight', 0, { nextElite: true, nextUltra: true }), 'ascend');
-  assert.equal(bossLabel({ n: 20, name: 'NYX.0a', elite: true, ultra: true }), '#20 NYX.0a // ∞');
-  assert.ok(BOSS.ultraHp > 1 && BOSS.ultraScale > INFINITE.elite.scale && BOSS.ascendMs > 0 && BOSS.fakeEndMs > 0);
-  const r = createRun(11), elites = [];
-  for (let n = 1; n <= 60; n++) { const p = r.next(); if (p.elite) elites.push(p); }
-  elites.forEach((p, i) => assert.equal(p.ultra, (i + 1) % INFINITE.elite.ultraEvery === 0, 'un élite sur ultraEvery est une forme ultime'));
-  const u = elites.find(p => p.ultra);
-  assert.ok(u && u.look.rainbow === 1 && u.look.fire > 0 && u.mods.gridUltra && u.script[0].do[0] === 'grid');
+  assert.equal(afterHit('fight', 0, { entry: 'fakeEnd' }), 'ascend');
+  assert.equal(bossLabel({ n: 21, name: 'NYX.0a', elite: true, ultra: true }), '#21 NYX.0a // RARE');
+  assert.ok(BOSS.ultraHp > 1 && BOSS.ultraScale > INFINITE.elite.scale && BOSS.ascendMs > 0 && BOSS.fakeEndMs >= 2500);
+  assert.ok(INFINITE.bonus.rareMul > INFINITE.bonus.eliteMul, 'l’œil rare rapporte plus');
   const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css');
-  assert.match(game, /typed\('> agent\.eye : terminé\.'/, 'fausse fin');
+  assert.match(game, /function drawFakeEnd\(\)/, 'écran de fin factice');
+  assert.match(game, /merci d’avoir joué ♥/); assert.match(game, /retour au terminal dans/);
+  assert.match(game, /put\('fakeEnd', state === 'ascend' && st < BOSS\.fakeEndMs \+ 1500, v => \{ top\.style\.visibility = hud\.style\.visibility/, 'en-tête et bandeau disparaissent pendant la fausse fin');
   assert.match(game, /ctl\.reveal = easeInOut\(span\(k, 900, 2700\)\)/, 'le mur se redéchire');
-  assert.match(game, /ctl\.rainbow = look\.rainbow \|\| 0/, 'flammes multicolores pendant la forme ultime');
+  assert.match(game, /ctl\.rainbow = look\.rainbow \|\| 0/, 'iris et design multicolores pendant l’œil rare');
   assert.match(game, /pal\.cycle \? RAINBOW/, 'tirs arc-en-ciel');
+  assert.match(game, /Object\.assign\(pal, \{ cycle: false \}/, 'les tirs ne restent pas arc-en-ciel après l’œil rare');
+  assert.match(game, /if \(shiftFrom\?\.ultra\) launchFireworks\(\)/, 'feu d’artifice multicolore');
+  assert.match(game, /if \(from\?\.ultra && next !== 'shift'\) launchFireworks\(\)/, 'quelle que soit la transition');
+  assert.match(game, /function updateFireworks\(\)/);
   assert.match(eye, /uniform float uRainbow;/);
   assert.match(eye, /const reveal = ctl\?\.reveal != null/);
   assert.match(css, /\.bt-boss\.is-ultra \.bt-hp\{background:linear-gradient/);
+});
+
+test('CO-108: transitions, elite designs in the shader, two-tone eyes, mobile HP and pads on the right', async () => {
+  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css');
+  const { INFINITE } = await mod('bossConfig');
+  assert.deepEqual(INFINITE.entries.slice().sort(), ['bottom', 'crack', 'left', 'right', 'tear', 'top']);
+  assert.match(game, /const DASH = \{ left: \[-1, 0\], right: \[1, 0\], top: \[0, -1\], bottom: \[0, 1\] \}/, 'arrivée en trombe depuis un bord');
+  assert.match(game, /ctl\.reveal = easeInOut\(span\(e, 100, 1300\)\)/, 'le fond se déchire sur le nouvel œil');
+  assert.match(game, /skipPhase\('entry'\)/, 'debug : faire défiler les transitions');
+  assert.match(eye, /uniform float uAura;uniform vec3 uAuraC;uniform float uAuraT;uniform vec3 uRedC2;uniform float uDuo;/);
+  assert.match(eye, /if\(uAura<\.5\)\{[\s\S]*\}else if\(uAura<1\.5\)\{[\s\S]*\}else\{/, 'flammes, orage, couronne');
+  assert.match(game, /aura: AURAS\[look\.aura\] \|\| 0, auraColor: look\.auraRgb/);
+  assert.match(game, /b\.c2 \? bcol2 : bcol/, 'œil bicolore : une balle sur deux à la couleur de l’iris');
+  assert.ok(INFINITE.touchHp < 1 && INFINITE.touchHp >= 0.6, 'mobile : un peu moins de PV');
+  assert.match(game, /const hp = coarse \? .*INFINITE\.touchHp/);
+  assert.match(css, /\.boss-pads\{position:absolute;z-index:3;right:calc\(14px/, 'boutons regroupés à droite');
+  assert.doesNotMatch(css, /\.boss-pads\{[^}]*left:0/, 'plus de bouton à gauche');
+  for (const b of ['missile', 'dash', 'super']) assert.match(css, new RegExp(`\\.boss-pads \\[data-p=${b}\\]\\{right:`), `${b} à droite`);
 });
 
 test('difficulty (CO-105): every knob ramps steadily from one phase to the next, then levels off', async () => {

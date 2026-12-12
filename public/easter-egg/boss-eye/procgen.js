@@ -5,7 +5,7 @@
 //   script : étapes { at, do } jouées en boucle le temps de la phase, faites de ces attaques seulement ;
 //   cfg : vitesse, télégraphie, densité, pause entre attaques, plafond de balles, déplacements, clignements ;
 //   mods : variantes des attaques (couloirs de pluie, bras de spirale, quadrillage serré) ;
-//   look : l’œil (couleur, iris d’une autre couleur, veines, fente, glitch, rotation, taille, pluie, design d’élite) ;
+//   look : l’œil (pulse : il bat comme un cœur ; couleur, iris d’une autre couleur, veines, fente, glitch, rotation, taille, pluie, design d’élite) ;
 //   entry : comment il arrive (roar = il s’énerve sur place, crack, tear, left, right, top, bottom, rebirth = fausse
 //   mort, fakeEnd = fausse fin).
 //   ultra : l’œil rare multicolore (un élite, plus de score, feu d’artifice quand il tombe).
@@ -117,7 +117,7 @@ export function genScript(n, rand, { elite = false, d = difficulty(n, elite), pi
   return script;
 }
 
-const LOOK = { tint: 1, rgb: null, color2: null, rgb2: null, duo: 0, red: 0, irr: 0, slit: 0, glitch: 0, spin: 0, pupil: null, scale: 1, rain: 0.7, rainA: 0.12, fire: 0, aura: null, auraRgb: null, rainbow: 0 };
+const LOOK = { tint: 1, rgb: null, color2: null, rgb2: null, duo: 0, red: 0, pulse: 0, irr: 0, slit: 0, glitch: 0, spin: 0, pupil: null, scale: 1, rain: 0.7, rainA: 0.12, fire: 0, aura: null, auraRgb: null, rainbow: 0 };
 const COLORS = Object.keys(PALETTES).filter(c => c !== 'rainbow');
 export function genLook(n, rand, { elite = false, ultra = false, prevColor = null, prevAura = null } = {}) {
   // Premier cycle : l’œil vert d’origine, puis vert à l’iris rouge, puis l’élite rouge en feu.
@@ -125,12 +125,15 @@ export function genLook(n, rand, { elite = false, ultra = false, prevColor = nul
   // Phase 2 : l’œil vert « agacé » du déclenchement — veines gonflées et caractères qui virent au rouge un peu
   // partout (ctl.red) ; une balle sur deux est rouge.
   if (n === 2) return { ...LOOK, color: 'green', tint: 0, color2: 'red', rgb2: PALETTES.red.rgb, red: 0.75, irr: 0.85, rain: 1, rainA: 0.12 };
+  // Phase 3 : le premier élite est simplement rouge — pas de design, mais la colère se voit : veines gonflées, pupille
+  // en fente, il bat comme un cœur (pulse) et glitche par à-coups. Les flammes restent dans la liste des suivants.
+  if (n === 3) return { ...LOOK, color: 'red', rgb: PALETTES.red.rgb, irr: 1, slit: 0.8, glitch: 0.08, scale: INFINITE.elite.scale, rain: 1.4, rainA: 0.18, pulse: 1 };
   if (elite) {
-    const aura = n === 3 ? 'fire' : pick(rand, INFINITE.auras.filter(a => a !== prevAura));
+    const aura = pick(rand, INFINITE.auras.filter(a => a !== prevAura));
     const elite = { ...LOOK, irr: 0.25, slit: 0.65, scale: INFINITE.elite.scale, rain: 1.6, rainA: 0.2, fire: 1.3, aura };
     // L’œil rare : iris, design et pluie multicolores, plus grand.
     if (ultra) return { ...elite, color: 'rainbow', tint: 0, scale: BOSS.ultraScale, rain: 1.8, rainA: 0.25, fire: 1.5, rainbow: 1 };
-    const color = n === 3 ? 'red' : pick(rand, COLORS.filter(c => c !== 'green' && c !== prevColor));
+    const color = pick(rand, COLORS.filter(c => c !== 'green' && c !== prevColor));
     // Flammes « classiques » (braises) pour le rouge et l’ambre ; ailleurs le design prend la couleur de l’œil.
     return { ...elite, color, rgb: PALETTES[color].rgb, auraRgb: aura === 'fire' && (color === 'red' || color === 'amber') ? null : PALETTES[color].rgb };
   }

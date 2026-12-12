@@ -609,6 +609,15 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     ctl.fire = look.fire ? look.fire / 1.3 * (fx.fire ?? (attacks.some(a => a.name === 'shards') ? 1.35 : 1)) * (0.92 + 0.08 * Math.sin(clock / 90)) : 0;
     ctl.rainbow = look.rainbow || 0;
     boss.jitter = reducedMotion ? 0 : fx.shake || 0;
+    // Colère (premier élite, look.pulse) : il bat comme un cœur — double battement qui le gonfle et le fait trembler,
+    // veines qui gonflent au même rythme, et un glitch bref de temps en temps.
+    const pulse = look.pulse || 0, t = clock % 900, beat = pulse * (Math.exp(-t / 90) + 0.6 * (t > 220 ? Math.exp(-(t - 220) / 90) : 0));
+    boss.grow = 1 + 0.05 * beat;
+    if (pulse) {
+      ctl.irr = look.irr * (0.75 + 0.25 * Math.min(1, beat));
+      if (!reducedMotion) boss.jitter = Math.max(boss.jitter, 2.5 * beat);
+      if (clock % 2600 < 140) ctl.glitch = Math.max(ctl.glitch || 0, 0.5);
+    }
   }
 
   function hazards(dt) {

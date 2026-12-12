@@ -76,7 +76,8 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   (`procgen.js`, graine aléatoire à chaque partie, affichée en fin de partie). CO-108 : cycles de trois phases — deux
   yeux puis un élite ; le premier cycle est scripté : œil vert, puis il s’énerve sur place (rugissement, ondes de
   choc en anneaux, écran qui tremble) et devient vert piqué de rouge comme au déclenchement (`ctl.red`), puis la
-  même chose en plus fort et il devient vraiment rouge (l’élite en feu). Ensuite
+  même chose en plus fort et il devient vraiment rouge : un élite sans design, qui bat comme un cœur
+  (`look.pulse` : il gonfle, tremble, veines au même rythme, glitch bref) ; les flammes viennent aux élites suivants. Ensuite
   chaque œil tire au hasard sa couleur (`PALETTES`, parfois bicolore : iris d’une autre teinte) et, sans lien avec
   elle, trois attaques parmi les 50 de `patterns.js` (cinq pour un élite) ; son script les joue en boucle. Chaque
   attaque a une fiche (niveau 1–3 débloqué au fil des cycles, placement, règles d’équité : quadrillage seul, jamais

@@ -352,16 +352,16 @@ test('procgen (CO-108): 100 phases stay fair — cycles of 3, picks from the lib
       if (n === 1) assert.ok(p.picks.every(a => PATTERNS[a].tier === 1), 'phase 1 : attaques simples');
       if (n === 2) assert.deepEqual([p.look.color, p.look.tint, p.look.duo, p.look.red > 0, p.look.color2], ['green', 0, 0, true, 'red'], 'phase 2 : vert piqué de rouge, comme au déclenchement');
       if (n === 2 || n === 3) assert.equal(p.entry, 'roar', 'premier cycle : il s’énerve sur place');
-      if (n === 3) assert.deepEqual([p.look.color, p.look.aura, p.look.auraRgb, p.ultra], ['red', 'fire', null, false], 'phase 3 : l’élite rouge en feu');
+      if (n === 3) assert.deepEqual([p.look.color, p.look.tint, p.look.aura, p.look.fire, p.look.pulse > 0, p.ultra], ['red', 1, null, 0, true, false], 'phase 3 : l’élite juste rouge, qui bat de colère (pas de flammes)');
       assert.ok(PALETTES[p.look.color]); if (p.look.duo) { duos++; assert.ok(PALETTES[p.look.color2] && p.look.color2 !== p.look.color); }
       if (prev && n > 2) assert.notEqual(p.look.color, prev.look.color, 'chaque œil change de couleur');
-      if (p.elite) {
+      if (p.elite && n > 3) {
         assert.ok(INFINITE.auras.includes(p.look.aura) && p.look.fire > 0 && p.mods.gridFinal, 'élite : un design (flammes, orage, couronne)');
         if (prevElite && !p.ultra) assert.notEqual(p.look.aura, prevElite.look.aura, 'deux élites de suite n’ont pas le même design');
         auras.add(`${p.look.aura}:${p.look.color}`);
         if (p.ultra) { rares++; assert.ok(n >= INFINITE.elite.rareFrom && p.look.rainbow === 1 && p.look.color === 'rainbow'); }
         prevElite = p;
-      } else assert.ok(!p.look.aura && !p.ultra && p.look.fire === 0);
+      } else if (!p.elite) assert.ok(!p.look.aura && !p.ultra && p.look.fire === 0);
       // Arrivée : fausse fin après le premier et le deuxième élite seulement ; sinon une des transitions.
       if (n > 1) { assert.equal(p.entry === 'fakeEnd', fakeEndAfter(n - 1), `phase ${n} : ${p.entry}`); entries.add(p.entry); }
       if (p.entry === 'rebirth') assert.ok(p.elite, 'la fausse mort annonce un élite');

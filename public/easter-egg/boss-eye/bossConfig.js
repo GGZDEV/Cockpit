@@ -4,7 +4,7 @@
 export const BOSS = {
   shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0
   // CO-105 : forme ultime — flammes multicolores ; CO-108 : c’est l’œil rare multicolore (un élite sur ~INFINITE.elite.rare),
-  // PV × ultraHp. Fausse fin (ascend) après les phases 2, 4, 8, 16… : écran « terminé » pendant fakeEndMs, puis le mur
+  // PV × ultraHp. Fausse fin (ascend) après les deux premiers élites : écran « terminé » pendant fakeEndMs, puis le mur
   // se redéchire et l’œil suivant arrive.
   ultraScale: 1.25,
   ultraHp: 1.25,
@@ -27,7 +27,9 @@ export const BOSS = {
 // sont tirées au hasard, sans lien entre elles. Chaque œil reçoit `picks` attaques de la bibliothèque (patterns.js),
 // un élite `elitePicks` ; une attaque de niveau 2 ou 3 n’est tirable qu’à partir de la phase `tiers[t]` (un cycle
 // plus tôt pour un élite). Un élite sur ~`elite.rare` est l’œil rare multicolore (score × bonus.rareMul,
-// feu d’artifice quand il tombe). Fausse fin (« terminé, merci d’avoir joué ») après les phases 2, 4, 8, 16…
+// feu d’artifice quand il tombe). Premier cycle scripté : l’œil s’énerve sur place (rugissement, ondes de choc, écran
+// qui tremble) pour passer au vert/rouge, puis plus fort encore pour devenir rouge. Fausse fin (« terminé, merci
+// d’avoir joué ») après le premier et le deuxième élite seulement (fakeEnds).
 export const INFINITE = {
   curve: 10,
   hp: 150, grow: 0.08, hpCap: 3.2, eliteHp: 1.4, touchHp: 0.75,
@@ -48,7 +50,8 @@ export const INFINITE = {
   // Arrivée d’un nouvel œil : l’ancien se referme et craque, le mur se déchire, ou il déboule d’un bord de l’écran.
   entries: ['crack', 'tear', 'left', 'right', 'top', 'bottom'],
   eliteRebirth: 0.5,             // part des élites qui arrivent par la fausse mort (sinon : déchirure ou entrée en trombe)
-  shiftMs: 2000, tearMs: 2700,   // transition entre deux phases (shift() dans game.js)
+  shiftMs: 2000, tearMs: 2700, roarMs: [2700, 3300],   // roarMs : vers le vert/rouge, puis vers l’élite rouge
+  fakeEnds: 2,   // transition entre deux phases (shift() dans game.js)
   unlockAt: 3,                   // « ./boss » débloqué une fois la phase 3 passée
   // Bonus de fin de phase n : n × clear, + n × noHit sans vie perdue, + speed par seconde d’avance sur hp × parMsPerHp ;
   // × eliteMul pour un élite, × rareMul pour l’œil rare multicolore.

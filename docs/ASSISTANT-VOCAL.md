@@ -74,7 +74,9 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   sa gauche, super au-dessus ; PV de l’œil × `INFINITE.touchHp`). Boucliers bleus à ramasser.
   Vies en grands cœurs ASCII en haut. Jeu infini orienté score (CO-106) : des phases générées à la suite
   (`procgen.js`, graine aléatoire à chaque partie, affichée en fin de partie). CO-108 : cycles de trois phases — deux
-  yeux puis un élite ; le premier cycle est toujours vert, vert à l’iris rouge, puis l’élite rouge en feu. Ensuite
+  yeux puis un élite ; le premier cycle est scripté : œil vert, puis il s’énerve sur place (rugissement, ondes de
+  choc en anneaux, écran qui tremble) et devient vert piqué de rouge comme au déclenchement (`ctl.red`), puis la
+  même chose en plus fort et il devient vraiment rouge (l’élite en feu). Ensuite
   chaque œil tire au hasard sa couleur (`PALETTES`, parfois bicolore : iris d’une autre teinte) et, sans lien avec
   elle, trois attaques parmi les 50 de `patterns.js` (cinq pour un élite) ; son script les joue en boucle. Chaque
   attaque a une fiche (niveau 1–3 débloqué au fil des cycles, placement, règles d’équité : quadrillage seul, jamais
@@ -85,7 +87,7 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   (`INFINITE` dans `bossConfig.js` : vitesse, cadence, PV, et attaques dures de plus en plus fréquentes). Arrivée
   d’un œil (`phase.entry`, `shift()` dans `game.js`) : il craque, le mur de chiffres se déchire sur le nouvel œil, ou
   il déboule en trombe de la gauche / droite / du haut / du bas ; un élite revient parfois par la fausse mort. Après
-  les phases 2, 4, 8, 16… : fausse fin (écran « TERMINÉ » avec score, « merci d’avoir joué », compte à rebours qui
+  le premier et le deuxième élite seulement (`INFINITE.fakeEnds`) : fausse fin (écran « TERMINÉ » avec score, « merci d’avoir joué », compte à rebours qui
   déraille, en-tête masqué) puis le mur se redéchire. Bonus de fin de phase (phase, sans dégât, rapidité), record
   dans `localStorage.bossEyeBest`. Attaques régulières, chacune avec sa « tête » d’œil et ses repères à l’écran.
   Rendu interpolé, œil à 60 im/s en jeu. Le shader de l’œil prend une teinte (`ctl.tintColor`, `ctl.tintColor2`).

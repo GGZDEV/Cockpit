@@ -272,7 +272,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
         boss = launchBossEye({
           root, eye, term: termEl, strip, audio, reducedMotion, debug: /[?&]bossdebug\b/.test(location.search),
           speak(line) {
-            if (provider) provider.sendText(`[Easter egg : l’utilisateur vient de te battre dans un mini-jeu caché. Dis uniquement, à voix haute et d’un ton vexé : « ${line} »]`);
+            if (provider) provider.sendText(`[Easter egg : l’utilisateur vient de battre son record dans un mini-jeu caché contre toi. Dis uniquement, à voix haute et d’un ton vexé : « ${line} »]`);
             else try { const u = new SpeechSynthesisUtterance(line); u.lang = 'fr-FR'; speechSynthesis.speak(u); } catch {}
           },
           onExit() {

@@ -23,6 +23,8 @@ export function fitEye({ x = 0, y = 0, w = 0, h = 0 }) {
   return { cx: x + w / 2, cy: y + h / 2 + 0.12 * scale, scale };
 }
 
+// Teinte de colère par défaut (#ff3b3b) ; le jeu peut la changer (ctl.tintColor, CO-106).
+const RED = [1, 0.231, 0.231];
 const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 const FRAG = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -35,7 +37,7 @@ uniform vec2 uCenter;uniform float uScale;uniform float uPx;
 uniform vec2 uGaze;uniform float uPupil;uniform float uOpen;uniform float uThink;uniform float uGlow;uniform float uDim;uniform float uRain;
 uniform float uGlyphs;uniform float uAtlasN;uniform sampler2D uAtlas;uniform sampler2D uEye;
 uniform float uReveal;uniform float uTear;uniform float uGlitch;uniform float uIrr;uniform float uSlit;uniform vec3 uRipple;
-uniform float uRainT;uniform float uRainA;uniform float uDrop;uniform float uRedSpots;uniform float uFade;uniform float uSmile;uniform float uRed;uniform float uFlash;uniform vec3 uShock;uniform float uFire;uniform float uRainbow;
+uniform float uRainT;uniform float uRainA;uniform float uDrop;uniform float uRedSpots;uniform float uFade;uniform float uSmile;uniform float uRed;uniform vec3 uRedC;uniform float uFlash;uniform vec3 uShock;uniform float uFire;uniform float uRainbow;
 
 const vec3 G_DIM=vec3(.122,.478,.271);   // #1f7a45
 const vec3 G_MID=vec3(.31,.682,.471);    // #4fae78
@@ -187,8 +189,9 @@ void main(){
   float h=texture2D(uEye,uv+vec2(o.x,0.)).r+texture2D(uEye,uv-vec2(o.x,0.)).r+texture2D(uEye,uv+vec2(0.,o.y)).r+texture2D(uEye,uv-vec2(0.,o.y)).r
     +texture2D(uEye,uv+o*.7).r+texture2D(uEye,uv-o*.7).r+texture2D(uEye,uv+vec2(o.x,-o.y)*.7).r+texture2D(uEye,uv-vec2(o.x,-o.y)*.7).r;
   vec3 outc=col*glyph+G*.45*uGlow*h*.15;
-  // Colère (CO-100) : toute la palette de l’œil et de la pluie passe au rouge (#7a1f1f → #ff3b3b → #ff8080).
-  if(uRed>0.){float l=dot(outc,vec3(.3,.59,.11))*1.25;vec3 r=mix(vec3(.478,.122,.122),vec3(1.,.231,.231),smoothstep(0.,.5,l));r=mix(r,vec3(1.,.5,.5),smoothstep(.6,1.,l));outc=mix(outc,r*min(1.,l*1.6),uRed);}
+  // Colère (CO-100) : toute la palette de l’œil et de la pluie passe à la teinte uRedC (rouge par défaut :
+  // #7a1f1f → #ff3b3b → #ff8080) ; CO-106 : chaque œil généré a sa couleur.
+  if(uRed>0.){float l=dot(outc,vec3(.3,.59,.11))*1.25;vec3 r=mix(uRedC*.478,uRedC,smoothstep(0.,.5,l));r=mix(r,mix(uRedC,vec3(1.),.35),smoothstep(.6,1.,l));outc=mix(outc,r*min(1.,l*1.6),uRed);}
   // Œil enflammé (CO-100, forme finale) : l’iris vire aux braises (rouge → orange → jaune), et les langues de feu
   // calculées en passe 1 montent autour de l’amande en oscillant, avec les mêmes glyphes que l’œil.
   if(uFire>0.){
@@ -356,7 +359,7 @@ export class VoiceEye extends Base {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
       this._u = {};
-      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed', 'uFlash', 'uShock', 'uFire', 'uRainbow']) this._u[name] = gl.getUniformLocation(prog, name);
+      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed', 'uRedC', 'uFlash', 'uShock', 'uFire', 'uRainbow']) this._u[name] = gl.getUniformLocation(prog, name);
       gl.uniform1i(this._u.uAtlas, 0); gl.uniform1i(this._u.uEye, 1);
       gl.uniform1f(this._u.uGlyphs, RAMP.length); gl.uniform1f(this._u.uAtlasN, RAMP.length + DIGITS.length);
       this._gl = gl;
@@ -454,6 +457,7 @@ export class VoiceEye extends Base {
     gl.uniform1f(u.uFade, ctl?.fade ?? 1);
     gl.uniform1f(u.uSmile, ctl?.smile ?? 0);
     gl.uniform1f(u.uRed, ctl?.tint || 0);
+    const rc = ctl?.tintColor || RED; gl.uniform3f(u.uRedC, rc[0], rc[1], rc[2]);
     gl.uniform1f(u.uFlash, ctl?.flash || 0);
     gl.uniform1f(u.uFire, ctl?.fire || 0);
     gl.uniform1f(u.uRainbow, ctl?.rainbow || 0);

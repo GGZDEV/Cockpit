@@ -53,24 +53,25 @@ test('damage: blink absorbs everything, pupil ×2, iris ×1, sclera 0', async ()
   assert.equal(damageFor('pupil', { invulnerable: true }), 0, 'transitions : invulnérable');
 });
 
-test('phases: 300→150, 150→0, then a fake death and a hidden final form', async () => {
-  const { phaseFor, afterHit } = await mod('rules');
-  const { BOSS } = await mod('bossConfig');
-  assert.deepEqual([300, 151, 150, 1, 0].map(hp => phaseFor(hp)), [1, 1, 2, 2, 2]);
-  assert.equal(afterHit('phase1', 151), 'phase1');
-  assert.equal(afterHit('phase1', 150), 'transition2');
-  assert.equal(afterHit('phase2', 1), 'phase2');
-  assert.equal(afterHit('phase2', 0), 'rebirth', 'à 0 PV il fait le mort…');
-  assert.equal(afterHit('phase3', 1), 'phase3');
-  assert.equal(afterHit('phase3', 0), 'victory', '… puis la forme finale meurt pour de bon');
-  assert.equal(afterHit('phase2', 0, { finalForm: false }), 'victory');
-  assert.ok(BOSS.finalForm && BOSS.finalHp > 0);
+test('infinite: at 0 HP a phase ends — transition, or a fake death when the next eye is an elite', async () => {
+  const { afterHit, phaseBonus, bossLabel } = await mod('rules');
+  assert.equal(afterHit('fight', 1), 'fight');
+  assert.equal(afterHit('fight', 0), 'shift');
+  assert.equal(afterHit('fight', 0, { nextElite: true }), 'rebirth', 'il fait le mort… et revient en élite');
+  assert.equal(afterHit('shift', 0), 'shift', 'invulnérable pendant la transition');
+  const b = phaseBonus({ n: 3, ms: 30000, hp: 170, taken: 0 });
+  assert.deepEqual(b, { clear: 3000, noHit: 1500, speed: 2100, total: 6600 });
+  assert.equal(phaseBonus({ n: 3, ms: 999999, hp: 170, taken: 1 }).total, 3000, 'lent et touché : juste le bonus de phase');
+  assert.equal(phaseBonus({ n: 6, ms: 999999, hp: 290, taken: 1, elite: true }).total, 12000, 'élite : doublé');
+  assert.equal(bossLabel({ n: 7, name: 'ARGUS.3f', elite: false }), '#07 ARGUS.3f');
+  assert.equal(bossLabel({ n: 12, name: 'NYX.0a', elite: true }), '#12 NYX.0a // ÉLITE');
+  assert.equal(bossLabel({ n: 12, name: 'NYX.0a', elite: true }, true), '#12 ÉLITE');
 });
 
-test('state machine follows idle → arming → intro → phase1 → transition2 → phase2 → rebirth → phase3 → victory | defeat → outro → idle', async () => {
+test('state machine: idle → arming → intro → fight ⇄ shift | rebirth … → defeat → intro | outro → idle', async () => {
   const { canGo } = await mod('rules');
-  for (const [a, b] of [['idle', 'arming'], ['arming', 'intro'], ['intro', 'phase1'], ['phase1', 'transition2'], ['transition2', 'phase2'], ['phase2', 'rebirth'], ['rebirth', 'phase3'], ['phase3', 'victory'], ['phase1', 'defeat'], ['phase3', 'defeat'], ['defeat', 'intro'], ['victory', 'outro'], ['outro', 'idle']]) assert.ok(canGo(a, b), `${a} → ${b}`);
-  for (const [a, b] of [['idle', 'phase1'], ['victory', 'phase1'], ['phase1', 'phase3'], ['phase2', 'phase3'], ['phase1', 'victory'], ['outro', 'phase1']]) assert.ok(!canGo(a, b), `${a} ↛ ${b}`);
+  for (const [a, b] of [['idle', 'arming'], ['arming', 'intro'], ['intro', 'fight'], ['fight', 'shift'], ['shift', 'fight'], ['fight', 'rebirth'], ['rebirth', 'fight'], ['fight', 'defeat'], ['defeat', 'intro'], ['defeat', 'outro'], ['outro', 'idle']]) assert.ok(canGo(a, b), `${a} → ${b}`);
+  for (const [a, b] of [['idle', 'fight'], ['shift', 'rebirth'], ['shift', 'defeat'], ['rebirth', 'defeat'], ['outro', 'fight'], ['fight', 'victory']]) assert.ok(!canGo(a, b), `${a} ↛ ${b}`);
 });
 
 test('HUD, rank and pool', async () => {
@@ -95,19 +96,18 @@ test('HUD, rank and pool', async () => {
 });
 
 test('patterns are declarative, deterministic, with an eye attitude and on-screen guides', async () => {
-  const { PATTERNS, SCRIPTS, scriptStep } = await mod('patterns');
+  const { PATTERNS, scriptStep } = await mod('patterns');
   const run = alt => {
     const out = { n: 0, lasers: 0, calls: new Set(), xs: [] };
     const api = {
-      W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1.15, density: 0.85, phase: 2, alt, side: -1,
+      W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1.15, density: 0.85, mods: { lanes: 4, arms: 3, gridFinal: false }, alt, side: -1,
       bounds: { x0: 140, x1: 1060, y0: 120, y1: 330 }, rand: () => { throw new Error('aucun hasard dans les attaques'); },
       pupil: () => ({ x: 600, y: 170 }), irisPoint: k => ({ x: 610 + k * 30, y: 175 }),
       bullet: (x, y) => { out.n++; out.xs.push(Math.round(x)); }, laser: () => out.lasers++,
       wall: () => out.calls.add('wall'), minis: () => out.calls.add('minis'), sweep: () => out.calls.add('sweep'),
       zone: { top: 420, bottom: 760 }, grid: lines => { out.calls.add('grid'); out.grid = (out.grid || 0) + lines.length; },
     };
-    const names = [...new Set(Object.values(SCRIPTS).flat().flatMap(st => st.do))];
-    for (const name of names) {
+    for (const name of Object.keys(PATTERNS)) {
       const p = PATTERNS[name], s = {};
       assert.ok(p.telegraph >= 500 && p.telegraph <= 800, `${name} : télégraphie 0,5–0,8 s`);
       assert.ok(p.eye?.tele && p.eye?.fire, `${name} : attitude de l’œil`);
@@ -115,17 +115,19 @@ test('patterns are declarative, deterministic, with an eye attitude and on-scree
       assert.ok(s.lanes || s.line != null || s.paths || s.arc || s.spots || name === 'spiral' || name === 'shards' || name === 'grid', `${name} : repère à l’écran`);
       for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
     }
-    return { ...out, names };
+    return out;
   };
   const a = run(false), b = run(false), c = run(true);
   assert.deepEqual(a.xs, b.xs, 'mêmes entrées, mêmes tirs');
   assert.notDeepEqual(a.xs, c.xs, 'une fois sur deux, la variante alternée');
-  assert.deepEqual(a.names.sort(), ['grid', 'laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall'], 'plus d’écran noir');
+  assert.deepEqual(Object.keys(PATTERNS).sort(), ['grid', 'laser', 'minis', 'rain', 'shards', 'spiral', 'sweep', 'tears', 'wall'], 'plus d’écran noir');
   assert.ok(a.n > 100); assert.equal(a.lasers, 1);
   assert.deepEqual([...a.calls].sort(), ['grid', 'minis', 'sweep', 'wall']);
-  assert.ok(SCRIPTS[1].every(st => st.do.every(n => ['rain', 'laser', 'tears'].includes(n))), 'phase 1 : attaques simples');
-  assert.deepEqual(scriptStep(1, SCRIPTS[1].length), SCRIPTS[1][0], 'le script tourne en boucle');
-  for (const ph of [1, 2, 3]) assert.ok(SCRIPTS[ph].every(st => ['left', 'right', 'center', 'player'].includes(st.at)), 'l’œil se place avant d’attaquer');
+  const script = [{ at: 'center', do: ['rain'] }, { at: 'left', do: ['tears'] }];
+  assert.deepEqual(scriptStep(script, 2), script[0], 'le script tourne en boucle');
+  // Variantes de phase : couloirs, bras, quadrillage serré.
+  const lanes = n => { const s = {}; PATTERNS.rain.setup({ W: 1200, eye: { cx: 600, cy: 160, scale: 120 }, mods: { lanes: n }, alt: false }, s); return s.lanes.length; };
+  assert.deepEqual([lanes(4), lanes(5)], [4, 5]);
 });
 
 test('gaze: smooth pursuit follows a moving target', async () => {
@@ -161,9 +163,10 @@ test('boss roams within bounds and moves far enough to be seen', async () => {
     const [, yLow] = pickSpot({ W: 1200, bounds, range: 0.2, low: 0.45 });
     assert.ok(yLow <= bounds.y0 + (bounds.y1 - bounds.y0) * 0.45 + 1e-9, 'phase 1 : reste en haut');
   }
-  const { PHASES } = await mod('bossConfig');
-  assert.equal(PHASES[1].move.teleportFrom, Infinity, 'phase 1 : il dérive seulement');
-  assert.ok(PHASES[2].move.teleportFrom < 1 && PHASES[3].move.teleportFrom < 1, 'ensuite : téléportations sur les longs trajets');
+  const { createRun } = await mod('procgen');
+  const r = createRun(7), p1 = r.next(), p2 = r.next();
+  assert.equal(p1.cfg.move.teleportFrom, Infinity, 'phase 1 : il dérive seulement');
+  assert.ok(p2.cfg.move.teleportFrom < 1, 'ensuite : téléportations sur les longs trajets');
 });
 
 test('controls: ZQSD by physical key, left click fire, right click missile, Space dash', async () => {
@@ -188,10 +191,10 @@ test('eye never sleeps while the game drives it, and gets the agent state back a
 });
 
 test('shields: config, HUD and pickups exist; no black-screen attack', async () => {
-  const { SHIELDS, PHASES } = await mod('bossConfig');
+  const { SHIELDS, INFINITE } = await mod('bossConfig');
   assert.equal(SHIELDS.max, 1, 'un seul bouclier à la fois, et rares');
   assert.ok(SHIELDS.everyMs[0] >= 30000);
-  assert.ok(PHASES[2].maxBullets < 100 && PHASES[3].maxBullets < 100, 'plafond de projectiles');
+  assert.ok(INFINITE.maxBullets[1] < 100, 'plafond de projectiles');
   const game = read('public/easter-egg/boss-eye/game.js');
   assert.match(game, /if \(player\.shield > 0\) \{/, 'le bouclier encaisse avant les vies');
   assert.doesNotMatch(game, /blackout|blackUntil/);
@@ -209,14 +212,14 @@ test('smoothness: interpolated rendering, eye at 60 fps in game, no layout read 
 });
 
 test('enemy projectiles use dense glyphs only (never thin characters)', async () => {
-  const { PATTERNS, SCRIPTS, ENEMY_GLYPHS, GLYPHS } = await mod('patterns');
+  const { PATTERNS, ENEMY_GLYPHS, GLYPHS } = await mod('patterns');
   const seen = new Set();
   const api = {
-    W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1, density: 1, phase: 3, alt: false, side: 1,
+    W: 1200, H: 800, eye: { cx: 600, cy: 160, scale: 120 }, player: { x: 300, y: 700 }, mul: 1, density: 1, mods: { lanes: 5, arms: 4, gridFinal: true }, alt: false, side: 1,
     bounds: { x0: 140, x1: 1060, y0: 120, y1: 330 }, pupil: () => ({ x: 600, y: 170 }), irisPoint: k => ({ x: 600 + k * 30, y: 175 }),
     bullet: (x, y, vx, vy, ch) => seen.add(ch), laser() {}, wall() {}, minis() {}, sweep() {}, grid() {}, zone: { top: 420, bottom: 760 },
   };
-  for (const name of new Set(Object.values(SCRIPTS).flat().flatMap(st => st.do))) {
+  for (const name of Object.keys(PATTERNS)) {
     const p = PATTERNS[name], s = {}; p.setup(api, s);
     for (let t = 0; t <= p.duration; t += 1000 / 60) p.spawn(t, api, s);
   }
@@ -244,12 +247,11 @@ test('game feel: hit-stop, glyph ramps, impact sparks, shock wave, flash, CRT to
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.voice-overlay\.boss-crt::after\{display:none\}/);
 });
 
-test('final form: grid pattern builds a grid alone on screen, with free cells', async () => {
-  const { PATTERNS, SCRIPTS, GRID_WAVES, GRID_WAVES_FINAL } = await mod('patterns');
+test('elite: grid pattern builds a grid alone on screen, with free cells, tighter for elites', async () => {
+  const { PATTERNS, GRID_WAVES, GRID_WAVES_FINAL } = await mod('patterns');
   assert.ok(PATTERNS.grid.solo, 'quadrillage seul à l’écran');
-  for (const ph of [2, 3]) assert.ok(SCRIPTS[ph].some(st => st.do.length === 1 && st.do[0] === 'grid'), `phase ${ph} : quadrillage, jamais combiné`);
   const lines = waves => Math.max(...waves.map(w => w.length));
-  assert.ok(lines(GRID_WAVES_FINAL) > lines(GRID_WAVES), 'forme finale : quadrillage plus serré');
+  assert.ok(lines(GRID_WAVES_FINAL) > lines(GRID_WAVES), 'élite : quadrillage plus serré');
   assert.ok(GRID_WAVES.some(w => w.some(l => l[0] === 'h')) && GRID_WAVES.some(w => w.some(l => l[0] === 'v')));
   for (const w of [...GRID_WAVES, ...GRID_WAVES_FINAL]) for (const axis of ['h', 'v']) {
     const ps = [0, ...w.filter(l => l[0] === axis).map(l => l[1]).sort(), 1];
@@ -272,7 +274,7 @@ test('juice: super, bullet cancel into bonuses, combo pitch, slow-mo final blow,
   assert.match(sfx, /layers\(n\)/); assert.match(sfx, /duck\(amount = 0\.3, ms = 200\)/); assert.match(sfx, /tension\(on\)/);
   assert.match(eye, /uniform float uFire;/, 'œil enflammé dans le shader');
   assert.doesNotMatch(game, /cracks/, 'plus d’éclairs dessinés par-dessus l’œil');
-  assert.match(game, /ctl\.irr = 0\.25; ctl\.fire = 1\.3 \* easeOut\(span\(k, 3000, 4000\)\)/, 'il revient directement en feu (pas de veines qui battent)');
+  assert.match(game, /ctl\.fire = cur\.look\.fire \* easeOut\(span\(k, 3000, 4000\)\)/, 'l’élite revient directement en feu');
   assert.match(game, /impact\(s\.x, y, zone === 'pupil' \? 'crit' : 'hit'\)/, 'marques d’impact');
   const { semitones } = await mod('sfx');
   assert.ok(Math.abs(semitones(12) - 2) < 1e-9);
@@ -292,34 +294,121 @@ test('v2 (CO-105): DOM header, CRT always on, no combo over the ship, free fligh
   assert.match(css, /\.boss-top\{position:absolute/);
 });
 
-test('phase 4 (CO-105): fake end, the wall tears again, rainbow flames, then the real end', async () => {
-  const { canGo, afterHit } = await mod('rules');
-  const { BOSS } = await mod('bossConfig');
-  const { SCRIPTS } = await mod('patterns');
-  for (const [a, b] of [['phase3', 'victory'], ['victory', 'ascend'], ['ascend', 'phase4'], ['phase4', 'victory'], ['phase4', 'defeat'], ['victory', 'outro']]) assert.ok(canGo(a, b), `${a} → ${b}`);
-  assert.ok(!canGo('phase3', 'ascend') && !canGo('ascend', 'victory'), 'la forme ultime ne se saute pas');
-  assert.equal(afterHit('phase4', 1), 'phase4');
-  assert.equal(afterHit('phase4', 0), 'victory');
-  assert.ok(BOSS.ultraForm && BOSS.ultraHp > BOSS.finalHp && BOSS.ultraScale > BOSS.finalScale);
-  assert.ok(SCRIPTS[4].some(st => st.do.length === 1 && st.do[0] === 'grid'), 'quadrillage seul, comme avant');
-  assert.ok(SCRIPTS[4].filter(st => st.do.length > 1).length > SCRIPTS[3].filter(st => st.do.length > 1).length, 'plus de doublés qu’en phase 3');
-  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js');
-  assert.match(game, /data-m="done">\$\{coarse \? '' : '\[Entrée\] '\}terminé/, 'bouton « terminé » à la fausse fin');
-  assert.match(game, /if \(fakeEnd\(\)\) \{ if \(scoreShown && st > 2900\) advance\('ascend'\); return; \}/);
-  assert.match(game, /ctl\.reveal = easeInOut\(span\(k, 900, 2700\)\)/, 'le mur se redéchire');
-  assert.match(game, /ctl\.rainbow = boss\.ultra \? 1 : 0/, 'flammes multicolores pendant la phase 4');
-  assert.match(eye, /uniform float uRainbow;/);
-  assert.match(eye, /const reveal = ctl\?\.reveal != null/);
+// CO-106 : jeu infini, phases générées.
+test('procgen: same seed, same run; different seeds, different runs', async () => {
+  const { createRun, rng, seedLabel } = await mod('procgen');
+  const take = (seed, n) => { const r = createRun(seed); return Array.from({ length: n }, () => r.next()); };
+  assert.deepEqual(take(42, 25), take(42, 25), 'graine identique → mêmes phases');
+  assert.notDeepEqual(take(42, 5).map(p => p.script), take(43, 5).map(p => p.script));
+  const r = rng(1); for (let i = 0; i < 1000; i++) { const v = r(); assert.ok(v >= 0 && v < 1); }
+  assert.equal(seedLabel(255), '000000FF');
 });
 
-test('difficulty (CO-105): every knob ramps steadily from phase 1 to 4', async () => {
-  const { PHASES } = await mod('bossConfig');
-  const ph = [1, 2, 3, 4].map(n => PHASES[n]);
+test('procgen: 100 phases stay fair — known attacks, grid alone, no double beam, caps, rising HP and difficulty', async () => {
+  const { createRun, unlockedAt, difficulty, hpFor, BEAMS } = await mod('procgen');
+  const { PATTERNS } = await mod('patterns');
+  const { INFINITE, PALETTES } = await mod('bossConfig');
+  for (const seed of [1, 2, 3, 0xdeadbeef, 123456789]) {
+    const r = createRun(seed);
+    let prev = null, lastElite = 0, elites = 0;
+    for (let n = 1; n <= 100; n++) {
+      const p = r.next();
+      assert.equal(p.n, n);
+      assert.ok(p.hp > 0 && p.hp <= hpFor(100, true, true));
+      const c = p.cfg;
+      assert.ok(c.speed >= 1 && c.speed <= INFINITE.speed[1] + 1e-9, 'vitesse plafonnée');
+      assert.ok(c.maxBullets <= INFINITE.maxBullets[1] && c.maxBullets < 100, 'plafond de balles');
+      assert.ok(c.pause >= INFINITE.pause[1] && c.tele >= INFINITE.tele[1] - 1e-9, 'toujours une respiration et une annonce lisible');
+      assert.ok(p.script.length >= INFINITE.steps[0]);
+      const pool = unlockedAt(p.elite ? Math.max(n, 6) : n);
+      for (let i = 0; i < p.script.length; i++) {
+        const st = p.script[i];
+        assert.ok(['left', 'right', 'center', 'player'].includes(st.at));
+        assert.ok(st.do.length >= 1 && st.do.length <= 2, 'deux attaques simultanées au plus');
+        for (const a of st.do) { assert.ok(PATTERNS[a], `attaque connue : ${a}`); assert.ok(pool.includes(a), `${a} pas encore débloquée en phase ${n}`); }
+        if (st.do.includes('grid') || st.do.includes('minis') || st.do.includes('wall')) assert.equal(st.do.length, 1, 'quadrillage, mini-yeux et mur toujours seuls');
+        assert.ok(st.do.filter(a => BEAMS.includes(a)).length <= 1, 'jamais deux rayons ensemble');
+        if (i) assert.notEqual(st.do[0], p.script[i - 1].do[0], 'pas deux fois la même attaque d’affilée');
+      }
+      assert.ok(p.script.filter(st => st.do[0] === 'grid').length <= 1, 'un seul quadrillage par script');
+      if (n === 1) { assert.equal(p.look.color, 'green'); assert.ok(p.script.every(st => st.do.every(a => ['rain', 'laser', 'tears'].includes(a))), 'phase 1 : attaques simples'); }
+      if (n === 2) assert.equal(p.look.color, 'red', 'phase 2 : l’œil rouge d’origine');
+      assert.ok(PALETTES[p.look.color]);
+      if (prev) {
+        assert.notEqual(p.look.color, prev.look.color, 'chaque œil change de couleur');
+        if (!p.elite && !prev.elite) assert.ok(p.hp >= prev.hp && p.d >= prev.d, 'jamais plus facile');
+      }
+      if (p.elite) {
+        assert.ok(n >= INFINITE.elite.first && (!lastElite || n - lastElite >= INFINITE.elite.min), 'élite rare');
+        assert.equal(p.script[0].do[0], 'grid'); assert.ok(p.look.fire > 0 && p.mods.gridFinal);
+        lastElite = n; elites++;
+      } else { const E = INFINITE.elite; assert.ok(lastElite ? n - lastElite < E.max : n < E.first + E.max - E.min, 'un élite revient au plus tard après elite.max phases'); }
+      prev = p;
+    }
+    assert.ok(elites >= Math.floor(94 / INFINITE.elite.max) && elites <= Math.ceil(94 / INFINITE.elite.min) + 1, `élites ${elites}`);
+  }
+  assert.equal(difficulty(1), 0);
+  assert.ok(difficulty(10) > 0.6 && difficulty(100) <= 1);
+  assert.equal(hpFor(1), INFINITE.hp);
+});
+
+test('records: best score kept in localStorage.bossEyeBest, replaced only when beaten', async () => {
+  const { best, saveBest } = await mod('trigger');
+  const store = new Map(); const ls = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  assert.deepEqual(best(ls), { score: 0, phase: 0 });
+  assert.deepEqual(saveBest({ score: 5000, phase: 4 }, ls), { best: { score: 5000, phase: 4 }, record: true });
+  assert.equal(saveBest({ score: 4000, phase: 6 }, ls).record, false);
+  assert.deepEqual(best(ls), { score: 5000, phase: 4 });
+  store.set('bossEyeBest', '{oops'); assert.deepEqual(best(ls), { score: 0, phase: 0 }, 'valeur abîmée : on repart de zéro');
+});
+
+test('infinite integration: game uses generated phases, eye tint per phase, transition hook', async () => {
+  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css');
+  assert.match(game, /createRun\(newSeed\(\)\)/, 'graine aléatoire à chaque partie');
+  assert.match(game, /scriptStep\(cur\.script, scriptI\+\+\)/);
+  assert.match(game, /function shift\(dt\)/, 'transition entre phases : point d’accroche');
+  assert.match(game, /function enterPhase\(p\)/);
+  assert.doesNotMatch(game, /PHASES\[|phaseNow\(\)|'phase[123]'/, 'plus de phases écrites à la main');
+  assert.match(eye, /uniform vec3 uRedC;/, 'teinte de l’œil configurable');
+  assert.match(eye, /ctl\?\.tintColor \|\| RED/);
+  assert.match(css, /\.bt-hp\{background:var\(--bt-c\)/, 'barre de vie à la couleur de l’œil');
+});
+
+test('ultimate form (CO-105, now a rarer elite): fake end, the wall tears again, rainbow flames', async () => {
+  const { canGo, afterHit, bossLabel } = await mod('rules');
+  const { BOSS, INFINITE } = await mod('bossConfig');
+  const { createRun } = await mod('procgen');
+  for (const [a, b] of [['fight', 'ascend'], ['ascend', 'fight'], ['ascend', 'outro']]) assert.ok(canGo(a, b), `${a} → ${b}`);
+  assert.ok(!canGo('ascend', 'defeat') && !canGo('shift', 'ascend'), 'la séquence ne se saute pas');
+  assert.equal(afterHit('fight', 0, { nextElite: true, nextUltra: true }), 'ascend');
+  assert.equal(bossLabel({ n: 20, name: 'NYX.0a', elite: true, ultra: true }), '#20 NYX.0a // ∞');
+  assert.ok(BOSS.ultraHp > 1 && BOSS.ultraScale > INFINITE.elite.scale && BOSS.ascendMs > 0 && BOSS.fakeEndMs > 0);
+  const r = createRun(11), elites = [];
+  for (let n = 1; n <= 60; n++) { const p = r.next(); if (p.elite) elites.push(p); }
+  elites.forEach((p, i) => assert.equal(p.ultra, (i + 1) % INFINITE.elite.ultraEvery === 0, 'un élite sur ultraEvery est une forme ultime'));
+  const u = elites.find(p => p.ultra);
+  assert.ok(u && u.look.rainbow === 1 && u.look.fire > 0 && u.mods.gridUltra && u.script[0].do[0] === 'grid');
+  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css');
+  assert.match(game, /typed\('> agent\.eye : terminé\.'/, 'fausse fin');
+  assert.match(game, /ctl\.reveal = easeInOut\(span\(k, 900, 2700\)\)/, 'le mur se redéchire');
+  assert.match(game, /ctl\.rainbow = look\.rainbow \|\| 0/, 'flammes multicolores pendant la forme ultime');
+  assert.match(game, /pal\.cycle \? RAINBOW/, 'tirs arc-en-ciel');
+  assert.match(eye, /uniform float uRainbow;/);
+  assert.match(eye, /const reveal = ctl\?\.reveal != null/);
+  assert.match(css, /\.bt-boss\.is-ultra \.bt-hp\{background:linear-gradient/);
+});
+
+test('difficulty (CO-105): every knob ramps steadily from one phase to the next, then levels off', async () => {
+  const { createRun } = await mod('procgen');
+  const { INFINITE } = await mod('bossConfig');
+  const r = createRun(5), ph = [];
+  for (let n = 1; n <= 30; n++) { const p = r.next(); if (!p.elite) ph.push(p.cfg); }
   const rate = p => p.speed * p.density;   // tirs par seconde, relatif
   for (let i = 1; i < ph.length; i++) {
     const [a, b] = [ph[i - 1], ph[i]];
-    assert.ok(b.speed > a.speed && b.tele <= a.tele && b.pause < a.pause && b.maxBullets > a.maxBullets && rate(b) > rate(a), `phase ${i} → ${i + 1} plus dure`);
-    assert.ok(b.speed - a.speed <= 0.12 && a.pause - b.pause <= 220 && rate(b) / rate(a) < 1.1, `phase ${i} → ${i + 1} : pas de marche brutale`);
+    assert.ok(b.speed >= a.speed && b.tele <= a.tele && b.pause <= a.pause && b.maxBullets >= a.maxBullets && rate(b) >= rate(a) - 2e-3, `${i} → ${i + 1} jamais plus facile (à l’arrondi près)`);
+    assert.ok(b.speed - a.speed <= 0.12 && a.pause - b.pause <= 220 && rate(b) / rate(a) < 1.1, `${i} → ${i + 1} : pas de marche brutale`);
   }
+  assert.deepEqual([ph[0].pause, ph[0].maxBullets], [INFINITE.pause[0], INFINITE.maxBullets[0]], 'phase 1 : réglages de CO-105');
   assert.ok(ph.every(p => p.maxBullets < 100));
 });

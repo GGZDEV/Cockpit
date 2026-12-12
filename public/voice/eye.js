@@ -39,6 +39,7 @@ uniform float uGlyphs;uniform float uAtlasN;uniform sampler2D uAtlas;uniform sam
 uniform float uReveal;uniform float uTear;uniform float uGlitch;uniform float uIrr;uniform float uSlit;uniform vec3 uRipple;
 uniform float uRainT;uniform float uRainA;uniform float uDrop;uniform float uRedSpots;uniform float uFade;uniform float uSmile;uniform float uRed;uniform vec3 uRedC;uniform float uFlash;uniform vec3 uShock;uniform float uFire;uniform float uRainbow;
 uniform float uAura;uniform vec3 uAuraC;uniform float uAuraT;uniform vec3 uRedC2;uniform float uDuo;
+uniform vec3 uLook;
 
 const vec3 G_DIM=vec3(.122,.478,.271);   // #1f7a45
 const vec3 G_MID=vec3(.31,.682,.471);    // #4fae78
@@ -200,15 +201,15 @@ void main(){
   bool isRain=v.b>.02&&v.b*.9>lum;
   if(isRain){
     idx=uGlyphs+mod(floor(v.a*80.),10.);
-    col=mix(mix(G_DIM,G,v.b),G_HI,pow(v.b,8.))*.55*mix(1.,.6,uRed);
-  }
+    col=mix(mix(G_DIM,G,v.b),G_HI,pow(v.b,8.))*.55*mix(1.,.6,uRed)*uLook.y;
+  }else col*=uLook.z;   // CO-109 : luminosité de la pluie (y) et de l’œil (z), réglées dans le mode édition
   vec2 local=fract(gpos);
   float glyph=texture2D(uAtlas,vec2((idx+local.x)/uAtlasN,1.-local.y)).r;
   // Halo (équivalent d’un text-shadow 0 0 6px rgba(61,255,143,.45)) : moyenne de l’œil autour du point.
   vec2 o=6.*uPx/(uCell*uGrid),uv=gpos/uGrid;
   float h=texture2D(uEye,uv+vec2(o.x,0.)).r+texture2D(uEye,uv-vec2(o.x,0.)).r+texture2D(uEye,uv+vec2(0.,o.y)).r+texture2D(uEye,uv-vec2(0.,o.y)).r
     +texture2D(uEye,uv+o*.7).r+texture2D(uEye,uv-o*.7).r+texture2D(uEye,uv+vec2(o.x,-o.y)*.7).r+texture2D(uEye,uv-vec2(o.x,-o.y)*.7).r;
-  vec3 outc=col*glyph+G*.45*uGlow*h*.15;
+  vec3 outc=col*glyph+G*.45*uGlow*h*.15*uLook.x;   // x : halo de l’œil (mode édition)
   // Colère (CO-100) : toute la palette de l’œil et de la pluie passe à la teinte uRedC (rouge par défaut :
   // #7a1f1f → #ff3b3b → #ff8080) ; CO-106 : chaque œil généré a sa couleur.
   // CO-108 : œil bicolore — l’iris prend une seconde teinte (uRedC2), le reste garde la première.
@@ -258,7 +259,7 @@ export class VoiceEye extends Base {
     this.gaze = createGaze({ now });
     this._snap = this.gaze.update(now);
     this._target = null; this._view = null; this._think = 0; this._dim = 0; this._last = 0; this._frame = 0;
-    this._ctl = null; this._tease = { level: 0, at: -1e9 }; this._rainT = 0;
+    this._ctl = null; this.look = null; this._tease = { level: 0, at: -1e9 }; this._rainT = 0;
     this._reveal = 0; this._woke = false; this._vanish = false; this._ripple = [0, 0, 99]; this._rippleAt = -1e9; this._pokes = []; this.pokes = 0;
   }
 
@@ -298,6 +299,7 @@ export class VoiceEye extends Base {
     if (ctl && !this._ctl) { this._agentState = this.gaze.state; this.gaze.setState('listening'); this.gaze.activity(); }
     const restore = !ctl && this._ctl;
     this._ctl = ctl || null;
+    if (!ctl) this.look = null;
     if (restore) { this.gaze.track(null); this.setState(this._agentState || 'listening'); }
     return this._ctl;
   }
@@ -392,7 +394,7 @@ export class VoiceEye extends Base {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
       this._u = {};
-      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed', 'uRedC', 'uFlash', 'uShock', 'uFire', 'uRainbow', 'uAura', 'uAuraC', 'uAuraT', 'uRedC2', 'uDuo']) this._u[name] = gl.getUniformLocation(prog, name);
+      for (const name of ['uRes', 'uCell', 'uGrid', 'uTime', 'uPass', 'uCenter', 'uScale', 'uPx', 'uGaze', 'uPupil', 'uOpen', 'uThink', 'uGlow', 'uDim', 'uRain', 'uGlyphs', 'uAtlasN', 'uAtlas', 'uEye', 'uReveal', 'uTear', 'uGlitch', 'uIrr', 'uSlit', 'uRipple', 'uRainT', 'uRainA', 'uDrop', 'uRedSpots', 'uFade', 'uSmile', 'uRed', 'uRedC', 'uFlash', 'uShock', 'uFire', 'uRainbow', 'uAura', 'uAuraC', 'uAuraT', 'uRedC2', 'uDuo', 'uLook']) this._u[name] = gl.getUniformLocation(prog, name);
       gl.uniform1i(this._u.uAtlas, 0); gl.uniform1i(this._u.uEye, 1);
       gl.uniform1f(this._u.uGlyphs, RAMP.length); gl.uniform1f(this._u.uAtlasN, RAMP.length + DIGITS.length);
       this._gl = gl;
@@ -449,7 +451,8 @@ export class VoiceEye extends Base {
       open *= 1 - (tease.level >= 7 ? 0.25 : 0.14) * k; gx += (Math.random() - 0.5) * jit; gy += (Math.random() - 0.5) * jit;
       if (tease.level >= 7) { if (tAge < 260) open *= 0.55 + 0.45 * Math.abs(Math.sin(tAge / 30)); if (tAge < 220) red = 1; }
     }
-    this._rainT += dt * (ctl?.rain ?? 1);
+    const L = ctl && this.look;   // CO-109 : réglages du mode édition (jeu seulement)
+    this._rainT += dt * (ctl?.rain ?? 1) * (L ? L.rainSpeed : 1);
     if (ctl) {
       if (ctl.gaze) [gx, gy] = ctl.gaze;
       if (ctl.pupil != null) pupil = ctl.pupil;
@@ -457,6 +460,7 @@ export class VoiceEye extends Base {
       if (ctl.slit != null) slit = ctl.slit;
       if (ctl.glitch != null) glitch = Math.max(glitch, ctl.glitch);
       red = Math.max(red, ctl.red || 0);
+      if (L) glitch = Math.max(glitch, L.glitch + (L.burst || 0));
     }
     const v = ctl ? { cx: ctl.cx, cy: ctl.cy, scale: ctl.scale } : this._view;
     if (v) this._drawn = { ...v, gaze: [gx, gy], pupil, open, closure: s.closure || 0 };
@@ -497,6 +501,7 @@ export class VoiceEye extends Base {
     // CO-108 : design d’élite (0 flammes, 1 orage, 2 couronne), sa couleur (sinon braises), iris d’une seconde teinte.
     const ac = ctl?.auraColor; gl.uniform1f(u.uAura, ctl?.aura || 0); gl.uniform1f(u.uAuraT, ac ? 1 : 0); gl.uniform3f(u.uAuraC, ac ? ac[0] : 1, ac ? ac[1] : 0.4, ac ? ac[2] : 0.1);
     const rc2 = ctl?.tintColor2 || rc; gl.uniform3f(u.uRedC2, rc2[0], rc2[1], rc2[2]); gl.uniform1f(u.uDuo, ctl?.duo || 0);
+    gl.uniform3f(u.uLook, L ? L.halo : 1, L ? L.rainLum : 1, L ? L.eyeLum : 1);
     gl.uniform3f(u.uShock, (ctl?.shockX || 0) * d, H - (ctl?.shockY || 0) * d, ctl?.shockAt != null ? (now - ctl.shockAt) / 1000 : 99);
     gl.uniform3f(u.uRipple, this._ripple[0], this._ripple[1], (now - this._rippleAt) / 1000);
 

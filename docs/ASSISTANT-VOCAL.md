@@ -115,6 +115,17 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   le regard. Dernière vie : battement de cœur et musique étouffée ; œil < 10 % : tempo plus rapide, larmes rouges.
   Élite abattu : ralenti ×0,2, zoom, silence, explosion, averse de chiffres. Record battu : l’agent le commente. Tampon d’entrée 100 ms, manette (Gamepad
   API, vibrations), musique en couches avec ducking. Boucliers rares (1 max). `?bossdebug` : G remplit la super.
+- Mode édition du Boss Eye (CO-109) : touche V en jeu, bouton « [V] apparence » de la pause (tactile), `./boss edit`
+  dans le terminal (sans avoir débloqué `./boss`) ou `?bossedit`. Panneau de curseurs à droite, le jeu tourne derrière
+  en écran test (invincible tant que le panneau est ouvert) : image (contraste, luminosité, saturation, teinte, flou,
+  négatif), lueur (tirs, cœur blanc des balles, halo de l’œil, ombre des balles, bloom), œil & pluie (luminosités,
+  vitesse de la pluie, glitch permanent et aléatoire), CRT (scanlines et leur pas, vignette, courbure, lueur des bords,
+  rémanence, scintillement, grain, aberration chromatique), mouvement (vitesse du jeu, secousses, aberration des
+  impacts), taille des balles (visuel seul). Écran test : mire (palettes, dégradé de gris, balles, glyphes), figer,
+  coup, explosion, onde, glitch, salve, œil suivant / élite / œil rare. Préréglages, double-clic = valeur d’origine,
+  copier / coller en JSON ; sauvegarde automatique dans `localStorage.bossEyeLook` (seules les différences), appliquée
+  aussi en partie normale. `look.js` (paramètres, variables CSS `--bl-*`), `editor.js` (panneau), uniform `uLook` du
+  shader (`eye.look`). Les valeurs par défaut reproduisent le rendu d’origine.
 ## Actions sensibles
 Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer un article : le premier appel répond
 « confirmation_requise » et une carte Confirmer/Annuler s’affiche. L’action n’est exécutée que si, **après** la

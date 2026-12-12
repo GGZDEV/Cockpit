@@ -292,7 +292,7 @@ test('v2 (CO-105): DOM header, CRT always on, no combo over the ship, free fligh
   assert.match(game, /<div class="bt-me">[\s\S]*<div class="bt-boss">[\s\S]*<div class="bt-side">/, 'vies à gauche, œil au centre, score à droite');
   assert.match(game, /data-b="pause"[\s\S]*data-b="mute"/);
   assert.doesNotMatch(game, /data-b="crt"/, 'plus de bouton CRT');
-  assert.match(game, /const crt = !reducedMotion;/, 'CRT actif par défaut');
+  assert.match(game, /crt = !!vis\.crt && !reducedMotion;/, 'CRT actif par défaut (réglable, CO-109)');
   assert.doesNotMatch(game, /COMBO x\$\{/, 'plus de combo affiché sur le vaisseau');
   assert.match(game, /ny = clamp\(player\.y \+ my, topH \+ 18,/, 'vol libre jusqu’à l’en-tête');
   assert.doesNotMatch(game, /zone de vol/);
@@ -469,4 +469,49 @@ test('difficulty (CO-105): every knob ramps steadily from one phase to the next,
   }
   assert.deepEqual([ph[0].pause, ph[0].maxBullets], [INFINITE.pause[0], INFINITE.maxBullets[0]], 'phase 1 : réglages de CO-105');
   assert.ok(ph.every(p => p.maxBullets < 100));
+});
+
+// CO-109 : mode édition — réglages de l’apparence (look.js), panneau (editor.js), branchement dans le jeu.
+test('look: defaults reproduce the original render and survive a round trip', async () => {
+  const { defaults, normalize, diff, cssVars, LOOK_PARAMS, PRESETS, loadLook, saveLook, LOOK_KEY } = await mod('look');
+  const d = defaults();
+  assert.ok(LOOK_PARAMS.length >= 25, 'beaucoup de curseurs');
+  for (const p of LOOK_PARAMS) assert.ok(p.def >= p.min && p.def <= p.max, p.key + ' : défaut dans les bornes');
+  assert.equal(new Set(LOOK_PARAMS.map(p => p.key)).size, LOOK_PARAMS.length, 'clés uniques');
+  assert.deepEqual(diff(d), {}, 'rien à garder par défaut');
+  const v = cssVars(d, { crt: true });
+  assert.equal(v['--bl-eye'], 'contrast(1.12) brightness(1.08) saturate(1.1) hue-rotate(0deg) invert(0)', 'filtre CRT d’origine sur l’œil');
+  assert.equal(v['--bl-scan'], '0.28'); assert.equal(v['--bl-gap'], '3px'); assert.equal(v['--bl-line'], '1px');
+  assert.equal(v['--bl-curve'], '3.5% / 5%'); assert.equal(v['--bl-vig'], '0.6');
+  assert.match(cssVars(d, { crt: false })['--bl-eye'], /^contrast\(1\) brightness\(1\) saturate\(1\)/);
+  // Bornes, pas, clés inconnues.
+  const n = normalize({ glow: 99, blur: -3, scanGap: 4.4, crt: false, nope: 3, hue: 'x' });
+  assert.equal(n.glow, 5); assert.equal(n.blur, 0); assert.equal(n.scanGap, 4); assert.equal(n.crt, 0); assert.equal(n.hue, 0); assert.ok(!('nope' in n));
+  for (const [name, p] of Object.entries(PRESETS)) assert.deepEqual(normalize(p), { ...d, ...p }, 'préréglage ' + name + ' dans les bornes');
+  // Stockage : seules les différences, et rien du tout au retour à l’origine.
+  const mem = new Map(), store = { getItem: k => mem.get(k) ?? null, setItem: (k, x) => mem.set(k, x), removeItem: k => mem.delete(k) };
+  saveLook({ ...d, glow: 2, rgb: 1.5 }, store);
+  assert.deepEqual(JSON.parse(mem.get(LOOK_KEY)), { glow: 2, rgb: 1.5 });
+  assert.equal(loadLook(store).glow, 2);
+  saveLook(d, store); assert.equal(mem.has(LOOK_KEY), false);
+  store.setItem(LOOK_KEY, '{oops'); assert.deepEqual(loadLook(store), d, 'stockage abîmé : rendu d’origine');
+});
+
+test('look: the game, the eye shader and the CSS read the settings live', () => {
+  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css'), voice = read('public/voice/voice.js');
+  const editor = read('public/easter-egg/boss-eye/editor.js');
+  assert.match(game, /eye\.look = vis;/, 'réglages passés au shader');
+  assert.match(eye, /uniform vec3 uLook;/); assert.match(eye, /gl\.uniform3f\(u\.uLook, L \? L\.halo : 1, L \? L\.rainLum : 1, L \? L\.eyeLum : 1\)/);
+  assert.match(eye, /if \(!ctl\) this\.look = null;/, 'l’œil retrouve son rendu en quittant le jeu');
+  assert.match(game, /acc \+= dt \* scale \* vis\.speed;/, 'vitesse du jeu');
+  assert.match(game, /5 \* shake \* vis\.shake/, 'secousses');
+  assert.match(game, /rgba\(0,0,0,\$\{\(1 - vis\.persist\)/, 'rémanence');
+  assert.doesNotMatch(game, /g\.shadowBlur = [1-9]\d*;/, 'toutes les lueurs suivent le curseur');
+  assert.match(game, /data-m="look">\[V\] apparence/, 'bouton dans la pause');
+  assert.match(game, /if \(edit\) openEditor\(\);/);
+  assert.match(game, /root\.style\.removeProperty\(k\)/, 'variables retirées à la sortie');
+  assert.match(voice, /'\.\/boss edit'/, 'commande ./boss edit');
+  assert.match(css, /var\(--bl-scan,\.28\)/); assert.match(css, /\.boss-look\{/);
+  for (const id of ['card', 'freeze', 'hit', 'boom', 'glitch', 'salvo', 'elite']) assert.match(game, new RegExp(`id: '${id}'`), 'outil d’écran test ' + id);
+  assert.match(editor, /dblclick/, 'double-clic : valeur d’origine');
 });

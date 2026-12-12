@@ -6,10 +6,11 @@
 // Commandes : ZQSD / flèches (touches physiques : WASD en QWERTY), clic gauche tir, clic droit missile, Espace dash.
 // Déroulé (CO-106, jeu infini) : des phases générées à la suite (procgen.js, graine aléatoire), chacune avec son œil
 // (couleur, veines, fente, taille…), ses PV et son script d’attaques ; de temps en temps un œil élite (fausse mort,
-// renaissance en feu). On joue jusqu’à la dernière vie, pour le score.
+// renaissance en feu), et plus rarement une forme ultime (CO-105 : fausse fin « terminé », le mur se redéchire,
+// flammes multicolores). On joue jusqu’à la dernière vie, pour le score.
 import { BOSS, INFINITE, PALETTES, PLAYER, SHIELDS, SUPER, BONUS, INTRO_MS, OUTRO_MS, ATTACKS, COLORS, RAINBOW, SCORE, RECORD_LINES, CONTROLS, CONTROLS_TOUCH } from './bossConfig.js';
 import { zoneAt, damageFor, afterHit, canGo, hudFields, mmss, phaseBonus, bossLabel } from './rules.js';
-import { createRun, newSeed, seedLabel } from './procgen.js';
+import { createRun, newSeed, seedLabel, genPhase, rng } from './procgen.js';
 import { createPool } from './pool.js';
 import { PATTERNS, scriptStep, GLYPHS } from './patterns.js';
 import { createSfx, semitones } from './sfx.js';
@@ -130,8 +131,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   let state = 'idle', st = 0, paused = false, clock = 0, acc = 0, last = 0, frame = 0, introShort = false, waiting = false, shake = 0, alpha = 0;
   let frozen = false, invincible = false, spoke = false, exited = false, logHits = { n: 0, dmg: 0, crit: 0, at: 0 };
   const fighting = () => state === 'fight';
-  // Couche musicale : 1 au début, 2 dès la phase 4, 3 pour un élite.
-  const tier = () => cur?.elite ? 3 : cur?.n >= 4 ? 2 : 1;
+  // Couche musicale : 1 au début, 2 dès la phase 4, 3 pour un élite, 4 (drone plus aigu) pour une forme ultime.
+  const tier = () => cur?.ultra ? 4 : cur?.elite ? 3 : cur?.n >= 4 ? 2 : 1;
 
   // Pupille (px CSS) telle qu’elle est dessinée, objets réutilisés.
   const P = { x: 0, y: 0 }, IP = { x: 0, y: 0 };
@@ -202,7 +203,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   // L’œil d’une phase : couleurs du jeu et réglages du shader (teinte, veines, pluie de fond…).
   function applyLook(look) {
     Object.assign(pal, PALETTES[look.color] || PALETTES.green);
-    Object.assign(ctl, { tint: look.tint, tintColor: look.rgb || undefined, irr: look.irr, rain: look.rain, rainA: look.rainA, drop: 0, slit: look.slit || undefined, fire: look.fire });
+    Object.assign(ctl, { tint: look.tint, tintColor: look.rgb || undefined, irr: look.irr, rain: look.rain, rainA: look.rainA, drop: 0, slit: look.slit || undefined, fire: look.fire, rainbow: look.rainbow || 0, reveal: undefined });
   }
   // Entrée dans une phase : nouvel œil, nouveaux PV, script remis au début.
   function enterPhase(p) {
@@ -226,9 +227,9 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     for (const p of [bullets, shots, missiles, blasts, walls, minis, floats, pickups, flashes]) p.clear();
     laser.until = 0; sweep.until = 0; attacks = []; pauseT = 1400; scriptI = 0; step = null;
     nextPickup = SHIELDS.firstMs; hurtFlash = 0; superG = 0; beam = null; gridLines = []; bonuses.clear(); slowmo = 0; finaleDone = true;
-    if (tense) { tense = false; sfx.tension(false); } if (rage) { rage = false; sfx.tempo(112); }
+    if (tense) { tense = false; sfx.tension(false); } rage = false; sfx.tempo(112);
     player.x = player.px = W / 2; player.y = player.py = fieldBottom - CH * 2;
-    Object.assign(ctl, { smile: 0, gaze: undefined, open: undefined, openMul: 1, pupil: undefined, slit: undefined, fade: 1, tint: 0, irr: 0, fire: 0, glitch: undefined, spin: undefined });
+    Object.assign(ctl, { smile: 0, gaze: undefined, open: undefined, openMul: 1, pupil: undefined, slit: undefined, fade: 1, tint: 0, irr: 0, fire: 0, rainbow: 0, reveal: undefined, glitch: undefined, spin: undefined });
     logLine(`[ INFO ] seed ${seedLabel(run.seed)}`);
   }
 
@@ -265,7 +266,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     shock = { x, y, at: clock };
     ctl.shockX = x; ctl.shockY = y; ctl.shockAt = globalThis.performance?.now() ?? 0;
   }
-  const bossColor = (bright = true) => bright ? pal.hi : pal.c;
+  // Forme ultime : les tirs ennemis défilent dans l’arc-en-ciel (lent, pour rester lisibles).
+  const bossColor = (bright = true) => pal.cycle ? RAINBOW[Math.floor(clock / 140) % RAINBOW.length] : bright ? pal.hi : pal.c;
 
   // Dégâts sur l’œil (tirs et missiles) ; enchaîne les changements d’état.
   function damage(dmg, crit, x, y, fromShot) {
@@ -295,14 +297,15 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     if (hurtRun.length >= 10 && !attacks.some(a => a.mode === 'tele')) { hurtRun = []; eye.gaze.look(boss.cx > W / 2 ? -0.9 : 0.9, 0.5, 450); squintT = 500; }
     if (crit) addSuper(fromShot ? SUPER.crit : SUPER.missileCrit);
     logHits.n++; logHits.dmg += dmg; logHits.crit += crit ? 1 : 0;
-    if (fighting() && boss.hp <= 0) { nxt ||= run.next(); advance(afterHit(state, boss.hp, { nextElite: nxt.elite })); }
+    if (fighting() && boss.hp <= 0) { nxt ||= run.next(); advance(afterHit(state, boss.hp, { nextElite: nxt.elite, nextUltra: nxt.ultra })); }
   }
   function advance(next) {
     if (next === state) return;
     const from = cur;
     if (!go(next)) return;
+    shiftLook = from?.look;
     phaseClear(from);
-    if (next === 'shift') onShift(from); else if (next === 'rebirth') onRebirth();
+    if (next === 'shift') onShift(from); else if (next === 'rebirth') onRebirth(); else if (next === 'ascend') onAscend(from);
   }
   const bossHidden = () => motion.tp && motion.tp.mode !== 'in';
 
@@ -591,6 +594,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     if (squintT > 0) ctl.openMul *= 1 - 0.18 * Math.min(1, squintT / 140);
     if (critT > 0) ctl.pupil = 0.04;
     ctl.fire = look.fire ? look.fire / 1.3 * (fx.fire ?? (attacks.some(a => a.name === 'shards') ? 1.35 : 1)) * (0.92 + 0.08 * Math.sin(clock / 90)) : 0;
+    ctl.rainbow = look.rainbow || 0;
     boss.jitter = reducedMotion ? 0 : fx.shake || 0;
   }
 
@@ -681,8 +685,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     if (tense && clock >= beatAt) { beatAt = clock + 900; sfx.heartbeat(); }
     // Œil à moins de 10 % : la musique accélère, il pleure du rouge.
     const low = boss.hp <= boss.max * 0.1;
-    if (low !== rage) { rage = low; sfx.tempo(rage ? 146 : 112); }
-    if (rage && frameNo % 7 === 0) { const side = frameNo % 14 ? -1 : 1; spark(boss.cx + side * 0.85 * boss.scale, boss.cy + 0.08 * boss.scale, side * 6, 30, 260, 900, 'o', pal.c, 'o°·'); }
+    if (low !== rage) { rage = low; sfx.tempo(rage ? 146 : cur.ultra ? 124 : 112); }
+    if (rage && frameNo % 7 === 0) { const side = frameNo % 14 ? -1 : 1; spark(boss.cx + side * 0.85 * boss.scale, boss.cy + 0.08 * boss.scale, side * 6, 30, 260, 900, 'o', bossColor(false), 'o°·'); }
     updateSuper(dt);
     hazards(dt);
   }
@@ -759,7 +763,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   // pendant INFINITE.shiftMs ; `from` est l’œil qui vient de tomber, `nxt` le suivant (tiré d’avance) ; enterPhase(nxt)
   // fait le changement d’œil (couleurs, taille, PV). Version actuelle : l’œil se ferme, tremble, craque, se rouvre
   // changé. Après un élite : ralenti, explosion (finale), puis le nouvel œil apparaît.
-  let shiftFrom = null;
+  let shiftFrom = null, shiftLook = null;
   function onShift(from) {
     shiftFrom = from;
     cancelWave(boss.cx, boss.cy, 1100); clearHazards(true);
@@ -829,6 +833,54 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       go('fight'); sfx.drone(tier()); pauseT = 600; scriptI = 0; step = null; nextBlink = clock + 1500;
     }
   }
+  // Forme ultime (CO-105) : fausse fin — tout s’arrête, « terminé »… puis la pluie se fige, le mur de chiffres se
+  // redéchire et l’œil revient, en flammes multicolores (+1 vie, pour la route).
+  function onAscend(from) {
+    const d = eye.drawn;
+    ctl.gaze = d ? d.gaze.slice() : [0, -0.5]; eye.gaze.track(null);
+    cancelWave(boss.cx, boss.cy, 1100); clearHazards(true); sfx.drone(0); sfx.play('win'); hpChip = 0; kick(1.2); hitStop(160);
+    logLine(`[ OK ] process ${from.name.toLowerCase()}.proc terminated (exit code 0)`, 'vx-ok');
+  }
+  function ascend(dt) {
+    const F = BOSS.fakeEndMs, k = st - F, T = BOSS.ascendMs;
+    movePlayer(dt);
+    if (st < F) {                                                      // fausse fin : l’œil s’éteint, « terminé »
+      ctl.fade = 1 - span(st, 200, 1200); ctl.pupil = lerp(0.4, 1, easeOut(span(st, 0, 400)));
+      ctl.rain = lerp(ctl.rain ?? 1, 0.4, 0.05); ctl.fire = 0; ctl.tint = (shiftLook?.tint || 0) * (1 - span(st, 0, 900));
+      return;
+    }
+    if (crossed(st, dt, F)) {
+      sfx.play('warn'); kick(0.6); aberr(400);
+      logLine('[ ERR ] kernel panic: agent.eye refuse de mourir', 'vx-warn');
+      enterPhase(nxt || run.next());
+      Object.assign(ctl, { reveal: 0, fade: 1, tint: 0, irr: 0, fire: 0, rainbow: 0, pupil: undefined, gaze: undefined, slit: 1, open: undefined, openMul: 1 });
+      boss.x = motion.tx = W / 2; boss.y = motion.ty = lerp(bounds.y0, bounds.y1, 0.25); motion.tp = null;
+      vw.px = vw.x = boss.x; vw.py = vw.y = boss.y; vw.ps = vw.s = boss.scale;
+      boss.hp = 0; hpChip = 0;
+      if (player.lives < PLAYER.lives) {   // un cadeau, pour la route
+        player.lives++;
+        floats.spawn(f => Object.assign(f, { big: true, x: player.x, y: player.y - 40, life: 1400, text: '+1 vie', crit: false, color: COLORS.hi, pop: 1, still: false }));
+      }
+    }
+    ctl.rain = lerp(ctl.rain ?? 1, k < 900 ? 0 : cur.look.rain * span(k, 2600, 3600), 0.12);   // le temps se fige… puis repart
+    ctl.rainA = k < 2600 ? 1 : lerp(1, cur.look.rainA, span(k, 2600, 3600));
+    ctl.glitch = k < 500 ? 0.7 : k > 900 && k < 1300 ? 0.9 : undefined;
+    ctl.reveal = easeInOut(span(k, 900, 2700));                    // la déchirure se rouvre
+    ctl.fire = cur.look.fire * easeOut(span(k, 1500, 3000)); ctl.rainbow = easeOut(span(k, 1500, 3200));
+    ctl.open = easeOut(span(k, 1600, 2900)) * 1.3; ctl.slit = 1; ctl.pupil = 0.05;
+    boss.jitter = reducedMotion ? 0 : 7 * span(k, 900, 1400) * (1 - span(k, 2700, 4200));
+    boss.grow = lerp(0.55, 1, easeOut(span(k, 1200, 3400)));
+    boss.hp = Math.round(boss.max * easeOut(span(k, 3000, 4800))); hpChip = boss.hp;
+    eye.gaze.track(clamp((player.x - boss.cx) / (W * 0.45), -1, 1), -1);
+    if (crossed(k, dt, 900)) { sfx.play('crack'); logLine('>> tu as vraiment cru que c’était fini ?', 'vx-warn'); }
+    if (crossed(k, dt, 1700)) { sfx.play('rage'); kick(1); aberr(700); }
+    if (crossed(k, dt, 2700)) { shockwave(boss.cx, boss.cy); hitStop(90); kick(1.3); sfx.play('massive'); }
+    if (k >= T) {
+      boss.hp = hpChip = boss.max; boss.jitter = 0; boss.grow = 1;
+      ctl.open = undefined; ctl.glitch = undefined; ctl.pupil = undefined; applyLook(cur.look);
+      go('fight'); sfx.drone(tier()); sfx.tempo(124); pauseT = 700; scriptI = 0; step = null; nextBlink = clock + 1500;
+    }
+  }
   function clearHazards(keepBullets = false) {
     if (!keepBullets) bullets.clear();
     gridLines = []; beam = null; walls.clear(); missiles.clear(); pickups.clear(); laser.until = 0; sweep.until = 0; attacks = []; step = null;
@@ -856,7 +908,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     const p = pupil();
     for (let i = 0; i < 60; i++) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.4 * boss.scale; spark(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.9, (Math.random() - 0.5) * 60, Math.random() * 40, 320, 1800, pick('0123456789'), Math.random() < 0.3 ? COLORS.hi : COLORS.g); }
     Object.assign(ctl, { fire: 0, rain: 3.2, rainA: 1, drop: 0 });
-    logLine('[ OK ] élite abattu — no core dump. really.', 'vx-ok');
+    logLine(shiftFrom?.ultra ? '[ OK ] all processes halted. for real this time.' : '[ OK ] élite abattu — no core dump. really.', 'vx-ok');
   }
   function onDefeat() {
     clearHazards(); sfx.drone(0); sfx.play('lose');
@@ -881,7 +933,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       root.classList.remove('boss-on', 'boss-aberr', 'boss-zoom', 'boss-crt'); hud.remove(); log.remove(); top.remove(); pads.remove(); hideMenu();
       clearHazards(); shots.clear(); sfx.drone(0); waiting = false;
       ctl.gaze = undefined; ctl.pupil = undefined; ctl.slit = undefined; ctl.openMul = 1; ctl.drop = 0; ctl.rain = 1;
-      ctl.fire = 0; ctl.spin = undefined; ctl.glitch = undefined;
+      ctl.fire = 0; ctl.spin = undefined; ctl.glitch = undefined; ctl.rainbow = 0; ctl.reveal = undefined;
     }
     const h = home(), k = st / OUTRO_MS, m = easeOut(k);
     vw.x = lerp(outroFrom.cx, h.cx, m); vw.y = lerp(outroFrom.cy, h.cy, m); vw.s = lerp(outroFrom.scale, h.scale, m);
@@ -902,7 +954,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     // Petit balancement permanent : l’œil ne reste jamais figé.
     const sway = state === 'outro' ? 0 : Math.sin(clock / 1400) * W * cur.cfg.move.sway;
     boss.cx = boss.x + boss.recoil * boss.recoilDir + sway; boss.cy = boss.y - boss.recoil * 0.6 + Math.sin(clock / 900) * 3;
-    if (fighting() || state === 'shift' || state === 'rebirth' || (state === 'intro' && waiting)) {
+    if (fighting() || state === 'shift' || state === 'rebirth' || state === 'ascend' || (state === 'intro' && waiting)) {
       const j = boss.jitter || 0;
       vw.x = boss.cx + (j ? Math.sin(clock * 0.9) * j : 0); vw.y = boss.cy + (j ? Math.cos(clock * 1.3) * j * 0.6 : 0); vw.s = boss.scale * (boss.grow ?? 1);
     }
@@ -910,6 +962,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     else if (fighting()) fight(dt);
     else if (state === 'shift') shift(dt);
     else if (state === 'rebirth') rebirth(dt);
+    else if (state === 'ascend') ascend(dt);
     else if (state === 'defeat') defeat(dt);
     else if (state === 'outro') { outro(); if (exited) return; }
     moveProjectiles(dt);
@@ -998,7 +1051,9 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     const kk = finalBar && state === 'rebirth' ? span(st, 3000, 3800) : k;
     put('name', bossLabel(cur, narrow()), v => { T.name.textContent = v; });
     put('color', pal.c, v => T.boss.style.setProperty('--bt-c', v));
-    put('final', finalBar, v => T.boss.classList.toggle('is-final', v));
+    const ultraBar = !!cur.ultra && (state !== 'ascend' || st >= BOSS.fakeEndMs + 900);
+    put('final', finalBar && !ultraBar, v => T.boss.classList.toggle('is-final', v));
+    put('ultra', ultraBar, v => T.boss.classList.toggle('is-ultra', v));
     put('flash', barFlash > 0, v => T.boss.classList.toggle('is-flash', v));
     put('hp', (kk * boss.hp / boss.max).toFixed(3), v => { T.hp.style.transform = `scaleX(${v})`; });
     put('lag', (kk * Math.max(boss.hp, hpChip) / boss.max).toFixed(3), v => { T.lag.style.transform = `scaleX(${v})`; });
@@ -1009,7 +1064,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     put('lives', player.lives, v => { T.hearts.forEach((h, i) => h.classList.toggle('is-empty', i >= v)); T.lives.textContent = `${Math.max(0, v)}/${PLAYER.lives}`; });
     put('last', lastLife, v => T.me.classList.toggle('is-last', v));
     put('shield', player.shield, v => { T.shield.hidden = !v; });
-    const sup = fighting() || state === 'shift', ready = superG >= SUPER.max;
+    const sup = fighting() || state === 'shift' || state === 'ascend', ready = superG >= SUPER.max;
     put('super', sup, v => { T.superBox.hidden = !v; });
     put('superF', (superG / SUPER.max).toFixed(2), v => { T.superFill.style.transform = `scaleX(${v})`; });
     put('ready', ready, v => { T.superBox.classList.toggle('is-ready', v); T.superKey.textContent = v ? (coarse ? '★' : '[E]') : ''; });
@@ -1148,7 +1203,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     // Balles ennemies : d’abord un halo sombre (~3 caractères) qui atténue la pluie autour, puis le glyphe dense,
     // couleur pleine de la phase, lueur et contour noir — sprites pré-rendus, donc rapides. Floues pendant la pause.
     if (paused && !reducedMotion) g.filter = 'blur(2px)';
-    const halo = haloSprite(), bcol = pal.c;
+    const halo = haloSprite(), bcol = bossColor(false);
     bullets.each(b => { g.drawImage(halo.c, ix(b) - halo.R, iy(b) - halo.R, halo.R * 2, halo.R * 2); });
     bullets.each(b => { const sp = glyphSprite(b.ch, bcol, b.ch === GLYPHS.tear ? 19 : 15); g.drawImage(sp.c, ix(b) - sp.R, iy(b) - sp.R, sp.R * 2, sp.R * 2); });
     g.filter = 'none';
@@ -1268,6 +1323,10 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       if (st > 500 && st < 3000) typed('> process agent.eye terminated', W / 2, H * 0.5, span(st, 500, 1400), COLORS.hi);
       else if (st >= 3000 && st < 4800) typed(`> process ${cur.name.toLowerCase()}.proc RESTARTED // ÉLITE`, W / 2, H * 0.5, span(st, 3000, 3500), pal.hi);
     }
+    if (state === 'ascend' && st < BOSS.fakeEndMs + 900) {   // fausse fin
+      typed('> agent.eye : terminé.', W / 2, H * 0.48, span(st, 300, 900), COLORS.hi);
+      typed('> merci d’avoir joué ♥', W / 2, H * 0.48 + 22, span(st, 900, 1400), COLORS.white);
+    }
     if (waiting) {
       const end = controlsPanel(Math.max(bounds.y1 + boss.scale * 0.8, H * 0.32));
       if (Math.floor(clock / 450) % 2 === 0) text(coarse ? '[ touche l’écran pour combattre ]' : '[ Entrée ] ou [ clic ] : combattre', W / 2, end + 14, COLORS.white);
@@ -1310,7 +1369,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       g.strokeStyle = '#ff0000'; g.beginPath(); g.arc(p.x, p.y, (0.24 + 0.44 * d.pupil) * 0.4 * sc, 0, Math.PI * 2); g.stroke();
     }
     g.strokeStyle = '#00ffff'; g.strokeRect(bounds.x0, bounds.y0, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
-    text(`debug ${state} phase=${cur.n}${cur.elite ? ' élite' : ''} d=${cur.d} hp=${boss.hp}/${boss.max} balles=${bullets.count()} ${invincible ? 'INVINCIBLE' : ''} [1] phase suivante [2] élite ensuite [K] game over [I] invincible [B] bouclier [X] explosion [F] figer [G] super`, 8, H - 70, '#ff00ff', 'left');
+    text(`debug ${state} phase=${cur.n}${cur.ultra ? ' ultime' : cur.elite ? ' élite' : ''} d=${cur.d} hp=${boss.hp}/${boss.max} balles=${bullets.count()} ${invincible ? 'INVINCIBLE' : ''} [1/K] achever [2] élite ensuite [3] ultime ensuite [O] game over [I] invincible [B] bouclier [X] explosion [F] figer [G] super`, 8, H - 70, '#ff00ff', 'left');
     text(cur.script.map(s => s.do.join('+')).join(' · '), 8, H - 54, '#ff00ff', 'left');
   }
   let hudAt = 0;
@@ -1337,16 +1396,17 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   function hideMenu() { menu.hidden = true; menu.innerHTML = ''; }
   function releaseInputs() { for (const k in keys) keys[k] = false; mouse.fire = false; touch.active = false; }
   function setPaused(p) {
-    if (paused === p || !['intro', 'fight', 'shift', 'rebirth'].includes(state)) return;
+    if (paused === p || !['intro', 'fight', 'shift', 'rebirth', 'ascend'].includes(state)) return;
     paused = p; if (p) { showMenu('pause'); sfx.drone(0); releaseInputs(); } else { hideMenu(); if (fighting()) sfx.drone(tier()); last = 0; }
   }
   function quit() { paused = false; hideMenu(); go('outro'); }
   function retry() { hideMenu(); reset(); introShort = true; go('intro'); logLine('[ INFO ] respawn player.exe'); }
-  // Debug (?bossdebug) : 1 termine la phase en cours, 2 force un élite pour la suivante.
-  function skipPhase(elite = false) {
+  // Debug (?bossdebug) : 1 ou K achèvent l’œil (phase suivante), 2 force un élite pour la suivante, 3 une forme ultime.
+  function skipPhase(kind = '') {
     if (!fighting()) return;
-    if (elite) { nxt ||= run.next(); if (!nxt.elite) nxt = { ...nxt, elite: true, hp: Math.round(nxt.hp * INFINITE.eliteHp), look: { ...nxt.look, color: 'red', tint: 1, rgb: PALETTES.red.rgb, slit: 0.65, fire: 1.3, scale: INFINITE.elite.scale, rain: 1.6, rainA: 0.2 }, mods: { lanes: 5, arms: 4, gridFinal: true }, script: [{ at: 'center', do: ['grid'] }, ...nxt.script] }; }
-    boss.hp = 0; nxt ||= run.next(); advance(afterHit(state, 0, { nextElite: nxt.elite }));
+    nxt ||= run.next();
+    if (kind && !(kind === 'ultra' ? nxt.ultra : nxt.elite && !nxt.ultra)) nxt = genPhase(nxt.n, rng(run.seed ^ nxt.n), { elite: true, ultra: kind === 'ultra', prevColor: cur.look.color });
+    boss.hp = 0; advance(afterHit(state, 0, { nextElite: nxt.elite, nextUltra: nxt.ultra }));
   }
   menu.addEventListener('click', e => {
     const m = e.target.closest('[data-m]')?.dataset.m;
@@ -1391,8 +1451,10 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       if (k === 'b') player.shield = Math.min(SHIELDS.max, player.shield + 1);
       if (k === 'g') addSuper(SUPER.max);
       if (k === 'x' && mouse.in) explode(mouse.x, mouse.y);
-      if (k === '1' || k === '2') skipPhase(k === '2');
-      if (k === 'k' && fighting()) { invincible = false; player.inv = 0; player.dashT = 0; player.shield = 0; player.lives = 1; hurt(); }   // fin de partie (écran de score)
+      if (k === '1' || k === 'k') skipPhase();   // achever l’œil (tester les fins de phase)
+      if (k === '2') skipPhase('elite');
+      if (k === '3') skipPhase('ultra');
+      if (k === 'o' && fighting()) { invincible = false; player.inv = 0; player.dashT = 0; player.shield = 0; player.lives = 1; hurt(); }   // fin de partie (écran de score)
     }
   }
   const rel = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };

@@ -1,12 +1,12 @@
 // CO-106 : « Infinite Eye Boss » — génération procédurale des phases, pure et déterministe (même graine, même partie).
-// Une phase : { n, elite, hp, name, cfg, mods, script, look }.
+// Une phase : { n, elite, ultra, hp, name, cfg, mods, script, look }. ultra : forme ultime (CO-105), un élite plus rare.
 //   cfg : vitesse, télégraphie, densité, pause entre attaques, plafond de balles, déplacements, clignements ;
 //   mods : variantes des attaques (couloirs de pluie, bras de spirale, quadrillage serré) ;
 //   script : étapes { at, do } jouées en boucle le temps de la phase (on l’apprend pendant qu’on se bat) ;
 //   look : l’œil lui-même (couleur, veines, fente, glitch, rotation, taille, pluie, flammes de l’élite).
 // Règles d’équité : quadrillage toujours seul, jamais deux rayons ensemble, deux attaques simultanées au plus,
 // pas deux fois la même attaque d’affilée, un seul quadrillage et un seul lâcher de mini-yeux par script.
-import { INFINITE, PALETTES, EYE_NAMES } from './bossConfig.js';
+import { BOSS, INFINITE, PALETTES, EYE_NAMES } from './bossConfig.js';
 
 // Générateur pseudo-aléatoire à graine (mulberry32) : nombres dans [0, 1).
 export function rng(seed) {
@@ -25,7 +25,7 @@ export const newSeed = () => { try { return globalThis.crypto.getRandomValues(ne
 export const seedLabel = seed => (seed >>> 0).toString(16).toUpperCase().padStart(8, '0');
 
 const L = ([a, b], k) => a + (b - a) * k;
-const r2 = v => Math.round(v * 100) / 100;
+const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const pick = (rand, list) => list[Math.floor(rand() * list.length)];
 function weighted(rand, names) {
   const total = names.reduce((s, n) => s + INFINITE.weight[n], 0);
@@ -36,7 +36,7 @@ function weighted(rand, names) {
 
 // Difficulté de 0 (phase 1) vers 1 (plafond) ; un élite est un cran au-dessus.
 export const difficulty = (n, elite = false) => Math.min(1, 1 - Math.exp(-(n - 1) / INFINITE.curve) + (elite ? 0.15 : 0));
-export const hpFor = (n, elite = false) => Math.round(INFINITE.hp * Math.min(INFINITE.hpCap, 1 + INFINITE.grow * (n - 1)) * (elite ? INFINITE.eliteHp : 1) / 10) * 10;
+export const hpFor = (n, elite = false, ultra = false) => Math.round(INFINITE.hp * Math.min(INFINITE.hpCap, 1 + INFINITE.grow * (n - 1)) * (elite ? INFINITE.eliteHp : 1) * (ultra ? BOSS.ultraHp : 1) / 10) * 10;
 export const unlockedAt = n => Object.keys(INFINITE.unlock).filter(a => INFINITE.unlock[a] <= n);
 
 export const SOLO = ['grid'];
@@ -85,15 +85,17 @@ export function genScript(n, rand, { elite = false, d = difficulty(n, elite) } =
   return script;
 }
 
-export function genLook(n, rand, { elite = false, prevColor = null } = {}) {
-  if (n === 1 && !elite) return { color: 'green', tint: 0, rgb: null, irr: 0, slit: 0, glitch: 0, spin: 0, pupil: null, scale: 1, rain: 1, rainA: 0, fire: 0 };
+export function genLook(n, rand, { elite = false, ultra = false, prevColor = null } = {}) {
+  if (n === 1 && !elite) return { color: 'green', tint: 0, rgb: null, irr: 0, slit: 0, glitch: 0, spin: 0, pupil: null, scale: 1, rain: 1, rainA: 0, fire: 0, rainbow: 0 };
+  // Forme ultime (CO-105) : flammes, iris et pluie multicolores ; les tirs défilent dans l’arc-en-ciel.
+  if (ultra) return { color: 'rainbow', tint: 0, rgb: null, irr: 0.25, slit: 0.65, glitch: 0, spin: 0, pupil: null, scale: BOSS.ultraScale, rain: 1.8, rainA: 0.25, fire: 1.5, rainbow: 1 };
   if (elite) {
     const color = pick(rand, ['red', 'amber'].filter(c => c !== prevColor));
-    return { color, tint: 1, rgb: PALETTES[color].rgb, irr: 0.25, slit: 0.65, glitch: 0, spin: 0, pupil: null, scale: INFINITE.elite.scale, rain: 1.6, rainA: 0.2, fire: 1.3 };
+    return { color, tint: 1, rgb: PALETTES[color].rgb, irr: 0.25, slit: 0.65, glitch: 0, spin: 0, pupil: null, scale: INFINITE.elite.scale, rain: 1.6, rainA: 0.2, fire: 1.3, rainbow: 0 };
   }
   // La phase 2 est toujours l’œil rouge d’origine ; ensuite, une couleur différente de la précédente.
-  const color = n === 2 ? 'red' : pick(rand, Object.keys(PALETTES).filter(c => c !== 'green' && c !== prevColor));
-  const look = { color, tint: 1, rgb: PALETTES[color].rgb, irr: 0, slit: 0, glitch: 0, spin: 0, pupil: null, scale: 1, rain: 0.7, rainA: 0.12, fire: 0 };
+  const color = n === 2 ? 'red' : pick(rand, Object.keys(PALETTES).filter(c => c !== 'green' && c !== 'rainbow' && c !== prevColor));
+  const look = { color, tint: 1, rgb: PALETTES[color].rgb, irr: 0, slit: 0, glitch: 0, spin: 0, pupil: null, scale: 1, rain: 0.7, rainA: 0.12, fire: 0, rainbow: 0 };
   if (n === 2) return { ...look, irr: 0.85 };
   look.irr = r2(rand() * 0.85);
   if (rand() < 0.35) look.slit = r2(0.3 + 0.5 * rand());
@@ -106,19 +108,20 @@ export function genLook(n, rand, { elite = false, prevColor = null } = {}) {
   return look;
 }
 
-export function genPhase(n, rand, { elite = false, prevColor = null } = {}) {
-  const d = difficulty(n, elite), I = INFINITE;
+export function genPhase(n, rand, { elite = false, ultra = false, prevColor = null } = {}) {
+  elite ||= ultra;
+  const d = Math.min(1, difficulty(n, elite) + (ultra ? 0.05 : 0)), I = INFINITE;
   const cfg = {
-    speed: r2(L(I.speed, d)), tele: r2(L(I.tele, d)), density: r2(L(I.density, d)),
+    speed: r3(L(I.speed, d)), tele: r2(L(I.tele, d)), density: r3(L(I.density, d)),
     pause: Math.round(L(I.pause, d)), maxBullets: Math.round(L(I.maxBullets, d)),
     move: { rate: r2(L(I.move.rate, d)), teleportFrom: n === 1 ? Infinity : r2(L(I.move.teleportFrom, d)), sway: r2(L(I.move.sway, d)) },
     blinkEvery: elite || d >= I.blinkFrom ? I.blinkEvery : null,
   };
-  const mods = { lanes: elite || d >= 0.5 ? 5 : 4, arms: elite || d >= 0.5 ? 4 : 3, gridFinal: elite || d >= 0.75 };
+  const mods = { lanes: elite || d >= 0.5 ? 5 : 4, arms: elite || d >= 0.5 ? 4 : 3, gridFinal: elite || d >= 0.75, gridUltra: ultra };
   const name = `${pick(rand, EYE_NAMES)}.${Math.floor(rand() * 256).toString(16).padStart(2, '0')}`;
-  const look = genLook(n, rand, { elite, prevColor });
+  const look = genLook(n, rand, { elite, ultra, prevColor });
   const script = genScript(n, rand, { elite, d });
-  return { n, elite, d: r2(d), hp: hpFor(n, elite), name, cfg, mods, script, look };
+  return { n, elite, ultra, d: r2(d), hp: hpFor(n, elite, ultra), name, cfg, mods, script, look };
 }
 
 function isElite(n, lastElite, rand) {
@@ -132,15 +135,16 @@ function isElite(n, lastElite, rand) {
 
 // Une partie : suite de phases tirées de la graine. next() donne la phase suivante.
 export function createRun(seed = newSeed()) {
-  let n = 0, lastElite = 0, prevColor = null;
+  let n = 0, lastElite = 0, elites = 0, prevColor = null;
   return {
     seed,
     get n() { return n; },
     next() {
       n++;
       const rand = rng(mix(seed, n)), elite = isElite(n, lastElite, rand);
-      if (elite) lastElite = n;
-      const p = genPhase(n, rand, { elite, prevColor });
+      if (elite) { lastElite = n; elites++; }
+      const ultra = elite && elites % INFINITE.elite.ultraEvery === 0;   // un élite sur ultraEvery : forme ultime
+      const p = genPhase(n, rand, { elite, ultra, prevColor });
       prevColor = p.look.color;
       return p;
     },

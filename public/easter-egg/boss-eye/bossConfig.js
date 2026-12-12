@@ -3,6 +3,12 @@
 
 export const BOSS = {
   shotDamage: 1,                 // iris ×1, pupille ×2, sclère et paupière 0
+  // CO-105 : forme ultime — fausse fin (« terminé »)… puis le mur se redéchire, flammes multicolores. CO-106 : c’est un
+  // élite plus rare (un élite sur INFINITE.elite.ultraEvery), qui arrive par cette séquence (ascend) ; ses PV : × ultraHp.
+  ultraScale: 1.25,
+  ultraHp: 1.25,
+  fakeEndMs: 1600,               // « terminé » affiché avant que le mur se redéchire
+  ascendMs: 5400,
   critMul: 2,
   recoilPx: 6,                   // micro-recul de l’œil à chaque impact
   scale: 0.7,                    // taille de l’œil en combat (part de sa taille normale)
@@ -16,16 +22,19 @@ export const BOSS = {
 // puis plafonne (d = 1 − e^(−(n−1)/curve), de 0 vers 1) : chaque réglage [from, to] va de la phase 1 au plafond.
 // PV : hp × (1 + grow × (n − 1)), plafonnés à hp × hpCap. Un œil « élite » (fausse mort, renaissance en feu,
 // quadrillage serré, +1 vie quand on l’abat) revient de temps en temps : au plus tôt à la phase elite.first, puis
-// au moins elite.min phases après le précédent, au plus tard elite.max.
+// au moins elite.min phases après le précédent, au plus tard elite.max ; un élite sur ultraEvery est une forme ultime
+// (CO-105 : fausse fin, le mur se redéchire, flammes multicolores, quadrillage plus rapide).
 export const INFINITE = {
   curve: 8,
   hp: 150, grow: 0.08, hpCap: 3, eliteHp: 1.4,
-  speed: [1, 1.3], tele: [1, 0.85], density: [1, 0.85], pause: [1100, 600], maxBullets: [70, 95],
-  move: { rate: [2.2, 3.2], teleportFrom: [0.35, 0.2], sway: [0.025, 0.045] },
+  // CO-105 : paliers réguliers (~10 % de vitesse, ~6 % de cadence, 5 % d’annonce et ~200 ms de pause en moins,
+  // 12 balles de plafond en plus par phase) : bornes reprises ici, atteintes progressivement par la courbe.
+  speed: [1, 1.3], tele: [1, 0.85], density: [1, 0.92], pause: [1200, 620], maxBullets: [60, 96],
+  move: { rate: [2.2, 3.4], teleportFrom: [0.3, 0.2], sway: [0.025, 0.045] },
   blinkFrom: 0.5, blinkEvery: [1400, 2400],
   steps: [5, 10],                // longueur du script d’une phase (il tourne en boucle le temps de la phase)
   combo: { from: 6, chance: [0.15, 0.35] },
-  elite: { first: 6, min: 7, max: 12, chance: 0.3, scale: 1.2 },
+  elite: { first: 6, min: 7, max: 12, chance: 0.3, scale: 1.2, ultraEvery: 2 },
   // Phase d’apparition de chaque attaque, et poids de tirage.
   unlock: { rain: 1, laser: 1, tears: 1, spiral: 2, wall: 3, minis: 4, grid: 4, sweep: 5, shards: 6 },
   weight: { rain: 3, laser: 3, tears: 3, spiral: 3, wall: 2, minis: 1, grid: 1, sweep: 2, shards: 3 },
@@ -45,6 +54,7 @@ export const PALETTES = {
   magenta: { c: '#ff3bc8', hi: '#ff8fe0', dim: '#7a1c60', rgb: [1, 0.231, 0.784] },
   violet: { c: '#a56bff', hi: '#d2b5ff', dim: '#4a2d7a', rgb: [0.647, 0.42, 1] },
   ice: { c: '#d8f6ff', hi: '#ffffff', dim: '#5e7f8a', rgb: [0.847, 0.965, 1] },
+  rainbow: { c: '#ffffff', hi: '#ffffff', dim: '#8a8a8a', rgb: null, cycle: true },   // forme ultime : les tirs défilent dans RAINBOW
 };
 export const EYE_NAMES = ['ARGUS', 'VIGIL', 'OCULUS', 'HORUS', 'PANOPTES', 'SENTINEL', 'WARDEN', 'NYX', 'IRIS', 'LYNX', 'ORACLE', 'SPECTRE', 'HALO', 'MONITOR', 'WATCHER', 'GAZER'];
 
@@ -87,7 +97,7 @@ export const ATTACKS = {
   shards: { telegraph: 650, duration: 1600, every: 170, speed: 110, gravity: 200 },
   // Quadrillage (forme finale) : des traits horizontaux qui se multiplient, puis des verticaux, jusqu’à une grille ;
   // seul à l’écran (toutes les balles sont annulées avant). Chaque vague s’annonce, tire, et reste en repère.
-  grid: { telegraph: 800, duration: 9300, wave: 1300, waveFinal: 1150, fire: 420, band: 9 },
+  grid: { telegraph: 800, duration: 9300, wave: 1300, waveFinal: 1150, waveUltra: 1050, fire: 420, band: 9 },
 };
 
 // Explosions du missile : multicolores.

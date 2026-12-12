@@ -151,7 +151,7 @@ export const PATTERNS = {
     setup(api, s) {
       const flip = api.alt;
       s.waves = (api.mods?.gridFinal ? GRID_WAVES_FINAL : GRID_WAVES).map(w => w.map(([axis, f]) => [axis, flip ? 1 - f : f]));
-      s.period = api.mods?.gridFinal ? ATTACKS.grid.waveFinal : ATTACKS.grid.wave;
+      s.period = api.mods?.gridUltra ? ATTACKS.grid.waveUltra : api.mods?.gridFinal ? ATTACKS.grid.waveFinal : ATTACKS.grid.wave;
       s.i = 0; s.look = [0, -1];
       s.line = null;
     },

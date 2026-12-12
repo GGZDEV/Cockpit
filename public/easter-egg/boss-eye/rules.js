@@ -20,20 +20,22 @@ export function damageFor(zone, { base = BOSS.shotDamage, critMul = BOSS.critMul
 }
 
 // CO-106 : jeu infini. Machine à états : idle → arming → intro → fight → shift (transition) → fight → … ; quand
-// l’œil suivant est un élite : fight → rebirth (fausse mort, renaissance en feu) → fight. defeat → intro (rejouer)
+// l’œil suivant est un élite : fight → rebirth (fausse mort, renaissance en feu) → fight ; une forme ultime (CO-105) :
+// fight → ascend (fausse fin « terminé », le mur se redéchire, flammes multicolores) → fight. defeat → intro (rejouer)
 // ou outro → idle.
-export const STATES = ['idle', 'arming', 'intro', 'fight', 'shift', 'rebirth', 'defeat', 'outro'];
+export const STATES = ['idle', 'arming', 'intro', 'fight', 'shift', 'rebirth', 'ascend', 'defeat', 'outro'];
 const NEXT = {
   idle: ['arming', 'intro'], arming: ['idle', 'intro'], intro: ['fight', 'outro'],
-  fight: ['shift', 'rebirth', 'defeat', 'outro'], shift: ['fight', 'outro'], rebirth: ['fight', 'outro'],
+  fight: ['shift', 'rebirth', 'ascend', 'defeat', 'outro'], shift: ['fight', 'outro'], rebirth: ['fight', 'outro'], ascend: ['fight', 'outro'],
   defeat: ['intro', 'outro'], outro: ['idle'],
 };
 export const canGo = (from, to) => !!NEXT[from]?.includes(to);
 
-// Après un impact : à 0 PV, la phase est finie — transition, ou fausse mort si l’œil suivant est un élite.
-export function afterHit(state, hp, { nextElite = false } = {}) {
+// Après un impact : à 0 PV, la phase est finie — transition, fausse mort si l’œil suivant est un élite, fausse fin
+// si c’est une forme ultime.
+export function afterHit(state, hp, { nextElite = false, nextUltra = false } = {}) {
   if (state !== 'fight' || hp > 0) return state;
-  return nextElite ? 'rebirth' : 'shift';
+  return nextUltra ? 'ascend' : nextElite ? 'rebirth' : 'shift';
 }
 
 // Bonus de fin de phase : n × clear, + n × noHit sans vie perdue, + speed par seconde d’avance sur le temps de
@@ -45,11 +47,12 @@ export function phaseBonus({ n, ms, hp, taken = 0, elite = false }, B = INFINITE
   return { clear, noHit, speed, total: clear + noHit + speed };
 }
 
-// Nom affiché dans l’en-tête : « #07 ARGUS.3f », « // ÉLITE » en plus ; version courte sur écran étroit.
-export function bossLabel({ n, name, elite }, narrow = false) {
-  const num = '#' + String(n).padStart(2, '0');
-  if (narrow) return elite ? `${num} ÉLITE` : `${num} ${name.split('.')[0]}`;
-  return `${num} ${name}${elite ? ' // ÉLITE' : ''}`;
+// Nom affiché dans l’en-tête : « #07 ARGUS.3f », « // ÉLITE » ou « // ∞ » (forme ultime) en plus ; version courte
+// sur écran étroit.
+export function bossLabel({ n, name, elite, ultra }, narrow = false) {
+  const num = '#' + String(n).padStart(2, '0'), tag = ultra ? '∞' : elite ? 'ÉLITE' : '';
+  if (narrow) return tag ? `${num} ${tag}` : `${num} ${name.split('.')[0]}`;
+  return `${num} ${name}${tag ? ' // ' + tag : ''}`;
 }
 
 export function rankFor({ accuracy = 0, hitsTaken = 0 } = {}, ranks = RANKS) {

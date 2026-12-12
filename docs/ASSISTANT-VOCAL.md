@@ -83,8 +83,13 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   repères à l’écran. Rendu interpolé, œil à 60 im/s en jeu. Le shader de l’œil prend une teinte (`ctl.tintColor`).
   `trigger.js` (seul fichier chargé d’avance), `game.js` (importé au lancement), `rules.js`, `procgen.js`,
   `patterns.js` (attaques `{ telegraph, duration, eye, setup, spawn }`), `sfx.js`, `pool.js`, `bossConfig.js`
-  (équilibrage). `./boss` relance une fois la phase 3 passée. `?bossdebug` : hitbox, 1 phase suivante, 2 élite
-  ensuite, K game over, I invincible, B bouclier, X explosion, F figer.
+  (équilibrage). `./boss` relance une fois la phase 3 passée. `?bossdebug` : hitbox, 1 ou K achever l’œil
+  (phase suivante), 2 élite ensuite, 3 forme ultime ensuite, O game over, I invincible, B bouclier, X explosion, F figer.
+  Forme ultime (CO-105, devenue dans le jeu infini un élite sur `INFINITE.elite.ultraEvery`) : fausse fin
+  (« terminé. merci d’avoir joué ♥ »), la pluie se fige, le mur de chiffres se redéchire (`ctl.reveal`) et l’œil
+  revient en flammes, iris et pluie multicolores (`ctl.rainbow`), tirs arc-en-ciel, quadrillage plus rapide, +1 vie.
+  Difficulté graduelle (CO-105) : les bornes de `INFINITE` reprennent ses paliers (pause 1200 → 620 ms, plafond
+  60 → 96 balles, vitesse ×1,3), atteintes progressivement, sans marche brutale d’une phase à l’autre.
   Game feel : tirs ennemis en glyphes denses (● O 0 ✦ ◉ ■ #, jamais de caractère fin), couleur pleine de la phase,
   lueur, halo sombre qui atténue la pluie autour (sprites pré-rendus) ; explosions en rampe @ # * + :, glyphes qui
   se transforment (O o ° ·), étincelles d’impact, traînées ; arrêt sur image (critique 55–80 ms, coup reçu 120 ms),

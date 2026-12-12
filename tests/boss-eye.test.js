@@ -314,7 +314,7 @@ test('procgen: 100 phases stay fair — known attacks, grid alone, no double bea
     for (let n = 1; n <= 100; n++) {
       const p = r.next();
       assert.equal(p.n, n);
-      assert.ok(p.hp > 0 && p.hp <= hpFor(100, true));
+      assert.ok(p.hp > 0 && p.hp <= hpFor(100, true, true));
       const c = p.cfg;
       assert.ok(c.speed >= 1 && c.speed <= INFINITE.speed[1] + 1e-9, 'vitesse plafonnée');
       assert.ok(c.maxBullets <= INFINITE.maxBullets[1] && c.maxBullets < 100, 'plafond de balles');
@@ -372,4 +372,43 @@ test('infinite integration: game uses generated phases, eye tint per phase, tran
   assert.match(eye, /uniform vec3 uRedC;/, 'teinte de l’œil configurable');
   assert.match(eye, /ctl\?\.tintColor \|\| RED/);
   assert.match(css, /\.bt-hp\{background:var\(--bt-c\)/, 'barre de vie à la couleur de l’œil');
+});
+
+test('ultimate form (CO-105, now a rarer elite): fake end, the wall tears again, rainbow flames', async () => {
+  const { canGo, afterHit, bossLabel } = await mod('rules');
+  const { BOSS, INFINITE } = await mod('bossConfig');
+  const { createRun } = await mod('procgen');
+  for (const [a, b] of [['fight', 'ascend'], ['ascend', 'fight'], ['ascend', 'outro']]) assert.ok(canGo(a, b), `${a} → ${b}`);
+  assert.ok(!canGo('ascend', 'defeat') && !canGo('shift', 'ascend'), 'la séquence ne se saute pas');
+  assert.equal(afterHit('fight', 0, { nextElite: true, nextUltra: true }), 'ascend');
+  assert.equal(bossLabel({ n: 20, name: 'NYX.0a', elite: true, ultra: true }), '#20 NYX.0a // ∞');
+  assert.ok(BOSS.ultraHp > 1 && BOSS.ultraScale > INFINITE.elite.scale && BOSS.ascendMs > 0 && BOSS.fakeEndMs > 0);
+  const r = createRun(11), elites = [];
+  for (let n = 1; n <= 60; n++) { const p = r.next(); if (p.elite) elites.push(p); }
+  elites.forEach((p, i) => assert.equal(p.ultra, (i + 1) % INFINITE.elite.ultraEvery === 0, 'un élite sur ultraEvery est une forme ultime'));
+  const u = elites.find(p => p.ultra);
+  assert.ok(u && u.look.rainbow === 1 && u.look.fire > 0 && u.mods.gridUltra && u.script[0].do[0] === 'grid');
+  const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css');
+  assert.match(game, /typed\('> agent\.eye : terminé\.'/, 'fausse fin');
+  assert.match(game, /ctl\.reveal = easeInOut\(span\(k, 900, 2700\)\)/, 'le mur se redéchire');
+  assert.match(game, /ctl\.rainbow = look\.rainbow \|\| 0/, 'flammes multicolores pendant la forme ultime');
+  assert.match(game, /pal\.cycle \? RAINBOW/, 'tirs arc-en-ciel');
+  assert.match(eye, /uniform float uRainbow;/);
+  assert.match(eye, /const reveal = ctl\?\.reveal != null/);
+  assert.match(css, /\.bt-boss\.is-ultra \.bt-hp\{background:linear-gradient/);
+});
+
+test('difficulty (CO-105): every knob ramps steadily from one phase to the next, then levels off', async () => {
+  const { createRun } = await mod('procgen');
+  const { INFINITE } = await mod('bossConfig');
+  const r = createRun(5), ph = [];
+  for (let n = 1; n <= 30; n++) { const p = r.next(); if (!p.elite) ph.push(p.cfg); }
+  const rate = p => p.speed * p.density;   // tirs par seconde, relatif
+  for (let i = 1; i < ph.length; i++) {
+    const [a, b] = [ph[i - 1], ph[i]];
+    assert.ok(b.speed >= a.speed && b.tele <= a.tele && b.pause <= a.pause && b.maxBullets >= a.maxBullets && rate(b) >= rate(a) - 2e-3, `${i} → ${i + 1} jamais plus facile (à l’arrondi près)`);
+    assert.ok(b.speed - a.speed <= 0.12 && a.pause - b.pause <= 220 && rate(b) / rate(a) < 1.1, `${i} → ${i + 1} : pas de marche brutale`);
+  }
+  assert.deepEqual([ph[0].pause, ph[0].maxBullets], [INFINITE.pause[0], INFINITE.maxBullets[0]], 'phase 1 : réglages de CO-105');
+  assert.ok(ph.every(p => p.maxBullets < 100));
 });

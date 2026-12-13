@@ -84,6 +84,7 @@ flowchart LR
 | `vendor/` | Client HA et rendus repris de HomeDashboard, `hls.min.js`, `mpegts.min.js` |
 | `integrations/feedme/` | Composants repris de FeedMe |
 | `login-guard.js`, `boot-guard.js` | Rechargement vers la connexion, garde de démarrage |
+| `touch-guard.js` | Écran tactile : pas de zoom de page (pincement Safari), feuilles refermables en les tirant, `body.kb-open` quand le clavier est ouvert |
 | `manifest.json`, `brand/`, `pwa.css` | Application écran d’accueil (PWA) |
 
 ## Structure du dépôt

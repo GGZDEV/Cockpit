@@ -56,7 +56,8 @@ body[data-profile="phone"] .room-tabs::-webkit-scrollbar{display:none}
 body[data-profile="phone"] .mods{display:flex;flex-direction:column;gap:12px;height:auto;overflow:visible;padding:0}
 body[data-profile="phone"] .mods>.mod{flex:none;width:auto;min-width:0;box-sizing:border-box;min-height:calc(var(--h,2)*88px);height:auto;padding:16px!important;border-radius:22px}
 body[data-profile="phone"] .mods>.mod.type-agents:not(:has(.mod-empty)){height:calc(var(--h,2)*88px)}
-body[data-profile="phone"] .mods>.mod.type-rss .articles-grid{flex:none;max-height:calc(var(--h,2)*88px)}
+/* CO-111 : au moins la moitié de l'écran (sur une petite hauteur, on n'y voyait qu'un article). */
+body[data-profile="phone"] .mods>.mod.type-rss .articles-grid{flex:none;max-height:max(calc(var(--h,2)*88px),55dvh)}
 body[data-profile="phone"] .mods>.mod.type-rooms{height:auto}
 body[data-profile="phone"] .mods>.type-rooms .rm-grid{flex:none;overflow:visible}
 body[data-profile="phone"] .mods>.mod.add-tile{min-height:120px;height:auto}
@@ -117,3 +118,52 @@ body[data-profile="phone"] .settings-dialog .dialog-heading{position:sticky;z-in
 body[data-profile="phone"] .settings-dialog .dialog-heading h2{font-size:24px}
 body[data-profile="phone"] .settings-dialog .dialog-body{padding:4px calc(10px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
 body[data-profile="phone"][data-theme="feedme"] .settings-dialog .dialog-heading{background:var(--bg)}
+
+/* ====== CO-111 · Version mobile ====== */
+/* En-tête : une page titrée (Veille, Agents, Système…) affiche son titre ; un en-tête sans rien (ni date, ni heure,
+   ni pastille) disparaît au lieu de laisser une bande vide de 70 px en haut de l'écran. */
+body[data-profile="phone"] .native-home-panel .page-head.is-home:not(.is-editing):not(:has(.hitem)):not(:has(.page-title)){display:none}
+body[data-profile="phone"] .native-home-panel .page-head .page-title{margin:0;min-width:0;font-size:28px;font-weight:650;line-height:1.15;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-strong,inherit)}
+
+/* Projets · tâche ouverte : 1re ligne ☰, titre et statut, icônes (programmer, détails, nouvelle tâche) ;
+   2e ligne : état du déploiement et boutons (Redéployer, Clore, Annuler…) au lieu de pousser le titre hors de l'écran. */
+body[data-profile="phone"] .pj-chat-head:has(>.pj-chat-title){flex-wrap:wrap;justify-content:flex-start;align-items:center;row-gap:8px}
+body[data-profile="phone"] .pj-chat-head>.pj-chat-title{order:1;flex:1 1 0;min-width:0}
+body[data-profile="phone"] .pj-chat-head:has(>.pj-chat-title)>.pj-panel-actions{display:contents}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.icon-button{order:2;flex:none}
+body[data-profile="phone"] .pj-chat-head:has(>.pj-panel-actions>:not(.icon-button):not(.pj-closed))::after{content:"";order:3;flex-basis:100%;height:0}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>:not(.icon-button){order:4}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.pj-help{flex:1 1 0;min-width:0;max-width:none;font-size:12px;line-height:1.25;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.pj-sched{flex:1 1 auto;min-width:0}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.button{flex:none}
+/* Nouvelle tâche : « Nouvelle tâche · Brouillon » entier ; le statut du projet reste dans la liste (☰). */
+body[data-profile="phone"] .pj-chat-head .pj-crumbs .pj-status{display:none}
+/* Titre de la tâche sur toute la largeur restante, son statut en petit dessous. */
+body[data-profile="phone"] .pj-chat-head .pj-chat-title>div{flex-direction:column;align-items:flex-start;gap:3px}
+body[data-profile="phone"] .pj-chat-head .pj-chat-title h1{flex:none;width:100%;font-size:16px;line-height:1.25}
+body[data-profile="phone"] .pj-chat-head .pj-chat-title .pj-pill{font-size:11px;line-height:1.3;padding:1px 8px}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.button{margin-left:0}
+/* Bouton de l'assistant : glisse hors de l'écran pendant qu'on descend dans la page, revient quand on remonte (voice/chat.js). */
+body[data-profile="phone"] .voice-fab{transition:transform .25s ease,opacity .2s ease}
+body[data-profile="phone"].fab-tucked .voice-fab{transform:translateY(calc(100% + 90px));opacity:0;pointer-events:none}
+/* Dock en carrousel : un dégradé aux bords qui débordent (au lieu d'une icône coupée net) dit qu'il reste des onglets
+   de ce côté ; il s'éteint quand on arrive au bout (animation liée au défilement ; sans elle, rien ne change). */
+@supports (animation-timeline:scroll()){
+  body[data-profile="phone"] .rail::before,body[data-profile="phone"] .rail::after{content:"";position:sticky;z-index:2;flex:none;align-self:stretch;width:28px;margin:-6px 0;pointer-events:none;opacity:0;animation-timing-function:linear;animation-fill-mode:both;animation-timeline:scroll(nearest inline)}
+  body[data-profile="phone"] .rail::before{left:-8px;margin-right:-28px;background:linear-gradient(to right,rgb(14,14,16) 20%,rgba(14,14,16,0));animation-name:rail-edge-start}
+  body[data-profile="phone"] .rail::after{right:-8px;margin-left:-28px;background:linear-gradient(to left,rgb(14,14,16) 20%,rgba(14,14,16,0));animation-name:rail-edge-end}
+}
+/* Fenêtres (modules, réglages d'un module, couleurs, détails d'une tâche…) : feuilles qui montent du bas de l'écran,
+   à portée du pouce, sur toute la largeur ; la barre d'accueil de l'iPhone ne cache pas leurs boutons. Paramètres et l'agrandissement d'une image restent plein écran. */
+body[data-profile="phone"] dialog[open]:not(.settings-dialog):not(.pj-lightbox){position:fixed;inset:auto 0 0 0;box-sizing:border-box;width:100%;max-width:560px;max-height:calc(100dvh - 24px - env(safe-area-inset-top));margin:0 auto;border-width:1px 0 0;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom);animation:phone-sheet-up .28s cubic-bezier(.2,.8,.2,1)}
+/* Poignée de la feuille : on la tire vers le bas pour fermer (touch-guard.js). */
+body[data-profile="phone"] dialog[open]:not(.settings-dialog):not(.pj-lightbox)::before{content:"";position:absolute;z-index:3;top:7px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:rgba(255,255,255,.22);pointer-events:none}
+/* Projets · nouvelle tâche : « Lancer » sur toute la largeur, sous les actions secondaires, au lieu d'un petit bouton
+   isolé à gauche de la 2e ligne. */
+body[data-profile="phone"] .pj-compose-foot .pj-launch{flex:1 1 100%;justify-content:center;min-height:44px}
+/* Clavier ouvert (touch-guard.js) : plus de dock ni de bouton flottant au-dessus du clavier ; la conversation d'une tâche
+   descend jusqu'en bas, sa zone de saisie colle au clavier. */
+body[data-profile="phone"].kb-open .rail,body[data-profile="phone"].kb-open .voice-fab{display:none}
+body[data-profile="phone"].kb-open #app{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+body[data-profile="phone"].kb-open .projects-panel .pj-root.is-chat{bottom:0}
+body[data-profile="phone"].kb-open .stream-root{bottom:calc(8px + env(safe-area-inset-bottom))}

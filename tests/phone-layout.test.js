@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const pub = path.join(__dirname, '..', 'public');
 const read = file => fs.readFileSync(path.join(pub, file), 'utf8');
 const source = file => read(file).replace(/^import .*;\r?\n/gm, '').replace(/\bexport /g, '');
-const rules = css => css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map(r => r.trim()).filter(Boolean);
+const rules = css => css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map(r => r.trim().replace(/^@supports[^{]*\{\s*/, '')).filter(Boolean);
 
 test('the settings offer a Téléphone layout next to Bureau, Tablette and Compact', () => {
   const app = read('app.js');

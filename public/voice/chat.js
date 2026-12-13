@@ -75,6 +75,15 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
   fab.addEventListener('click', () => { if (view) view.close(); else open(); });
   fab.insertAdjacentHTML('beforeend', '<span class="voice-fab-dot" aria-hidden="true"></span>');
   document.body.append(fab);
+  // CO-111 : sur téléphone, le bouton s'efface quand on fait défiler la page vers le bas (il ne cache plus le bouton
+  // « + » ou l'étoile du module dessous) et revient dès qu'on remonte ou qu'on arrive en bas de la page.
+  let lastY = globalThis.scrollY || 0;
+  globalThis.addEventListener?.('scroll', () => {
+    const y = scrollY, end = y + innerHeight >= document.documentElement.scrollHeight - 8;
+    if (Math.abs(y - lastY) < 12 && !end) return;
+    document.body.classList.toggle('fab-tucked', y > lastY && y > 80 && !end);
+    lastY = y;
+  }, { passive: true });
   let view = null, unreadId = '';
   function open() { if (view) return; view = createView(unreadId); markRead(); }
   // CO-74 : pastille « non lu » (rail et bouton flottant) seulement quand une réponse de l’assistant est plus récente

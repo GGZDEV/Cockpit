@@ -300,6 +300,10 @@ body[data-theme="instrument"] .pj-board{display:flex;gap:12px;align-items:stretc
 body[data-theme="instrument"] .pj-col{flex:1 1 0;min-width:240px;min-height:0;padding:14px;gap:10px;border-radius:8px;border:1px solid var(--border);background:var(--card)}
 body[data-theme="instrument"] .pj-col.is-rows{flex:1.2 1 0}
 body[data-theme="instrument"] .pj-col.is-folded{flex:0 0 58px;min-width:58px;padding:14px 0;align-items:center}
+/* CO-111 · Téléphone : une colonne par écran (la suivante dépasse pour inviter à glisser), chacune à la hauteur de ses cartes
+   au lieu de toutes s'étirer jusqu'à la plus longue (on descendait dans un grand cadre vide). */
+body[data-theme="instrument"][data-profile="phone"] .pj-board{align-items:flex-start;min-height:0}
+body[data-theme="instrument"][data-profile="phone"] .pj-col:not(.is-folded){flex:0 0 calc(min(100vw,560px) - 64px);min-width:0}
 body[data-theme="instrument"] .pj-col-head{gap:8px;min-height:24px}
 body[data-theme="instrument"] .pj-col-head h2{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-strong)}
 body[data-theme="instrument"] .pj-ring{width:7px;height:7px;border:0;border-radius:50%;background:var(--col)}
@@ -388,8 +392,8 @@ body[data-theme="instrument"] .unread-dot{background:var(--accent)}
 body[data-theme="instrument"] .filters .chip.active{background:var(--surface-3);color:var(--text-strong);box-shadow:inset 0 0 0 1px #3a3a40}
 body[data-theme="instrument"] .chip-count{font-family:var(--num);font-weight:600;font-size:15px;background:none;color:inherit}
 body[data-theme="instrument"] .settings-dialog h2,body[data-theme="instrument"] dialog .dialog-head h2{font:600 34px/1.1 var(--font)}
-body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"],body[data-theme="instrument"] .settings-dialog input[type="checkbox"]:not(.settings-switch input){appearance:none;-webkit-appearance:none;width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);background:var(--surface-1);cursor:pointer;display:inline-grid;place-content:center}
-body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"]:checked,body[data-theme="instrument"] .settings-dialog input[type="checkbox"]:checked:not(.settings-switch input){background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0b' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/14px no-repeat;border-color:var(--accent)}
+body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"],body[data-theme="instrument"] .settings-dialog input[type="checkbox"]:not(.settings-switch,.settings-switch input){appearance:none;-webkit-appearance:none;width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);background:var(--surface-1);cursor:pointer;display:inline-grid;place-content:center}
+body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"]:checked,body[data-theme="instrument"] .settings-dialog input[type="checkbox"]:checked:not(.settings-switch,.settings-switch input){background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0b' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/14px no-repeat;border-color:var(--accent)}
 
 /* ---------- Ajustements après comparaison sur la disposition réelle ---------- */
 /* Date au-dessus de l'heure, quel que soit l'ordre des éléments de l'en-tête. */

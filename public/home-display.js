@@ -107,7 +107,8 @@ export function homeHeader({ editing, sources, title, nativeTitle, phone = false
   const chip = (glyph, content) => `<span class="hchip">${icon(glyph)}<span class="hchip-text">${content}</span></span>`;
   // Instrument : une page titrée (Veille, Système…) affiche son titre en grand à gauche, sans date ni heure (maquette) ;
   // en personnalisation, la date et l’heure restent visibles pour pouvoir les régler.
-  const titled = !!title && !phone && globalThis.document?.body?.dataset.theme === 'instrument';
+  // CO-111 : sur téléphone, quel que soit le thème, le titre dit où l’on est (le dock du bas n’a que des icônes).
+  const titled = !!title && (phone || globalThis.document?.body?.dataset.theme === 'instrument');
   function item(m) {
     if (phone && !editing && m.type === 'h-fullscreen' && !fullscreenSupported()) return '';
     if (titled && !editing && (m.type === 'h-date' || m.type === 'h-clock')) return '';

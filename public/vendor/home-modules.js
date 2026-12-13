@@ -227,11 +227,23 @@ window.HD = window.HD || {};
   }
 
   // ---------- Any sensor ----------
+  function sensorTime(st) {
+    const dc = st.attributes.device_class, raw = String(st.state);
+    if (dc !== 'timestamp' && dc !== 'date' && !/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(raw)) return '';
+    const t = new Date(dc === 'date' ? raw + 'T00:00' : raw.replace(' ', 'T'));
+    if (isNaN(t)) return '';
+    const day = t.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    if (dc === 'date') return day;
+    const hour = t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return t.toDateString() === new Date().toDateString() ? hour : day + ' ' + hour;
+  }
   function sensor(m, list, c) {
     const tiles = list.map((st) => {
       const d = M.describe(st);
-      const val = M.isAvail(st) ? (M.domainOf(st.entity_id) === 'sensor' ? M.fmtNum(st.state) : d.status) : '–';
-      const unit = M.domainOf(st.entity_id) === 'sensor' ? st.attributes.unit_of_measurement || '' : '';
+      // CO-111 : un capteur horodaté (départs, dernière sauvegarde…) affiche une heure lisible, pas « 2026-12-13 12:42:30+01:00 ».
+      const when = M.domainOf(st.entity_id) === 'sensor' && M.isAvail(st) ? sensorTime(st) : '';
+      const val = when || (M.isAvail(st) ? (M.domainOf(st.entity_id) === 'sensor' ? M.fmtNum(st.state) : d.status) : '–');
+      const unit = !when && M.domainOf(st.entity_id) === 'sensor' ? st.attributes.unit_of_measurement || '' : '';
       return `<div class="value-tile">
         <span class="muted small">${esc(M.shortName(st, c.global ? null : c.roomName))}</span>
         <span class="big-num">${esc(val)}${unit ? `<small> ${esc(unit)}</small>` : ''}</span>

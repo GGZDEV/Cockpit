@@ -217,19 +217,25 @@ test('components: accessible markup — real buttons, labelled input and close b
   for (const f of ['components.js', 'game.js']) assert.doesNotMatch(read('public/easter-egg/blind-test/' + f), /[✓✕✗↻♪]|\p{Extended_Pictographic}/u, f + ' : pas d’emoji');
 });
 
-test('trigger: the shuffle button shakes harder and harder up to the 10th click', async () => {
+test('trigger: the shuffle button shakes harder and harder up to the 10th click (Web Animations, survives re-renders)', async () => {
   const { blindTestTrigger, shakeLevel } = await import('../public/easter-egg/blind-test/trigger.js');
   const levels = Array.from({ length: 11 }, (_, n) => shakeLevel(n));
   assert.deepEqual(levels.slice(0, 2), [0, 0], 'rien au premier clic');
   for (let n = 2; n < 9; n++) assert.ok(levels[n + 1] > levels[n], 'de plus en plus fort');
   assert.equal(levels[9], 1); assert.equal(levels[10], 0, 'plus de secousse au lancement');
-  const classes = new Set(), vars = {};
-  const el = { classList: { add: c => classes.add(c), remove: c => classes.delete(c) }, style: { setProperty: (k, v) => { vars[k] = v; }, removeProperty: k => { delete vars[k]; } }, offsetWidth: 0, dataset: {} };
+  const anims = [];
+  const el = { animate: (frames, opts) => { const a = { frames, opts, cancelled: false, cancel() { this.cancelled = true; } }; anims.push(a); return a; }, dataset: {} };
   let t = 0;
   const click = blindTestTrigger({ sources: {}, toast: () => {}, now: () => t, load: async () => ({ launchBlindTest: () => {} }) });
-  const seen = [];
-  for (let i = 1; i <= 10; i++) { await click(el); seen.push(classes.has('bt-tease') ? Number(vars['--bt-shake']) : 0); t += 500; }
-  assert.deepEqual(seen.map(v => Math.round(v * 8)), [0, 1, 2, 3, 4, 5, 6, 7, 8, 0]);
-  const css = read('public/styles.css');
-  assert.match(css, /\.bt-tease\{--k:var\(--bt-shake/, 'la secousse vise tout bouton (player-btn du widget Cockpit compris)');
+  for (let i = 1; i <= 10; i++) { await click(el); t += 500; }
+  assert.equal(anims.length, 8, 'une secousse du 2e au 9e clic, pas au 1er ni au lancement');
+  const peak = a => Math.max(...a.frames.map(f => Math.abs(Number((f.transform.match(/rotate\((-?[\d.]+)deg/) || [0, 0])[1]))));
+  for (let i = 1; i < anims.length; i++) {
+    assert.ok(peak(anims[i]) > peak(anims[i - 1]), 'chaque secousse est plus forte que la précédente');
+    assert.ok(anims[i].opts.duration >= anims[i - 1].opts.duration);
+  }
+  assert.ok(peak(anims[0]) >= 4, 'visible dès le 2e clic'); assert.equal(peak(anims[7]), 18);
+  assert.ok(anims.slice(0, -1).every(a => a.cancelled), 'un nouveau clic remplace la secousse en cours');
+  // Le tableau de bord réécrit class et style du bouton à chaque rendu : la secousse ne doit pas en dépendre.
+  assert.doesNotMatch(read('public/easter-egg/blind-test/trigger.js'), /classList|setProperty/);
 });

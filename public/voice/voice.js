@@ -217,6 +217,8 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       if (text === './boss') { input.value = ''; term.user(text); if (unlocked()) launchBoss(); else term.note('zsh: permission denied: ./boss'); return; }
       // CO-109 : mode édition de l’apparence du jeu (curseurs + écran test), accessible sans avoir débloqué ./boss.
       if (text === './boss edit' || text === './boss --edit') { input.value = ''; term.user(text); launchBoss({ edit: true }); return; }
+      // CO-110 : casse-briques caché (« Brick Eye »), toujours accessible.
+      if (text === './breakout' || text === './casse-brique') { input.value = ''; term.user(text); launchBreakout(); return; }
       if (!text || !provider) return;
       input.value = ''; term.user(text); glanced = false;
       audio?.flush(); tools?.heard(text); awaiting = true; provider.sendText(text);
@@ -270,20 +272,35 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       try {
         const { launchBossEye } = await import('../easter-egg/boss-eye/game.js');
         if (closed) { boss = null; return; }
-        audio?.flush(); micBefore = micOn; if (micOn) { micOn = false; audio?.setMic(false); syncMic(); }
         boss = launchBossEye({
-          root, eye, term: termEl, strip, audio, reducedMotion, edit: edit || /[?&]bossedit\b/.test(location.search), debug: /[?&]bossdebug\b/.test(location.search),
-          speak(line) {
-            if (provider) provider.sendText(`[Easter egg : l’utilisateur vient de battre son record dans un mini-jeu caché contre toi. Dis uniquement, à voix haute et d’un ton vexé : « ${line} »]`);
-            else try { const u = new SpeechSynthesisUtterance(line); u.lang = 'fr-FR'; speechSynthesis.speak(u); } catch {}
-          },
-          onExit() {
-            boss = null;
-            if (micBefore && micAvailable) { micOn = true; audio?.setMic(true); syncMic(); }
-            layout();
-          },
+          ...gameHooks(), root, eye, term: termEl, strip, audio, reducedMotion, edit: edit || /[?&]bossedit\b/.test(location.search), debug: /[?&]bossdebug\b/.test(location.search),
         });
       } catch (error) { boss = null; term.note('boss-eye : ' + error.message, 'warn'); }
+    }
+    // CO-110 : casse-briques contre l’œil, même base et mêmes crochets que le Boss Eye (un seul jeu à la fois).
+    async function launchBreakout() {
+      if (boss || closed) return;
+      boss = {};
+      try {
+        const { launchBreakout: start } = await import('../easter-egg/breakout/game.js');
+        if (closed) { boss = null; return; }
+        boss = start({ ...gameHooks(), root, eye, term: termEl, strip, audio, reducedMotion, debug: /[?&]breakoutdebug\b/.test(location.search) });
+      } catch (error) { boss = null; term.note('breakout : ' + error.message, 'warn'); }
+    }
+    // Commun aux jeux cachés : micro coupé pendant la partie, l’agent vexé quand on bat son record, retour à la vue.
+    function gameHooks() {
+      audio?.flush(); micBefore = micOn; if (micOn) { micOn = false; audio?.setMic(false); syncMic(); }
+      return {
+        speak(line) {
+          if (provider) provider.sendText(`[Easter egg : l’utilisateur vient de battre son record dans un mini-jeu caché contre toi. Dis uniquement, à voix haute et d’un ton vexé : « ${line} »]`);
+          else try { const u = new SpeechSynthesisUtterance(line); u.lang = 'fr-FR'; speechSynthesis.speak(u); } catch {}
+        },
+        onExit() {
+          boss = null;
+          if (micBefore && micAvailable) { micOn = true; audio?.setMic(true); syncMic(); }
+          layout();
+        },
+      };
     }
     eye.addEventListener('eye-irritated', () => term.note(GRUMBLES[grumble++ % GRUMBLES.length], 'warn'));
     const resize = new ResizeObserver(() => layout());

@@ -276,6 +276,9 @@ body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
 .bt-boss.is-ultra .bt-bar{background:rgba(255,255,255,.08);box-shadow:0 0 0 1px rgba(255,255,255,.3)}
 .bt-boss.is-ultra .bt-num{color:#fff}
 @keyframes bt-ultra{to{background-position:-200% 0}}
+/* CO-110 : casse-briques caché (« ./breakout ») — même en-tête que le Boss Eye, bonus actifs sous les cœurs. */
+.bk-power{min-height:12px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--g-hi)}
+.voice-overlay.boss-on.vx-narrow .bk-power{display:none}
 .boss-menu[data-kind=end]{top:64%}
 .boss-menu[data-kind=end] button{padding:7px 22px;font-size:14px;letter-spacing:.12em;color:var(--g-hi)!important;border-color:var(--g-mid)}
 .bt-side{display:flex;align-items:center;justify-content:flex-end;gap:16px}

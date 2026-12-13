@@ -127,6 +127,17 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   copier / coller en JSON ; sauvegarde automatique dans `localStorage.bossEyeLook` (seules les différences), appliquée
   aussi en partie normale. `look.js` (paramètres, variables CSS `--bl-*`), `editor.js` (panneau), uniform `uLook` du
   shader (`eye.look`). Les valeurs par défaut reproduisent le rendu d’origine.
+- `public/easter-egg/breakout/` (CO-110) : easter egg « Brick Eye », casse-briques ASCII contre l’œil. `./breakout`
+  (ou `./casse-brique`) dans le terminal de la vue vocale, toujours accessible ; chargé à la demande. Même base que le
+  Boss Eye (œil piloté par `eye.control()`, calque 2D en grille de caractères, pas fixe 60/s, `pool.js`, `sfx.js`,
+  apparence `look.js`, en-tête et combat log). L’œil se cache derrière un mur (`[--]` `[==]` `[##]`, acier `[▓▓]`) :
+  la balle qui touche l’iris le blesse (×1), la pupille ×2, la sclère et la paupière fermée la renvoient seulement.
+  Œil crevé : niveau suivant (couleur, motif de mur, balle plus rapide, briques plus dures, acier dès le niveau 3).
+  Dès le niveau 2 il cligne, oscille et pleure des larmes qui éblouissent la raquette (immobile 0,9 s). Bonus :
+  W raquette large, M multi-balle, S ralenti, F balle de feu, + vie. Souris / Q D / flèches, Espace ou clic pour
+  lancer, Échap pause, M son ; au doigt : glisser, toucher pour lancer. Record dans `localStorage.breakoutBest`
+  (l’agent le commente comme au Boss Eye). `rules.js` (niveaux, rebonds, zones, score : pur, testé), `game.js`.
+  `?breakoutdebug` : ellipse de l’œil, I invincible, K crever l’œil, N casser le mur, B multi-balle, O fin de partie.
 ## Actions sensibles
 Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer un article : le premier appel répond
 « confirmation_requise » et une carte Confirmer/Annuler s’affiche. L’action n’est exécutée que si, **après** la

@@ -245,18 +245,20 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     logLine(`[ INFO ] seed ${seedLabel(run.seed)}`);
   }
 
+  const HURT_MS = 650;
   function hurt() {
     if (invincible || player.inv > 0 || player.dashT > 0 || !fighting()) return;
     if (player.shield > 0) {   // le bouclier encaisse à la place d’une vie
-      hitStop(80); player.shield--; player.inv = SHIELDS.breakIframes; shake = Math.max(shake, 0.45); hurtFlash = 220;
+      player.shield--; player.inv = SHIELDS.breakIframes; hurtFlash = HURT_MS * 0.5;
       sfx.play('shieldBreak'); logLine('[ SHLD ] bouclier absorbé');
       for (let i = 0; i < 16; i++) burst(player.x, player.y, i % 2 ? '◇' : '·', i % 2 ? SHIELDS.color : SHIELDS.hi, 200, 600, 60);
       return;
     }
-    hitStop(120); aberr(170); sfx.duck(0.3, 260); rumble(220, 1, 0.6);
-    player.lives--; hurtFlash = 450; player.inv = PLAYER.hitIframes; stats.taken++; stats.combo = 0;
-    kick(0.9); sfx.play('hurt'); logLine('[ DMG ] -1 vie', 'vx-warn');
-    blast(player.x, player.y, COLORS.hi, 14, 200, 340);
+    // CO-108 : un coup reçu = seulement une vignette rouge sur les bords (ni arrêt sur image, ni secousse, ni
+    // aberration, ni explosion) ; le vaisseau clignote ensuite pendant son invulnérabilité.
+    sfx.duck(0.3, 260); rumble(220, 1, 0.6);
+    player.lives--; hurtFlash = HURT_MS; player.inv = PLAYER.hitIframes; stats.taken++; stats.combo = 0;
+    sfx.play('hurt'); logLine('[ DMG ] -1 vie', 'vx-warn');
     if (player.lives === 1) logLine('[ CRIT ] player.exe: dernière vie', 'vx-warn');
     if (player.lives <= 0) { go('defeat'); onDefeat(); }
   }
@@ -286,10 +288,12 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     boss.hp = Math.max(0, boss.hp - dmg); lastHitAt = clock;
     barJolt = Math.max(barJolt, crit ? 6 : 2.5); if (crit) barFlash = 90;
     if (fromShot) stats.hits++;
-    flashT = 34; kick(0.06 + dmg * 0.04);
+    // CO-108 : toucher l’œil reste léger — l’œil seul réagit (petit éclat, recul, plisse), sans secouer l’écran ni
+    // le figer ; seul le missile secoue un peu.
+    flashT = 34; if (!fromShot) kick(0.3);
     // Étincelles au point d’impact, renvoyées à l’opposé du tir (vers le bas).
     for (let i = 0, n = crit ? 6 : 3; i < n; i++) spark(x, y, (i - (n - 1) / 2) * 70, 90 + 50 * (i % 2), 160, 260, '*', crit ? COLORS.white : bossColor(), SPARK);
-    if (crit && (clock - lastCritStop > 350 || !fromShot)) { lastCritStop = clock; hitStop(fromShot ? 55 : 80); }
+    if (crit && !fromShot && clock - lastCritStop > 350) { lastCritStop = clock; hitStop(60); }
     if (crit) stats.crits++;
     stats.combo = Math.min(SCORE.comboMax, stats.combo + 1); stats.comboT = SCORE.comboWindow;
     stats.score += dmg * SCORE.perDamage * Math.max(1, stats.combo);
@@ -298,8 +302,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     else { agg.sum = dmg; agg.f = floats.spawn(f => Object.assign(f, { color: '', big: false, x: x, y: y - 12, life: 800, text: '-' + dmg, crit, pop: 1, still: true })); }
     agg.at = clock;
     const p = pupil();
-    for (let i = 0; i < 3; i++) flashes.spawn(f => Object.assign(f, { x: p.x + (i - 1) * 0.25 * boss.scale, y: p.y + ((i % 2) - 0.5) * 0.2 * boss.scale, life: 90, ch: '#@%'[i] }));
-    boss.recoil = BOSS.recoilPx * (fromShot ? 1 : 3); boss.recoilDir = Math.sign(x - p.x) || 1;
+    if (crit) flashes.spawn(f => Object.assign(f, { x: p.x, y: p.y, life: 70, ch: '@' }));
+    boss.recoil = BOSS.recoilPx * (fromShot ? 0.6 : 3); boss.recoilDir = Math.sign(x - p.x) || 1;
     // Combo sonore : chaque coup consécutif monte d’un demi-ton (remise à zéro après 1 s sans toucher).
     streak = clock - streakAt > 1000 ? 0 : Math.min(streak + 1, 24); streakAt = clock;
     sfx.play(crit ? 'crit' : 'hit', semitones(streak));
@@ -1140,7 +1144,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     barJolt *= Math.exp(-dt / 70); barFlash = Math.max(0, barFlash - dt);
     shake = Math.max(0, shake - dt / 350);
     hurtFlash = Math.max(0, hurtFlash - dt);
-    flashT = Math.max(0, flashT - dt); ctl.flash = flashT > 0 ? 1 : 0;
+    flashT = Math.max(0, flashT - dt); ctl.flash = flashT > 0 ? 0.35 : 0;   // éclat discret de l’œil touché
     if (state !== 'rebirth') { if (clock - lastHitAt > 400) hpChip = Math.max(boss.hp, hpChip - boss.max * 0.6 * dt / 1000); else hpChip = Math.max(hpChip, boss.hp); }
   }
 
@@ -1490,12 +1494,11 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       const ready = player.missileCd <= 0;
       text(ready ? '[+]' : ' + ', mouse.x, mouse.y, ready ? COLORS.hi : COLORS.dim);
     }
-    // Coup reçu : bords rouges ; dernière vie : pulsation rouge sur les bords.
-    const sinceBeat = clock - (beatAt - 900), beatEnv = Math.exp(-sinceBeat / 110) + 0.7 * Math.exp(-Math.max(0, sinceBeat - 200) / 110) * (sinceBeat > 200 ? 1 : 0);
-    const edge = Math.max(hurtFlash / 450, fight && tense ? 0.12 + 0.45 * beatEnv : 0);   // bords qui battent avec le cœur
+    // Coup reçu (et seulement là) : vignette rouge sur les bords, qui s’efface.
+    const edge = easeOut(hurtFlash / HURT_MS);
     if (edge > 0 && state !== 'outro') {
-      const grd = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-      grd.addColorStop(0, 'rgba(255,59,59,0)'); grd.addColorStop(1, `rgba(255,59,59,${(0.45 * edge).toFixed(3)})`);
+      const grd = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.72);
+      grd.addColorStop(0, 'rgba(255,40,40,0)'); grd.addColorStop(0.6, `rgba(255,40,40,${(0.18 * edge).toFixed(3)})`); grd.addColorStop(1, `rgba(255,40,40,${(0.6 * edge).toFixed(3)})`);
       g.fillStyle = grd; g.fillRect(0, 0, W, H);
     }
     // Textes au centre : intro, fausse mort, commandes, pause, score.

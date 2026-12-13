@@ -102,8 +102,9 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   60 → 96 balles, vitesse ×1,3), atteintes progressivement, sans marche brutale d’une phase à l’autre.
   Game feel : tirs ennemis en glyphes denses (● O 0 ✦ ◉ ■ #, jamais de caractère fin), couleur pleine de la phase,
   lueur, halo sombre qui atténue la pluie autour (sprites pré-rendus) ; explosions en rampe @ # * + :, glyphes qui
-  se transforment (O o ° ·), étincelles d’impact, traînées ; arrêt sur image (critique 55–80 ms, coup reçu 120 ms),
-  secousse proportionnelle aux dégâts, flash blanc de l’œil, onde de choc qui déforme la grille (shader) ; bouton
+  se transforment (O o ° ·), étincelles d’impact, traînées ; coup reçu : seulement une vignette rouge sur les
+  bords (CO-108) ; œil touché : petite réaction de l’œil seul (éclat discret, recul, plisse), sans secousse ni
+  vignette (le missile garde une légère secousse et un bref arrêt sur image), onde de choc qui déforme la grille (shader) ; bouton
   « CRT » (scanlines, vignette, rémanence du phosphore). Effets de mouvement coupés avec prefers-reduced-motion.
   Élite : œil enflammé (braises et flammes calculées dans le shader, par cellule) et quadrillage (traits
   horizontaux puis verticaux, seul à l’écran ; plus serré pour l’élite et les phases avancées). L’élite revient de la

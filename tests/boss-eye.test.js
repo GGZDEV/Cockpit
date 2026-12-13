@@ -242,9 +242,16 @@ test('game feel: hit-stop, glyph ramps, impact sparks, shock wave, flash, CRT to
   const game = read('public/easter-egg/boss-eye/game.js'), eye = read('public/voice/eye.js'), css = read('public/voice.css');
   assert.match(game, /const EXPLODE = '@#\*\+:'/, 'explosions : rampe de densité');
   assert.match(game, /const FADE = 'Oo°·'/, 'glyphes qui se transforment');
-  assert.match(game, /hitStop\(fromShot \? 55 : 80\)/, 'arrêt sur image sur un critique');
-  assert.match(game, /hitStop\(120\)/, 'arrêt sur image quand le joueur est touché');
-  assert.match(game, /kick\(0\.06 \+ dmg \* 0\.04\)/, 'secousse proportionnelle aux dégâts');
+  // CO-108 : coup reçu = vignette rouge seulement ; toucher l’œil = petite réaction de l’œil, sans vignette ni secousse.
+  const hurtFn = game.match(/function hurt\(\) \{[\s\S]*?\n  \}/)[0];
+  assert.match(hurtFn, /hurtFlash = HURT_MS;/, 'vignette rouge quand on est touché');
+  assert.doesNotMatch(hurtFn, /hitStop\(|kick\(|aberr\(|blast\(|shake =/, 'pas d’autre animation quand on est touché');
+  assert.match(game, /const edge = easeOut\(hurtFlash \/ HURT_MS\);/, 'la vignette ne vient que des coups reçus');
+  assert.doesNotMatch(game, /beatEnv/, 'plus de bords qui battent en dernière vie');
+  const dmgFn = game.match(/function damage\([\s\S]*?\n  \}/)[0];
+  assert.doesNotMatch(dmgFn, /hurtFlash/, 'toucher l’œil ne fait pas de vignette');
+  assert.match(dmgFn, /if \(!fromShot\) kick\(0\.3\)/, 'les tirs ne secouent pas l’écran');
+  assert.match(game, /ctl\.flash = flashT > 0 \? 0\.35 : 0/, 'éclat discret de l’œil');
   assert.match(game, /if \(stopT > 0 && !paused\)/);
   assert.match(game, /haloSprite\(\)/, 'halo sombre qui atténue la pluie autour des balles');
   assert.match(game, /destination-out/, 'rémanence du phosphore en mode CRT');

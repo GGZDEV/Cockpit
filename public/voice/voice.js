@@ -10,6 +10,20 @@ import { createTerminal } from './terminal.js';
 import { LABELS, EYE_STATE, PROMPT, TERM_TITLE, TMUX, STRIP, stripValues, corrupt, hhmm } from './hud.js';
 import './eye.js';
 import { createTrigger, unlocked } from '../easter-egg/boss-eye/trigger.js';
+import { parseCommand } from '../easter-egg/arcade/registry.js';
+
+// CO-112 : jeux de l’arcade cachée, chargés à la demande (rien n’est importé tant qu’on ne lance pas le jeu).
+const GAME_LOADERS = {
+  breakout: () => import('../easter-egg/breakout/game.js'),
+  retina: () => import('../easter-egg/retina/game.js'),
+  pong: () => import('../easter-egg/pong/game.js'),
+  type: () => import('../easter-egg/type/game.js'),
+  floaters: () => import('../easter-egg/floaters/game.js'),
+  snake: () => import('../easter-egg/snake/game.js'),
+  panoptique: () => import('../easter-egg/panoptique/game.js'),
+  simon: () => import('../easter-egg/simon/game.js'),
+  tetris: () => import('../easter-egg/tetris/game.js'),
+};
 
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const MIC_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9V6a3 3 0 0 1 6 0v5m-.7 2.8A3 3 0 0 1 9 12M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.4 2.3M12 18v3M4 4l16 16"/></svg>';
@@ -217,8 +231,13 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       if (text === './boss') { input.value = ''; term.user(text); if (unlocked()) launchBoss(); else term.note('zsh: permission denied: ./boss'); return; }
       // CO-109 : mode édition de l’apparence du jeu (curseurs + écran test), accessible sans avoir débloqué ./boss.
       if (text === './boss edit' || text === './boss --edit') { input.value = ''; term.user(text); launchBoss({ edit: true }); return; }
-      // CO-110 : casse-briques caché (« Brick Eye »), toujours accessible.
-      if (text === './breakout' || text === './casse-brique') { input.value = ''; term.user(text); launchBreakout(); return; }
+      // CO-110 / CO-112 : arcade cachée — « ./arcade » (hub), « ./breakout », « ./type »… (+ « edit », « daily »).
+      const arcade = parseCommand(text);
+      if (arcade && arcade.id !== 'boss') {
+        input.value = ''; term.user(text);
+        if (arcade.id === 'arcade') launchHub(); else launchGame(arcade.id, arcade);
+        return;
+      }
       if (!text || !provider) return;
       input.value = ''; term.user(text); glanced = false;
       audio?.flush(); tools?.heard(text); awaiting = true; provider.sendText(text);
@@ -266,30 +285,49 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       if (r.stage === 2) term.aside(r.count === 9 ? 'dernier avertissement.' : '...arrête.');
       if (r.fire) launchBoss();
     });
-    async function launchBoss({ edit = false } = {}) {
+    async function launchBoss({ edit = false, fromHub = false } = {}) {
       if (boss || closed) return;
       boss = {};
       try {
         const { launchBossEye } = await import('../easter-egg/boss-eye/game.js');
         if (closed) { boss = null; return; }
         boss = launchBossEye({
-          ...gameHooks(), root, eye, term: termEl, strip, audio, reducedMotion, edit: edit || /[?&]bossedit\b/.test(location.search), debug: /[?&]bossdebug\b/.test(location.search),
+          ...gameHooks({ fromHub, id: 'boss' }), root, eye, term: termEl, strip, audio, reducedMotion, edit: edit || /[?&]bossedit\b/.test(location.search), debug: /[?&]bossdebug\b/.test(location.search),
         });
       } catch (error) { boss = null; term.note('boss-eye : ' + error.message, 'warn'); }
     }
-    // CO-110 : casse-briques contre l’œil, même base et mêmes crochets que le Boss Eye (un seul jeu à la fois).
-    async function launchBreakout() {
+    // CO-110 / CO-112 : jeux de l’arcade (casse-briques, Rétine, Ping-Œil…), même base et mêmes crochets que le Boss Eye
+    // (un seul jeu à la fois). Lancé depuis le hub, on y revient en quittant.
+    async function launchGame(id, { edit = false, daily = false, fromHub = false } = {}) {
+      if (boss || closed || !GAME_LOADERS[id]) return;
+      boss = {};
+      try {
+        const mod = await GAME_LOADERS[id]();
+        if (closed) { boss = null; return; }
+        const debug = new RegExp(`[?&](${id}|arcade)debug\\b`).test(location.search);
+        boss = mod.launch({ ...gameHooks({ fromHub, id }), root, eye, term: termEl, strip, audio, reducedMotion, edit, daily, debug });
+      } catch (error) { boss = null; term.note(id + ' : ' + error.message, 'warn'); }
+    }
+    // CO-112 : hub de l’arcade (liste des jeux, records, indice d’omniscience, défi du jour).
+    async function launchHub(selected = null, back = false) {
       if (boss || closed) return;
       boss = {};
       try {
-        const { launchBreakout: start } = await import('../easter-egg/breakout/game.js');
+        const { launchArcadeHub } = await import('../easter-egg/arcade/hub.js');
         if (closed) { boss = null; return; }
-        boss = start({ ...gameHooks(), root, eye, term: termEl, strip, audio, reducedMotion, debug: /[?&]breakoutdebug\b/.test(location.search) });
-      } catch (error) { boss = null; term.note('breakout : ' + error.message, 'warn'); }
+        const hooks = gameHooks({ keepMic: back });
+        boss = launchArcadeHub({
+          root, eye, reducedMotion, selected,
+          onPick(id, opts) { boss = null; if (id === 'boss') launchBoss({ ...opts, fromHub: true }); else launchGame(id, { ...opts, fromHub: true }); },
+          onExit: hooks.onExit,
+        });
+      } catch (error) { boss = null; term.note('arcade : ' + error.message, 'warn'); }
     }
-    // Commun aux jeux cachés : micro coupé pendant la partie, l’agent vexé quand on bat son record, retour à la vue.
-    function gameHooks() {
-      audio?.flush(); micBefore = micOn; if (micOn) { micOn = false; audio?.setMic(false); syncMic(); }
+    // Commun aux jeux cachés : micro coupé pendant la partie, l’agent vexé quand on bat son record, retour à la vue
+    // (ou au hub si le jeu y a été choisi : le micro reste coupé jusqu’à la fermeture du hub).
+    function gameHooks({ fromHub = false, keepMic = false, id = null } = {}) {
+      audio?.flush();
+      if (!fromHub && !keepMic) { micBefore = micOn; if (micOn) { micOn = false; audio?.setMic(false); syncMic(); } }
       return {
         speak(line) {
           if (provider) provider.sendText(`[Easter egg : l’utilisateur vient de battre son record dans un mini-jeu caché contre toi. Dis uniquement, à voix haute et d’un ton vexé : « ${line} »]`);
@@ -297,6 +335,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
         },
         onExit() {
           boss = null;
+          if (fromHub && !closed) { layout(); launchHub(id, true); return; }
           if (micBefore && micAvailable) { micOn = true; audio?.setMic(true); syncMic(); }
           layout();
         },

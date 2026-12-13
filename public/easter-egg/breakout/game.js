@@ -1,711 +1,592 @@
-// CO-110 : easter egg « Brick Eye » — casse-briques ASCII caché dans la vue vocale (« ./breakout » dans le terminal).
-// Chargé à la demande par public/voice/voice.js ; rien de ce fichier n’existe tant que le jeu n’est pas lancé.
-// Même base que le « Boss Eye » : l’œil de <voice-eye> piloté par eye.control(), calque 2D par-dessus dans la même
-// grille de caractères (JetBrains Mono), boucle à pas fixe (60/s) et rendu interpolé, pools d’objets, sons synthétisés,
-// apparence du mode édition (look.js), en-tête et combat log du Boss Eye.
-// L’œil se cache derrière un mur de briques : on le casse à la raquette, et chaque balle qui touche l’iris (×1) ou la
-// pupille (×2) le blesse. Œil crevé = niveau suivant (nouvelle couleur, nouveau mur, balle plus rapide). Dès le
-// niveau 2 il cligne (la paupière renvoie la balle sans dégât) et pleure des larmes qui assomment la raquette.
-// Commandes : souris / Q D / flèches, Espace ou clic pour lancer, Échap pause, M son.
-import { PALETTES, COLORS, EYE_NAMES, RAINBOW, RECORD_LINES } from '../boss-eye/bossConfig.js';
-import { createPool } from '../boss-eye/pool.js';
-import { createSfx, semitones } from '../boss-eye/sfx.js';
-import { loadLook, cssVars } from '../boss-eye/look.js';
-import { mmss } from '../boss-eye/rules.js';
-import { BREAKOUT, STEEL, colorFor, levelLayout, breakable, ballSpeed, eyeHp, tearDelay, paddleBounce, keepAngle, hitRect, eyeZone, eyeDamage, brickPoints, clearBonus, canGo, pickDrop, best, saveBest, rng } from './rules.js';
+// CO-110 / CO-112 : « IRIS.BREAKER » — casse-briques ASCII caché de la vue vocale (« ./breakout », « ./casse-brique »,
+// « ./iris »), sur le moteur commun de l’arcade. L’œil se cache derrière un mur de briques-glyphes : on le casse à la
+// raquette, et chaque balle qui touche l’iris (×1) ou la pupille (×2) le blesse. Œil crevé = niveau suivant (nouvelle
+// couleur, nouveau mur, balle plus rapide). Briques à rôles : @ explose en chaîne, # acier, 0/1 binaire (s’inverse à chaque
+// rebond sur la raquette, cassable à 1), ? surprise, % se divise. Certaines lâchent des lettres : E-Y-E (laser), O-M-N-I
+// (aimant), S-C-A-N (une rangée s’efface). L’œil suit la balle, cligne (le mur devient invisible un instant), pleure des
+// larmes qui assomment la raquette et la fixe pour la faire fondre au rayon. Combo : ×2, ×3… tant que la balle ne retouche
+// pas la raquette. Tous les 5 niveaux, un boss : l’iris est un anneau de briques qui tourne autour de la pupille.
+import { launchArcadeGame, COLORS, RAINBOW, createPool, semitones, clamp, lerp, easeOut, approach, mmss } from '../arcade/kit.js';
+import { EYE_NAMES } from '../boss-eye/bossConfig.js';
+import { BREAKOUT, colorFor, levelLayout, decorate, isBreakable, solidNow, splitBrick, blastNeighbours, scanRow, ballSpeed, eyeHp, tearDelay, paddleBounce, keepAngle, hitRect, eyeZone, eyeDamage, brickPoints, comboMul, clearBonus, pickDrop, rng, addLetter, wordShown, WORDS, isBoss, bossHp, bossNumber, ringLayout, stareDelay, beamSpeed, beamStep, meltedChars } from './rules.js';
 
-const CH = 12, STEP = 1000 / 60;
-const MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-const FONT = `bold 12px ${MONO}`, BIG = `bold 22px ${MONO}`;
-const BRICKS = { 1: '[--]', 2: '[==]', 3: '[##]', [STEEL]: '[▓▓]' };
-const EXPLODE = '@#*+:', TRAIL = 'o°·', NOISE = '█▓▒░#@%&$?!<>/\\01';
-const CODES = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+const R = BREAKOUT.ball.r, CLEAR_MS = 2600;
+const PADDLES = { '<=====>': ['<', '=', '>'], '[#####]': ['[', '#', ']'], '(-----)': ['(', '-', ')'], '▐█████▌': ['▐', '█', '▌'] };
+const STYLES = { '[==]': ['[', ']', '-=#'], '▐██▌': ['▐', '▌', '░▓█'], '{##}': ['{', '}', '-=#'], '<-->': ['<', '>', '-=#'] };
+const KIND = { steel: ['##', '#9aa4a0'], bomb: ['@@', '#ff5a3b'], gift: ['??', '#ffd23f'], split: ['%%', '#ff8fe0'] };
 const DROP_INFO = { W: ['LARGE', '#3bd5ff'], M: ['MULTI', '#ffd23f'], S: ['LENT', '#a56bff'], F: ['FEU', '#ff9f3b'], '+': ['+1 VIE', '#3dff8f'] };
-const CONTROLS = [['souris, Q D', 'déplacer la raquette'], ['Espace, clic', 'lancer la balle'], ['iris, pupille', 'blessent l’œil (×1, ×2)'], ['Échap', 'pause          M  son']];
-const CONTROLS_TOUCH = [['glisser', 'déplacer la raquette'], ['toucher', 'lancer la balle'], ['iris, pupille', 'blessent l’œil (×1, ×2)']];
-const MAX_LIVES = 5, INTRO_MS = 1100, OUTRO_MS = 1100, CLEAR_MS = 2400;
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const lerp = (a, b, k) => a + (b - a) * k;
-const easeOut = k => 1 - (1 - clamp(k)) ** 3;
-const span = (k, a, b) => clamp((k - a) / (b - a));
-const approach = (v, t, rate, dtMs) => v + (t - v) * (1 - Math.exp(-rate * dtMs / 1000));
-const pick = s => s[Math.floor(Math.random() * s.length)];
-const between = ([a, b]) => a + (b - a) * Math.random();
+const COMBO_COLORS = ['#9dffc4', '#3bd5ff', '#ffd23f', '#ff9f3b', '#ff3bc8', '#ff3b3b', '#ffffff'];
+const FIRE = ['#ffd23f', '#ff9f3b', '#ff3b3b'];
 
-export function launchBreakout({ root, eye, term, strip, audio = null, reducedMotion = false, debug = false, speak = () => {}, onExit = () => {} }) {
-  // ——— DOM : calque de jeu, en-tête (même habillage que le Boss Eye), combat log dans le terminal, menu ———
-  const el = (tag, cls, html = '') => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
-  const coarse = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
-  const canvas = el('canvas', 'boss-layer'); canvas.setAttribute('aria-label', 'Casse-briques contre l’œil'); canvas.tabIndex = -1;
-  eye.after(canvas);
-  const g = canvas.getContext('2d');
-  const log = el('ol', 'vx-log boss-log'); log.setAttribute('aria-live', 'polite');
-  (term.querySelector('.vx-log') || term).after(log);
-  const HEART_SVG = '<svg viewBox="0 0 9 8" aria-hidden="true"><path d="M1 0H4V1H5V0H8V1H9V4H8V5H7V6H6V7H5V8H4V7H3V6H2V5H1V4H0V1H1Z"/></svg>';
-  const top = el('div', 'boss-top bk-top', `
-    <div class="bt-me"><div class="bt-hearts">${HEART_SVG.repeat(MAX_LIVES)}<b class="bt-lives"></b></div><div class="bk-power"></div></div>
-    <div class="bt-boss"><div class="bt-name"></div><div class="bt-bar"><s class="bt-lag"></s><s class="bt-hp"></s></div><div class="bt-num"></div></div>
-    <div class="bt-side"><div class="bt-score"><b></b><small></small></div><div class="boss-ctl"><button type="button" data-b="pause" aria-label="Pause (Échap)" title="Pause (Échap)"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1h2v8H2zM6 1h2v8H6z"/></svg></button><button type="button" data-b="mute"></button></div></div>`);
-  const $ = q => top.querySelector(q), ctlBar = $('.boss-ctl');
-  const T = { hearts: [...top.querySelectorAll('.bt-hearts svg')], lives: $('.bt-lives'), power: $('.bk-power'), me: $('.bt-me'), boss: $('.bt-boss'), name: $('.bt-name'), hp: $('.bt-hp'), lag: $('.bt-lag'), num: $('.bt-num'), score: $('.bt-score b'), sub: $('.bt-score small') };
-  const menu = el('div', 'boss-menu'); menu.hidden = true;
-  root.append(top, menu);
-  root.classList.add('boss-on');
-  document.activeElement?.blur?.();
-  // Apparence du mode édition du Boss Eye (CRT, lueur, filtres) : mêmes réglages, lus ici sans panneau.
-  const vis = loadLook(); vis.burst = 0;
-  eye.look = vis;
-  const crt = !!vis.crt && !reducedMotion;
-  root.classList.toggle('boss-crt', crt);
-  for (const [k, v] of Object.entries(cssVars(vis, { crt }))) root.style.setProperty(k, v);
+export const BREAKOUT_DEF = {
+  id: 'breakout', title: 'IRIS.BREAKER', tag: 'iris.breaker', palette: 'green', lives: BREAKOUT.lives,
+  intro: '[ WARN ] agent.eye : mur de briques détecté',
+  controls: [['souris, Q D ←→', 'déplacer la raquette'], ['Espace, clic', 'lancer / relâcher la balle'], ['@ # 0/1 ? %', 'bombe, acier, binaire, surprise, scission'], ['E-Y-E O-M-N-I S-C-A-N', 'lettres : laser, aimant, scan'], ['il te fixe', 'bouge, son rayon fait fondre'], ['Échap', 'pause   V apparence   M son']],
+  controlsTouch: [['glisser', 'déplacer la raquette'], ['lever le doigt', 'lancer / relâcher la balle'], ['lettres', 'E-Y-E  O-M-N-I  S-C-A-N'], ['il te fixe', 'bouge !']],
+  keys: { KeyA: 'left', KeyQ: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' },
+  custom: [
+    { key: 'paddle', group: 'perso', label: 'raquette', type: 'select', options: Object.keys(PADDLES), def: '<=====>' },
+    { key: 'ball', group: 'perso', label: 'balle', type: 'select', options: ['O', '●', '@', '◉', '*'], def: 'O' },
+    { key: 'trail', group: 'perso', label: 'traînée', type: 'select', options: ['points', 'glyphes', 'feu', 'aucune'], def: 'points' },
+    { key: 'bricks', group: 'perso', label: 'briques', type: 'select', options: Object.keys(STYLES), def: '[==]' },
+  ],
+  presets: { 'néon': { glow: 1.8, persist: 0.6, paddle: '▐█████▌', ball: '◉', trail: 'feu', bricks: '▐██▌' } },
+  create,
+};
 
-  // ——— Son ———
-  let ownCtx = null;
-  if (!audio) { try { ownCtx = new (globalThis.AudioContext || globalThis.webkitAudioContext)(); } catch {} }
-  const actx = audio?.ctx || ownCtx;
-  actx?.resume?.().catch(() => {});
-  const sfx = createSfx(actx, audio?.output || actx?.destination);
-  const muteBtn = ctlBar.querySelector('[data-b=mute]');
-  const SPEAKER = '<svg viewBox="0 0 12 10" aria-hidden="true"><path d="M0 3h2l3-3v10L2 7H0z"/>';
-  const syncMute = () => { muteBtn.innerHTML = SPEAKER + (sfx.muted ? '<path d="M7 3l4 4M11 3L7 7" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>' : '<path d="M7 3.2q1.3 1.8 0 3.6M9 1.6q2.6 3.4 0 6.8" stroke="currentColor" stroke-width="1.1" fill="none"/></svg>'); muteBtn.setAttribute('aria-pressed', String(!sfx.muted)); muteBtn.setAttribute('aria-label', sfx.muted ? 'Activer le son (M)' : 'Couper le son (M)'); };
-  syncMute();
+function create(api) {
+  const { g, sfx, ctl, pal, vis, area, eye } = api;
+  const box = { left: 0, right: 0, ceil: 0, brickTop: 0, bw: 28, bh: BREAKOUT.brick.h, cols: 12, rows: 6, paddleY: 0, eyeX: 0, eyeY: 0, eyeS: 60, rx: [0, 0], ry: [0, 0] };
+  const paddle = { x: 0, px: 0, vx: 0, chars: BREAKOUT.paddle.chars, stun: 0, wide: 0, squash: 0, melt: 0 };
+  const balls = createPool(16, () => ({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, tr: [], stuck: false, off: 0, hold: 0 }));
+  const drops = createPool(12, () => ({ x: 0, y: 0, py: 0, kind: 'W', letter: '', t: 0 }));
+  const tears = createPool(16, () => ({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0 }));
+  const power = { slow: 0, fire: 0, laser: 0, magnet: 0 };
+  const eyeSt = { hp: 1, max: 1, chip: 1, cool: 0, recoil: 0, hitAt: -1e9, name: 'ARGUS', nextBlink: 0, nextTear: 0, hide: 0 };
+  const stare = { phase: 'idle', t: 0, next: 0, x: 0 };
+  const stats = { bricks: 0, maxCombo: 0, eyeHits: 0, crits: 0, words: 0, bosses: 0, chain: 0 };
+  let bricks = [], booms = [], level = 1, seed = 0, phase = 'play', phaseT = 0, serving = true, wallBroken = false, boss = false;
+  let combo = 0, comboPts = 0, pop = 0, comboFade = 0, lastMul = 1, wordIdx = 0, got = 0, slowT = 0, zoom = null, scanFx = null;
+  let spin = [0, 0], regrowT = 0, fwT = 0, usePointer = false, aimX = 0, help = true;
 
-  // ——— Monde ———
-  let W = 0, H = 0, dpr = 1, charW = 7, topH = 80, fieldBottom = 0, dirty = true;
-  const box = { left: 0, right: 0, ceil: 0, brickTop: 0, bw: 28, bh: BREAKOUT.brick.h, cols: 12, rows: BREAKOUT.brick.rows, paddleY: 0, eyeY: 0, eyeS: 60 };
-  const home = () => eye.home || { cx: root.clientWidth / 2, cy: root.clientHeight / 2, scale: 160 };
-  const start = home();
-  const ctl = eye.control({ cx: start.cx, cy: start.cy, scale: start.scale, rain: 1, rainA: 1, drop: 0, fade: 1, smile: 0, tint: 0, irr: 0 });
-  // Œil : position voulue par la logique (x, y, s) et à l’image précédente (interpolation du rendu).
-  const ev = { x: start.cx, y: start.cy, s: start.scale, px: start.cx, py: start.cy, ps: start.scale };
-  const eyeSt = { hp: 1, max: 1, chip: 1, cool: 0, recoil: 0, nextBlink: 0, nextTear: 0, name: 'ARGUS', hitAt: -1e9 };
-  const paddle = { x: 0, px: 0, vx: 0, chars: BREAKOUT.paddle.chars, stun: 0, wide: 0, squash: 0 };
-  const pal = { ...PALETTES.green };
-  let bricks = [], grid = [], level = 1, lives = BREAKOUT.lives, wallBroken = false;
-  const balls = createPool(16, () => ({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, tx: [0, 0, 0], ty: [0, 0, 0], ti: 0 }));
-  const drops = createPool(8, () => ({ x: 0, y: 0, py: 0, kind: 'W', t: 0 }));
-  const tears = createPool(12, () => ({ x: 0, y: 0, py: 0, vx: 0, vy: 0 }));
-  const parts = createPool(500, () => ({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ay: 0, life: 0, max: 1, ch: '.', color: '', ramp: '' }));
-  const floats = createPool(24, () => ({ x: 0, y: 0, life: 0, text: '', color: '', big: false }));
-  const stats = { score: 0, combo: 0, maxCombo: 0, bricks: 0, eyeHits: 0, crits: 0, ms: 0 };
-  const power = { slow: 0, fire: 0 };
-  const keys = { left: false, right: false };
-  const pointer = { x: 0, on: false, at: -1e9 };
-  let state = 'intro', st = 0, paused = false, clock = 0, acc = 0, last = 0, frame = 0, alpha = 0, shake = 0, flashT = 0;
-  let exited = false, spoke = false, invincible = false, serveOffset = 0, sinceServe = 0, helpShown = true, record = { record: false, best: best() };
-  const seed = Math.floor(Math.random() * 0xffffffff);
-
-  function logLine(text, cls = '') {
-    const li = el('li', 'vx-line vx-sys ' + cls); li.textContent = text; log.append(li);
-    while (log.children.length > 6) log.firstChild.remove();
-  }
-  function go(next) { if (!canGo(state, next)) return false; state = next; st = 0; return true; }
-
-  // ——— Mesures (seulement quand la taille change) et géométrie du terrain ———
-  const ro = new ResizeObserver(() => { dirty = true; });
-  ro.observe(root); ro.observe(strip); ro.observe(top);
-  function measure() {
-    if (!dirty) return; dirty = false;
-    const w = root.clientWidth, h = root.clientHeight, d = Math.min(2, globalThis.devicePixelRatio || 1);
-    if (w !== W || h !== H || d !== dpr) {
-      W = w; H = h; dpr = d; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      g.font = FONT; charW = g.measureText('M').width || 7;
-    }
-    const rootTop = root.getBoundingClientRect().top, stripTop = strip.getBoundingClientRect().top - rootTop;
-    topH = Math.max(0, top.getBoundingClientRect().bottom - rootTop);
-    fieldBottom = Math.max(H * 0.6, (stripTop > 0 ? stripTop : H) - 10);
-    if (coarse) fieldBottom = Math.max(H * 0.6, fieldBottom - 40);
-    geometry();
-  }
-  // Colonnes figées pour un niveau (le mur ne se recompose pas au redimensionnement), le reste suit la fenêtre.
-  const colsFor = () => clamp(Math.floor((W - 24) / (BREAKOUT.brick.chars * charW)), BREAKOUT.brick.minCols, BREAKOUT.brick.maxCols);
+  // ——— Géométrie : mur en cellules de caractères, œil au-dessus (ou au centre de l’anneau pour un boss) ———
+  const half = () => paddle.chars * api.charW / 2;
   function geometry() {
-    box.bw = BREAKOUT.brick.chars * charW;
+    box.bw = BREAKOUT.brick.chars * api.charW; box.bh = Math.round(api.CH * 1.15);
     const width = box.cols * box.bw;
-    box.left = Math.round(W / 2 - width / 2); box.right = box.left + width;
-    box.ceil = topH + 10; box.paddleY = fieldBottom - CH;
-    const room = box.paddleY - box.ceil - box.rows * box.bh - 150;   // place laissée sous le mur pour jouer
-    box.eyeS = clamp(Math.min(home().scale * 0.45, width * 0.26, room / 1.25), 26, 120);
-    box.eyeY = box.ceil + 0.55 * box.eyeS + 6;
-    box.brickTop = box.eyeY + 0.55 * box.eyeS + 14;
-    paddle.x = clamp(paddle.x, box.left + halfPaddle(), box.right - halfPaddle());
+    box.left = Math.round(area.cx - width / 2); box.right = box.left + width;
+    box.ceil = area.top + 2; box.paddleY = area.bottom - api.CH * 0.6;
+    if (boss) {
+      box.eyeS = clamp(Math.min(width * 0.2, area.h * 0.15), 34, 100);
+      box.rx[0] = box.eyeS * 1.12 + box.bw * 0.5; box.ry[0] = box.eyeS * 0.62 + box.bh * 0.5;
+      box.rx[1] = box.rx[0] + box.bw * 1.2; box.ry[1] = box.ry[0] + box.bh * 2;
+      box.eyeY = box.ceil + box.ry[1] + box.bh + 6; box.brickTop = box.eyeY + box.ry[1] + box.bh;
+    } else {
+      const room = box.paddleY - box.ceil - box.rows * box.bh - 150;
+      box.eyeS = clamp(Math.min(width * 0.24, room / 1.25), 26, 110);
+      box.eyeY = box.ceil + 0.55 * box.eyeS + 6; box.brickTop = box.eyeY + 0.55 * box.eyeS + 14;
+    }
+    paddle.x = clamp(paddle.x || area.cx, box.left + half(), box.right - half());
   }
-  const halfPaddle = () => paddle.chars * charW / 2;
-  const brickRect = b => ({ x: box.left + b.c * box.bw, y: box.brickTop + b.r * box.bh, w: box.bw, h: box.bh });
-  const eyeX = () => (box.left + box.right) / 2 + (level > 1 ? Math.sin(clock / 1700) * (box.right - box.left) * 0.16 * clamp((level - 1) / 4) : 0);
+  const ringCount = ring => Math.max(8, Math.floor(Math.PI * 2 / Math.max(box.bw * 1.12 / box.rx[ring], box.bh * 1.25 / box.ry[ring])));
+  function rectOf(b) {
+    if (b.ring != null) {
+      const e = api.eyePos, k = e.s / box.eyeS || 1, a = b.a + spin[b.ring];
+      const x = e.x + Math.cos(a) * box.rx[b.ring] * k, y = e.y + Math.sin(a) * box.ry[b.ring] * k;
+      return { x: x - box.bw / 2, y: y - box.bh / 2, w: box.bw, h: box.bh };
+    }
+    return { x: box.left + (b.c + b.off) * box.bw, y: box.brickTop + b.r * box.bh, w: box.bw * b.w, h: box.bh };
+  }
+  const center = b => { const r = rectOf(b); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; };
+  const rowColor = b => b.ring != null ? RAINBOW[(b.slot + b.ring * 3) % RAINBOW.length] : RAINBOW[b.r % RAINBOW.length];
+  const eyeX = () => (box.left + box.right) / 2 + (level > 1 && !boss ? Math.sin(api.clock / 1700) * (box.right - box.left) * 0.16 * clamp((level - 1) / 4) : 0);
 
-  // ——— Partie ———
-  function applyLevelLook() {
-    const color = colorFor(level), p = PALETTES[color];
-    Object.assign(pal, p);
-    Object.assign(ctl, { tint: level === 1 ? 0 : 1, tintColor: p.rgb || undefined, irr: clamp((level - 1) * 0.2), rain: 1, rainA: 1, red: 0, openMul: 1, smile: 0, gaze: undefined, pupil: undefined });
-    eyeSt.name = EYE_NAMES[(level - 1) % EYE_NAMES.length];
-  }
+  // ——— Niveaux ———
   function startLevel(n) {
-    level = n; box.cols = colsFor(); box.rows = BREAKOUT.brick.rows + Math.min(3, Math.floor((level - 1) / 3));
-    bricks = levelLayout(level, box.cols, box.rows, rng(seed ^ (level * 2654435761))).map(b => ({ ...b, hp0: b.hp, flash: 0 }));
-    grid = new Array(box.cols * box.rows).fill(null);
-    for (const b of bricks) grid[b.r * box.cols + b.c] = b;
-    eyeSt.hp = eyeSt.max = eyeSt.chip = eyeHp(level); eyeSt.cool = 0;
-    eyeSt.nextBlink = clock + between(BREAKOUT.eye.blinkMs); eyeSt.nextTear = clock + tearDelay(level);
-    wallBroken = false; applyLevelLook(); geometry();
-    logLine(`[ INFO ] spawn ${eyeSt.name.toLowerCase()}.proc — niveau ${level}`, level > 1 ? 'vx-warn' : '');
-    logLine(`[ INFO ] mur : ${breakable(bricks)} briques${bricks.some(b => b.hp === STEEL) ? ' · acier' : ''}`);
+    level = n; boss = isBoss(level);
+    box.cols = clamp(Math.floor(area.w / (BREAKOUT.brick.chars * api.charW)), BREAKOUT.brick.minCols, BREAKOUT.brick.maxCols);
+    box.rows = BREAKOUT.brick.rows + Math.min(3, Math.floor((level - 1) / 3));
+    geometry();
+    const r = rng(seed ^ Math.imul(level, 2654435761));
+    bricks = boss ? ringLayout(level, ringCount(0), ringCount(1), r) : decorate(levelLayout(level, box.cols, box.rows, r), level, r);
+    for (const b of bricks) { b.hp0 = b.hp; b.flash = 0; }
+    booms = []; spin = [0, 0]; regrowT = 0; wallBroken = false;
+    eyeSt.hp = eyeSt.max = eyeSt.chip = boss ? bossHp(level) : eyeHp(level); eyeSt.cool = 0; eyeSt.hide = 0;
+    eyeSt.name = boss ? `OMNI-${EYE_NAMES[(bossNumber(level) - 1) % EYE_NAMES.length]}` : EYE_NAMES[(level - 1) % EYE_NAMES.length];
+    eyeSt.nextBlink = api.clock + api.between(BREAKOUT.eye.blinkMs); eyeSt.nextTear = api.clock + (boss ? 3000 : tearDelay(level));
+    stare.phase = 'idle'; stare.next = api.clock + stareDelay(level) * 0.6;
+    api.setPalette(boss ? 'red' : colorFor(level));
+    Object.assign(ctl, { irr: boss ? 1 : clamp((level - 1) * 0.15), spin: boss ? 1 : undefined, red: 0, openMul: 1, smile: 0, fire: 0, pupil: undefined });
+    if (boss) { api.log(`[ WARN ] ${eyeSt.name.toLowerCase()}.proc — BOSS, l’iris tourne`, 'vx-warn'); sfx.play('rage'); api.shockwave(box.eyeX, box.eyeY); }
+    else api.log(`[ INFO ] spawn ${eyeSt.name.toLowerCase()}.proc — niveau ${level} · ${bricks.filter(isBreakable).length} briques`, level > 1 ? 'vx-warn' : '');
   }
   function reset() {
-    Object.assign(stats, { score: 0, combo: 0, maxCombo: 0, bricks: 0, eyeHits: 0, crits: 0, ms: 0 });
-    lives = BREAKOUT.lives; power.slow = power.fire = 0; paddle.wide = 0; paddle.stun = 0; paddle.chars = BREAKOUT.paddle.chars;
-    record = { record: false, best: best() }; spoke = false;
-    for (const p of [balls, drops, tears, parts, floats]) p.clear();
-    paddle.x = paddle.px = W / 2;
-    startLevel(1); helpShown = true;
+    seed = Math.floor(api.rand() * 0xffffffff);
+    Object.assign(stats, { bricks: 0, maxCombo: 0, eyeHits: 0, crits: 0, words: 0, bosses: 0 });
+    Object.assign(power, { slow: 0, fire: 0, laser: 0, magnet: 0 });
+    Object.assign(paddle, { wide: 0, stun: 0, melt: 0, chars: BREAKOUT.paddle.chars, x: area.cx, px: area.cx });
+    for (const p of [balls, drops, tears]) p.clear();
+    combo = comboPts = 0; wordIdx = got = 0; slowT = 0; api.timeScale = 1; help = true;
+    startLevel(1); serve();
   }
   function serve() {
-    balls.clear(); drops.clear(); tears.clear();
-    power.slow = power.fire = 0; serveOffset = (Math.random() < 0.5 ? -1 : 1) * halfPaddle() * 0.3; sinceServe = 0;
-    stats.combo = 0; go('serve');
+    balls.clear(); tears.clear(); drops.clear();
+    power.slow = power.fire = power.laser = 0; paddle.melt = 0; stare.phase = 'idle';
+    cashCombo(); phase = 'play'; serving = true;
+    spawnBall(paddle.x, box.paddleY - 4 - R, 0, 0, true).off = (api.rand() < 0.5 ? -1 : 1) * half() * 0.3;
   }
+  function spawnBall(x, y, vx, vy, stuck = false) {
+    return balls.spawn(b => { Object.assign(b, { x, y, px: x, py: y, vx, vy, stuck, off: x - paddle.x, hold: stuck ? Infinity : 0 }); b.tr.length = 0; });
+  }
+  // Lancer (ou relâcher une balle aimantée) : elle part selon l’endroit de la raquette où elle est posée.
   function launch() {
-    if (state !== 'serve' || paused) return;
-    const v = paddleBounce(serveOffset / halfPaddle(), ballSpeed(level));
-    const x = paddle.x + serveOffset, y = box.paddleY - 4 - BREAKOUT.ball.r;
-    spawnBall(x, y, v.vx, v.vy);
-    helpShown = false; sfx.play('ready'); sfx.drone(tier()); go('play');
-  }
-  const tier = () => Math.min(3, 1 + Math.floor((level - 1) / 2));
-  function spawnBall(x, y, vx, vy) {
-    return balls.spawn(b => { Object.assign(b, { x, y, px: x, py: y, vx, vy, ti: 0 }); b.tx.fill(x); b.ty.fill(y); });
+    let any = false;
+    balls.each(b => { if (!b.stuck) return; const v = paddleBounce(b.off / half(), ballSpeed(level)); Object.assign(b, { vx: v.vx, vy: v.vy, stuck: false }); any = true; });
+    if (!any) return;
+    if (serving) { serving = false; help = false; sfx.play('ready'); sfx.drone(Math.min(3, 1 + Math.floor((level - 1) / 2))); } else sfx.play('shoot', 1.2);
   }
 
-  // Effets : particules, textes flottants, éclats.
-  function spark(x, y, vx, vy, ay, life, ch, color, ramp = '') { parts.spawn(p => Object.assign(p, { x, y, px: x, py: y, vx, vy, ay, life, max: life, ch, color, ramp })); }
-  function burst(x, y, ch, color, speed = 140, life = 600, ay = 260, ramp = '') {
-    const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random());
-    spark(x, y, Math.cos(a) * v, Math.sin(a) * v, ay, life, ch, color, ramp);
+  // ——— Combo : ×2, ×3… tant que la balle ne retouche pas la raquette ———
+  function addCombo(pts) {
+    combo++; stats.maxCombo = Math.max(stats.maxCombo, combo); comboPts += pts;
+    const mul = comboMul(combo);
+    if (mul > lastMul) {
+      lastMul = mul; pop = 1; api.kick(Math.min(1, 0.2 + mul * 0.07)); sfx.play('superReady');
+      if (mul >= 5 && mul % 5 === 0) api.log(`[ OK ] combo ×${mul}`, 'vx-ok');
+    }
   }
-  function blast(x, y, color, n = 16, speed = 220, life = 320) {
-    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; spark(x, y, Math.cos(a) * speed, Math.sin(a) * speed, 0, life, '@', typeof color === 'function' ? color(i) : color, EXPLODE); }
+  function cashCombo() {
+    if (comboMul(combo) >= 2) { api.float(paddle.x, box.paddleY - 30, `×${comboMul(combo)} · ${combo} briques · +${comboPts}`, COMBO_COLORS[Math.min(6, comboMul(combo) - 2)], true); comboFade = 600; }
+    combo = 0; comboPts = 0; lastMul = 1;
   }
-  function float(x, y, text, color, big = false) { floats.spawn(f => Object.assign(f, { x, y, text, color, big, life: big ? 1400 : 800 })); }
-  const kick = v => { shake = Math.min(1.2, Math.max(shake, v)); };
-  function shockwave(x, y) { if (reducedMotion) return; ctl.shockX = x; ctl.shockY = y; ctl.shockAt = globalThis.performance?.now() ?? 0; }
-  const rowColor = r => RAINBOW[r % RAINBOW.length];
 
   // ——— Briques ———
   function hitBrick(b) {
-    if (b.hp === STEEL) { b.flash = 90; sfx.play('ricochet'); return; }
-    b.hp--; b.flash = 110;
-    const rc = brickRect(b), cx = rc.x + rc.w / 2, cy = rc.y + rc.h / 2;
-    if (b.hp > 0) { sfx.play('hit', semitones(Math.min(12, stats.combo)) * 0.8); spark(cx, cy, 0, -30, 0, 200, '*', COLORS.white); return; }
-    grid[b.r * box.cols + b.c] = null;
-    stats.combo++; stats.maxCombo = Math.max(stats.maxCombo, stats.combo); stats.bricks++; sinceServe++;
-    const pts = brickPoints(b.hp0, stats.combo); stats.score += pts;
-    sfx.play('hit', semitones(Math.min(14, stats.combo)));
-    const color = rowColor(b.r);
-    for (const ch of BRICKS[b.hp0]) burst(cx, cy, ch, color, 150, 650, 320);
-    blast(cx, cy, color, 8, 120, 220);
-    if (stats.combo >= 5 && stats.combo % 5 === 0) float(cx, cy - 8, `combo ×${stats.combo}`, COLORS.white);
-    else float(cx, cy - 6, '+' + pts, color);
-    if (Math.random() < BREAKOUT.drops.chance) drops.spawn(d => Object.assign(d, { x: cx, y: cy, py: cy, kind: pickDrop(), t: 0 }));
-    if (!wallBroken && breakable(bricks) === 0) {
-      wallBroken = true; stats.score += BREAKOUT.score.clear; sfx.play('pickup');
-      float((box.left + box.right) / 2, box.brickTop + 20, `MUR DÉTRUIT +${BREAKOUT.score.clear}`, COLORS.white, true);
-      logLine('[ OK ] mur détruit — l’œil est à découvert', 'vx-ok');
+    if (solidNow(b)) { b.flash = 90; sfx.play('ricochet', b.kind === 'bin' ? 1.4 : 1); const c = center(b); api.spark(c.x, c.y, 0, -40, 0, 180, b.kind === 'bin' ? '0' : '#', COLORS.white); return; }
+    if (--b.hp > 0) { b.flash = 110; sfx.play('hit', semitones(Math.min(12, combo)) * 0.8); const c = center(b); api.spark(c.x, c.y, 0, -30, 0, 200, '*', COLORS.white); return; }
+    breakBrick(b);
+  }
+  function breakBrick(b, whole = false) {
+    b.hp = 0;
+    const c = center(b), color = KIND[b.kind]?.[1] || rowColor(b), pts = brickPoints(b.hp0, combo + 1) * (boss ? 2 : 1);
+    api.score += pts; addCombo(pts); stats.bricks++;
+    sfx.play('hit', semitones(Math.min(16, combo)));
+    for (const ch of glyph(b)) api.burst(c.x, c.y, ch, color, 150, 650, 320);
+    api.blast(c.x, c.y, color, 8, 120, 220);
+    api.float(c.x, c.y - 6, comboMul(combo) > 1 ? `+${pts} ×${comboMul(combo)}` : '+' + pts, color);
+    if (b.kind === 'bomb') booms.push({ b, t: 90 });
+    else if (b.kind === 'split' && !whole) { bricks.push(...splitBrick(b).map(h => ({ ...h, flash: 160 }))); sfx.play('crack'); }
+    else if (b.kind === 'gift') drop(c.x, c.y, api.rand() < 0.35 ? 'L' : pickDrop(api.rand));
+    if (b.letter) drop(c.x, c.y, 'L');
+    else if (b.kind === 'n' && api.rand() < BREAKOUT.drops.chance) drop(c.x, c.y, pickDrop(api.rand));
+    if (!boss && !wallBroken && !bricks.some(isBreakable)) wallDown(c.x, c.y);
+  }
+  function explode(bomb) {
+    const c = center(bomb); stats.chain++;
+    api.blast(c.x, c.y, i => FIRE[i % 3], 18, 240, 380); api.kick(0.45); sfx.play('boom'); api.flash(60);
+    api.burstN(10, c.x, c.y, '@#*', '#ff9f3b', 220, 600, 120);
+    for (const nb of blastNeighbours(bricks, bomb, center, box.bw, box.bh)) {
+      if (nb.kind === 'steel') { nb.flash = 120; continue; }
+      if (--nb.hp <= 0) breakBrick(nb); else nb.flash = 140;
     }
+    if (stats.chain >= 3) api.float(c.x, c.y + 14, `CHAÎNE ×${stats.chain}`, '#ff9f3b', true);
+  }
+  function wallDown(x, y) {
+    wallBroken = true; api.score += BREAKOUT.score.clear;
+    slowT = BREAKOUT.slowMs; zoom = { x, y }; api.flash(160); api.kick(0.8); sfx.play('massive');
+    for (let i = 0; i < api.pCount(80); i++) api.spark(area.left + Math.random() * area.w, area.top - Math.random() * 120, 0, 80 + Math.random() * 200, 260, 1600 + Math.random() * 900, Math.random() < 0.5 ? '0' : '1', Math.random() < 0.2 ? COLORS.white : pal.hi);
+    api.float(area.cx, box.brickTop + 20, `MUR DÉTRUIT +${BREAKOUT.score.clear}`, COLORS.white, true);
+    api.log('[ OK ] mur détruit — l’œil est à découvert', 'vx-ok');
   }
   function brickCollide(b) {
-    const r = BREAKOUT.ball.r, c0 = Math.floor((b.x - r - box.left) / box.bw), c1 = Math.floor((b.x + r - box.left) / box.bw);
-    const r0 = Math.floor((b.y - r - box.brickTop) / box.bh), r1 = Math.floor((b.y + r - box.brickTop) / box.bh);
-    let best = null, bestBrick = null;
-    for (let rr = Math.max(0, r0); rr <= Math.min(box.rows - 1, r1); rr++) for (let cc = Math.max(0, c0); cc <= Math.min(box.cols - 1, c1); cc++) {
-      const br = grid[rr * box.cols + cc]; if (!br || br.hp <= 0) continue;
-      const h = hitRect(b.x, b.y, r, brickRect(br)); if (!h) continue;
-      // Balle de feu : traverse et casse tout (sauf l’acier, qui la renvoie).
-      if (power.fire > 0 && br.hp !== STEEL) { br.hp = 1; hitBrick(br); continue; }
-      if (!best || h.depth > best.depth) { best = h; bestBrick = br; }
+    let best = null, hit = null;
+    for (const br of bricks) {
+      if (br.hp <= 0) continue;
+      const h = hitRect(b.x, b.y, R, rectOf(br)); if (!h) continue;
+      // Laser (E-Y-E) : traverse tout, casse le cassable ; feu : traverse et casse, sauf l’acier et le binaire à 0.
+      if (power.laser > 0) { if (isBreakable(br)) breakBrick(br); continue; }
+      if (power.fire > 0 && !solidNow(br)) { breakBrick(br); continue; }
+      if (!best || h.depth > best.depth) { best = h; hit = br; }
     }
     if (!best) return;
     if (best.axis === 'x') { if (best.dir * b.vx < 0) b.vx = -b.vx; b.x += best.dir * best.depth; }
     else { if (best.dir * b.vy < 0) b.vy = -b.vy; b.y += best.dir * best.depth; }
-    hitBrick(bestBrick);
+    hitBrick(hit);
   }
 
-  // ——— Œil ———
-  function eyeCollide(b) {
-    if (state !== 'play') return;
-    const r = BREAKOUT.ball.r, d = eye.drawn, open = d ? d.open : 1, s = ev.s;
-    const a = 0.95 * s + r, bb = Math.max(0.12, 0.46 * open) * s + r, cx = ev.x, cy = ev.y;
-    const ex = (b.x - cx) / a, ey = (b.y - cy) / bb, k = ex * ex + ey * ey;
-    if (k >= 1) return;
-    let nx = ex / a, ny = ey / bb; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-    const dot = b.vx * nx + b.vy * ny;
-    if (dot < 0) { b.vx -= 2 * dot * nx; b.vy -= 2 * dot * ny; }
-    const sq = Math.sqrt(k) || 1; b.x = cx + ex / sq * a * 1.01; b.y = cy + ey / sq * bb * 1.01;
-    if (clock < eyeSt.cool) return;
-    eyeSt.cool = clock + BREAKOUT.eye.hitCooldownMs;
-    const disc = eye.pupilDisc?.();
-    const zone = eyeZone(b.x - nx * r, b.y - ny * r, { pupil: disc || { x: cx, y: cy, r: 0.15 * s }, irisR: 0.4 * s + r, open, closure: d?.closure || 0 });
-    const dmg = eyeDamage(zone);
-    if (!dmg) {
-      sfx.play(zone === 'lid' ? 'absorb' : 'ricochet');
-      if (zone === 'lid') float(b.x, b.y + 14, 'bloqué', pal.dim);
+  // ——— Bonus et lettres ———
+  function drop(x, y, kind) {
+    const letter = kind === 'L' ? WORDS[wordIdx].word[got] : '';
+    drops.spawn(d => Object.assign(d, { x, y, py: y, kind, letter, t: 0 }));
+  }
+  function collect(d) {
+    sfx.play('pickup');
+    if (d.kind === 'L') {
+      const r = addLetter(wordIdx, got, d.letter);
+      api.float(paddle.x, box.paddleY - 26, r.done ? r.done.word : d.letter, COLORS.white, true); sfx.play('ding', 1 + got * 0.2);
+      wordIdx = r.wordIdx; got = r.got;
+      if (r.done) wordPower(r.done);
       return;
     }
-    eyeSt.hp = Math.max(0, eyeSt.hp - dmg); eyeSt.hitAt = clock; eyeSt.recoil = 6;
-    stats.eyeHits++; if (zone === 'pupil') stats.crits++;
-    const pts = BREAKOUT.score.eye * dmg * (1 + Math.floor(stats.combo / 10)); stats.score += pts;
-    flashT = 140; kick(zone === 'pupil' ? 0.6 : 0.3);
-    sfx.play(zone === 'pupil' ? 'crit' : 'hit', zone === 'pupil' ? 1 : 0.7); sfx.duck(0.3, 180);
-    float(b.x, b.y + 16, zone === 'pupil' ? `CRITIQUE −${dmg}` : `−${dmg}`, zone === 'pupil' ? COLORS.white : pal.hi, zone === 'pupil');
-    blast(b.x, b.y, zone === 'pupil' ? COLORS.white : pal.hi, zone === 'pupil' ? 18 : 10, 200, 300);
-    if (zone === 'pupil') shockwave(b.x, b.y);
-    logLine(`[ HIT ] ${zone === 'pupil' ? 'pupille' : 'iris'} −${dmg} · œil ${eyeSt.hp}/${eyeSt.max}`, zone === 'pupil' ? 'vx-ok' : '');
-    if (eyeSt.hp <= 0) clearLevel();
+    const [label, color] = DROP_INFO[d.kind];
+    if (d.kind === 'W') paddle.wide = BREAKOUT.drops.wideMs;
+    else if (d.kind === 'M') multiBall();
+    else if (d.kind === 'S') power.slow = BREAKOUT.drops.slowMs;
+    else if (d.kind === 'F') power.fire = BREAKOUT.drops.fireMs;
+    else api.lives++;
+    api.float(paddle.x, box.paddleY - 24, label, color, true);
+    api.burstN(10, d.x, d.y, '+', color, 140, 500, 0);
+    api.log(`[ PWR ] ${label.toLowerCase()}`);
   }
-  function clearLevel() {
-    if (!go('clear')) return;
-    const bonus = clearBonus(level, lives); stats.score += bonus;
-    sfx.play('crack'); sfx.play('win'); sfx.drone(0); kick(1);
-    shockwave(ev.x, ev.y); blast(ev.x, ev.y, i => RAINBOW[i % RAINBOW.length], 32, 320, 600);
-    for (let i = 0; i < 40; i++) burst(ev.x, ev.y, pick('01#*+'), pal.hi, 260, 1000, 200);
-    balls.each(b => { blast(b.x, b.y, COLORS.white, 6, 100, 200); b.on = false; }); tears.clear();
-    float(ev.x, ev.y + ev.s * 0.8, `ŒIL CREVÉ +${bonus}`, COLORS.white, true);
-    logLine(`[ OK ] ${eyeSt.name.toLowerCase()}.proc terminé — niveau ${level} +${bonus}`, 'vx-ok');
-    eye.gaze.track(null);
+  function wordPower(w) {
+    stats.words++; api.score += BREAKOUT.score.word; sfx.play('super'); api.flash(120); api.kick(0.5);
+    api.float(area.cx, area.cy, `${w.word.split('').join('-')} · ${w.info}`, COLORS.white, true);
+    api.log(`[ PWR ] ${w.word} — ${w.info}`, 'vx-ok');
+    if (w.power === 'laser') { power.laser = BREAKOUT.laserMs; sfx.play('laser'); }
+    else if (w.power === 'magnet') power.magnet = BREAKOUT.magnetUses;
+    else scan();
   }
-  function eyeLife(dt) {
-    // Il suit la balle la plus basse (la plus menaçante pour la raquette).
-    let low = null; balls.each(b => { if (!low || b.y > low.y) low = b; });
-    if (low) eye.gaze.track(clamp((low.x - ev.x) / ((box.right - box.left) * 0.5), -1, 1), -clamp((low.y - ev.y) / (H * 0.55), -1, 1));
-    else eye.gaze.track(clamp((paddle.x - ev.x) / ((box.right - box.left) * 0.5), -1, 1), -1);
-    if (state !== 'play') return;
-    if (level >= 2 && clock >= eyeSt.nextBlink) { eye.gaze.blink(); eyeSt.nextBlink = clock + between(BREAKOUT.eye.blinkMs) / Math.min(2, 1 + (level - 2) * 0.15); }
-    if (clock >= eyeSt.nextTear) {
-      eyeSt.nextTear = clock + tearDelay(level);
-      const p = eye.pupilDisc?.() || { x: ev.x, y: ev.y }, v = BREAKOUT.tears.speed + BREAKOUT.tears.perLevel * (level - 2);
-      const spread = level >= 5 ? [-1, 0, 1] : [0];
-      for (const k of spread) tears.spawn(t => Object.assign(t, { x: p.x, y: p.y + 6, py: p.y + 6, vx: k * 55, vy: v }));
-      sfx.play('teleport');
-    }
-  }
-
-  // ——— Raquette, balles, bonus, larmes ———
-  function movePaddle(dt) {
-    paddle.px = paddle.x;
-    paddle.wide = Math.max(0, paddle.wide - dt); paddle.stun = Math.max(0, paddle.stun - dt);
-    paddle.chars = approach(paddle.chars, paddle.wide > 0 ? BREAKOUT.paddle.wide : BREAKOUT.paddle.chars, 10, dt);
-    paddle.squash = Math.max(0, paddle.squash - dt);
-    const lo = box.left + halfPaddle(), hi = box.right - halfPaddle();
-    if (paddle.stun > 0) { paddle.vx = 0; paddle.x = clamp(paddle.x, lo, hi); return; }
-    const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), s = dt / 1000;
-    if (dir) { pointer.on = false; paddle.vx = approach(paddle.vx, dir * BREAKOUT.paddle.speed, 22, dt); paddle.x += paddle.vx * s; }
-    else if (pointer.on) { const nx = approach(paddle.x, pointer.x, 30, dt); paddle.vx = (nx - paddle.x) / s; paddle.x = nx; }
-    else { paddle.vx = approach(paddle.vx, 0, 22, dt); paddle.x += paddle.vx * s; }
-    paddle.x = clamp(paddle.x, lo, hi);
-  }
-  function moveBalls(dt) {
-    const r = BREAKOUT.ball.r, target = ballSpeed(level, power.slow > 0) * (1 + Math.min(0.2, sinceServe * 0.004));
-    balls.each(b => {
-      b.px = b.x; b.py = b.y;
-      b.tx[b.ti] = b.x; b.ty[b.ti] = b.y; b.ti = (b.ti + 1) % b.tx.length;
-      const sp = Math.hypot(b.vx, b.vy) || 1, k = target / sp; b.vx *= k; b.vy *= k;
-      const dist = target * dt / 1000, n = Math.max(1, Math.ceil(dist / 4));
-      for (let i = 0; i < n && b.on; i++) {
-        b.x += b.vx * dt / 1000 / n; b.y += b.vy * dt / 1000 / n;
-        if (b.x - r < box.left) { b.x = box.left + r; b.vx = Math.abs(b.vx); }
-        else if (b.x + r > box.right) { b.x = box.right - r; b.vx = -Math.abs(b.vx); }
-        if (b.y - r < box.ceil) { b.y = box.ceil + r; b.vy = Math.abs(b.vy); }
-        eyeCollide(b); if (!b.on || state !== 'play') return;
-        brickCollide(b);
-        const hp = halfPaddle(), py = box.paddleY;
-        if (b.vy > 0 && b.y + r >= py - 4 && b.y - r <= py + 5 && b.x >= paddle.x - hp - r && b.x <= paddle.x + hp + r) {
-          const v = paddleBounce((b.x - paddle.x) / hp + paddle.vx / 6000, target);
-          b.vx = v.vx; b.vy = v.vy; b.y = py - 4 - r; paddle.squash = 120;
-          sfx.play('ding', 0.5 + 0.02 * Math.min(10, stats.combo)); stats.combo = 0;
-        }
-        if (b.y - r > fieldBottom + 6) {
-          if (invincible) { b.y = fieldBottom - r; b.vy = -Math.abs(b.vy); }
-          else { b.on = false; for (let j = 0; j < 8; j++) burst(b.x, fieldBottom, '·', COLORS.redHi, 120, 500, -60); }
-        }
-      }
-      if (b.on) { const v = keepAngle(b.vx, b.vy); b.vx = v.vx; b.vy = v.vy; }
-    });
-    if (state === 'play' && balls.count() === 0) loseBall();
-  }
-  function loseBall() {
-    lives--; stats.combo = 0; sfx.play('hurt'); sfx.duck(0.4, 300); kick(0.7); flashT = 0;
-    logLine(lives > 0 ? `[ DMG ] balle perdue — ${lives} vie${lives > 1 ? 's' : ''}` : '[ FAIL ] raquette.exe not responding', 'vx-warn');
-    if (lives <= 0) { defeat(); return; }
-    paddle.wide = 0; serve();
+  // S-C-A-N : la rangée la plus remplie s’efface (l’anneau intérieur pour un boss).
+  function scan() {
+    const row = boss ? null : scanRow(bricks);
+    const hit = bricks.filter(b => isBreakable(b) && (boss ? b.ring === 0 : b.r === row));
+    if (!hit.length) return;
+    scanFx = { y: center(hit[0]).y, t: 500 }; sfx.play('grid');
+    for (const b of hit) breakBrick(b, true);
   }
   function multiBall() {
-    const src = []; balls.each(b => { if (src.length < 3) src.push(b); });
+    if (serving) launch();
+    const src = []; balls.each(b => { if (src.length < 3 && !b.stuck) src.push(b); });
     for (const b of src) for (const a of [-0.45, 0.45]) {
       if (balls.count() >= 12) return;
       const c = Math.cos(a), s = Math.sin(a), v = keepAngle(b.vx * c - b.vy * s, b.vx * s + b.vy * c);
       spawnBall(b.x, b.y, v.vx, v.vy);
     }
   }
-  function moveDrops(dt) {
-    const s = dt / 1000, hp = halfPaddle();
-    drops.each(d => {
-      d.py = d.y; d.y += BREAKOUT.drops.fall * s; d.t += dt;
-      if (d.y >= box.paddleY - 6 && d.y <= box.paddleY + 6 && Math.abs(d.x - paddle.x) <= hp + charW * 1.5) {
-        d.on = false; sfx.play('pickup');
-        const [label, color] = DROP_INFO[d.kind];
-        if (d.kind === 'W') paddle.wide = BREAKOUT.drops.wideMs;
-        else if (d.kind === 'M') multiBall();
-        else if (d.kind === 'S') power.slow = BREAKOUT.drops.slowMs;
-        else if (d.kind === 'F') power.fire = BREAKOUT.drops.fireMs;
-        else lives = Math.min(MAX_LIVES, lives + 1);
-        float(paddle.x, box.paddleY - 24, label, color, true);
-        for (let i = 0; i < 10; i++) burst(d.x, d.y, '+', color, 140, 500, 0);
-        logLine(`[ PWR ] ${label.toLowerCase()}`);
-      } else if (d.y > fieldBottom + 10) d.on = false;
-    });
-  }
-  function moveTears(dt) {
-    const s = dt / 1000, hp = halfPaddle();
-    tears.each(t => {
-      t.py = t.y; t.x += t.vx * s; t.y += t.vy * s;
-      if (t.y >= box.paddleY - 4 && t.y <= box.paddleY + 6 && Math.abs(t.x - paddle.x) <= hp) {
-        t.on = false;
-        if (invincible) return;
-        paddle.stun = BREAKOUT.paddle.stunMs; stats.combo = 0; sfx.play('shieldBreak'); kick(0.5);
-        for (let i = 0; i < 12; i++) burst(t.x, box.paddleY, '~', pal.hi, 160, 500, 100);
-        float(paddle.x, box.paddleY - 22, 'ÉBLOUI', pal.hi);
-        logLine('[ WARN ] raquette éblouie', 'vx-warn');
-      } else if (t.y > fieldBottom + 10) t.on = false;
-    });
-  }
 
-  // ——— Fin de partie, sortie ———
-  function defeat() {
-    if (!go('defeat')) return;
-    balls.clear(); drops.clear(); tears.clear();
-    sfx.drone(0); sfx.play('lose');
-    record = saveBest({ score: stats.score, level });
-    if (record.record) logLine(`[ OK ] nouveau record : ${stats.score}`, 'vx-ok');
-    for (let i = 0; i < 30; i++) burst(paddle.x, box.paddleY, '<=>'[i % 3], pal.hi, 220, 1200);
-    logLine('>> trop lent.', 'vx-warn');
+  // ——— L’œil : collisions (iris ×1, pupille ×2), regard, clignement, larmes, rayon ———
+  function eyeCollide(b) {
+    const e = api.eyePos, d = eye.drawn, open = d ? d.open : 1, s = e.s;
+    const a = 0.95 * s + R, bb = Math.max(0.12, 0.46 * open) * s + R;
+    const ex = (b.x - e.x) / a, ey = (b.y - e.y) / bb, k = ex * ex + ey * ey;
+    if (k >= 1) return;
+    let nx = ex / a, ny = ey / bb; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    const dot = b.vx * nx + b.vy * ny;
+    if (dot < 0) { b.vx -= 2 * dot * nx; b.vy -= 2 * dot * ny; }
+    const sq = Math.sqrt(k) || 1; b.x = e.x + ex / sq * a * 1.01; b.y = e.y + ey / sq * bb * 1.01;
+    if (api.clock < eyeSt.cool) return;
+    eyeSt.cool = api.clock + BREAKOUT.eye.hitCooldownMs;
+    const disc = eye.pupilDisc?.();
+    const zone = eyeZone(b.x - nx * R, b.y - ny * R, { pupil: disc || { x: e.x, y: e.y, r: 0.15 * s }, irisR: 0.4 * s + R, open, closure: d?.closure || 0 });
+    const dmg = eyeDamage(zone);
+    if (!dmg) { sfx.play(zone === 'lid' ? 'absorb' : 'ricochet'); if (zone === 'lid') api.float(b.x, b.y + 14, 'bloqué', pal.dim); return; }
+    const crit = zone === 'pupil';
+    eyeSt.hp = Math.max(0, eyeSt.hp - dmg); eyeSt.hitAt = api.clock; eyeSt.recoil = 6; stats.eyeHits++; if (crit) stats.crits++;
+    const pts = BREAKOUT.score.eye * dmg * comboMul(combo) * (boss ? 2 : 1); api.score += pts;
+    api.flash(140); api.kick(crit ? 0.6 : 0.3); sfx.play(crit ? 'crit' : 'hit', crit ? 1 : 0.7); sfx.duck(0.3, 180);
+    api.float(b.x, b.y + 16, crit ? `CRITIQUE −${dmg} +${pts}` : `−${dmg} +${pts}`, crit ? COLORS.white : pal.hi, crit);
+    api.blast(b.x, b.y, crit ? COLORS.white : pal.hi, crit ? 18 : 10, 200, 300);
+    if (crit) api.shockwave(b.x, b.y);
+    api.log(`[ HIT ] ${crit ? 'pupille' : 'iris'} −${dmg} · œil ${eyeSt.hp}/${eyeSt.max}`, crit ? 'vx-ok' : '');
+    if (eyeSt.hp <= 0) clearLevel();
   }
-  function retry() { hideMenu(); reset(); serve(); logLine('[ INFO ] respawn raquette.exe'); }
-  function quit() { paused = false; hideMenu(); go('outro'); }
-  let outroFrom = null;
-  function outro() {
-    if (st <= STEP) {
-      outroFrom = { cx: ev.x, cy: ev.y, scale: ev.s, tint: ctl.tint || 0, irr: ctl.irr || 0, smile: ctl.smile || 0 };
-      root.classList.remove('boss-on', 'boss-crt'); log.remove(); top.remove(); hideMenu();
-      balls.clear(); drops.clear(); tears.clear(); sfx.drone(0); eye.gaze.track(null);
-      ctl.gaze = undefined; ctl.pupil = undefined; ctl.openMul = 1;
+  function clearLevel() {
+    phase = 'clear'; phaseT = 0; fwT = 0;
+    const bonus = clearBonus(level, api.lives) + (boss ? BREAKOUT.score.boss * bossNumber(level) : 0); api.score += bonus;
+    if (boss) { stats.bosses++; slowT = BREAKOUT.slowMs; zoom = { x: api.eyePos.x, y: api.eyePos.y }; }
+    sfx.play('crack'); sfx.play('win'); sfx.drone(0); api.kick(1); api.shockwave(api.eyePos.x, api.eyePos.y);
+    api.blast(api.eyePos.x, api.eyePos.y, i => RAINBOW[i % RAINBOW.length], 32, 320, 600);
+    balls.each(b => { api.blast(b.x, b.y, COLORS.white, 6, 100, 200); b.on = false; }); tears.clear(); stare.phase = 'idle';
+    cashCombo();
+    api.float(api.eyePos.x, api.eyePos.y + api.eyePos.s * 0.8, `${boss ? 'BOSS VAINCU' : 'ŒIL CREVÉ'} +${bonus}`, COLORS.white, true);
+    api.log(`[ OK ] ${eyeSt.name.toLowerCase()}.proc terminé — niveau ${level} +${bonus}`, 'vx-ok');
+  }
+  function eyeLife(dt) {
+    const e = api.eyePos, w = (box.right - box.left) * 0.5;
+    let low = null; balls.each(b => { if (!low || b.y > low.y) low = b; });
+    const tx = stare.phase !== 'idle' || !low ? paddle.x : low.x, ty = stare.phase !== 'idle' || !low ? box.paddleY : low.y;
+    ctl.gaze = [clamp((tx - e.x) / w, -1, 1), -clamp((ty - e.y) / (area.h * 0.55), -1, 1)];
+    if (serving) return;
+    // Clignement : le mur devient invisible un instant (contours seuls) — il faut s’en souvenir.
+    if ((level >= 2 || boss) && api.clock >= eyeSt.nextBlink) {
+      eye.gaze?.blink?.(); eyeSt.hide = BREAKOUT.blink.hideMs; sfx.play('teleport', 0.6);
+      eyeSt.nextBlink = api.clock + api.between(BREAKOUT.eye.blinkMs) / Math.min(2, 1 + (level - 2) * 0.12);
     }
-    const h = home(), k = st / OUTRO_MS, m = easeOut(k);
-    ev.x = lerp(outroFrom.cx, h.cx, m); ev.y = lerp(outroFrom.cy, h.cy, m); ev.s = lerp(outroFrom.scale, h.scale, m);
-    ctl.tint = outroFrom.tint * (1 - m); ctl.irr = outroFrom.irr * (1 - m); ctl.smile = outroFrom.smile * (1 - m);
-    if (record.record && st > 500 && !spoke) { spoke = true; try { speak(pick(RECORD_LINES)); } catch {} }
-    if (k >= 1) exit();
+    if (api.clock >= eyeSt.nextTear) {
+      eyeSt.nextTear = api.clock + (boss ? 2600 : tearDelay(level));
+      const p = eye.pupilDisc?.() || { x: e.x, y: e.y }, v = BREAKOUT.tears.speed + BREAKOUT.tears.perLevel * (level - 2);
+      for (const k of level >= 5 ? [-1, 0, 1] : [0]) tears.spawn(t => Object.assign(t, { x: p.x, y: p.y + 6, px: p.x, py: p.y + 6, vx: k * 55, vy: v }));
+      sfx.play('teleport');
+    }
+    // Le regard : il fixe la raquette (annonce : regard + rougissement), puis son rayon la fait fondre si l’on reste dessous.
+    stare.t += dt;
+    if (stare.phase === 'idle' && api.clock >= stare.next) {
+      stare.phase = 'aim'; stare.t = 0; stare.x = paddle.x; sfx.play('warn');
+      api.float(paddle.x, box.paddleY - 40, '!! IL TE FIXE', COLORS.redHi, true); api.log('[ WARN ] regard verrouillé sur la raquette', 'vx-warn');
+    } else if (stare.phase === 'aim') {
+      stare.x = beamStep(stare.x, paddle.x, beamSpeed(level) * 1.5, dt);
+      if (stare.t >= BREAKOUT.stare.aimMs) { stare.phase = 'beam'; stare.t = 0; sfx.play('laser', 0.6); api.kick(0.3); }
+    } else if (stare.phase === 'beam') {
+      stare.x = beamStep(stare.x, paddle.x, beamSpeed(level), dt);
+      if (Math.abs(stare.x - paddle.x) < half() && !api.invincible) {
+        paddle.melt += dt;
+        if (Math.random() < 0.3) api.spark(paddle.x + (Math.random() - 0.5) * half() * 2, box.paddleY + 4, 0, 60, 300, 500, Math.random() < 0.5 ? '·' : '\'', FIRE[Math.floor(Math.random() * 3)]);
+        if (Math.floor(paddle.melt / BREAKOUT.stare.meltMs) !== Math.floor((paddle.melt - dt) / BREAKOUT.stare.meltMs)) sfx.play('graze');
+      }
+      if (stare.t >= BREAKOUT.stare.beamMs) { stare.phase = 'idle'; stare.next = api.clock + stareDelay(level); }
+    }
+    ctl.red = stare.phase === 'aim' ? easeOut(stare.t / BREAKOUT.stare.aimMs) * 0.9 : stare.phase === 'beam' ? 0.9 : 0;
+    ctl.pupil = stare.phase === 'beam' ? 0.12 : undefined; ctl.fire = stare.phase === 'beam' ? 0.35 : 0;
   }
 
   // ——— Pas de logique ———
+  function movePaddle(dt) {
+    paddle.px = paddle.x;
+    paddle.wide = Math.max(0, paddle.wide - dt); paddle.stun = Math.max(0, paddle.stun - dt); paddle.squash = Math.max(0, paddle.squash - dt);
+    if (stare.phase !== 'beam') paddle.melt = Math.max(0, paddle.melt - dt * BREAKOUT.stare.meltMs / BREAKOUT.stare.regenMs);
+    paddle.chars = approach(paddle.chars, meltedChars(paddle.wide > 0 ? BREAKOUT.paddle.wide : BREAKOUT.paddle.chars, paddle.melt), 10, dt);
+    const lo = box.left + half(), hi = box.right - half(), keys = api.keys;
+    if (paddle.stun > 0) { paddle.vx = 0; paddle.x = clamp(paddle.x, lo, hi); return; }
+    const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), s = dt / 1000;
+    if (dir) { usePointer = false; paddle.vx = approach(paddle.vx, dir * BREAKOUT.paddle.speed, 22, dt); paddle.x += paddle.vx * s; }
+    else if (usePointer) { const nx = approach(paddle.x, aimX, 30, dt); paddle.vx = (nx - paddle.x) / s; paddle.x = nx; }
+    else { paddle.vx = approach(paddle.vx, 0, 22, dt); paddle.x += paddle.vx * s; }
+    paddle.x = clamp(paddle.x, lo, hi);
+  }
+  function moveBalls(dt) {
+    const target = ballSpeed(level, power.slow > 0) * (boss ? 0.92 : 1);
+    balls.each(b => {
+      b.px = b.x; b.py = b.y;
+      b.tr.unshift(b.x, b.y); if (b.tr.length > 12) b.tr.length = 12;
+      if (b.stuck) {
+        b.x = paddle.x + clamp(b.off, -half() + R, half() - R); b.y = box.paddleY - 4 - R;
+        if ((b.hold -= dt) <= 0) launch();
+        return;
+      }
+      const sp = Math.hypot(b.vx, b.vy) || 1, k = target / sp; b.vx *= k; b.vy *= k;
+      const n = Math.max(1, Math.ceil(target * dt / 1000 / 4));
+      for (let i = 0; i < n && b.on && !b.stuck; i++) {
+        b.x += b.vx * dt / 1000 / n; b.y += b.vy * dt / 1000 / n;
+        if (b.x - R < box.left) { b.x = box.left + R; b.vx = Math.abs(b.vx); }
+        else if (b.x + R > box.right) { b.x = box.right - R; b.vx = -Math.abs(b.vx); }
+        if (b.y - R < box.ceil) { b.y = box.ceil + R; b.vy = Math.abs(b.vy); }
+        eyeCollide(b); if (phase !== 'play') return;
+        brickCollide(b);
+        const hp = half(), py = box.paddleY;
+        if (b.vy > 0 && b.y + R >= py - 4 && b.y - R <= py + 5 && b.x >= paddle.x - hp - R && b.x <= paddle.x + hp + R) paddleHit(b, target);
+        if (b.y - R > area.bottom + 6) {
+          if (api.invincible) { b.y = area.bottom - R; b.vy = -Math.abs(b.vy); }
+          else { b.on = false; api.burstN(8, b.x, area.bottom, '·', COLORS.redHi, 120, 500, -60); }
+        }
+      }
+      if (b.on && !b.stuck) { const v = keepAngle(b.vx, b.vy); b.vx = v.vx; b.vy = v.vy; }
+    });
+    if (phase === 'play' && balls.count() === 0) loseBall();
+  }
+  function paddleHit(b, speed) {
+    const v = paddleBounce((b.x - paddle.x) / half() + paddle.vx / 6000, speed);
+    b.vx = v.vx; b.vy = v.vy; b.y = box.paddleY - 4 - R; paddle.squash = 120;
+    sfx.play('ding', 0.5 + 0.03 * Math.min(10, combo));
+    cashCombo(); stats.chain = 0;
+    // Binaire : chaque rebond sur la raquette inverse tous les 0/1.
+    let flipped = false; for (const br of bricks) if (br.kind === 'bin' && br.hp > 0) { br.bit ^= 1; br.flash = 80; flipped = true; }
+    if (flipped) sfx.play('grid');
+    if (power.magnet > 0) { power.magnet--; Object.assign(b, { stuck: true, off: b.x - paddle.x, hold: BREAKOUT.magnetHoldMs }); sfx.play('absorb'); }
+  }
+  function loseBall() {
+    api.lives--; cashCombo(); sfx.play('hurt'); sfx.duck(0.4, 300); api.kick(0.7);
+    if (api.lives <= 0) {
+      api.burstN(30, paddle.x, box.paddleY, '<=>', pal.hi, 220, 1200);
+      api.log('[ FAIL ] raquette.exe not responding', 'vx-warn'); api.gameOver('>> trop lent.'); return;
+    }
+    api.log(`[ DMG ] balle perdue — ${api.lives} vie${api.lives > 1 ? 's' : ''}`, 'vx-warn');
+    paddle.wide = 0; power.magnet = 0; serve();
+  }
+  function moveDrops(dt) {
+    const s = dt / 1000, hp = half();
+    drops.each(d => {
+      d.py = d.y; d.y += BREAKOUT.drops.fall * (d.kind === 'L' ? 0.85 : 1) * s; d.t += dt;
+      if (d.y >= box.paddleY - 8 && d.y <= box.paddleY + 6 && Math.abs(d.x - paddle.x) <= hp + api.charW * 1.5) { d.on = false; collect(d); }
+      else if (d.y > area.bottom + 10) d.on = false;
+    });
+  }
+  function moveTears(dt) {
+    const s = dt / 1000, hp = half();
+    tears.each(t => {
+      t.px = t.x; t.py = t.y; t.x += t.vx * s; t.y += t.vy * s;
+      if (t.y >= box.paddleY - 4 && t.y <= box.paddleY + 6 && Math.abs(t.x - paddle.x) <= hp) {
+        t.on = false; if (api.invincible) return;
+        paddle.stun = BREAKOUT.paddle.stunMs; sfx.play('shieldBreak'); api.kick(0.5);
+        api.burstN(12, t.x, box.paddleY, '~', pal.hi, 160, 500, 100); api.float(paddle.x, box.paddleY - 22, 'ÉBLOUI', pal.hi);
+      } else if (t.y > area.bottom + 10) t.on = false;
+    });
+  }
   function update(dt) {
-    clock += dt; st += dt;
-    measure();
-    ev.px = ev.x; ev.py = ev.y; ev.ps = ev.s;
-    eyeSt.recoil *= 0.85;
-    if (state === 'outro') { outro(); if (exited) return; }
-    else if (state === 'intro') {
-      const k = easeOut(st / INTRO_MS);
-      ev.x = lerp(start.cx, eyeX(), k); ev.y = lerp(start.cy, box.eyeY, k); ev.s = lerp(start.scale, box.eyeS, k);
-      if (st >= INTRO_MS) { sfx.play('start'); serve(); }
-    } else {
-      ev.x = eyeX(); ev.y = box.eyeY - eyeSt.recoil + Math.sin(clock / 900) * 2; ev.s = box.eyeS;
-    }
-    if (state === 'serve' || state === 'play') { stats.ms += dt; movePaddle(dt); }
-    if (state === 'serve') {
-      eyeLife(dt);
-      if (st > 6000 && !helpShown && !coarse) helpShown = true;   // rappel des commandes si l’on tarde à relancer
-    }
-    if (state === 'play') {
-      power.slow = Math.max(0, power.slow - dt); power.fire = Math.max(0, power.fire - dt);
-      eyeLife(dt); moveBalls(dt); moveDrops(dt); moveTears(dt);
-    }
-    if (state === 'clear') {
-      // L’œil se ferme, change de couleur paupière close, puis rouvre sur le niveau suivant.
-      ctl.openMul = st < CLEAR_MS / 2 ? lerp(1, 0.05, easeOut(st / 700)) : lerp(0.05, 1, easeOut((st - CLEAR_MS / 2) / 600));
-      if (st >= CLEAR_MS / 2 && st - dt < CLEAR_MS / 2) { startLevel(level + 1); ctl.openMul = 0.05; }
-      if (st >= CLEAR_MS) { ctl.openMul = 1; serve(); }
-    }
-    if (state === 'defeat') {
-      // Il te regarde fixement et sourit.
-      ctl.gaze = [clamp((paddle.x - ev.x) / ((box.right - box.left) * 0.5), -1, 1), -1]; ctl.pupil = 0.18;
-      ctl.smile = easeOut(span(st, 200, 1100)); ctl.openMul = lerp(1, 0.85, ctl.smile);
-      if (st >= 1600 && menu.hidden) showMenu('end');
-    }
-    const s = dt / 1000;
-    parts.each(p => { p.life -= dt; if (p.life <= 0 || p.y > H + 20) { p.on = false; return; } p.px = p.x; p.py = p.y; p.vy += p.ay * s; p.x += p.vx * s; p.y += p.vy * s; });
-    floats.each(f => { f.life -= dt; f.y -= 28 * s; if (f.life <= 0) f.on = false; });
+    phaseT += dt; eyeSt.recoil *= 0.85;
+    slowT = Math.max(0, slowT - dt); api.timeScale = slowT > 0 ? BREAKOUT.slowScale : 1;
+    pop = Math.max(0, pop - dt / 350); comboFade = Math.max(0, comboFade - dt); eyeSt.hide = Math.max(0, eyeSt.hide - dt);
+    if (scanFx && (scanFx.t -= dt) <= 0) scanFx = null;
     for (const b of bricks) if (b.flash > 0) b.flash -= dt;
-    if (clock - eyeSt.hitAt > 400) eyeSt.chip = Math.max(eyeSt.hp, eyeSt.chip - eyeSt.max * 0.8 * s); else eyeSt.chip = Math.max(eyeSt.chip, eyeSt.hp);
-    shake = Math.max(0, shake - dt / 350);
-    flashT = Math.max(0, flashT - dt); ctl.flash = flashT > 0 ? 0.35 : 0;
+    for (let i = booms.length - 1; i >= 0; i--) if ((booms[i].t -= dt) <= 0) explode(booms.splice(i, 1)[0].b);
+    if (boss) {
+      const k = bossNumber(level), [s0, s1] = BREAKOUT.boss.spin;
+      spin[0] += s0 * (1 + 0.2 * (k - 1)) * dt / 1000; spin[1] -= s1 * (1 + 0.2 * (k - 1)) * dt / 1000;
+      // L’iris se referme : une brique repousse de temps en temps.
+      if (phase === 'play' && !serving && (regrowT += dt) >= BREAKOUT.boss.regrowMs) {
+        regrowT = 0; const dead = bricks.filter(b => b.hp <= 0 && b.kind !== 'half');
+        if (dead.length) { const b = api.pick(dead); b.hp = 1; b.flash = 400; const c = center(b); api.burstN(6, c.x, c.y, '+', pal.hi, 60, 300, 0); }
+      }
+    }
+    movePaddle(dt);
+    if (phase === 'play') {
+      for (const k of ['slow', 'fire', 'laser']) power[k] = Math.max(0, power[k] - dt);
+      eyeLife(dt); moveBalls(dt); moveDrops(dt); moveTears(dt);
+    } else if (phase === 'clear') {
+      ctl.red = 0; ctl.fire = 0; ctl.pupil = undefined;
+      // Feu d’artifice de glyphes, l’œil se ferme, change de couleur paupière close, rouvre sur le niveau suivant.
+      if (phaseT < CLEAR_MS * 0.75 && (fwT -= dt) <= 0) {
+        fwT = 160; const x = area.left + area.w * (0.15 + 0.7 * Math.random()), y = area.top + area.h * (0.15 + 0.45 * Math.random()), col = RAINBOW[Math.floor(Math.random() * RAINBOW.length)];
+        api.blast(x, y, col, 16, 180, 520); api.burstN(14, x, y, '*+✦01@#%', col, 240, 1000, 140); sfx.play('boom', 1.5 + Math.random());
+      }
+      ctl.openMul = phaseT < CLEAR_MS / 2 ? lerp(1, 0.05, easeOut(phaseT / 700)) : lerp(0.05, 1, easeOut((phaseT - CLEAR_MS / 2) / 600));
+      if (phaseT >= CLEAR_MS / 2 && phaseT - dt < CLEAR_MS / 2) { startLevel(level + 1); ctl.openMul = 0.05; }
+      if (phaseT >= CLEAR_MS) { ctl.openMul = 1; serve(); }
+    }
+    if (api.clock - eyeSt.hitAt > 400) eyeSt.chip = Math.max(eyeSt.hp, eyeSt.chip - eyeSt.max * 0.8 * dt / 1000); else eyeSt.chip = Math.max(eyeSt.chip, eyeSt.hp);
   }
 
-  // ——— Rendu (interpolé) ———
-  const ix = o => o.px + (o.x - o.px) * alpha, iy = o => o.py + (o.y - o.py) * alpha;
-  function text(str, x, y, color, align = 'center') { g.textAlign = align; g.fillStyle = color; g.fillText(str, x, y); }
-  // Un caractère par cellule : les cadres restent alignés même avec des glyphes de police de secours.
-  function cells(str, x, y, color) { g.textAlign = 'center'; g.fillStyle = color; let i = 0; for (const ch of str) { if (ch !== ' ') g.fillText(ch, x + (i + 0.5) * charW, y); i++; } }
-  function typed(str, x, y, k, color) {
-    if (k >= 1) { cells(str, x, y, color); return; }
-    const chars = [...str], n = Math.floor(chars.length * clamp(k)); let out = '';
-    for (let i = 0; i < chars.length; i++) out += i < n ? chars[i] : i < n + 3 && k > 0 ? NOISE[(i * 7 + Math.floor(clock / 50)) % NOISE.length] : ' ';
-    cells(out, x, y, color);
+  // ——— Rendu ———
+  function glyph(b) {
+    const [l, r, fills] = STYLES[vis.bricks] || STYLES['[==]'];
+    if (b.kind === 'half') return b.off ? '%' + r : l + '%';
+    if (b.kind === 'bin') return l + (b.bit ? '11' : '00') + r;
+    if (b.letter) return l + '  ' + r;
+    if (KIND[b.kind]) return l + KIND[b.kind][0] + r;
+    return l + fills[clamp((b.hp || b.hp0) - 1, 0, 2)].repeat(2) + r;
   }
-  function panel(rows, cy, title, color = COLORS.hi) {
-    const inner = Math.max(...rows.map(([, v]) => v.length)) + 16, w = inner + 2;
-    const lines = [`┌─ ${title} ${'─'.repeat(Math.max(0, inner - title.length - 3))}┐`, ...rows.map(([k, v]) => `│ ${k.padEnd(14)} ${v.padEnd(inner - 16)}│`), `└${'─'.repeat(inner)}┘`];
-    const left = W / 2 - (w * charW) / 2;
-    g.fillStyle = 'rgba(0,0,0,.82)'; g.fillRect(left - 8, cy - 12, w * charW + 16, lines.length * 16 + 8);
-    lines.forEach((l, i) => cells(l, left, cy + i * 16, i === 0 || i === lines.length - 1 ? COLORS.mid : color));
-  }
-  function drawBox(base) {
-    const n = Math.ceil((box.right - box.left) / charW);
-    // Terrain assombri sous l’œil : la pluie de chiffres reste visible autour, la balle se lit mieux.
-    g.globalAlpha = base; g.fillStyle = 'rgba(0,0,0,.62)';
-    g.fillRect(box.left - charW, box.brickTop - 6, box.right - box.left + 2 * charW, fieldBottom - box.brickTop + 6);
-    g.globalAlpha = 0.55 * base;
-    text('┌' + '─'.repeat(n) + '┐', box.left - charW, box.ceil - 4, pal.dim, 'left');
-    for (let y = box.ceil + CH - 4; y < fieldBottom; y += CH) { text('│', box.left - charW / 2, y, pal.dim); text('│', box.right + charW / 2, y, pal.dim); }
-    g.globalAlpha = 1;
-  }
-  function drawBricks(base) {
-    g.textAlign = 'left';
+  function drawBricks(fade) {
+    const hideK = eyeSt.hide > 0 ? clamp((BREAKOUT.blink.hideMs - eyeSt.hide) / 120) * clamp(eyeSt.hide / 200) : 0;
     for (const b of bricks) {
       if (b.hp <= 0) continue;
-      const x = box.left + b.c * box.bw, y = box.brickTop + b.r * box.bh + box.bh / 2;
-      g.globalAlpha = base * (b.hp === STEEL ? 0.9 : [0, 0.5, 0.78, 1][b.hp]);
-      g.fillStyle = b.flash > 0 ? COLORS.white : b.hp === STEEL ? '#9aa4a0' : rowColor(b.r);
-      g.fillText(BRICKS[b.hp], x, y);
+      const rc = rectOf(b), y = rc.y + rc.h / 2, str = glyph(b);
+      let col = b.flash > 0 ? COLORS.white : KIND[b.kind]?.[1] || rowColor(b);
+      if (b.kind === 'bin') col = b.flash > 0 ? COLORS.white : b.bit ? '#3dff8f' : '#2f5a40';
+      if (b.kind === 'gift') col = RAINBOW[Math.floor(api.clock / 120 + (b.c ?? b.slot)) % RAINBOW.length];
+      if (b.kind === 'bomb' && Math.floor(api.clock / 260) % 2) col = '#ffd23f';
+      // Clignement : seuls les points des contours restent.
+      if (hideK > 0) { g.globalAlpha = fade * 0.4 * hideK; api.cells('·' + ' '.repeat(str.length - 2) + '·', rc.x, y, pal.dim); g.globalAlpha = fade * (1 - hideK); if (hideK >= 1) continue; }
+      else g.globalAlpha = fade * (b.kind === 'n' ? [0, 0.55, 0.8, 1][Math.min(3, b.hp)] : 1);
+      if (b.kind === 'bomb' || b.kind === 'gift' || b.letter) api.glow(col, 6);
+      api.cells(str, rc.x, y, col);
+      if (b.letter) { api.text(WORDS[wordIdx].word[got], rc.x + rc.w / 2, y, Math.floor(api.clock / 300) % 2 ? COLORS.white : '#ffd23f'); }
+      api.noGlow();
     }
-    g.globalAlpha = 1;
+    g.globalAlpha = fade;
+  }
+  function drawField(fade) {
+    const n = Math.ceil((box.right - box.left) / api.charW), top = box.brickTop - 6;
+    g.globalAlpha = fade; g.fillStyle = 'rgba(0,0,0,.62)';
+    g.fillRect(box.left - api.charW, top, box.right - box.left + 2 * api.charW, area.bottom - top + 6);
+    g.globalAlpha = 0.55 * fade;
+    api.text('┌' + '─'.repeat(n) + '┐', box.left - api.charW, box.ceil - 4, pal.dim, 'left');
+    for (let y = box.ceil + api.CH - 4; y < area.bottom; y += api.CH) { api.text('│', box.left - api.charW / 2, y, pal.dim); api.text('│', box.right + api.charW / 2, y, pal.dim); }
+    g.globalAlpha = fade;
+  }
+  function drawCombo(fade) {
+    const mul = comboMul(combo), show = mul >= 2 ? mul : comboFade > 0 ? lastMul : 0;
+    if (show < 2) return;
+    const cy = boss ? (box.brickTop + box.paddleY) / 2 : (box.brickTop + box.rows * box.bh + box.paddleY) / 2;
+    const col = COMBO_COLORS[Math.min(COMBO_COLORS.length - 1, show - 2)], sh = (2 + show) * (0.3 + pop);
+    const sc = 1 + 0.07 * Math.min(show, 12) + 0.4 * pop;
+    g.save(); g.translate(area.cx + (Math.random() - 0.5) * sh, cy + (Math.random() - 0.5) * sh); g.scale(sc, sc);
+    g.globalAlpha = fade * (mul >= 2 ? 0.5 + 0.4 * pop : comboFade / 600 * 0.5);
+    g.font = api.HUGE; api.glow(col, 16); api.text(`×${show}`, 0, 0, col);
+    g.font = api.SMALL; api.noGlow(); api.text(`COMBO ${combo || ''}`, 0, api.CH * 2.2, col);
+    g.restore(); g.font = api.FONT;
+  }
+  function drawBeam() {
+    if (stare.phase === 'idle' || phase !== 'play') return;
+    const p = eye.pupilDisc?.() || { x: api.eyePos.x, y: api.eyePos.y }, aim = stare.phase === 'aim';
+    if (aim && Math.floor(api.clock / 90) % 2) return;
+    api.glow(COLORS.red, aim ? 4 : 14);
+    for (let y = p.y + 10, i = 0; y < box.paddleY - 4; y += api.CH * 0.8, i++) {
+      const x = lerp(p.x, stare.x, (y - p.y) / (box.paddleY - p.y));
+      g.globalAlpha = aim ? 0.6 : 0.65 + 0.35 * Math.random();
+      api.text(aim ? '·' : '║|¦!'[(i + Math.floor(api.clock / 50)) % 4], x + (aim ? 0 : (Math.random() - 0.5) * 3), y, aim ? COLORS.redHi : (i % 2 ? COLORS.red : '#ffd0d0'));
+    }
+    if (!aim) api.text('▼', stare.x, box.paddleY - 10, COLORS.white);
+    g.globalAlpha = 1; api.noGlow();
   }
   function drawPaddle() {
-    const x = ix(paddle), n = Math.max(3, Math.round(paddle.chars)), stunned = paddle.stun > 0;
-    const body = stunned ? '<' + '·'.repeat(n - 2) + '>' : '<' + '='.repeat(n - 2) + '>';
-    const sq = paddle.squash / 120;
+    const x = api.ix(paddle), n = Math.max(3, Math.round(paddle.chars)), stunned = paddle.stun > 0, [l, f, r] = PADDLES[vis.paddle] || PADDLES['<=====>'];
+    const body = l + (stunned ? '·' : f).repeat(n - 2) + r, sq = paddle.squash / 120, melting = paddle.melt > 0;
     g.save(); g.translate(x, box.paddleY + sq * 2); g.scale(1 + 0.06 * sq, 1 - 0.25 * sq);
-    g.shadowColor = pal.c; g.shadowBlur = stunned ? 0 : 8 * vis.glow;
-    cells(body, -n * charW / 2, 0, stunned ? (Math.floor(clock / 80) % 2 ? pal.dim : COLORS.white) : paddle.wide > 0 ? COLORS.white : pal.hi);
+    api.glow(melting ? COLORS.red : pal.c, stunned ? 0 : 8);
+    api.cells(body, -n * api.charW / 2, 0, stunned ? (Math.floor(api.clock / 80) % 2 ? pal.dim : COLORS.white) : melting ? FIRE[Math.floor(api.clock / 90) % 3] : paddle.wide > 0 ? COLORS.white : pal.hi);
     g.restore();
-    if (state === 'serve') {
-      const bx = x + serveOffset, by = box.paddleY - 4 - BREAKOUT.ball.r;
-      text('O', bx, by, COLORS.white);
-      if (Math.floor(clock / 400) % 2) text('·', bx + serveOffset * 0.25, by - 14, pal.dim);
-    }
+    if (power.magnet > 0) api.text('∪'.repeat(power.magnet), x, box.paddleY + api.CH * 0.9, '#3bd5ff');
   }
   function drawBalls() {
-    const fire = power.fire > 0;
+    const fire = power.fire > 0, laser = power.laser > 0, style = vis.trail || 'points';
     balls.each(b => {
-      for (let i = 0; i < b.tx.length; i++) {
-        const j = (b.ti + b.tx.length - 1 - i) % b.tx.length;
-        g.globalAlpha = 0.6 - i * 0.18; text(TRAIL[i], b.tx[j], b.ty[j], fire ? RAINBOW[(i + 1) % 3] : pal.hi);
+      const len = laser ? 6 : 3;
+      if (style !== 'aucune' || laser) for (let i = 1; i < Math.min(len, b.tr.length / 2); i++) {
+        const k = i / len, x = b.tr[i * 2], y = b.tr[i * 2 + 1];
+        g.globalAlpha = 0.7 * (1 - k);
+        if (laser) api.text('◆', x, y, i % 2 ? '#ff3bc8' : COLORS.white);
+        else if (style === 'feu' || fire) api.text('*+·'[i - 1] || '·', x, y, FIRE[(i - 1) % 3]);
+        else if (style === 'glyphes') api.text((i + Math.floor(x / 9)) % 2 ? '1' : '0', x, y, pal.c);
+        else api.text('o°·'[i - 1] || '·', x, y, pal.hi);
       }
-      g.globalAlpha = 1; g.shadowColor = fire ? '#ff9f3b' : COLORS.white; g.shadowBlur = 10 * vis.glow;
-      text(fire ? '@' : 'O', ix(b), iy(b), fire ? RAINBOW[Math.floor(clock / 60) % 3] : COLORS.white);
-      g.shadowBlur = 0;
+      g.globalAlpha = 1;
+      const col = laser ? '#ff3bc8' : fire ? FIRE[Math.floor(api.clock / 60) % 3] : COLORS.white;
+      api.glow(col, laser ? 16 : 10); api.text(fire ? '@' : vis.ball || 'O', api.ix(b), api.iy(b), col); api.noGlow();
     });
-  }
-  function drawReport() {
-    const rec = record.record ? '★ NOUVEAU' : String(record.best.score).padStart(6, '0') + ` (niv. ${record.best.level})`;
-    const rows = [
-      '┌─ brick.eye :: GAME OVER ─────────┐',
-      `│ niveau atteint ${String(level).padStart(17)} │`,
-      `│ temps          ${mmss(stats.ms).padStart(17)} │`,
-      `│ briques        ${String(stats.bricks).padStart(17)} │`,
-      `│ meilleur combo ${('×' + stats.maxCombo).padStart(17)} │`,
-      `│ coups à l’œil  ${`${stats.eyeHits} (${stats.crits} crit.)`.padStart(17)} │`,
-      `│ score          ${String(stats.score).padStart(6, '0').padStart(17)} │`,
-      `│ record         ${rec.padStart(17)} │`,
-      '└──────────────────────────────────┘',
-    ];
-    const left = W / 2 - 18 * charW, y0 = H * 0.6 - rows.length * 16 - 20;
-    g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(left - 10, y0 - 14, 36 * charW + 20, rows.length * 16 + 12);
-    rows.forEach((r, i) => typed(r, left, y0 + i * 16, span(st, 500 + i * 80, 800 + i * 80), i === 6 || (i === 7 && record.record) ? COLORS.white : i === 0 ? COLORS.redHi : COLORS.hi));
-  }
-  // En-tête (DOM) : n’écrit que ce qui change.
-  const shown = {};
-  const put = (k, v, fn) => { if (shown[k] !== v) { shown[k] = v; fn(v); } };
-  function drawTop() {
-    if (state === 'outro') return;
-    put('name', root.classList.contains('vx-narrow') ? `N${level} · ${eyeSt.name}` : `NIVEAU ${level} · ${eyeSt.name}`, v => { T.name.textContent = v; });
-    put('color', pal.c, v => T.boss.style.setProperty('--bt-c', v));
-    put('flash', clock - eyeSt.hitAt < 120, v => T.boss.classList.toggle('is-flash', v));
-    put('hp', (eyeSt.hp / eyeSt.max).toFixed(3), v => { T.hp.style.transform = `scaleX(${v})`; });
-    put('lag', (Math.max(eyeSt.hp, eyeSt.chip) / eyeSt.max).toFixed(3), v => { T.lag.style.transform = `scaleX(${v})`; });
-    put('num', `${eyeSt.hp} / ${eyeSt.max} · ${breakable(bricks)} briques`, v => { T.num.textContent = v; });
-    put('lives', lives, v => { T.hearts.forEach((h, i) => { h.classList.toggle('is-empty', i >= v); h.style.display = i < Math.max(BREAKOUT.lives, v) ? '' : 'none'; }); T.lives.textContent = String(Math.max(0, v)); });
-    put('last', lives === 1 && (state === 'play' || state === 'serve'), v => T.me.classList.toggle('is-last', v));
-    const pw = [paddle.wide > 0 && 'large', power.slow > 0 && 'lent', power.fire > 0 && 'feu', paddle.stun > 0 && 'ébloui'].filter(Boolean).join(' · ');
-    put('power', pw, v => { T.power.textContent = v; });
-    put('score', String(stats.score).padStart(6, '0').replace(/(\d{3})$/, ' $1'), v => { T.score.textContent = v; });
-    put('sub', `combo ×${stats.combo} · ${mmss(stats.ms)}`, v => { T.sub.textContent = v; });
   }
   function render() {
-    const amp = reducedMotion ? 0 : 5 * shake * vis.shake;
-    const sx = amp * (Math.sin(clock * 0.071) + 0.6 * Math.sin(clock * 0.193 + 1)) / 1.6, sy = amp * (Math.cos(clock * 0.083) + 0.6 * Math.sin(clock * 0.151 + 2)) / 1.6;
-    if (crt && vis.persist > 0) {
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-out';
-      g.fillStyle = `rgba(0,0,0,${(1 - vis.persist).toFixed(3)})`; g.fillRect(0, 0, canvas.width, canvas.height); g.globalCompositeOperation = 'source-over';
-      g.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
-    } else { g.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr); g.clearRect(-20, -20, W + 40, H + 40); }
-    g.font = FONT; g.textBaseline = 'middle';
-    ctl.cx = lerp(ev.px, ev.x, alpha); ctl.cy = lerp(ev.py, ev.y, alpha); ctl.scale = lerp(ev.ps, ev.s, alpha);
-    drawTop();
-    // Terrain : apparaît avec l’intro, s’efface au début de la sortie.
-    const base = state === 'intro' ? easeOut(st / INTRO_MS) : state === 'outro' ? 1 - clamp(st / 400) : 1;
-    if (base > 0) {
-      drawBox(base); drawBricks(base);
-      g.globalAlpha = base; if (state !== 'defeat') drawPaddle();
-      g.globalAlpha = 1;
-    }
-    tears.each(t => { g.shadowColor = pal.c; g.shadowBlur = 8 * vis.glow; text('¦', ix(t), iy(t), pal.hi); text('·', ix(t), iy(t) - 9, pal.dim); g.shadowBlur = 0; });
+    const fade = api.fade;
+    if (slowT > 0 && zoom) { const z = 1 + 0.05 * Math.sin(Math.PI * slowT / BREAKOUT.slowMs); g.translate(zoom.x, zoom.y); g.scale(z, z); g.translate(-zoom.x, -zoom.y); }
+    drawField(fade); drawBricks(fade);
+    if (scanFx) { g.globalAlpha = scanFx.t / 500; api.glow(COLORS.white, 14); api.text('═'.repeat(Math.ceil((box.right - box.left) / api.charW)), box.left, scanFx.y, COLORS.white, 'left'); api.noGlow(); }
+    g.globalAlpha = fade; drawCombo(fade); drawBeam();
+    g.globalAlpha = fade; if (api.state !== 'over') drawPaddle();
+    tears.each(t => { api.glow(pal.c, 8); api.text('¦', api.ix(t), api.iy(t), pal.hi); api.text('·', api.ix(t), api.iy(t) - 9, pal.dim); api.noGlow(); });
     drawBalls();
     drops.each(d => {
-      const [, color] = DROP_INFO[d.kind];
-      text(`[${d.kind}]`, d.x, iy(d), Math.floor(d.t / 150) % 2 ? color : COLORS.white);
-    });
-    parts.each(p => {
-      const k = p.life / p.max, ch = p.ramp ? p.ramp[Math.min(p.ramp.length - 1, Math.floor((1 - k) * p.ramp.length))] : p.ch;
-      g.globalAlpha = clamp(k * 1.4); text(ch, ix(p), iy(p), p.color);
+      if (d.kind === 'L') { g.font = api.BIG; api.glow('#ffd23f', 12); api.text(d.letter, d.x, api.iy(d), Math.floor(d.t / 150) % 2 ? '#ffd23f' : COLORS.white); api.noGlow(); g.font = api.FONT; api.text('‹ ›', d.x, api.iy(d), pal.dim); }
+      else api.text(`[${d.kind}]`, d.x, api.iy(d), Math.floor(d.t / 150) % 2 ? DROP_INFO[d.kind][1] : COLORS.white);
     });
     g.globalAlpha = 1;
-    floats.each(f => {
-      g.globalAlpha = clamp(f.life / 300); if (f.big) g.font = BIG;
-      text(f.text, f.x, f.y, f.color); g.font = FONT;
-    });
-    g.globalAlpha = 1;
-    const midY = box.brickTop + box.rows * box.bh + (box.paddleY - box.brickTop - box.rows * box.bh) * 0.45;
-    if (state === 'serve' && !paused) {
-      g.font = BIG; text(level === 1 && stats.bricks === 0 ? 'BRICK.EYE' : `NIVEAU ${level}`, W / 2, midY - 28, pal.hi); g.font = FONT;
-      if (Math.floor(clock / 500) % 2 || coarse) text(coarse ? 'touche l’écran pour lancer' : '[Espace] ou clic : lancer', W / 2, midY, COLORS.hi);
-      if (helpShown) panel(coarse ? CONTROLS_TOUCH : CONTROLS, midY + 30, 'commandes');
+  }
+  function overlay() {
+    const midY = boss ? (box.brickTop + box.paddleY) / 2 : box.brickTop + box.rows * box.bh + (box.paddleY - box.brickTop - box.rows * box.bh) * 0.4;
+    if (phase === 'play' && serving) {
+      api.title(level === 1 && stats.bricks === 0 ? 'IRIS.BREAKER' : boss ? `BOSS · ${eyeSt.name}` : `NIVEAU ${level}`, midY - 28, boss ? COLORS.redHi : pal.hi);
+      if (Math.floor(api.clock / 500) % 2 || api.coarse) api.text(api.coarse ? 'glisse puis lève le doigt : lancer' : '[Espace] ou clic : lancer', api.W / 2, midY, COLORS.white);
+      if (boss) api.text('ouvre une brèche dans l’anneau, vise la pupille', api.W / 2, midY + api.CH * 1.6, pal.hi);
+      else if (help && level === 1) api.panel(api.coarse ? BREAKOUT_DEF.controlsTouch : BREAKOUT_DEF.controls, midY + 34, 'commandes');
     }
-    if (state === 'clear' && st > 300) { g.font = BIG; text(st < CLEAR_MS / 2 ? 'ŒIL CREVÉ' : `NIVEAU ${level}`, W / 2, midY, COLORS.white); g.font = FONT; }
-    if (state === 'defeat') drawReport();
-    if (paused) {
-      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, W, H);
-      g.font = BIG; text('PAUSE', W / 2, H * 0.4, pal.hi); g.font = FONT;
-      panel(coarse ? CONTROLS_TOUCH : CONTROLS, H * 0.4 + 30, 'commandes');
-    }
-    if (debug) {
-      g.strokeStyle = '#ff00ff'; g.lineWidth = 1; g.beginPath();
-      g.ellipse(ev.x, ev.y, 0.95 * ev.s, 0.46 * (eye.drawn?.open ?? 1) * ev.s, 0, 0, Math.PI * 2); g.stroke();
-      text(`niv ${level} · balles ${balls.count()} · ${state}${invincible ? ' · INV' : ''}`, 8, H - 40, '#ff00ff', 'left');
-    }
+    if (phase === 'clear' && phaseT > 300) api.title(phaseT < CLEAR_MS / 2 ? (isBoss(level) ? 'BOSS VAINCU' : 'ŒIL CREVÉ') : isBoss(level) ? `BOSS · ${eyeSt.name}` : `NIVEAU ${level}`, midY, COLORS.white, 'huge');
   }
 
-  // ——— Menus (pause, fin) : vrais boutons, pour le tactile et le clavier ———
-  function showMenu(kind) {
-    menu.innerHTML = kind === 'pause'
-      ? '<button type="button" data-m="resume">[Échap] reprendre</button><button type="button" data-m="quit">[Q] quitter</button>'
-      : '<button type="button" data-m="retry">[R] rejouer</button><button type="button" data-m="quit">[Échap] quitter</button>';
-    menu.hidden = false; menu.dataset.kind = kind;
-  }
-  function hideMenu() { menu.hidden = true; menu.innerHTML = ''; }
-  function releaseInputs() { keys.left = keys.right = false; }
-  function setPaused(p) {
-    if (paused === p || !['intro', 'serve', 'play', 'clear'].includes(state)) return;
-    paused = p;
-    if (p) { showMenu('pause'); sfx.drone(0); releaseInputs(); } else { hideMenu(); if (state === 'play') sfx.drone(tier()); last = 0; }
-  }
-  menu.addEventListener('click', e => {
-    const m = e.target.closest('[data-m]')?.dataset.m;
-    if (m === 'resume') setPaused(false); else if (m === 'quit') quit(); else if (m === 'retry') retry();
-  });
-  ctlBar.addEventListener('click', e => {
-    const b = e.target.closest('[data-b]')?.dataset.b;
-    if (b === 'pause') setPaused(!paused); else if (b === 'mute') { sfx.setMuted(!sfx.muted); syncMute(); }
-  });
-
-  // ——— Entrées ———
-  function onKey(e) {
-    if (exited) return;
-    const k = e.key.toLowerCase(), down = e.type === 'keydown';
-    if (k === 'tab' || e.ctrlKey || e.metaKey) return;
-    if (e.target?.closest?.('.boss-menu, .boss-ctl') && (k === 'enter' || k === ' ') && down) return;
-    // Le jeu garde toutes les touches (Échap ne ferme pas la vue vocale, Espace n’écrit pas dans le terminal).
-    e.preventDefault(); e.stopImmediatePropagation();
-    const dir = CODES[e.code];
-    if (!down) { if (dir) keys[dir] = false; return; }
-    if (k === 'escape') { if (state === 'defeat') quit(); else if (state !== 'outro') setPaused(!paused); return; }
-    if (paused) { if (k === 'q' || k === 'x') quit(); return; }
-    if (dir) keys[dir] = true;
-    if (e.repeat) return;
-    if (e.code === 'Space' || k === 'enter' || e.code === 'ArrowUp' || e.code === 'KeyW') { launch(); return; }
-    if (k === 'm') { sfx.setMuted(!sfx.muted); syncMute(); return; }
-    if (state === 'defeat' && k === 'r' && !menu.hidden) { retry(); return; }
-    if (debug) {
-      if (k === 'i') invincible = !invincible;
-      if (k === 'k' && state === 'play') { eyeSt.hp = 0; clearLevel(); }   // crever l’œil (niveau suivant)
-      if (k === 'n') for (const b of bricks) if (b.hp > 0 && b.hp !== STEEL) { b.hp = 1; hitBrick(b); }   // casser tout le mur
-      if (k === 'b' && state === 'play') multiBall();
-      if (k === 'o' && state === 'play') { balls.clear(); lives = 1; loseBall(); }   // fin de partie
-    }
-  }
-  const rel = e => { const r = canvas.getBoundingClientRect(); return e.clientX - r.left; };
-  function onPointerDown(e) {
-    if (paused || exited) return;
-    pointer.x = rel(e); pointer.on = true; pointer.at = clock;
-    try { canvas.setPointerCapture(e.pointerId); } catch {}
-    if (e.button === 0 || e.pointerType !== 'mouse') launch();
-  }
-  function onPointerMove(e) {
-    if (e.pointerType !== 'mouse' && !(e.buttons & 1)) return;
-    pointer.x = rel(e); pointer.on = true; pointer.at = clock;
-  }
-  const onContext = e => e.preventDefault();
-  const onHidden = () => { if (document.hidden) setPaused(true); };
-  const onBlur = () => releaseInputs();
-  globalThis.addEventListener('keydown', onKey, true); globalThis.addEventListener('keyup', onKey, true);
-  globalThis.addEventListener('blur', onBlur);
-  canvas.addEventListener('pointerdown', onPointerDown); canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('contextmenu', onContext); root.addEventListener('contextmenu', onContext);
-  document.addEventListener('visibilitychange', onHidden);
-
-  // ——— Boucle : logique à pas fixe (60/s), rendu interpolé à chaque image ———
-  function loop(t) {
-    if (exited) return;
-    frame = requestAnimationFrame(loop);
-    const dt = Math.min(100, last ? t - last : STEP); last = t;
-    if (!paused) {
-      acc += dt * vis.speed;
-      let n = 0;
-      while (acc >= STEP && !exited && n++ < 5) { update(STEP); acc -= STEP; }
-      if (n >= 5) acc = 0;   // onglet ralenti : pas de rattrapage sans fin
-    }
-    if (exited) return;
-    alpha = paused ? 1 : clamp(acc / STEP);
-    render();
-  }
-
-  function exit() {
-    if (exited) return; exited = true;
-    cancelAnimationFrame(frame); ro.disconnect();
-    globalThis.removeEventListener('keydown', onKey, true); globalThis.removeEventListener('keyup', onKey, true);
-    globalThis.removeEventListener('blur', onBlur);
-    root.removeEventListener('contextmenu', onContext);
-    document.removeEventListener('visibilitychange', onHidden);
-    canvas.remove(); log.remove(); top.remove(); menu.remove();
-    for (const k of Object.keys(cssVars(vis))) root.style.removeProperty(k);
-    root.classList.remove('boss-on', 'boss-crt');
-    eye.gaze.track(null); eye.control(null); sfx.stop();
-    if (ownCtx) setTimeout(() => ownCtx.close().catch(() => {}), 1600);
-    try { onExit({ score: stats.score, level, record: record.record }); } catch {}
-  }
-
-  if (debug) globalThis.__breakout = { get state() { return state; }, get level() { return level; }, get balls() { return balls.count(); }, get bricks() { return breakable(bricks); }, get eye() { return { ...eyeSt }; }, get score() { return stats.score; } };   // ?breakoutdebug : inspection
-  measure(); reset(); paddle.x = paddle.px = W / 2; geometry();
-  logLine('[ INFO ] agent.eye: mur de briques détecté', 'vx-warn');
-  frame = requestAnimationFrame(loop);
-  return { stop: () => { if (state !== 'outro') { paused = false; state = 'serve'; go('outro'); } }, get state() { return state; } };
+  const powerText = () => {
+    const w = WORDS[wordIdx], on = [power.laser > 0 && `LASER ${(power.laser / 1000).toFixed(1)}s`, power.magnet > 0 && `aimant ×${power.magnet}`, power.fire > 0 && 'feu', power.slow > 0 && 'lent', paddle.wide > 0 && 'large', paddle.stun > 0 && 'ébloui', paddle.melt > 0 && 'fond !'];
+    return [`[${wordShown(wordIdx, got)}] ${w.power === 'magnet' ? 'aimant' : w.power}`, ...on.filter(Boolean)].join(' · ');
+  };
+  return {
+    reset, update, render, overlay,
+    resize: geometry,
+    eye: () => {
+      if (boss) return { x: (box.left + box.right) / 2, y: box.eyeY + Math.sin(api.clock / 900) * 2, s: box.eyeS };
+      return { x: eyeX(), y: box.eyeY - eyeSt.recoil + Math.sin(api.clock / 900) * 2, s: box.eyeS };
+    },
+    level: () => level,
+    top: () => ({
+      name: `${boss ? 'BOSS' : 'NIVEAU ' + level} · ${eyeSt.name}`, short: `${boss ? 'BOSS ' + bossNumber(level) : 'N' + level} · ${EYE_NAMES[(boss ? bossNumber(level) : level) - 1 & 15]}`,
+      color: boss ? COLORS.red : undefined, flash: api.clock - eyeSt.hitAt < 120,
+      bar: eyeSt.hp / eyeSt.max, lag: Math.max(eyeSt.hp, eyeSt.chip) / eyeSt.max,
+      num: `${eyeSt.hp} / ${eyeSt.max} · ${bricks.filter(isBreakable).length} briques`, power: powerText(),
+      sub: `combo ×${comboMul(combo)} · ${mmss(api.ms)}`,
+    }),
+    report: () => [['niveau atteint', String(level)], ['briques', String(stats.bricks)], ['meilleur combo', `${stats.maxCombo} (×${comboMul(stats.maxCombo)})`], ['coups à l’œil', `${stats.eyeHits} (${stats.crits} crit.)`], ['mots formés', String(stats.words)], ['boss vaincus', String(stats.bosses)]],
+    over() {
+      ctl.gaze = [clamp((paddle.x - api.eyePos.x) / ((box.right - box.left) * 0.5), -1, 1), -1]; ctl.pupil = 0.18; ctl.red = 0; ctl.fire = 0;
+      ctl.smile = easeOut(api.st / 1100); ctl.openMul = lerp(1, 0.85, ctl.smile);
+    },
+    key(e, k, down, code) { if (down && !e.repeat && (code === 'Space' || k === 'enter' || code === 'ArrowUp' || code === 'KeyW')) launch(); },
+    pointer(type, x, y, e) {
+      const touch = e.pointerType !== 'mouse';
+      if (type === 'move' && (!touch || api.pointer.down)) { usePointer = true; aimX = x; }
+      if (type === 'down') { usePointer = true; aimX = x; if (!touch && e.button === 0) launch(); }
+      if (type === 'up' && touch) launch();
+    },
+    tools: [
+      { id: 'wall', label: 'casser le mur', title: 'Casser toutes les briques', run() { for (const b of bricks) if (isBreakable(b)) breakBrick(b, true); } },
+      { id: 'multi', label: 'multi-balle', title: 'Multi-balle', run() { multiBall(); } },
+      { id: 'boss', label: 'boss', title: 'Aller au prochain boss', run() { startLevel(Math.ceil((level + 1) / BREAKOUT.boss.every) * BREAKOUT.boss.every); serve(); } },
+      { id: 'eye', label: 'lettres EYE', title: 'Former E-Y-E (balle laser)', run() { wordIdx = 0; got = 0; for (const letter of 'EYE') collect({ kind: 'L', letter, x: paddle.x, y: box.paddleY }); } },
+    ],
+  };
 }
+
+export function launch(opts) { return launchArcadeGame(BREAKOUT_DEF, opts); }

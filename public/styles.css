@@ -148,17 +148,6 @@ body[data-design="home"]{--ui-text:var(--fg);--ui-muted:var(--fg-muted);--ui-bg:
    pour la barre d'état ; sans lui, il dessine son propre dégradé flouté par-dessus le contenu qui défile.
    Un vrai élément (pas un ::before) et au moins 2 px : en navigateur, env(safe-area-inset-top) vaut 0. */
 .status-band{position:fixed;z-index:6;top:0;left:0;right:0;height:max(2px,env(safe-area-inset-top));background:var(--bg,#0a0a0b);pointer-events:none}
-/* CO-102 / CO-104 : le bouton aléatoire tremble de plus en plus fort à l'approche du blind test secret (--bt-shake de 0 à 1, posé par trigger.js). */
-.bt-tease{--k:var(--bt-shake,.5);animation:bt-tease calc(.3s + var(--k) * .25s) cubic-bezier(.36,.07,.19,.97) both}
-@keyframes bt-tease{
-  12%{transform:translate(calc(var(--k) * -2px),0) rotate(calc(var(--k) * -6deg))}
-  25%{transform:translate(calc(var(--k) * 4px),calc(var(--k) * -1px)) rotate(calc(var(--k) * 12deg)) scale(calc(1 + var(--k) * .1));filter:drop-shadow(0 0 calc(var(--k) * 10px) rgba(34,211,107,calc(var(--k) * .9)))}
-  40%{transform:translate(calc(var(--k) * -4px),calc(var(--k) * 1px)) rotate(calc(var(--k) * -18deg)) scale(calc(1 + var(--k) * .16))}
-  55%{transform:translate(calc(var(--k) * 3px),0) rotate(calc(var(--k) * 14deg)) scale(calc(1 + var(--k) * .12));filter:drop-shadow(0 0 calc(var(--k) * 12px) rgba(167,139,250,calc(var(--k) * .9)))}
-  70%{transform:translate(calc(var(--k) * -2px),0) rotate(calc(var(--k) * -8deg))}
-  85%{transform:translate(calc(var(--k) * 1px),0) rotate(calc(var(--k) * 3deg))}
-}
-@media (prefers-reduced-motion:reduce){.bt-tease{animation-name:bt-tease-calm}@keyframes bt-tease-calm{50%{filter:drop-shadow(0 0 calc(var(--k) * 12px) rgba(34,211,107,calc(var(--k) * .9)))}}}
 /* CO-102 : lecteur compact du Spotify relié à Cockpit (designs Instrument et Graphite). */
 .cockpit-sp .sp-top{align-items:center}.cockpit-sp .sp-controls{display:flex;justify-content:center;gap:6px;margin:6px 0}
 .cockpit-sp .player-btn.is-on{color:var(--accent,#1ed760)}

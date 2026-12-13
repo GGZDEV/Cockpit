@@ -17,13 +17,25 @@ import { createPool } from './pool.js';
 import { PATTERNS, scriptStep, GLYPHS } from './patterns.js';
 import { createSfx, semitones } from './sfx.js';
 import { unlock, best, saveBest } from './trigger.js';
-import { loadLook, saveLook, cssVars } from './look.js';
+import { cssVars, LOOK_KEY } from './look.js';
 import { createLookEditor } from './editor.js';
+import { createLookSchema, COMMON_CUSTOM } from '../arcade/look.js';
 
 const CW = 7, CH = 12, STEP = 1000 / 60;
 const MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
 const FONT = `bold 12px ${MONO}`;
 const SHIP = ['^', '/█\\', '/_|_\\'];
+// CO-112 : personnalisation du mode édition (groupe « perso ») — vaisseau, tirs, couleur des tirs, volume.
+// Mêmes réglages qu’avant sous la même clé (bossEyeLook) : seules les valeurs modifiées sont gardées.
+const SHIPS = { classique: SHIP, chasseur: ['A', '<█>', '/\\¯/\\'], œil: ['_', '(◉)', '\\_|_/'], croix: ['┼', '═╬═', '╨ ╨'], fusée: ['△', '[█]', '/"\\'] };
+const SHOT_GLYPHS = { barre: '|', point: '•', double: '‖', flèche: '↑', étoile: '*' };
+const BOSS_CUSTOM = [
+  { key: 'ship', group: 'perso', label: 'vaisseau', type: 'select', options: Object.keys(SHIPS), def: 'classique' },
+  { key: 'shot', group: 'perso', label: 'tirs', type: 'select', options: Object.keys(SHOT_GLYPHS), def: 'barre' },
+  { key: 'shotColor', group: 'perso', label: 'couleur des tirs', type: 'select', options: ['auto', 'blanc', 'cyan', 'ambre', 'magenta', 'arc-en-ciel'], def: 'auto' },
+];
+const SHOT_COLORS = { blanc: '#ffffff', cyan: '#3bd5ff', ambre: '#ffa21f', magenta: '#ff3bc8' };
+const LOOK_SCHEMA = createLookSchema({ key: LOOK_KEY, extra: BOSS_CUSTOM, common: COMMON_CUSTOM.filter(p => p.key === 'volume') });
 const PAUSED = ['█▀█ ▄▀█ █ █ █▀ █▀▀ █▀▄', '█▀▀ █▀█ █▄█ ▄█ ██▄ █▄▀'];
 const NOISE = '█▓▒░#@%&$?!<>/\\01';
 const RAMP = '.:-=+*#%@';
@@ -77,7 +89,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   document.activeElement?.blur?.();
   // CO-109 : apparence réglable (mode édition) — variables CSS (filtres, CRT, grain) et réglages lus par le shader
   // (eye.look) et par le rendu ci-dessous ; gardée dans le navigateur, appliquée aussi en jeu normal.
-  const vis = loadLook(); vis.burst = 0;
+  const vis = LOOK_SCHEMA.load(); vis.burst = 0;
   eye.look = vis;
   const grain = el('div', 'boss-grain'); root.append(grain);
   let crt = false, lookRev = 0, flickering = false;
@@ -96,6 +108,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
   const actx = audio?.ctx || ownCtx;
   actx?.resume?.().catch(() => {});
   const sfx = createSfx(actx, audio?.output || actx?.destination);
+  sfx.setVolume(vis.volume);
   const muteBtn = ctlBar.querySelector('[data-b=mute]');
   const SPEAKER = '<svg viewBox="0 0 12 10" aria-hidden="true"><path d="M0 3h2l3-3v10L2 7H0z"/>', syncMute = () => { muteBtn.innerHTML = SPEAKER + (sfx.muted ? '<path d="M7 3l4 4M11 3L7 7" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>' : '<path d="M7 3.2q1.3 1.8 0 3.6M9 1.6q2.6 3.4 0 6.8" stroke="currentColor" stroke-width="1.1" fill="none"/></svg>'); muteBtn.setAttribute('aria-pressed', String(!sfx.muted)); muteBtn.setAttribute('aria-label', sfx.muted ? 'Activer le son (M)' : 'Couper le son (M)'); };
   syncMute();
@@ -1187,7 +1200,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     const sq = (player.squash || 0) / 110, vy = clamp(Math.abs(player.vy) / PLAYER.speed), vx = clamp(Math.abs(player.vx) / PLAYER.speed);
     g.scale((1 - 0.14 * Math.abs(lean)) * (1 + 0.08 * vx - 0.04 * vy) * (1 + 0.22 * sq), (1 + 0.1 * vy - 0.03 * vx) * (1 - 0.2 * sq));
     const k = player.shown;
-    SHIP.forEach((row, i) => {
+    (SHIPS[vis.ship] || SHIP).forEach((row, i) => {
       const r = clamp(k * 3 - i);
       if (r <= 0) return;
       const shown = r >= 1 ? row : [...row].map((c, j) => ((j * 0.37 + i * 0.2) % 1 < r ? c : '01'[(j + Math.floor(clock / 60)) % 2])).join('');
@@ -1437,7 +1450,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
       }
       g.font = FONT; g.shadowBlur = 0;
     }
-    g.fillStyle = COLORS.hi; shots.each(s => g.fillText('|', ix(s), iy(s)));
+    const shotCh = SHOT_GLYPHS[vis.shot] || '|', rainbowShots = vis.shotColor === 'arc-en-ciel';
+    g.fillStyle = SHOT_COLORS[vis.shotColor] || COLORS.hi; shots.each(s => { if (rainbowShots) g.fillStyle = RAINBOW[Math.floor(s.y / 24) % RAINBOW.length]; g.fillText(shotCh, ix(s), iy(s)); });
     missiles.each(m => { g.save(); g.translate(ix(m), iy(m)); g.rotate(Math.atan2(m.vy, m.vx) + Math.PI / 2); text('▲', 0, 0, COLORS.white); g.restore(); });
     // Explosion du missile : flash blanc, puis trois anneaux multicolores qui tournent en s’élargissant.
     blasts.each(b => {
@@ -1562,7 +1576,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     }
     y += 6; g.shadowColor = pal.c; g.shadowBlur = 14 * vis.glow; text('═'.repeat(Math.floor(w / charW)), x0, y, bossColor(), 'left'); g.shadowBlur = 0;
     y += 30;
-    SHIP.forEach((row, i) => text(row, x0 + 22, y + (i - 1) * CH, i === 1 ? COLORS.hi : COLORS.g));
+    (SHIPS[vis.ship] || SHIP).forEach((row, i) => text(row, x0 + 22, y + (i - 1) * CH, i === 1 ? COLORS.hi : COLORS.g));
     text('> PROCESS agent.eye HAS BECOME HOSTILE', x0 + 60, y - 8, COLORS.hi, 'left');
     g.font = `bold 15px ${MONO}`; text('-42  ✹ 84  +1 vie', x0 + 60, y + 12, COLORS.white, 'left'); g.font = FONT;
   }
@@ -1672,8 +1686,8 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     { id: 'rare', label: 'œil rare', title: 'Passer à l’œil rare multicolore', run() { skipPhase('ultra'); } },
   ];
   const editor = createLookEditor({
-    look: vis, tools,
-    onChange() { applyVis(); clearTimeout(saveT); saveT = setTimeout(() => saveLook(vis), 300); },
+    look: vis, tools, schema: LOOK_SCHEMA,
+    onChange() { applyVis(); sfx.setVolume(vis.volume); clearTimeout(saveT); saveT = setTimeout(() => LOOK_SCHEMA.save(vis), 300); },
     onClose() { invincible = invBefore; testCard = false; releaseInputs(); },
   });
   root.append(editor.el);
@@ -1799,7 +1813,7 @@ export function launchBossEye({ root, eye, term, strip, audio = null, reducedMot
     root.removeEventListener('contextmenu', onContext);
     document.removeEventListener('visibilitychange', onHidden);
     canvas.remove(); hud.remove(); log.remove(); top.remove(); pads.remove(); menu.remove(); editor.el.remove(); grain.remove();
-    clearTimeout(saveT); saveLook(vis);
+    clearTimeout(saveT); LOOK_SCHEMA.save(vis);
     for (const k of Object.keys(cssVars(vis))) root.style.removeProperty(k);
     root.classList.remove('boss-on', 'boss-aberr', 'boss-zoom', 'boss-crt');
     eye.control(null); sfx.stop();

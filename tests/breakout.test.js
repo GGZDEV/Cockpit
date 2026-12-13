@@ -90,37 +90,92 @@ test('difficulty: faster balls and tougher, tearful eyes as levels go up', async
   assert.equal(colorFor(1), 'green');
 });
 
-test('score, drops and state machine', async () => {
-  const { brickPoints, clearBonus, pickDrop, DROPS, canGo } = await mod();
+test('score and combo: ×2 every 3 bricks without touching the paddle, capped', async () => {
+  const { brickPoints, comboMul, clearBonus, pickDrop, DROPS, BREAKOUT } = await mod();
   assert.equal(brickPoints(1, 1), 10); assert.equal(brickPoints(3, 1), 30); assert.ok(brickPoints(1, 8) > brickPoints(1, 2), 'combo');
+  assert.deepEqual([0, 1, 2, 3, 5, 6, 9].map(n => comboMul(n)), [1, 1, 1, 2, 2, 3, 4]);
+  assert.equal(comboMul(10000), BREAKOUT.combo.max);
+  assert.equal(brickPoints(2, 6), 10 * 2 * 3);
   assert.ok(clearBonus(3, 2) > clearBonus(1, 2));
   assert.equal(pickDrop(() => 0), DROPS[0].kind); assert.equal(pickDrop(() => 0.9999), DROPS.at(-1).kind);
-  assert.ok(canGo('intro', 'serve') && canGo('serve', 'play') && canGo('play', 'serve') && canGo('play', 'clear'));
-  assert.ok(canGo('clear', 'serve') && canGo('play', 'defeat') && canGo('defeat', 'serve') && canGo('defeat', 'outro'));
-  assert.ok(!canGo('defeat', 'play') && !canGo('outro', 'serve'));
 });
 
-test('record: its own key, separate from the Boss Eye record', async () => {
-  const { best, saveBest, BEST_KEY } = await mod();
-  const boss = await import('../public/easter-egg/boss-eye/trigger.js');
-  const ls = memStore();
-  assert.deepEqual(best(ls), { score: 0, phase: 0 });
-  assert.equal(saveBest({ score: 1200, level: 3 }, ls).record, true);
-  assert.equal(saveBest({ score: 900, level: 5 }, ls).record, false);
-  assert.deepEqual(JSON.parse(ls.m.get(BEST_KEY)), { score: 1200, phase: 3 });
-  assert.equal(BEST_KEY, 'breakoutBest');
-  assert.deepEqual(boss.best(ls), { score: 0, phase: 0 }, 'le record du Boss Eye n’est pas touché');
+test('glyph bricks: roles, binary solidity, split, bomb neighbours, scan row', async () => {
+  const { decorate, levelLayout, rng, isBreakable, solidNow, splitBrick, blastNeighbours, scanRow, letterCount, STEEL } = await mod();
+  const deco = decorate(levelLayout(6, 16, 8, rng(3)), 6, rng(3));
+  const kinds = new Set(deco.map(b => b.kind));
+  for (const k of ['n', 'bomb', 'bin', 'split']) assert.ok(kinds.has(k), `rôle ${k} présent au niveau 6`);
+  assert.ok(deco.every(b => (b.kind === 'steel') === (b.hp === STEEL)));
+  assert.equal(deco.filter(b => b.letter).length, letterCount(6));
+  assert.ok(decorate(levelLayout(1, 12, 6, rng(1)), 1, rng(1)).every(b => b.kind !== 'bin' && b.kind !== 'split'), 'niveau 1 : pas de binaire ni de scission');
+  assert.ok(solidNow({ kind: 'bin', bit: 0, hp: 1 }) && !solidNow({ kind: 'bin', bit: 1, hp: 1 }) && solidNow({ kind: 'steel', hp: STEEL }));
+  assert.ok(isBreakable({ kind: 'bin', hp: 1 }) && !isBreakable({ kind: 'steel', hp: STEEL }) && !isBreakable({ kind: 'n', hp: 0 }));
+  const halves = splitBrick({ c: 2, r: 1, hp: 0, kind: 'split', letter: true });
+  assert.deepEqual(halves.map(h => [h.kind, h.hp, h.w, h.off, h.letter]), [['half', 1, 0.5, 0, false], ['half', 1, 0.5, 0.5, false]]);
+  const grid = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) grid.push({ c, r, hp: 1 });
+  const ctr = b => ({ x: b.c * 10 + 5, y: b.r * 5 + 2.5 });
+  assert.equal(blastNeighbours(grid, grid[4], ctr, 10, 5).length, 8, 'la bombe du milieu touche ses 8 voisines');
+  assert.equal(blastNeighbours(grid, grid[0], ctr, 10, 5).length, 3, 'en coin : 3');
+  assert.equal(scanRow([{ r: 0, hp: 1, kind: 'n' }, { r: 1, hp: 1, kind: 'n' }, { r: 1, hp: 2, kind: 'n' }, { r: 2, hp: STEEL, kind: 'steel' }]), 1);
+  assert.equal(scanRow([{ r: 0, hp: 1, kind: 'n' }, { r: 3, hp: 1, kind: 'n' }]), 3, 'à égalité : la plus basse');
+  assert.equal(scanRow([]), -1);
 });
 
-test('integration: ./breakout in the voice terminal, lazy-loaded, no static import, Boss Eye base reused', () => {
+test('letters: E-Y-E, O-M-N-I, S-C-A-N in order, wrong letter ignored', async () => {
+  const { addLetter, wordShown, WORDS } = await mod();
+  assert.deepEqual(WORDS.map(w => w.word), ['EYE', 'OMNI', 'SCAN']);
+  let s = { wordIdx: 0, got: 0 };
+  assert.equal(wordShown(0, 0), '_ _ _');
+  s = addLetter(s.wordIdx, s.got, 'Y'); assert.equal(s.got, 0, 'mauvaise lettre');
+  for (const l of 'EY') s = addLetter(s.wordIdx, s.got, l);
+  assert.equal(wordShown(s.wordIdx, s.got), 'E Y _');
+  s = addLetter(s.wordIdx, s.got, 'E');
+  assert.equal(s.done.power, 'laser'); assert.deepEqual([s.wordIdx, s.got], [1, 0]);
+  for (const l of 'OMN') s = addLetter(s.wordIdx, s.got, l);
+  assert.equal(addLetter(s.wordIdx, s.got, 'I').done.power, 'magnet');
+  assert.equal(addLetter(2, 3, 'N').done.power, 'scan'); assert.equal(addLetter(2, 3, 'N').wordIdx, 0, 'on reboucle');
+});
+
+test('gaze beam: starts at level 3, follows the paddle at bounded speed, melts it down to a minimum', async () => {
+  const { stareDelay, beamStep, beamSpeed, meltedChars, BREAKOUT } = await mod();
+  assert.equal(stareDelay(1), Infinity); assert.equal(stareDelay(2), Infinity);
+  assert.ok(Number.isFinite(stareDelay(5)), 'boss : il fixe aussi');
+  assert.ok(stareDelay(3) > stareDelay(12) && stareDelay(100) >= BREAKOUT.stare.everyMs[1]);
+  assert.equal(beamStep(0, 10, 1000, 100), 10, 'cible proche : atteinte');
+  assert.equal(beamStep(0, 500, 100, 1000), 100, 'vitesse bornée : bouger le sème');
+  assert.equal(beamStep(0, -500, 100, 1000), -100);
+  assert.ok(beamSpeed(10) > beamSpeed(1));
+  assert.equal(meltedChars(9, 0), 9);
+  assert.equal(meltedChars(9, BREAKOUT.stare.meltMs * 2 + 1), 7);
+  assert.equal(meltedChars(9, 1e9), BREAKOUT.stare.minChars);
+});
+
+test('boss every 5 levels: rotating ring of bricks, tougher each time', async () => {
+  const { isBoss, bossHp, ringLayout, rng, STEEL } = await mod();
+  assert.deepEqual([1, 4, 5, 9, 10].map(isBoss), [false, false, true, false, true]);
+  assert.ok(bossHp(10) > bossHp(5));
+  const ring = ringLayout(5, 20, 26, rng(2));
+  assert.equal(ring.filter(b => b.ring === 0).length, 20); assert.equal(ring.filter(b => b.ring === 1).length, 26);
+  assert.ok(ring.every(b => b.a >= 0 && b.a < Math.PI * 2));
+  assert.ok(!ring.some(b => b.hp === STEEL), '1er boss : pas d’acier');
+  assert.ok(ringLayout(10, 20, 26, rng(2)).some(b => b.kind === 'steel'), 'acier dès le 2e boss');
+  assert.ok(ring.some(b => b.letter), 'des lettres dans l’anneau');
+});
+
+test('record: kept under the historical key breakoutBest', async () => {
+  const reg = await import('../public/easter-egg/arcade/registry.js');
+  assert.equal(reg.bestKey('breakout'), 'breakoutBest');
+  assert.equal(reg.byId('breakout').title, 'IRIS.BREAKER');
+  for (const c of ['./breakout', './casse-brique', './iris']) assert.equal(reg.parseCommand(c)?.id, 'breakout');
+});
+
+test('integration: lazy-loaded by the voice terminal, built on the arcade engine, no network', () => {
   const voice = read('public/voice/voice.js');
-  assert.match(voice, /'\.\/breakout'/);
-  assert.match(voice, /await import\('\.\.\/easter-egg\/breakout\/game\.js'\)/);
+  assert.match(voice, /breakout: \(\) => import\('\.\.\/easter-egg\/breakout\/game\.js'\)/);
   assert.doesNotMatch(voice, /^import .*breakout/m, 'jamais importé statiquement');
   const game = read('public/easter-egg/breakout/game.js');
-  for (const m of ['pool.js', 'sfx.js', 'look.js', 'bossConfig.js']) assert.match(game, new RegExp(`from '\\.\\./boss-eye/${m.replace('.', '\\.')}'`), m);
-  assert.match(game, /eye\.control\(null\)/, 'rend l’œil à l’agent en sortant');
-  assert.match(game, /removeEventListener\('keydown', onKey, true\)/);
-  assert.match(game, /stopImmediatePropagation/, 'Échap ne ferme pas la vue pendant le jeu');
+  assert.match(game, /from '\.\.\/arcade\/kit\.js'/);
+  assert.match(game, /export function launch\(opts\)/);
+  assert.match(game, /launchArcadeGame\(/);
   assert.doesNotMatch(game, /fetch\(|\/api\//, 'aucun appel réseau');
 });

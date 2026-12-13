@@ -127,17 +127,46 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
   copier / coller en JSON ; sauvegarde automatique dans `localStorage.bossEyeLook` (seules les différences), appliquée
   aussi en partie normale. `look.js` (paramètres, variables CSS `--bl-*`), `editor.js` (panneau), uniform `uLook` du
   shader (`eye.look`). Les valeurs par défaut reproduisent le rendu d’origine.
-- `public/easter-egg/breakout/` (CO-110) : easter egg « Brick Eye », casse-briques ASCII contre l’œil. `./breakout`
-  (ou `./casse-brique`) dans le terminal de la vue vocale, toujours accessible ; chargé à la demande. Même base que le
-  Boss Eye (œil piloté par `eye.control()`, calque 2D en grille de caractères, pas fixe 60/s, `pool.js`, `sfx.js`,
-  apparence `look.js`, en-tête et combat log). L’œil se cache derrière un mur (`[--]` `[==]` `[##]`, acier `[▓▓]`) :
-  la balle qui touche l’iris le blesse (×1), la pupille ×2, la sclère et la paupière fermée la renvoient seulement.
-  Œil crevé : niveau suivant (couleur, motif de mur, balle plus rapide, briques plus dures, acier dès le niveau 3).
-  Dès le niveau 2 il cligne, oscille et pleure des larmes qui éblouissent la raquette (immobile 0,9 s). Bonus :
-  W raquette large, M multi-balle, S ralenti, F balle de feu, + vie. Souris / Q D / flèches, Espace ou clic pour
-  lancer, Échap pause, M son ; au doigt : glisser, toucher pour lancer. Record dans `localStorage.breakoutBest`
-  (l’agent le commente comme au Boss Eye). `rules.js` (niveaux, rebonds, zones, score : pur, testé), `game.js`.
-  `?breakoutdebug` : ellipse de l’œil, I invincible, K crever l’œil, N casser le mur, B multi-balle, O fin de partie.
+- Arcade cachée (CO-112) : `./arcade` (ou `./jeux`) dans le terminal de la vue vocale ouvre le hub — borne ASCII
+  avec la liste des jeux et leurs records, jeux pas encore révélés en `??????` avec un indice, **indice d’omniscience**
+  (0–100 points par jeu selon le record, rangs AVEUGLE → OMNISCIENT, l’œil prend la couleur du rang), **défi du jour**
+  (D : même graine pour tout le monde ce jour-là, record du jour à part), mode attente qui fait défiler les records.
+  ↑ ↓ choisir, Entrée jouer, E apparence, Échap fermer ; au doigt : toucher une ligne. Un jeu choisi dans le hub y
+  revient en quittant. Chaque jeu se lance aussi directement (`./<cmd>`, `./<cmd> edit`, `./<cmd> daily`), même caché.
+  `public/easter-egg/arcade/` : `registry.js` (jeux, commandes, records, révélation, omniscience, défi : pur, testé),
+  `kit.js` (moteur commun : œil piloté, calque de glyphes, pas fixe 60/s, en-tête, journal, pause, fin, record,
+  particules, sons, boutons tactiles, saisie mobile), `look.js` (réglages par jeu), `hub.js`. Jeux (règles pures dans
+  `rules.js`, testées ; `?<id>debug` : `__arcade.advance(ms)`, `__arcade.game`) :
+  - IRIS.BREAKER (`breakout`, `./breakout` `./casse-brique` `./iris`, CO-110 refondu) : casse-briques contre l’œil,
+    briques à rôles (`@` explosive en chaîne, `#` acier, `0/1` binaire, `?` surprise, `%` qui se divise), lettres à
+    collecter (EYE laser, OMNI aimant, SCAN efface une rangée), regard qui fait fondre la raquette immobile, briques
+    invisibles pendant le clignement, combo géant au centre, boss tous les 5 niveaux (anneau de briques qui tourne
+    autour de la pupille), ralenti sur la dernière brique. Record toujours dans `localStorage.breakoutBest`.
+  - RÉTINE (`retina`, `./retine`) : Missile Command — l’œil fait pleuvoir du code sur six cellules, interceptions dont
+    le souffle détruit le code en réactions en chaîne (×2, ×3…), souffle qui aveugle l’œil, bonus de vague.
+  - PING-ŒIL (`pong`, `./pong`) : pong vertical contre la paupière de l’œil, qui prédit les trajectoires droites ;
+    on marque avec l’effet, les rebonds, la frappe chargée ou pendant ses clignements.
+  - TYPE://EYE (`type`, `./type`) : jeu de frappe, mots qui tombent dans la pluie, multiplicateur sans faute, mots
+    corrompus / blindés / `sudo`, phrases-boss, accents pliés ; champ de saisie sur téléphone.
+  - CORPS.FLOTTANTS (`floaters`, `./flottants`) : Asteroids dans un globe oculaire (sortie au point opposé du cercle),
+    pupille trou noir, hyperespace = clignement.
+  - NERF.OPTIQUE (`snake`, `./nerf`) : snake qui fuit le regard de l’œil (brûlure de la queue, multiplicateur de
+    discrétion).
+  - PANOPTIQUE (`panoptique`, `./panoptique`) : Pac-Man d’infiltration, gardiens à cône de vision, paupières qui
+    ferment tous les yeux, balayage du grand œil, bonus discrétion.
+  - HYPNOSE (`simon`, `./hypnose`) : Simon où l’œil regarde les zones (4, 6 puis 8) et triche (fausse piste,
+    inversion, miroir, silence).
+  - IRIS-TRIS (`tetris`, `./iristris`) : Tetris en puits carré ; l’œil fait pivoter la gravité de 90°, le tas
+    retombe en cascade (lignes en chaîne).
+  Révélation dans le hub : jeux de départ (IRIS.BREAKER, RÉTINE, PING-ŒIL), les autres par un score sur un autre jeu,
+  par l’indice, ou dès qu’on les a lancés ; annoncée dans le journal en fin de partie (`[ UNLOCK ]`). Records sous
+  `localStorage["arcade:<id>:best"]`, méta sous `arcade:meta`, défi sous `arcade:daily`.
+- Mode édition par jeu (CO-112) : touche V, bouton « [V] apparence » de la pause ou de la fin, `./<cmd> edit`. Même
+  panneau que le Boss Eye, mais réglages propres à chaque jeu (`localStorage["arcade:<id>:look"]`, seules les
+  différences) : rendu (image, lueur, œil & pluie, CRT, mouvement) + groupe **perso** commun (couleur du jeu dont
+  arc-en-ciel, taille des glyphes, volume, particules, taille de l’œil) et propre au jeu (skins de raquette, de balle,
+  de blocs, de vaisseau, glyphes du code, styles de traînée, de murs, gammes…), préréglages, outils d’écran test.
+  Le Boss Eye garde sa clé `bossEyeLook` et gagne aussi un groupe perso (vaisseau, tirs, couleur des tirs, volume).
 ## Actions sensibles
 Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer un article : le premier appel répond
 « confirmation_requise » et une carte Confirmer/Annuler s’affiche. L’action n’est exécutée que si, **après** la

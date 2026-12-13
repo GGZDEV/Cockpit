@@ -440,3 +440,4 @@ body:not([data-profile="phone"]):has(.rail-voice) .voice-fab{display:none}
 .voice-overlay.vx-narrow .ah-omni em{grid-column:1/-1}
 .voice-overlay.vx-narrow .ar-hub footer [data-a=edit]{display:none}
 @media (prefers-reduced-motion:reduce){.ar-hub,.ah-list li.is-shake,.ar-hub.is-attract .ah-list li.is-sel{animation:none}}
+.voice-overlay.vx-narrow .boss-menu{width:calc(100% - 20px);flex-wrap:wrap;justify-content:center;gap:8px}

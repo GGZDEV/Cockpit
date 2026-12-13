@@ -101,7 +101,7 @@ export function launchArcadeHub({ root, eye, onPick = () => {}, onExit = () => {
     // Pose de l’œil : au-dessus du panneau, regard vers la ligne choisie.
     const r = el.getBoundingClientRect(), rr = root.getBoundingClientRect();
     const roomTop = 70, roomBottom = r.top - rr.top - 10;
-    const s = Math.max(34, Math.min(home.scale * 0.6, (roomBottom - roomTop) * 0.9));
+    const s = Math.max(34, Math.min(home.scale * 0.5, (roomBottom - roomTop) * 0.62, rr.width * 0.3));
     const ty = roomBottom > roomTop + 40 ? (roomTop + roomBottom) / 2 : home.cy;
     const k = reducedMotion ? 1 : 0.08;
     view.x += (home.cx - view.x) * k; view.y += (ty - view.y) * k; view.s += (s - view.s) * k;

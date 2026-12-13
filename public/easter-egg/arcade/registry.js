@@ -87,7 +87,7 @@ export function revealed(id, store = globalThis.localStorage) {
 // Jeux nouvellement révélés depuis la dernière annonce (pour l’écrire dans le journal en fin de partie) ; les mémorise.
 export function newlyRevealed(store = globalThis.localStorage) {
   const m = readMeta(store), out = [];
-  for (const g of GAMES) if (!m.seen.includes(g.id) && revealed(g.id, store)) { m.seen.push(g.id); if (g.unlock) out.push(g); }
+  for (const g of GAMES) if (!m.seen.includes(g.id) && revealed(g.id, store)) { m.seen.push(g.id); if (g.unlock && !(m.played[g.id] > 0)) out.push(g); }
   writeMeta(m, store);
   return out;
 }

@@ -29,14 +29,15 @@ export function unlock(store = globalThis.localStorage) { try { store?.setItem(U
 
 // CO-106 : record du jeu infini (score et phase atteinte), gardé dans le navigateur.
 export const BEST_KEY = 'bossEyeBest';
-export function best(store = globalThis.localStorage) {
-  try { const v = JSON.parse(store?.getItem(BEST_KEY) || 'null'); return v && Number.isFinite(v.score) ? v : { score: 0, phase: 0 }; } catch { return { score: 0, phase: 0 }; }
+// CO-110 : `key` permet aux autres jeux cachés (casse-briques) de garder leur propre record.
+export function best(store = globalThis.localStorage, key = BEST_KEY) {
+  try { const v = JSON.parse(store?.getItem(key) || 'null'); return v && Number.isFinite(v.score) ? v : { score: 0, phase: 0 }; } catch { return { score: 0, phase: 0 }; }
 }
 // Enregistre la partie si elle bat le record (au score) ; renvoie { best, record } (record : nouveau record ?).
-export function saveBest({ score, phase }, store = globalThis.localStorage) {
-  const prev = best(store);
+export function saveBest({ score, phase }, store = globalThis.localStorage, key = BEST_KEY) {
+  const prev = best(store, key);
   if (score <= prev.score) return { best: prev, record: false };
   const next = { score, phase };
-  try { store?.setItem(BEST_KEY, JSON.stringify(next)); } catch {}
+  try { store?.setItem(key, JSON.stringify(next)); } catch {}
   return { best: next, record: true };
 }

@@ -361,6 +361,9 @@ button.tile.is-on:hover { filter: brightness(1.06); }
 /* Sensors, energy, weather */
 .value-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; align-content: start; scrollbar-width: none; }
 .value-tile { border-radius: 18px; padding: 12px 14px; background: var(--glass-card); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* CO-111 : une valeur trop longue pour la tuile (texte d'état) s'arrête au bord au lieu de déborder ; un nom très long tient sur 3 lignes. */
+.value-tile .big-num { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.value-tile > .muted.small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .energy-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; scrollbar-width: none; }
 .energy-row { border-radius: 18px; padding: 12px 14px; background: var(--glass-card); display: flex; flex-direction: column; gap: 10px; }
 .meter { height: 8px; border-radius: 4px; background: var(--glass-chip); overflow: hidden; }

@@ -279,8 +279,17 @@ function render(force = false) {
   if (page === 'tv') streamingUI.enter(); else streamingUI.leave();
   fitHomeGrid(); alignClock();
   const grid = $app.querySelector('.dashboard'); if (grid) grid.scrollTop = scroll;
-  wakeFrames();
+  wakeFrames(); if (profile === 'phone') revealActiveTab();
   if (searchFocused) { const input = document.querySelector('#global-search'); if (input) { input.focus(); input.setSelectionRange(caret, caret); } }
+}
+// CO-111 : dock du téléphone en carrousel : l'onglet affiché y reste entièrement visible, hors du dégradé des bords
+// (il pouvait être coupé ou hors de l'écran, Système en fin de dock par exemple). Ailleurs, la position choisie est gardée.
+function revealActiveTab() {
+  const rail = $app.querySelector('.rail'), on = rail?.querySelector('.rail-tool.is-on') || rail?.querySelector('.rail-btn.is-on'); // en personnalisation : « Terminer »
+  if (!on || rail.scrollWidth <= rail.clientWidth) return;
+  const box = rail.getBoundingClientRect(), tab = on.getBoundingClientRect(), edge = 28;
+  if (tab.left < box.left + edge) rail.scrollLeft -= box.left + edge - tab.left;
+  else if (tab.right > box.right - edge) rail.scrollLeft += tab.right - box.right + edge;
 }
 window.addEventListener('resize', fitHomeGrid);
 ['fullscreenchange','webkitfullscreenchange'].forEach(type => document.addEventListener(type, () => { render(true); requestAnimationFrame(fitHomeGrid); }));
@@ -343,7 +352,7 @@ function dockSettings(selected = dockSelected) {
   if (reopen) { modal.querySelector('.dialog-body').scrollTop = scroll || 0; const grid = modal.querySelector('.dock-icon-grid'); if (grid) grid.scrollTop = gridScroll || 0; }
 }
 function settings() {
-  const theme = selectedTheme(), autofs = read('mb.autofs',false), bg = homeDisplay.bg, tabNames = {overview:'Mon bureau',home:'Pièces',news:'Veille',agents:'Agents',projects:'Projets',system:'Système'};
+  const theme = selectedTheme(), autofs = read('mb.autofs',false), bg = homeDisplay.bg, tabNames = {overview:'Mon bureau',home:'Pièces',news:'Veille',agents:'Agents',projects:'Projets',tv:'Streaming',system:'Système'};
   const bgName = bg.image ? 'Photo' : bg.color ? 'Couleur' : (backgrounds.find(([id]) => id === bg.preset) || backgrounds[0])[1];
   const tag = (on, text) => `<span class="settings-status ${on ? 'is-on' : ''}">${text}</span>`;
   const device = `<section class="settings-card"><h3>Sur cet appareil</h3><div class="settings-list"><label class="settings-row"><span>Disposition</span><span class="settings-value settings-select"><select data-layout-profile aria-label="Disposition par écran">${Object.entries(profiles).map(([id,p]) => `<option value="${id}" ${profile === id ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${icon('down')}</span></label>${profile === 'phone' && !fullscreenSupported() ? '' : `<div class="settings-row"><span><span>Plein écran automatique</span><small>Le premier toucher passe en plein écran.</small></span><button class="settings-switch" role="switch" aria-checked="${autofs}" aria-label="Plein écran automatique" data-action="auto-fullscreen" ${fullscreenSupported() ? '' : 'disabled'}></button></div>`}${usesGrid(profile) && theme === 'home' ? `<button class="settings-row" data-action="background"><span>Fond d’écran</span><span class="settings-value">${esc(bgName)} ${icon('chevron')}</span></button><label class="settings-row"><span>Accent</span><span class="settings-value"><input id="home-accent" type="color" value="${esc(homeDisplay.accent)}" aria-label="Couleur d’accent par défaut"><span class="settings-dot" style="background:${esc(homeDisplay.accent)}"></span>${icon('chevron')}</span></label>` : ''}</div></section>`;

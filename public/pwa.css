@@ -10,3 +10,25 @@
     body[data-design="home"] .rail{bottom:calc(16px + env(safe-area-inset-bottom))}
   }
 }
+
+/* CO-111 · Écran tactile : une application, pas une page web. Pas de zoom au double toucher (le pincement est bloqué par
+   touch-guard.js et la balise viewport), pas de texte agrandi par le navigateur, pas de surlignage gris ni de menu
+   « Copier / Partager » quand on maintient un bouton ou le dock. Le texte des notes, articles et messages reste sélectionnable. */
+@media (pointer:coarse){
+  html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{-webkit-tap-highlight-color:transparent}
+  button,[role="button"],[role="tab"],[role="menuitem"],[role="menuitemradio"],summary,.rail,.rail-menu{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+}
+/* Sans survol (doigt) : les boutons qui n'apparaissaient qu'au passage de la souris restent visibles, sinon ils sont introuvables. */
+@media (hover:none){
+  body[data-theme="instrument"] .pj-col-head .icon-button{opacity:1}
+  .todo-item .action-btn,.widget-remove{opacity:.75}
+  .ast-del{width:40px;opacity:.7}
+  /* Retour visuel immédiat au toucher (il n'y a pas d'état « survolé » pour le signaler). */
+  :is(button,.button,[role="button"],a.rail-btn):active:not(:disabled){opacity:.72;transition:opacity 0s}
+}
+
+/* Animations de la disposition Téléphone (phone.css) : bords du dock en carrousel, feuilles qui montent du bas. */
+@keyframes rail-edge-start{0%{opacity:0}8%{opacity:1}100%{opacity:1}}
+@keyframes rail-edge-end{0%{opacity:1}92%{opacity:1}100%{opacity:0}}
+@keyframes phone-sheet-up{from{transform:translateY(36px);opacity:.3}to{transform:none;opacity:1}}

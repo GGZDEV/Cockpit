@@ -7,7 +7,9 @@ const store = {
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem('cockpit.tv.' + key)); return v ?? fallback; } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem('cockpit.tv.' + key, JSON.stringify(value)); } catch {} },
 };
-const FOOT = '\u0000foot', FAV = '★ Favoris', RECENT = 'Récents', ALL = 'Toutes les chaînes';
+// CO-111 : sans caractère nul ; dans une valeur d'<option> lue comme HTML, il devient « \uFFFD » : le choix « Programme »
+// du menu des catégories (téléphone) ne valait plus FOOT et ouvrait une catégorie vide « �foot ».
+const FOOT = 'cockpit:foot', FAV = '★ Favoris', RECENT = 'Récents', ALL = 'Toutes les chaînes';
 const PAGE = 200, HOUR = 3600000, WINDOW = 4 * HOUR, GRID_ROWS = 12;
 const svg = (d, size = 20, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
 const ICONS = {

@@ -73,3 +73,10 @@ test('the phone layout keeps titles, task actions and the active tab on screen',
   assert.match(read('app.js'), /tabNames = \{[^}]*tv:'Streaming'/, 'la ligne Streaming des onglets a un nom');
   assert.match(read('instrument.css'), /\.settings-dialog input\[type="checkbox"\]:not\(\.settings-switch,\.settings-switch input\)/, 'les interrupteurs gardent leur forme');
 });
+
+test('the « Programme » choice of the phone category menu survives HTML parsing (no NUL in its value)', () => {
+  const foot = /const FOOT = '([^']*)'/.exec(read('tv.js'))?.[1];
+  assert.ok(foot, 'FOOT est une chaîne simple');
+  assert.doesNotMatch(foot, /\\u0000|\0/, 'un caractère nul devient « � » dans <option value> : le choix ne valait plus FOOT');
+  assert.match(read('tv.js'), /\$\('tv-group'\)\.addEventListener\('change', e => e\.target\.value === FOOT \? setFoot\(true\)/);
+});

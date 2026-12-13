@@ -9,7 +9,7 @@ export const quietHours = (date = new Date(), { quietFrom = AUDIO.quietFrom, qui
 // Rapport de fréquence pour n demi-tons.
 export const semitones = n => 2 ** (n / 12);
 
-const NOOP = { muted: true, setMuted() {}, play() {}, drone() {}, stop() {}, layers() {}, tempo() {}, tension() {}, duck() {}, silence() {}, heartbeat() {} };
+const NOOP = { muted: true, setMuted() {}, setVolume() {}, note() {}, sweep() {}, noise() {}, play() {}, drone() {}, stop() {}, layers() {}, tempo() {}, tension() {}, duck() {}, silence() {}, heartbeat() {} };
 
 export function createSfx(ctx, dest, { muted = quietHours() } = {}) {
   if (!ctx) return NOOP;
@@ -20,7 +20,7 @@ export function createSfx(ctx, dest, { muted = quietHours() } = {}) {
   const fxBus = ctx.createGain(); fxBus.connect(master);
   const noise = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate);
   { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  let droneNodes = null, state = { muted };
+  let droneNodes = null, state = { muted, volume: 1 };   // volume : multiplicateur (CO-112, réglage « perso »)
 
   function blip(type, f0, f1, dur, vol = 0.5, when = 0, out = fxBus) {
     const t = ctx.currentTime + when, o = ctx.createOscillator(), g = ctx.createGain();
@@ -89,7 +89,12 @@ export function createSfx(ctx, dest, { muted = quietHours() } = {}) {
 
   return {
     get muted() { return state.muted; },
-    setMuted(m) { state.muted = m; master.gain.setTargetAtTime(m ? 0 : AUDIO.volume, ctx.currentTime, 0.03); },
+    setMuted(m) { state.muted = m; master.gain.setTargetAtTime(m ? 0 : AUDIO.volume * state.volume, ctx.currentTime, 0.03); },
+    setVolume(v) { state.volume = Math.max(0, +v || 0); if (!state.muted) master.gain.setTargetAtTime(AUDIO.volume * state.volume, ctx.currentTime, 0.03); },
+    // Note brève (jeux de l’arcade) : fréquence (Hz), durée (s), forme d’onde, volume.
+    note(freq, dur = 0.12, type = 'square', vol = 0.2) { if (!state.muted) try { blip(type, freq, freq, dur, vol); } catch {} },
+    sweep(f0, f1, dur = 0.2, type = 'square', vol = 0.2) { if (!state.muted) try { blip(type, f0, f1, dur, vol); } catch {} },
+    noise(dur = 0.2, vol = 0.4, freq = 1200) { if (!state.muted) try { hiss(dur, vol, freq); } catch {} },
     play(name, rate = 1) { if (!state.muted) try { SOUNDS[name]?.(rate); } catch {} },
     // Nombre de couches musicales actives (0 = silence) ; ajoute une couche par phase.
     layers(n) {

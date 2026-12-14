@@ -21,6 +21,7 @@ const claudemd = require('./project-claudemd.cjs');
 const projectDocs = require('./project-docs.cjs');
 const deploy = require('./project-deploy.cjs');
 const bootstrap = require('./project-bootstrap.cjs');
+const prebuild = require('./prebuild.cjs');
 const { createDeployerClient, DeployerError, HTTP: DEPLOY_HTTP } = require('./deployer-client.cjs');
 const { createGithub, OWNER, NAME } = require('./github-repos.cjs');
 const claudeUsage = require('./claude-usage.cjs');
@@ -29,6 +30,7 @@ const PROJECT_STATUS = ['prep', 'active', 'paused', 'done'];
 const TASK_STATUS = ['todo', 'doing', 'blocked', 'review', 'done'];
 const ENGINES = ['claude', 'codex', 'openclaw'];
 const OPEN_RUN = ['pending', 'started'];
+const EARLY = Symbol('réponse anticipée');
 const MARKER = /^\s*\**\s*STATUT\s*:\s*(TERMIN[ÉE]E?|BLOQU[ÉE]E?|[ÉE]CHEC)\s*\**\s*$/im;
 // La connexion OpenClaw actuelle n'expose aucune méthode d'arrêt (chat.abort n'est pas autorisé par Cockpit).
 const CAPABILITIES = { interrupt: false, interruptReason: 'La connexion OpenClaw de Cockpit ne permet pas encore d’arrêter un agent. Fermer le suivi n’arrête pas son travail.' };
@@ -63,7 +65,9 @@ function cleanAgent(a) {
 }
 
 function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetchImpl = fetch, reconcileEvery = 15000, log = () => {}, workspaces = createWorkspaces(),
-  directEnabled = process.env.COCKPIT_DIRECT !== '0', openclawEnabled = process.env.COCKPIT_SERVER_MODE !== '1', claudeEngine, codexEngine, deployer = createDeployerClient({ fetchImpl }), github = createGithub(), taskEnv = taskEnvironment.createTaskEnv(), usage = null } = {}) {
+  directEnabled = process.env.COCKPIT_DIRECT !== '0', openclawEnabled = process.env.COCKPIT_SERVER_MODE !== '1', claudeEngine, codexEngine, deployer = createDeployerClient({ fetchImpl }), github = createGithub(), taskEnv = taskEnvironment.createTaskEnv(), usage = null,
+  prebuilder = null, publishWait = 8000 } = {}) {
+  prebuilder ||= prebuild.createPrebuilder({ git: args => workspaces.git(args), log });
   usage ||= claudeUsage.createUsage({ cacheFile: path.join(dataDir, 'claude-usage.json') });
   // Moteurs directs actifs par défaut ; COCKPIT_DIRECT=0 les coupe tous (retour à OpenClaw seul). Le même worktree sert aux deux moteurs.
   const claudeRun = claudeEngine || claude.createEngine({ enabled: directEnabled, workspacesRoot: workspaces.root });
@@ -386,6 +390,25 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     }
     return found; // du plus récent au plus ancien
   }
+  // Avant l'envoi sur GitHub : la version fusionnée est construite comme Deployer la construira (voir prebuild.cjs).
+  // Échec : la branche de production locale revient à son état d'avant la fusion, rien n'est publié, l'erreur est rendue à la tâche.
+  async function verifyBuild(task, r, base) {
+    const plan = prebuild.planFor(deploy.settingsOf(r.project));
+    if (!plan) return;
+    const commit = await r.git('rev-parse', 'HEAD');
+    if (commit === await r.git('rev-parse', 'refs/remotes/origin/' + r.prod).catch(() => '')) return;
+    task.publishing = { at: now(), step: 'build', commit, base }; task.updatedAt = now(); save();
+    let result;
+    try { result = await prebuilder.build({ repoDir: r.dir, commit, ...plan }); }
+    catch (error) { result = { ok: false, seconds: 0, lines: [text(error.message, 300)] }; }
+    task.updatedAt = now();
+    if (result.ok) { delete task.buildFailure; delete task.publishing; save(); log(`Tâche ${task.code} : version fusionnée construite en ${result.seconds} s${result.skipped ? ' (image externe, non vérifiée)' : ''}`); return; }
+    await r.git('reset', '-q', '--hard', base).catch(() => {});
+    task.buildFailure = { at: now(), branch: r.prod, commit, seconds: result.seconds, lines: result.lines.slice(-40) };
+    delete task.publishing; save();
+    log(`Tâche ${task.code} : la version fusionnée ne se construit pas, rien n’a été publié`);
+    throw new HttpError(422, `La version fusionnée avec ${r.prod} ne se construit pas : rien n’a été publié, la production est inchangée. L’erreur est affichée dans la conversation de la tâche.`, 'build-failed');
+  }
   async function publishNow(task) {
     const branch = task.direct?.branch, cwd = task.direct?.cwd;
     const r = branch && await prodRepo(task);
@@ -401,6 +424,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const leftOut = cwd ? (await workspaces.git(['-C', cwd, 'status', '--porcelain', '--untracked-files=no']).then(String, () => '')).split('\n').map(l => l.slice(3).trim()).filter(Boolean).slice(0, 20) : [];
     await r.check();
     await r.syncOrigin();
+    const base = await git('rev-parse', 'HEAD');
     if (undo) try { await gitAs('revert', '--no-edit', undo); }
     catch { await git('revert', '--abort').catch(() => {}); fail(`L’annulation précédente de la tâche ne peut pas être défaite sans conflit dans ${prod} : rien n’a été publié.`); }
     if (pending) try { await gitAs('merge', '-q', '--no-ff', '-m', `${task.code} · ${task.title}`.slice(0, 200), branch); }
@@ -415,6 +439,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       throw new HttpError(409, `La branche de la tâche entre en conflit avec ${prod} : rien n’a été publié. Demandez à l’agent de récupérer ${prod} dans sa branche. La tâche reste ouverte.`, 'merge-conflict');
     }
     delete task.mergeConflict;
+    await verifyBuild(task, r, base);
     await r.push(`La tâche est fusionnée dans ${prod}`);
     if (undo) { const back = new Set(task.rolledBack.merges || []); task.revertedMerges = (task.revertedMerges || []).filter(m => !back.has(m)); delete task.rolledBack; }
     const project = r.project;
@@ -453,8 +478,24 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const task = findTask(tid);
     if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
     if (!task.direct?.branch) throw new HttpError(409, 'Cette tâche n’a pas de branche de travail à déployer.');
+    if (task.publishing) throw new HttpError(409, 'La version fusionnée est en cours de construction : attendez son résultat.');
     const saved = await commitPending(task);
-    const published = await publishTask(task);
+    delete task.buildFailure;
+    // La construction préalable peut durer quelques minutes : au-delà de publishWait, la réponse part tout de suite
+    // (la tâche affiche « construction en cours ») et la suite est notée sur la tâche quand elle aboutit.
+    const work = publishTask(task).finally(() => { delete task.publishing; }).then(published => finishDeploy(task, published, saved));
+    let timer;
+    const early = new Promise(resolve => { timer = setTimeout(resolve, publishWait, EARLY); });
+    const first = await Promise.race([work, early]).finally(() => clearTimeout(timer));
+    if (first !== EARLY) return first;
+    task.publishing ||= { at: now(), step: 'send' };
+    work.catch(error => {
+      if (error?.code !== 'build-failed' && error?.code !== 'merge-conflict') task.deployError = { at: now(), message: text(error.message, 400) };
+      task.updatedAt = now(); save();
+    });
+    return task;
+  }
+  function finishDeploy(task, published, saved) {
     if (published && saved) published.committed = saved;
     if (published) {
       task.published = published; delete task.deployCheck; delete task.deployment; delete task.deployedAt;
@@ -1216,11 +1257,23 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       if (!remote) state.registered = { status: 'failed', retry: false, at: now(), error: 'Le service de déploiement ne connaît plus ce projet : utilisez « Réenregistrer ».' };
       else {
         if (remote.latest) { state.last = remote.latest; await syncDeployed(project, remote.latest); }
-        if (deploy.settingsOf(project).publicDomain) { const sub = await deployer.getSubdomain(state.slug); if (sub) state.subdomain = { name: sub.name, status: sub.status, detail: sub.detail }; }
+        if (deploy.settingsOf(project).publicDomain) {
+          const sub = await deployer.getSubdomain(state.slug);
+          if (sub) { state.subdomain = { name: sub.name, status: sub.status, detail: sub.detail }; adoptUpstream(project, sub); }
+        }
         state.error = '';
       }
     } catch (error) { if (!(error instanceof DeployerError)) throw error; state.error = text(error.message, 300); }
     state.checkedAt = now(); save(); return project;
+  }
+  // Adresse interne du nom public : celle que le service publie réellement fait foi. Une valeur périmée côté Cockpit
+  // (ex. ancien port d'une recette) serait renvoyée au prochain enregistrement et pointerait le nom vers une autre application.
+  function adoptUpstream(project, sub) {
+    const d = deploy.settingsOf(project), state = deployState(project);
+    if (sub.status !== 'published' || sub.name !== d.publicDomain || !/^http:\/\/[\w.-]+:\d{2,5}$/.test(sub.upstream || '') || sub.upstream === d.publicUpstream) return;
+    log(`${project.name} : adresse interne du nom public réalignée sur le service (${d.publicUpstream || 'vide'} → ${sub.upstream})`);
+    project.deployment = deploy.cleanSettings({ publicUpstream: sub.upstream }, project.deployment);
+    if (state.registered?.status === 'ok') state.registered.hash = sha(JSON.stringify(deploy.payload(project)));
   }
   async function unpushedWarning(project) {
     const dir = project.workspace?.status === 'ready' ? project.workspace.path : '', branch = deploy.settingsOf(project).branch;
@@ -1486,6 +1539,19 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     forgetUnstartedSession(task, run);
     Object.assign(run, { status: 'interrupted', error: `Cockpit a redémarré pendant l’exécution. La session ${LABEL[run.engine]} et le worktree sont conservés : « Relancer » reprend.`, endedAt: now() });
     delete run.interactions; delete run.tracking; delete run.liveText; event(run, 'interrupted', 'Exécution interrompue par un redémarrage de Cockpit'); task.status = 'blocked';
+  }
+  // Publication coupée par un redémarrage pendant la construction préalable : rien n'a été envoyé. La fusion locale non vérifiée
+  // est retirée (seulement si la branche de production n'a pas bougé depuis), et la tâche le signale.
+  for (const task of store.tasks.filter(t => t.publishing)) {
+    const { commit, base } = task.publishing, project = store.projects.find(p => p.id === task.projectId);
+    delete task.publishing;
+    task.deployError = { at: now(), message: 'Cockpit a redémarré pendant la publication : rien n’a été envoyé sur GitHub. Relancez « Déployer ».' };
+    const dir = project?.workspace?.status === 'ready' ? project.workspace.path : '', prod = deploy.settingsOf(project).branch;
+    if (dir && commit && base && workspaces.git) inQueue(task, async () => {
+      const head = String(await workspaces.git(['-C', dir, 'rev-parse', prod]).catch(() => '')).trim();
+      const current = String(await workspaces.git(['-C', dir, 'rev-parse', '--abbrev-ref', 'HEAD']).catch(() => '')).trim();
+      if (head === commit && current === prod) { await workspaces.git(['-C', dir, 'reset', '-q', '--hard', base]).catch(() => {}); log(`Tâche ${task.code} : fusion locale non vérifiée retirée après redémarrage`); }
+    }).catch(() => {});
   }
   // Rédaction de documentation coupée par un redémarrage (exécution ou publication) : signalée sur le projet, le bouton reste utilisable.
   for (const project of store.projects) {

@@ -26,6 +26,17 @@ node /home/openclaw/services/cockpit/scripts/applicationctl.cjs configure <id-pr
 
 Un projet en mode **Automatique**, avec une URL, un dépôt GitHub et une copie locale prête, mais sans recette, reçoit une tâche Claude « Mise en ligne automatique de <nom> », créée et lancée par Cockpit (une seule fois par URL ; si elle est supprimée, elle n'est pas recréée pour la même URL). Claude prépare et teste `Dockerfile`, `compose.yaml` et `deploy/application.json` (avec `upstream`), puis commite dans sa branche sans publier. Dès son résultat, si la recette est commitée, Cockpit clôt la tâche (fusion et push sur la branche de production), adopte la recette, renseigne le nom public d'après l'URL (domaine `.ggz.ovh`) et son adresse interne, enregistre le projet, valide ce nom (c'est l'URL saisie par l'utilisateur) et lance le premier déploiement. Sans recette commitée, la tâche reste « À valider » avec l'explication de Claude. Les déploiements suivants suivent le mode automatique habituel. Un projet en mode manuel n'est jamais pris en charge ainsi.
 
+## Construction préalable : une fusion qui ne construit pas ne part pas
+
+Pour une Application (commande Deployer `/usr/local/bin/application-deploy <app> . <recette> "$DEPLOY_COMMIT"`), « Déployer » fusionne la branche de la tâche dans la copie locale, puis **construit l'image du commit fusionné avant tout envoi sur GitHub** (`prebuild.cjs`) : copie propre (`git worktree`), même fichier Compose, même projet `application-<app>`, même `APP_IMAGE`.
+
+- Échec (ex. deux tâches correctes séparément mais incompatibles une fois réunies) : la branche de production locale revient à son état d'avant la fusion, rien n'est envoyé, la production n'est pas touchée. L'erreur de construction s'affiche dans la conversation, avec « Demander à l'agent de corriger ».
+- Réussite : l'image reste dans le cache Docker local, partagé avec Deployer (même machine) ; sa construction devient quasi immédiate et le déploiement se réduit au redémarrage du conteneur.
+- Au-delà de 8 s, la réponse revient tout de suite et la tâche affiche « Construction… » ; un redémarrage de Cockpit pendant la construction retire la fusion locale non vérifiée.
+- `COCKPIT_PREBUILD=0` désactive l'étape. Cockpit lui-même (déployé par ssh) n'est pas concerné.
+
+Dockerfile d'une Application Next.js : préférer la sortie `standalone` et placer les étapes qui ne dépendent pas du code (paquets système, script de démarrage, `ENV`/`USER`/`CMD`) avant les `COPY` du code. Avec le constructeur Docker classique, chaque étape située après une copie qui change est refaite et recopie toute l'image.
+
 ## Recette Compose pour les projets futurs
 
 Ajouter au dépôt `deploy/application.json` :

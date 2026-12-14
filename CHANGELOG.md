@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-14
+
+- **CO-113** · Déploiement des Applications revu : avant d'envoyer une fusion sur GitHub, Cockpit construit l'image exactement comme Deployer ; une fusion qui ne construit pas n'est jamais publiée (erreur affichée dans la tâche, bouton pour demander la correction à l'agent), et une fusion qui construit laisse l'image en cache, si bien que Deployer n'a plus qu'à redémarrer le conteneur. L'adresse interne d'un nom public est réalignée sur celle que Deployer publie réellement.
+
 ## 2026-12-13
 
 - **CO-111** · Version mobile : Cockpit se comporte comme une application sur téléphone — plus de zoom (pincement, double toucher, agrandissement au focus d’un champ), fenêtres en feuilles posées en bas de l’écran qu’on referme en les tirant, titre de la page à la place de la bande vide en haut, en-tête d’une tâche sur deux lignes (titre lisible, Déployer / Clore / Annuler entiers), dock en carrousel avec bords en dégradé et onglet actif toujours visible, dock masqué quand le clavier est ouvert, bouton de l’assistant qui s’efface pendant le défilement, colonnes du Kanban à la hauteur de leurs cartes, liste d’articles RSS plus haute, capteurs horodatés lisibles (« 12:42 » au lieu d’une date ISO qui débordait), boutons « au survol » visibles au doigt. Corrige aussi l’interrupteur « Se souvenir du jeton », la ligne Streaming sans nom des onglets par écran et le « Programme » foot vide quand on le choisit dans le menu des catégories (téléphone).

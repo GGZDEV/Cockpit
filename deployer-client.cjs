@@ -97,7 +97,7 @@ function createDeployerClient({ baseUrl = process.env.COCKPIT_DEPLOYER_URL || DE
       return { deploymentId: line(data.deployment_id, 80), status: statusOf(data.status) };
     },
     async deployments(id, limit = 5) { const { data } = await request('GET', '/projects/' + need(id) + '/deployments?limit=' + Math.min(Math.max(Number(limit) || 5, 1), 20)); return (Array.isArray(data.deployments) ? data.deployments : []).map(deployment).filter(Boolean); },
-    async getSubdomain(id) { try { const { data } = await request('GET', '/projects/' + need(id) + '/subdomain'); return { name: line(data.name, 120), status: line(data.status, 30), detail: line(clean(data.detail ?? ''), 300) }; } catch (error) { if (error.code === 'not_found') return null; throw error; } },
+    async getSubdomain(id) { try { const { data } = await request('GET', '/projects/' + need(id) + '/subdomain'); return { name: line(data.name, 120), status: line(data.status, 30), detail: line(clean(data.detail ?? ''), 300), upstream: line(data.upstream, 200) }; } catch (error) { if (error.code === 'not_found') return null; throw error; } },
     // À n'appeler qu'après un clic explicite de l'utilisateur sur ce nom précis (voir validatePublic dans projects.cjs).
     async approveSubdomain(id) { await request('POST', '/projects/' + need(id) + '/subdomain/approve', {}); return true; },
   };

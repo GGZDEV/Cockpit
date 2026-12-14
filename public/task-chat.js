@@ -56,6 +56,12 @@ export function chatItems(task) {
   const conflict = task.mergeConflict;
   if (conflict && task.status !== 'done' && !runs.some(r => (r.createdAt || '') > conflict.at)) items.push({ role: 'system', type: 'conflict', at: conflict.at, branch: conflict.branch || 'main', files: conflict.files || [],
     text: `Rien n’a été publié : la branche de la tâche entre en conflit avec ${conflict.branch || 'main'}.` });
+  // Version fusionnée qui ne se construit pas (construction préalable) : affichée avec l'erreur tant qu'aucun échange n'a suivi.
+  const failure = task.buildFailure;
+  if (failure && task.status !== 'done' && !runs.some(r => (r.createdAt || '') > failure.at)) items.push({ role: 'system', type: 'build-failed', at: failure.at, branch: failure.branch || 'main', lines: failure.lines || [],
+    text: `Rien n’a été publié : la version fusionnée avec ${failure.branch || 'main'} ne se construit pas. La production est inchangée.` });
+  if (task.publishing) items.push({ role: 'system', type: 'publishing', at: task.publishing.at,
+    text: task.publishing.step === 'build' ? 'Construction de la version fusionnée, comme en production… Rien ne part sur GitHub tant qu’elle n’a pas réussi.' : 'Publication en cours…' });
   const waiting = runs.length ? between(runs.at(-1).createdAt, null) : [];
   if (waiting.length) items.push({ role: 'user', type: 'files', waiting: true, at: waiting[0].at, text: '', attachments: waiting });
   if (task.status === 'done' && !task.runs?.at(-1)?.accepted) items.push({ role: 'system', type: 'closed', at: task.acceptedAt || task.movedAt || task.updatedAt, text: 'Tâche close' });
@@ -123,6 +129,14 @@ export function richText(value) {
   if (code) html += `<pre><code>${esc(code.join('\n'))}</code></pre>`;
   flush(); closeList();
   return html;
+}
+
+// Consigne envoyée à l'agent quand la version fusionnée avec la branche de production ne se construit pas.
+export function buildFailureNote(failure) {
+  const branch = failure?.branch || 'main', lines = (failure?.lines || []).slice(-30);
+  return `La publication a été bloquée : une fois ta branche fusionnée avec ${branch}, la construction de production (docker-compose build, comme Deployer) échoue. `
+    + `Rien n’a été publié. Récupère ${branch} dans ta branche (git fetch origin puis git merge origin/${branch}), corrige l’erreur en conservant le travail des deux côtés, `
+    + `vérifie que la construction de production passe (types et build compris), puis committe.${lines.length ? `\n\nErreur de construction :\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`` : ''}`;
 }
 
 // Consigne envoyée à l'agent par le bouton « Demander à l'agent de corriger » d'un conflit de publication.

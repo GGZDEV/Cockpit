@@ -1,7 +1,7 @@
 // Onglet Projets : projets personnels, tableau Kanban et tâches confiées à Claude Code, Codex ou aux agents OpenClaw.
 // L'état réel (projets, tâches, exécutions) vit sur le serveur Cockpit : /api/projects/*.
 import { esc, icon, read, write, uid, safeUrl, timeoutSignal } from './core.js';
-import { chatItems, composerMode, canClose, richText, conflictNote } from './task-chat.js';
+import { chatItems, composerMode, canClose, richText, conflictNote, buildFailureNote } from './task-chat.js';
 
 const COLUMNS = [
   { id: 'todo', label: 'À faire', color: '#f5c542', ring: 'solid' },
@@ -126,6 +126,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   async function refresh(quiet = true) {
     if (st.loading) return; st.loading = true;
     const before = new Map(st.tasks.flatMap(t => (t.deploys || []).map(x => [x.id, x.status])));
+    const publishing = new Set(st.tasks.filter(t => t.publishing).map(t => t.id));
     try { const data = await api('state'); Object.assign(st, { projects: data.projects, tasks: data.tasks, deployInfo: data.deployInfo || {}, engines: data.engineByTask || {}, capabilities: data.capabilities || {}, error: '', loaded: true }); }
     catch (e) { st.error = e.message; if (!quiet) toast(e.message); }
     finally { st.loading = false; }
@@ -133,6 +134,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     for (const t of st.tasks) for (const x of t.deploys || []) if (before.get(x.id) === 'sent' && ['deployed', 'failed'].includes(x.status)) {
       const p = projectOf(t), url = p ? deployOf(p).url : '';
       toast(x.status === 'deployed' ? `${t.code} est en ligne${url ? ' sur ' + url.replace(/^https?:\/\//, '') : ''} (${x.commit.slice(0, 7)}).` : `Déploiement de ${t.code} échoué : ${x.message || ''}`);
+    }
+    // Publication terminée en arrière-plan (après la construction préalable) : envoyée, ou bloquée avec l'erreur dans la conversation.
+    for (const t of st.tasks) if (publishing.has(t.id) && !t.publishing) {
+      if (t.buildFailure && Date.now() - Date.parse(t.buildFailure.at) < 600000) toast(`${t.code} : la version fusionnée ne se construit pas, rien n’a été publié. Voir la conversation de la tâche.`);
+      else if (t.mergeConflict) toast(`${t.code} : conflit avec la branche de production, rien n’a été publié.`);
+      else if (t.published?.commit) toast(`${t.code} construite et envoyée sur GitHub (${t.published.branch} · ${t.published.commit.slice(0, 7)}) : déploiement en cours.`);
+      else if (t.deployError?.message) toast(`${t.code} : ${t.deployError.message}`);
     }
     if (!st.projects.some(p => p.id === st.project)) st.project = 'all';
     renderChat(); updatePanel(); schedule();
@@ -185,7 +193,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     clearTimeout(pollTimer);
     const panelOpen = modal.open && modal.querySelector('[data-pj-panel]');
     if (!isActive() && !panelOpen) return;
-    const running = st.tasks.some(t => openRun(t) || awaitingDeploy(t)) || st.projects.some(p => deployActive(p) || bootstrapBusy(p) || p.docs?.running);
+    const running = st.tasks.some(t => openRun(t) || awaitingDeploy(t) || t.publishing) || st.projects.some(p => deployActive(p) || bootstrapBusy(p) || p.docs?.running);
     pollTimer = setTimeout(() => { if (!document.hidden) refresh(); else schedule(); }, running ? 2500 : 20000);
   }
 
@@ -769,6 +777,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       const text = x.status === 'sent' && !x.undone && p && deployActive(p) ? item.text.replace('déploiement en attente', 'déploiement en cours' + (p.deployState.last.step ? ' (' + p.deployState.last.step + ')' : '') + '…') : item.text;
       return `<p class="pj-sys pj-sys-deploy is-${esc(x.undone ? 'undone' : x.status)}${item.behind ? ' is-behind' : ''}"><span>${online ? G.launch : ''}${esc(text)}</span>${time}${online && url ? `<a class="pj-chip" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">Ouvrir</a>` : ''}${item.canRewind ? `<button type="button" class="pj-chip" data-pj="rewind-task" data-id="${esc(task.id)}" data-deploy="${esc(item.deploy.id)}" ${openRun(task) ? 'disabled' : ''} title="Revenir à ce déploiement : conversation, code de la tâche et production">Revenir ici</button>` : ''}</p>`;
     }
+    if (item.type === 'build-failed') return `<div class="pj-sys pj-sys-conflict pj-sys-build"><span>${esc(item.text)}</span>${time}${item.lines.length ? `<pre>${esc(item.lines.join('\n'))}</pre>` : ''}<button type="button" class="pj-chip" data-pj="fix-build" data-id="${esc(task.id)}" ${openRun(task) || st.launching.has(task.id) ? 'disabled' : ''}>${G.launch} Demander à l’agent de corriger</button></div>`;
+    if (item.type === 'publishing') return `<p class="pj-sys pj-sys-publishing" role="status"><span>${esc(item.text)}</span>${time}</p>`;
     if (item.type === 'conflict') return `<div class="pj-sys pj-sys-conflict"><span>${esc(item.text)}${item.files.length ? `<small>Fichiers : ${esc(item.files.join(', '))}</small>` : ''}</span>${time}<button type="button" class="pj-chip" data-pj="fix-conflict" data-id="${esc(task.id)}" ${openRun(task) || st.launching.has(task.id) ? 'disabled' : ''}>${G.launch} Demander à l’agent de récupérer ${esc(item.branch)}</button></div>`;
     if (item.role === 'system') return `<p class="pj-sys${item.rewound ? ' is-rewound' : ''}"><span>${esc(item.text)}</span>${time}</p>`;
     if (item.rewound) return `<div class="is-rewound" title="Annulé par un retour à un déploiement précédent">${messageHTML({ ...item, rewound: false }, task)}</div>`;
@@ -854,7 +864,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   // Tâche avec une branche de travail : « Déployer » (fusion, GitHub, déploiement) sans clore, pour vérifier en production ;
   // « Clore » ensuite (ne publie rien de plus) ; « Annuler » retire de la production tout ce que la tâche y a apporté.
   function closeButtons(task, plain, main, title = '', quiet = false) {
-    const off = canClose(task) ? '' : 'disabled', id = esc(task.id), live = !!task.published?.commit;
+    const off = canClose(task) && !task.publishing ? '' : 'disabled', id = esc(task.id), live = !!task.published?.commit;
+    if (task.publishing) return `${quiet ? '' : '<span class="pj-help" role="status">Construction de la version fusionnée…</span>'}<button class="button pj-ship" disabled title="La version fusionnée est construite comme en production : elle part sur GitHub seulement si la construction réussit.">${G.launch} Construction…</button>${rollbackButton(task)}`;
     // « Déployée pour essai » seulement si un déploiement a réellement réussi ; un échange ultérieur non déployé est signalé.
     const last = (task.deploys || []).filter(x => !x.rewound && !x.undone).at(-1), runs = (task.runs || []).filter(r => !r.rewound);
     const behind = last && runs.findIndex(r => r.id === last.runId) < runs.length - 1;
@@ -991,6 +1002,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           if (!t || !confirm(`Déployer « ${t.title} » sans clore la tâche ?\n\nSon travail (branche ${t.direct?.branch}) sera fusionné dans ${dp.branch} et envoyé sur GitHub.${dp.auto ? `\nLe déploiement automatique publiera ensuite ${dp.url}.` : manual ? `\n${dp.url} sera ensuite déployé en production.` : ''}\n\nVous pourrez ensuite clore la tâche, ou l’annuler pour retirer son travail.`)) break;
           const before = t.published?.commit; el.disabled = true;
           const saved = await api('tasks/' + idv + '/deploy', 'POST', {}); upsert(saved);
+          if (saved.publishing) {
+            toast('Construction de la version fusionnée, comme en production (quelques minutes). Rien ne part sur GitHub tant qu’elle n’a pas réussi ; le suivi s’affiche dans la tâche.');
+            render(); updatePanel(); refresh(); break;
+          }
           const pushed = saved.published?.commit && saved.published.commit !== before;
           toast((pushed ? `Envoyée sur GitHub (${saved.published.branch} · ${saved.published.commit.slice(0, 7)}).` : 'Déjà sur GitHub.') + (saved.published?.committed && pushed ? ` ${saved.published.committed} changement${saved.published.committed > 1 ? 's' : ''} laissé${saved.published.committed > 1 ? 's' : ''} sans commit par l’agent ${saved.published.committed > 1 ? 'ont été commités' : 'a été commité'} avant l’envoi.` : '') + (dp.auto ? (pushed ? ' Déploiement automatique d’ici une minute.' : '') : manual ? ' Déploiement lancé.' : '') + ' La tâche reste ouverte : closez-la une fois vérifiée.' + (saved.published?.leftOut?.length ? ` Non committé, laissé de côté : ${saved.published.leftOut.join(', ')}.` : ''));
           render(); updatePanel();
@@ -1052,6 +1067,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         }
         case 'retry-bootstrap': { setProject(await api('projects/' + idv + '/bootstrap', 'POST', {})); toast('Création relancée.'); setTimeout(refresh, 2000); break; }
         case 'quick-continue': await launch(idv, 'reprise', 'Oui, continue.', el); break;
+        case 'fix-build': { const t = st.tasks.find(x => x.id === idv); if (t?.buildFailure) await launch(idv, 'reprise', buildFailureNote(t.buildFailure), el); break; }
         case 'fix-conflict': { const t = st.tasks.find(x => x.id === idv); if (t?.mergeConflict) await launch(idv, 'reprise', conflictNote(t.mergeConflict), el); break; }
         case 'request-agent': {
           const p = st.projects.find(x => x.id === idv); if (!p) break;
@@ -1071,6 +1087,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
     } catch (e) {
       // Conflit de publication : noté dans la conversation de la tâche, avec le bouton pour relancer l'agent.
       if (e.code === 'merge-conflict') { toast('Conflit avec la branche de production : rien n’a été publié. Voir la conversation de la tâche.'); refresh(); }
+      else if (e.code === 'build-failed') { toast('La version fusionnée ne se construit pas : rien n’a été publié, la production est inchangée. Voir la conversation de la tâche.'); refresh(); }
       else toast(e.message);
     }
   });

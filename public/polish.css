@@ -75,3 +75,14 @@
   [data-theme="home"][data-design="home"]:not([data-profile="phone"]) .rail>.rail-spacer{width:1px;height:24px;margin:0 4px}
   [data-theme="home"][data-design="home"]:not([data-profile="phone"]) .rail>.native-rail-mode{margin:0 0 0 6px}
 }
+/* CO-114 : application Windows — bandeau de mise à jour, panneau de téléchargement, carte du projet Cockpit. */
+.winapp-banner{position:fixed;z-index:9000;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:8px 8px 8px 14px;border:1px solid var(--ui-line,#333);border-radius:12px;background:var(--ui-modal,#18181b);color:var(--ui-text,#eee);box-shadow:0 10px 30px rgba(0,0,0,.45);font-size:14px}
+.winapp-banner>span{display:flex;align-items:center;gap:8px;min-width:0}
+.winapp-banner .icon{width:18px;height:18px;flex:none;color:var(--accent,#ef4444)}
+.winapp{display:grid;gap:12px}
+.winapp-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0}
+.winapp-line .icon{width:16px;height:16px}
+.winapp-new{color:var(--accent,#ef4444)}
+.pj-winapp{margin-top:12px}
+.pj-winapp-log{max-height:140px;overflow:auto;margin:6px 0;padding:8px;border-radius:8px;background:rgba(0,0,0,.3);font:12px/1.45 var(--mono,'JetBrains Mono',monospace);white-space:pre-wrap;word-break:break-word}
+.pj-winapp a.button,.winapp a.button{text-decoration:none}

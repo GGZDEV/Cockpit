@@ -1,6 +1,8 @@
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 // Deux modes :
 // - local (npm run desktop, inchangé) : sert Cockpit depuis ce PC sur 127.0.0.1 ;
 // - client (CO-72, application Windows installée) : ouvre le Cockpit hébergé dont l'adresse est enregistrée
@@ -60,6 +62,32 @@ else {
       const url = cleanUrl(value); if (!url) throw Error('Adresse invalide.');
       fs.mkdirSync(path.dirname(serverFile()), { recursive: true }); fs.writeFileSync(serverFile(), JSON.stringify({ url }));
       await openServer(url);
+    });
+    // CO-114 : mise à jour de l'application depuis le Cockpit connecté (installateur construit par windows-app.cjs).
+    // La page hébergée la demande (bandeau « mise à jour disponible ») ; l'installateur est vérifié (sha512) puis lancé
+    // en silencieux : il remplace l'application en place et la relance, réglages et adresse du serveur conservés.
+    const fromPage = event => event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame && !!origin && (() => { try { return new URL(event.senderFrame.url).origin === origin; } catch { return false; } })();
+    ipcMain.handle('meta:app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, canUpdate: app.isPackaged && process.platform === 'win32' }));
+    let updating = false;
+    ipcMain.handle('meta:update', async event => {
+      if (!fromPage(event)) throw Error('Fenêtre non autorisée.');
+      if (!app.isPackaged || process.platform !== 'win32') throw Error('Mise à jour possible seulement pour l’application Windows installée.');
+      if (updating) throw Error('Mise à jour déjà en cours.');
+      updating = true;
+      try {
+        const ses = win.webContents.session;
+        const info = await (await ses.fetch(origin + '/api/windows-app', { cache: 'no-store' })).json();
+        const latest = info.latest; if (!latest?.setup?.sha512) throw Error('Aucune version disponible sur le serveur.');
+        const response = await ses.fetch(origin + '/api/windows-app/download', { cache: 'no-store' });
+        if (!response.ok) throw Error('Téléchargement refusé (' + response.status + ').');
+        const data = Buffer.from(await response.arrayBuffer());
+        if (crypto.createHash('sha512').update(data).digest('base64') !== latest.setup.sha512) throw Error('Fichier téléchargé incomplet ou modifié.');
+        const dir = path.join(app.getPath('temp'), 'cockpit-update'); fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, 'Cockpit-Setup-' + String(latest.version).replace(/[^\d.]/g, '') + '.exe'); fs.writeFileSync(file, data);
+        spawn(file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+        setTimeout(() => app.quit(), 300);
+        return { version: latest.version };
+      } catch (e) { updating = false; throw e; }
     });
     require('./desktop-features.cjs')({app,win,origin:remote||''});
     if (remote) await openServer(remote); else await setupPage();

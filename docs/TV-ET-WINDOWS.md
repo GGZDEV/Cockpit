@@ -62,3 +62,30 @@ Construction : `npm run build:windows` → `dist/windows/Cockpit-Setup-<version>
 (aucune dépendance ajoutée). Sous Linux sans Wine (CT113), la construction passe par l'image Docker
 `electronuserland/builder:wine` (cache Electron dans le volume `cockpit-electron-cache`). L'exécutable n'est pas signé :
 Windows SmartScreen affiche un avertissement au premier lancement (« Informations complémentaires › Exécuter quand même »).
+
+### Construction, téléchargement et mises à jour (CO-114)
+
+**Quand reconstruire ?** L'application n'embarque que la fenêtre (`desktop.cjs`, `desktop-preload.cjs`,
+`desktop-features.cjs`, l'icône) : tout le reste est la page du Cockpit hébergé, qui se met à jour seule
+(`public/updates.js`). Une nouvelle fonction de la page n'exige donc **pas** de nouvel exe ; seul un changement de ces
+fichiers l'exige. Le serveur compare leur empreinte à celle de la dernière construction : « À jour » ou « À reconstruire ».
+
+**Reconstruire** : page Projets › Cockpit (carte « Application Windows », dans le contexte du projet et dans « Projet et
+contexte ») › « Reconstruire l'exe ». Aucune IA : `windows-app.cjs` copie la fenêtre du code en service (le commit
+déployé par Deployer) dans `$COCKPIT_STATE_DIR/windows-app/work`, lance `scripts/build-windows.js` (Docker
+`electronuserland/builder:wine`, quelques minutes, la première fois l'image est téléchargée), puis range
+`Cockpit-Setup-<version>.exe`, la version portable et `latest.json` (version, commit, sha512) dans
+`$COCKPIT_STATE_DIR/windows-app/`. La carte affiche l'avancement et le journal ; une seule construction à la fois.
+La version vaut `majeure.mineure` de `package.json` puis le nombre de commits (toujours au-dessus de la précédente).
+
+**Télécharger** : panneau Réglages et outils du bas du rail › « Application Windows » (installateur ou .zip portable),
+ou bouton « Télécharger » de la carte du projet. Routes : `GET /api/windows-app` (état), `POST /api/windows-app/build`,
+`GET /api/windows-app/download[?kind=portable]` — derrière la connexion du site comme le reste de `/api`.
+
+**Mettre à jour l'application installée** : dans l'application, un bandeau « Mise à jour de l'application Windows
+disponible » apparaît quand une version plus récente est construite (vérifié au lancement puis toutes les 30 min ;
+« × » le masque pour cette version). « Mettre à jour » télécharge l'installateur avec la session de la fenêtre, vérifie son
+sha512, le lance en silencieux (`/S --force-run`) et ferme Cockpit : l'installateur remplace l'application en place
+puis la relance ; l'adresse du serveur et les réglages sont conservés. Les applications construites avant CO-114
+(0.1.0) ne savent pas s'installer seules : leur bandeau propose « Télécharger » (ouvre le navigateur), à installer une
+dernière fois à la main.

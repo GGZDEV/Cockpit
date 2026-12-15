@@ -1,6 +1,7 @@
 // Onglet Projets : projets personnels, tableau Kanban et tâches confiées à Claude Code, Codex ou aux agents OpenClaw.
 // L'état réel (projets, tâches, exécutions) vit sur le serveur Cockpit : /api/projects/*.
 import { esc, icon, read, write, uid, safeUrl, timeoutSignal } from './core.js';
+import { windowsAppApi, windowsBuildCard } from './windows-app.js';
 import { chatItems, composerMode, canClose, richText, conflictNote, buildFailureNote } from './task-chat.js';
 
 const COLUMNS = [
@@ -104,7 +105,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const st = { loaded: false, loading: false, error: '', projects: [], tasks: [], engines: {}, capabilities: {}, agents: null, agentsError: '',
     view: VIEWS.includes(read('mb.projects.mode', 'chat')) ? read('mb.projects.mode', 'chat') : 'chat', project: read('mb.projects.filter', 'all'), search: '',
     deployInfo: {}, deployConfig: null, deployChecked: new Set(), projectStatus: 'all', archived: false, filters: false, drawer: false, quickAdd: null, expanded: new Set(), panel: null, launching: new Set(), dragging: null,
-    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false, usage: null, usageOpen: false };
+    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false, usage: null, usageOpen: false, winapp: null };
   let pollTimer;
   const pending = new WeakMap(); // formulaire -> fichiers choisis ou collés, envoyés à l'enregistrement
 
@@ -145,7 +146,21 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (!st.projects.some(p => p.id === st.project)) st.project = 'all';
     renderChat(); updatePanel(); schedule();
     refreshDeploys().then(() => schedule());
-    loadUsage();
+    loadUsage(); loadWinapp();
+  }
+  // CO-114 : application Windows, construite depuis le projet Cockpit (le dépôt du serveur en service).
+  let winappAt = 0;
+  const repoKey = url => String(url || '').trim().toLowerCase().replace(/^git@github\.com:/, 'https://github.com/').replace(/(\.git)?\/*$/, '');
+  const isCockpitProject = p => !!(p && st.winapp?.repository && repoKey(p.context?.repository) === st.winapp.repository);
+  async function loadWinapp(force = false) {
+    if (!force && !st.winapp?.building && Date.now() - winappAt < 60000) return;
+    winappAt = Date.now();
+    const before = st.winapp;
+    try { st.winapp = await windowsAppApi(); } catch { return; }
+    if (before?.building && !st.winapp.building) toast(st.winapp.error ? 'Application Windows : ' + st.winapp.error : `Application Windows ${st.winapp.latest?.version || ''} construite : les applications installées proposeront la mise à jour.`);
+    const card = document.querySelector('[data-pj-winapp]'), project = st.projects.find(p => p.id === st.project);
+    if (card) card.outerHTML = windowsBuildCard(st.winapp); else if (isCockpitProject(project) && isActive()) render();
+    schedule();
   }
   // Quota Claude (lu par le serveur au plus une fois par minute) : seul le bandeau est redessiné.
   let usageAt = 0;
@@ -193,7 +208,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     clearTimeout(pollTimer);
     const panelOpen = modal.open && modal.querySelector('[data-pj-panel]');
     if (!isActive() && !panelOpen) return;
-    const running = st.tasks.some(t => openRun(t) || awaitingDeploy(t) || t.publishing) || st.projects.some(p => deployActive(p) || bootstrapBusy(p) || p.docs?.running);
+    const running = !!st.winapp?.building || st.tasks.some(t => openRun(t) || awaitingDeploy(t) || t.publishing) || st.projects.some(p => deployActive(p) || bootstrapBusy(p) || p.docs?.running);
     pollTimer = setTimeout(() => { if (!document.hidden) refresh(); else schedule(); }, running ? 2500 : 20000);
   }
 
@@ -249,7 +264,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const list = st.tasks.filter(matches).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     const project = st.project !== 'all' && st.projects.find(p => p.id === st.project);
     // Contexte du projet : identité et dépôt à gauche, déploiement dans son propre panneau à droite.
-    const deploy = project ? deployHTML(project) : '';
+    const deploy = project ? deployHTML(project) + (isCockpitProject(project) ? windowsBuildCard(st.winapp) : '') : '';
     const context = project ? `<section class="pj-context ${deploy ? 'has-deploy' : ''}" aria-label="Contexte du projet">
         <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span><span class="pj-grow"></span>
           ${deploy ? '' : docsButton(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
@@ -754,7 +769,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <p class="pj-help">Ces limites sont propres à Cockpit, pas à votre abonnement Claude. Les montants sont des estimations de consommation, pas une facturation supplémentaire. Une réponse à une question en cours ne compte pas comme un nouveau lancement. Le délai est suspendu pendant cette attente. Les changements s’appliquent aux prochains lancements.</p>
       <div class="pj-two">${[['timeoutMin','Durée max par lancement (minutes, 0 = sans limite)',0,1440,1],['maxRuns','Lancements maximum par tâche',1,30,1],['maxBudgetUsd','Coût estimé maximum par lancement ($)',0.1,100,0.1],['taskBudgetUsd','Coût estimé maximum par tâche ($)',0.1,500,0.1]].map(([key,label,min,max,step]) => `<label>${label}<input type="number" name="${key}" min="${min}" max="${max}" step="${step}" required value="${esc(p.direct?.[key] ?? st.capabilities.directDefaults?.[key] ?? ({timeoutMin:0,maxRuns:10,maxBudgetUsd:5,taskBudgetUsd:20})[key])}"></label>`).join('')}</div>
       <label>Effort de réflexion<select name="effort">${[['','Défaut de Claude'],['low','Faible'],['medium','Moyen'],['high','Élevé'],['xhigh','Très élevé'],['max','Maximum']].map(([v,l]) => `<option value="${v}" ${(p.direct?.effort || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></details>
-      ${deployFields(p)}${p.id ? deployHTML(p) : ''}
+      ${deployFields(p)}${p.id ? deployHTML(p) : ''}${isCockpitProject(p) ? windowsBuildCard(st.winapp) : ''}
       <p class="form-status pj-help" role="status"></p>
       <div class="pj-form-actions"><button class="button primary" type="submit">${p.id ? 'Enregistrer' : 'Créer le projet'}</button><button class="button" type="button" data-action="close-modal">Annuler</button></div></form>`, 'pj-project', true);
   }
@@ -1057,6 +1072,12 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           el.disabled = true;
           const result = await api('projects/' + idv + '/deploy', 'POST', {}); setProject(result);
           toast(result.warnings?.length ? 'Déploiement lancé. Attention : ' + result.warnings[0] : 'Déploiement lancé : le suivi s’affiche dans le projet.'); refresh(); break;
+        }
+        case 'winapp-build': {
+          el.disabled = true;
+          st.winapp = await windowsAppApi('build', 'POST'); winappAt = Date.now();
+          document.querySelectorAll('[data-pj-winapp]').forEach(c => { c.outerHTML = windowsBuildCard(st.winapp); });
+          toast('Construction de l’application Windows lancée (quelques minutes).'); schedule(); break;
         }
         case 'deploy-refresh': setProject(await api('projects/' + idv + '/deploy')); break;
         case 'deploy-register': el.disabled = true; setProject(await api('projects/' + idv + '/deploy-register', 'POST', {})); toast('Projet réenregistré auprès du service de déploiement.'); break;

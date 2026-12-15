@@ -4,7 +4,7 @@ Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les 
 
 ## 2026-12-15
 
-- **CO-114** · Application Windows : bouton « Reconstruire l’exe » dans le projet Cockpit (construction sans IA depuis le code en service, état « à jour / à reconstruire », journal), entrée « Application Windows » dans le panneau Réglages et outils du rail (téléchargement de l’installateur ou de la version portable), et bandeau « mise à jour disponible » dans l’application installée, qui se met à jour seule (téléchargement vérifié, installation silencieuse, relance).
+- **CO-114** · Application Windows : bouton « Reconstruire l’exe » dans le projet Cockpit (construction sans IA depuis le code en service, état « à jour / à reconstruire », journal), entrée « Application Windows » dans le panneau Réglages et outils du rail (téléchargement de l’installateur ou de la version portable), et bandeau « mise à jour disponible » dans l’application installée, qui se met à jour seule (téléchargement vérifié, installation silencieuse, relance). La fenêtre perd sa barre système et sa barre de menus au profit d’une fine barre de titre aux couleurs de la page (logo, menu « ⋯ », plein écran, boutons Windows intégrés).
 
 ## 2026-12-14
 

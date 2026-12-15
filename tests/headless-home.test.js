@@ -42,7 +42,8 @@ test('the grid pages lose their header; the assistant tile and a menu button sit
   assert.doesNotMatch(editing, /data-action="fullscreen"|rail-menu/);
   assert.match(editing, /data-action="dock-edit" data-id="settings"/, 'en personnalisation, Paramètres revient dans le rail pour être réglé');
   assert.deepEqual(panelActions(render(load(false), {})), ['edit', 'settings'], 'pas de plein écran là où il est impossible');
-  assert.deepEqual(panelActions(render(load(true, true), {})), ['edit', 'settings'], 'application Windows : le plein écran est dans la barre de la fenêtre');
+  assert.deepEqual(panelActions(render(load(true, true), {})), ['edit', 'windows-app', 'settings'], 'application Windows : le plein écran est dans la barre de la fenêtre ; CO-114 : entrée Application Windows (version, mise à jour)');
+  assert.deepEqual(panelActions(render(c, { serverMode: true })), ['edit', 'fullscreen', 'windows-app', 'settings'], 'CO-114 : Cockpit hébergé — télécharger l’application Windows');
   // Le groupe Paramètres du dock (ici un lien GitHub) part dans le haut du panneau, avant un filet.
   const grouped = render(c, { dock: [...dock, { kind: 'link', id: 'gh', label: 'GitHub', href: 'https://github.com/', icon: 'x:code', newTab: true }, { kind: 'sep', id: 'sep-2' }, { kind: 'page', id: 'projects' }] });
   assert.match(panelOf(grouped), /^<div[^>]*><a class="rail-menu-item" role="menuitem" href="https:\/\/github.com\/" target="_blank"[^]*GitHub<\/span><\/a><hr class="rail-menu-sep">/);

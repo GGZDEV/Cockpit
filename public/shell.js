@@ -58,6 +58,7 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
     : menuItem(`data-action="page" data-id="${esc(item.id)}"`, `<span class="${lookClass(item)}"${lookAttr(item)}>${dockIcon(item.icon || pageIcon(item.id))}</span>`, esc(dockLabel(item)));
   const panelTools = (headless ? menuItem('data-action="edit"', icon('edit'), 'Personnaliser la page', 'E') : '')
     + (canFullscreen ? menuItem('data-action="fullscreen"', icon('expand'), 'Plein écran', 'F') : '')
+    + (serverMode || globalThis.window?.metaDesktop ? menuItem('data-action="windows-app"', icon('download'), 'Application Windows') : '') // CO-114
     + menuItem('data-action="settings"', dockIcon('x:cog'), esc(settingsItem.label || 'Réglages'), ',');
   const panel = usePanel ? `<div class="rail-menu" id="rail-menu" role="menu" aria-label="Réglages et outils" hidden>${panelEntries.map(panelEntry).join('')}${panelEntries.length ? '<hr class="rail-menu-sep">' : ''}${panelTools}</div>` : '';
   const menuBtn = `<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn ${lookClass(settingsItem)}"${lookAttr(settingsItem)} data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu" aria-label="Réglages et outils" title="Réglages et outils">${icon('menu')}</button>`; // CO-81 : toujours l’icône menu, quelle que soit celle de l’entrée Paramètres

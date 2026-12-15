@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-15
+
+- **CO-114** · Application Windows : bouton « Reconstruire l’exe » dans le projet Cockpit (construction sans IA depuis le code en service, état « à jour / à reconstruire », journal), entrée « Application Windows » dans le panneau Réglages et outils du rail (téléchargement de l’installateur ou de la version portable), et bandeau « mise à jour disponible » dans l’application installée, qui se met à jour seule (téléchargement vérifié, installation silencieuse, relance).
+
 ## 2026-12-14
 
 - **CO-113** · Déploiement des Applications revu : avant d'envoyer une fusion sur GitHub, Cockpit construit l'image exactement comme Deployer ; une fusion qui ne construit pas n'est jamais publiée (erreur affichée dans la tâche, bouton pour demander la correction à l'agent), et une fusion qui construit laisse l'image en cache, si bien que Deployer n'a plus qu'à redémarrer le conteneur. L'adresse interne d'un nom public est réalignée sur celle que Deployer publie réellement.

@@ -136,6 +136,7 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
   const session = serverMode && webPassword ? webSession.createWebSession({ stateDir, password: webPassword }) : null;
   const iptv = require('./iptv.cjs').createIptv({ stateDir }); // CO-72 : TV en direct
   const spotify = require('./spotify.cjs').createSpotify({ stateDir }); // CO-102 : Spotify intégré à Cockpit
+  const windowsApp = require('./windows-app.cjs').createWindowsApp({ stateDir }); // CO-114 : exe Windows
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -166,6 +167,7 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
       if (require('./openradio.cjs').handles(url.pathname)) return await require('./openradio.cjs').handle(req, res, url, json);
       if (require('./iptv.cjs').handles(url.pathname)) return await iptv.handle(req, res, url, json);
       if (require('./spotify.cjs').handles(url.pathname)) return await spotify.handle(req, res, url, json);
+      if (require('./windows-app.cjs').handles(url.pathname)) return await windowsApp.handle(req, res, url, json);
       if (url.pathname === '/server-config.js') { res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end('globalThis.COCKPIT_SERVER_MODE=' + JSON.stringify(serverMode) + ';'); }
       if (url.pathname === '/api/status') return json(res, 200, { app: 'metaboard', serverMode, rss: true, feedme: serverMode ? false : !!await discoverFeedMe(), haSuggestedUrl: serverMode ? '' : 'http://192.168.1.251:8123' });
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);

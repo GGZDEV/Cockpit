@@ -149,6 +149,8 @@ else {
       } catch (e) { updating = false; throw e; }
     });
     require('./desktop-features.cjs')({app,win,page,origin:remote||''});
+    // CO-115 : bibliothèque de jeux — détection, lancement et temps de jeu sur ce PC (page Jeux du Cockpit connecté).
+    require('./desktop-games.cjs')({ app, win, page, isAllowedSender: fromPage });
     if (remote) await openServer(remote); else await setupPage();
   }).catch(err => { console.error(err.message); app.quit(); });
   app.on('window-all-closed', () => app.quit());

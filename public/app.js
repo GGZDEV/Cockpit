@@ -15,6 +15,7 @@ import { shell } from './shell.js';
 import { windowsAppApi, windowsAppHTML, installedApp, installUpdate, startUpdateBanner } from './windows-app.js';
 import { createProjectsUI } from './projects.js';
 import { createTvUI } from './tv.js';
+import { createGamesUI } from './games.js';
 import { createStreamingUI } from './streaming.js';
 import { attachAssistant } from './voice/chat.js';
 import { voiceSettingsCard, openVoiceSettings } from './voice/settings.js';
@@ -33,8 +34,8 @@ sources.cockpitSpotify = createCockpitSpotify({ emit: () => sources.emit(), toas
 const serverMode = globalThis.COCKPIT_SERVER_MODE === true;
 window.MetaBoardFeedMeFetch=(route,options)=>sources.feedmeFetch(String(route).replace(/^\/api\//,''),options); sources.roomPreferences=read('mb.rooms.v1',null);
 const pages = serverMode
-  ? { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'] }
-  : { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], system: ['Les coulisses', 'Un œil sur les machines qui font tourner le reste.', 'server'] };
+  ? { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], games: ['Jeux', 'Tous vos jeux, d’où qu’ils viennent.', 'x:gamepad'] }
+  : { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], games: ['Jeux', 'Tous vos jeux, d’où qu’ils viennent.', 'x:gamepad'], system: ['Les coulisses', 'Un œil sur les machines qui font tourner le reste.', 'server'] };
 const profiles = { desktop: ['Bureau', 'monitor'], tablet: ['Tablette', 'tablet'], phone: ['Téléphone', 'phone'], compact: ['Compact', 'panel'] };
 migrateTheme();
 // Accent du thème Instrument (posé sur body, comme le fait applyDisplay pour Verre).
@@ -72,6 +73,7 @@ let pendingRender, dragged, lastFocus, homeEditor, homeCells = new Map();
 const projectsUI = createProjectsUI({ sources, modal, showModal: (...a) => showModal(...a), toast: m => toast(m), render: () => render(true), isActive: () => page === 'projects' });
 const tvUI = createTvUI({ toast: m => toast(m) }); // CO-72 : page TV
 const streamingUI = createStreamingUI({ tvUI }); // page Streaming : Jellyfin (cadre direct) ou TV, un seul à la fois
+const gamesUI = createGamesUI({ toast: m => toast(m) }); // CO-115 : page Jeux (lanceur façon Steam)
 // CO-56 : assistant général, écrit et vocal — CO-103 : en panneau, avec l’écran affiché pour contexte (« Projets › Cockpit »).
 const assistantContext = () => {
   const pick = page === 'projects' ? document.querySelector('.pj-side-proj select') : null, project = pick && pick.value !== 'all' ? pick.selectedOptions[0]?.textContent : '';
@@ -108,7 +110,7 @@ function current() {
   return list;
 }
 function layoutList() {
-  if (page === 'projects' || page === 'tv') return [];
+  if (page === 'projects' || page === 'tv' || page === 'games') return [];
   layouts[profile] ||= {};
   const room=currentRoom();
   if (page === 'home') {
@@ -276,8 +278,9 @@ function render(force = false) {
     link.onerror = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; toast('Le style n’a pas pu se charger. Rechargez la page.'); };
     link.href = href;
   } else if (!link.dataset.loading) document.body.dataset.designReady = 'true';
-  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : '' }));
+  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : page === 'games' ? gamesUI.html() : '' }));
   if (page === 'tv') streamingUI.enter(); else streamingUI.leave();
+  if (page === 'games') gamesUI.enter(); else gamesUI.leave();
   fitHomeGrid(); alignClock();
   const grid = $app.querySelector('.dashboard'); if (grid) grid.scrollTop = scroll;
   wakeFrames(); if (profile === 'phone') revealActiveTab();
@@ -317,7 +320,7 @@ function roomSettings() {
   showModal('Pièces et appareils','Ordre, visibilité et noms dans Cockpit',`<form data-form="rooms" class="connection-form"><div class="room-preferences">${rooms.map(r=>`<div class="room-pref" data-room-pref="${esc(r.id)}"><label><input type="checkbox" name="visibleRoom" value="${esc(r.id)}" ${prefs.hidden[r.id] ? '' : 'checked'}>${esc(r.name)}</label><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="-1" aria-label="Monter ${esc(r.name)}">↑</button><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="1" aria-label="Descendre ${esc(r.name)}">↓</button></div>`).join('')}</div><details><summary>Noms des appareils</summary>${[...model.index.visible].map(id=>{const st=model.states.get(id);return `<label>${esc(st.attributes.friendly_name || id)}<input name="name:${esc(id)}" maxlength="80" value="${esc(prefs.names?.[id] || '')}" placeholder="Nom d’origine"></label>`;}).join('')}</details><button class="button primary">Enregistrer</button></form>`,'rooms',true);
 }
 // Dock : ordre, icônes, liens et séparateurs du rail ; chaque changement s’applique tout de suite.
-const pageNames = { voice: 'Assistant (chat)', overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', tv: 'Streaming', system: 'Système', settings: 'Paramètres' };
+const pageNames = { voice: 'Assistant (chat)', overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', tv: 'Streaming', games: 'Jeux', system: 'Système', settings: 'Paramètres' };
 const pageIcon = id => id === 'voice' ? 'x:sparkles' : id === 'settings' ? 'settings' : id === 'overview' ? 'home' : id === 'home' ? 'grid' : pages[id]?.[2];
 const dockName = item => item.kind === 'sep' ? 'Séparateur' : item.label || pageNames[item.id] || 'Lien';
 // CO-74 : l’entrée de l’assistant n’existe dans le dock qu’une fois personnalisée ; elle reste toujours en bas du rail.
@@ -353,7 +356,7 @@ function dockSettings(selected = dockSelected) {
   if (reopen) { modal.querySelector('.dialog-body').scrollTop = scroll || 0; const grid = modal.querySelector('.dock-icon-grid'); if (grid) grid.scrollTop = gridScroll || 0; }
 }
 function settings() {
-  const theme = selectedTheme(), autofs = read('mb.autofs',false), bg = homeDisplay.bg, tabNames = {overview:'Mon bureau',home:'Pièces',news:'Veille',agents:'Agents',projects:'Projets',tv:'Streaming',system:'Système'};
+  const theme = selectedTheme(), autofs = read('mb.autofs',false), bg = homeDisplay.bg, tabNames = {overview:'Mon bureau',home:'Pièces',news:'Veille',agents:'Agents',projects:'Projets',tv:'Streaming',games:'Jeux',system:'Système'};
   const bgName = bg.image ? 'Photo' : bg.color ? 'Couleur' : (backgrounds.find(([id]) => id === bg.preset) || backgrounds[0])[1];
   const tag = (on, text) => `<span class="settings-status ${on ? 'is-on' : ''}">${text}</span>`;
   const device = `<section class="settings-card"><h3>Sur cet appareil</h3><div class="settings-list"><label class="settings-row"><span>Disposition</span><span class="settings-value settings-select"><select data-layout-profile aria-label="Disposition par écran">${Object.entries(profiles).map(([id,p]) => `<option value="${id}" ${profile === id ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${icon('down')}</span></label>${profile === 'phone' && !fullscreenSupported() ? '' : `<div class="settings-row"><span><span>Plein écran automatique</span><small>Le premier toucher passe en plein écran.</small></span><button class="settings-switch" role="switch" aria-checked="${autofs}" aria-label="Plein écran automatique" data-action="auto-fullscreen" ${fullscreenSupported() ? '' : 'disabled'}></button></div>`}${usesGrid(profile) && theme === 'home' ? `<button class="settings-row" data-action="background"><span>Fond d’écran</span><span class="settings-value">${esc(bgName)} ${icon('chevron')}</span></button><label class="settings-row"><span>Accent</span><span class="settings-value"><input id="home-accent" type="color" value="${esc(homeDisplay.accent)}" aria-label="Couleur d’accent par défaut"><span class="settings-dot" style="background:${esc(homeDisplay.accent)}"></span>${icon('chevron')}</span></label>` : ''}</div></section>`;

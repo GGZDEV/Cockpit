@@ -62,9 +62,10 @@ flowchart LR
 | `voice.cjs`, `voice-settings.cjs`, `voice-providers.cjs`, `assistant-web.cjs` | Assistant écrit/vocal, réglages, fournisseurs, recherche web |
 | `rss.cjs` | Lecture des flux RSS par le serveur |
 | `iptv.cjs` | Sources TV, guide XMLTV, relais signé des flux |
+| `games.cjs` | Bibliothèque de jeux (page Jeux), visuels envoyés, temps de jeu ; routes `/api/games/*` (voir [JEUX.md](JEUX.md)) |
 | `hosted-apps.cjs`, `godseye.cjs`, `openradio.cjs` | Applications auto-hébergées derrière l’authentification Cockpit |
 | `relay.cjs` | Relais authentifié pour la tablette (mode local, port 3889) |
-| `desktop.cjs`, `desktop-preload.cjs`, `desktop-features.cjs`, `launch-desktop.js` | Application Electron (modes local et client) |
+| `desktop.cjs`, `desktop-preload.cjs`, `desktop-features.cjs`, `desktop-games.cjs`, `launch-desktop.js` | Application Electron (modes local et client) |
 | `mcp/cockpit-projets.cjs` | Serveur MCP (stdio) donnant à Claude Code/Codex les outils `projets_*` |
 
 ## Interface (`public/`)
@@ -80,6 +81,7 @@ flowchart LR
 | `projects.js`, `task-chat.js`, `todo.js` | Page Projets, conversation d’une tâche, module To-do |
 | `voice/` | Assistant écrit et vocal (`chat.js`, `voice.js`, `providers.js`, `tools.js`, `settings.js`, audio) |
 | `tv.js`, `radio.js` | Pages TV et lecteur radio |
+| `games.js`, `games.css` | Page Jeux (lanceur façon Steam) |
 | `themes.css`, `instrument.css`, `styles.css`, `design/` | Thèmes et feuilles de style (copies des projets d’origine dans `design/`) |
 | `vendor/` | Client HA et rendus repris de HomeDashboard, `hls.min.js`, `mpegts.min.js` |
 | `integrations/feedme/` | Composants repris de FeedMe |
@@ -129,6 +131,7 @@ Toutes les routes passent par `server.js`. En mode serveur, tout (sauf manifeste
 | `/api/projects/*` | Projets et tâches (liste des routes ci-dessous) |
 | `/api/voice/*` | Assistant : session, conversations, flux `/api/voice/chat`, outils |
 | `/api/iptv/*` | Sources TV, chaînes, guide, relais `/api/iptv/s/<jeton>` |
+| `/api/games/*` | Bibliothèque de jeux, sessions de jeu, visuels |
 | `/api/feedme/*` | Veille RSS (servie par `rss.cjs`) ; en mode local, autres lectures relayées vers FeedMe (liste blanche `READS`/`allowed`) |
 | `/openradio.html`, `/excalidraw.html`, `/worldmonitor.html`, `/godseye.html` | Pages des applications hébergées |
 | `/agent/v1/*` (port 3890, mode local) | API des agents, clé par agent |
@@ -166,7 +169,7 @@ Un agent (Claude, Codex, OpenClaw) peut créer et modifier projets et tâches, c
 | `data/agent-access.json` | Clés d’accès des agents |
 | `data/claude-usage.json` | Cache du quota Claude |
 | `data/feeds.json` | Flux RSS suivis par `rss.cjs` |
-| `$COCKPIT_STATE_DIR` (défaut `~/.config/cockpit`) | `session-secret`, `ha-session.json`, `voice-settings.json`, `iptv.json`, `assistant-conversations/`, `assistant-read.json` |
+| `$COCKPIT_STATE_DIR` (défaut `~/.config/cockpit`) | `session-secret`, `ha-session.json`, `voice-settings.json`, `iptv.json`, `games.json` et `games/` (visuels), `assistant-conversations/`, `assistant-read.json` |
 | Navigateur (`localStorage`, clés `mb.*`) | Dispositions, thème, dock, notes, préférences par appareil |
 | Compte Home Assistant (`metaboard_dashboard_v1`) | Dispositions et préférences synchronisées |
 

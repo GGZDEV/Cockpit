@@ -12,7 +12,7 @@ const crypto = require('node:crypto');
 const { spawn, execFileSync } = require('node:child_process');
 
 const PREFIX = '/api/windows-app';
-const SHELL_FILES = ['desktop.cjs', 'desktop-preload.cjs', 'desktop-features.cjs', 'public/brand/icon.png'];
+const SHELL_FILES = ['desktop.cjs', 'desktop-preload.cjs', 'desktop-features.cjs', 'desktop-games.cjs', 'public/brand/icon.png'];
 const BUILD_FILES = [...SHELL_FILES, 'package.json', 'scripts/build-windows.js'];
 const BUILD_TIMEOUT = 40 * 60 * 1000;
 const handles = pathname => pathname === PREFIX || pathname.startsWith(PREFIX + '/');

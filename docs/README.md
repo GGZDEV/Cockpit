@@ -25,6 +25,7 @@ Point de départ : le [README du dépôt](../README.md) (présentation, démarra
 - [Moteurs directs Claude Code et Codex](DIRECT-ENGINES.md) — sessions par tâche, worktrees, `CLAUDE.md`, limites, catalogue des modèles.
 - [Assistant écrit et vocal](ASSISTANT-VOCAL.md) — fournisseurs, recherche web, sécurité des clés, actions sensibles.
 - [TV en direct et application Windows](TV-ET-WINDOWS.md) — sources M3U/Xtream, guide XMLTV, relais, construction Windows.
+- [Jeux — « Steam Cockpit »](JEUX.md) — bibliothèque de jeux toutes sources, détection et lancement depuis l’application Windows, temps de jeu.
 - [God’s Eye View et applications intégrées](godseye.md) — God’s Eye, World Monitor, OpenRadio, Excalidraw.
 
 ## Captures d’écran

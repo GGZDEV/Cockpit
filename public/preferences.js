@@ -1,6 +1,6 @@
 import { read, write } from './core.js';
 
-export const pageOrder = ['overview','agents','projects','home','news','tv','system'];
+export const pageOrder = ['overview','agents','projects','home','news','tv','games','system'];
 export const screenOrder = ['desktop','tablet','phone','compact'];
 // Le téléphone reprend l’apparence de la tablette, en une seule colonne.
 export const usesGrid = profile => profile === 'tablet' || profile === 'phone';
@@ -37,6 +37,8 @@ export let tabPreferences = sanitizeTabs(read('mb.tabs.v1', null));
 if (!read('mb.tabs.projects', false)) { for (const screen of ['desktop','tablet']) if (!tabPreferences[screen].includes('projects')) tabPreferences[screen] = pageOrder.filter(id => [...tabPreferences[screen],'projects'].includes(id)); write('mb.tabs.v1', tabPreferences); write('mb.tabs.projects', true); }
 // CO-72 : l'onglet TV apparaît une fois sur chaque écran (sauf compact), même avec des choix déjà enregistrés.
 if (!read('mb.tabs.tv', false)) { for (const screen of ['desktop','tablet','phone']) if (!tabPreferences[screen].includes('tv')) tabPreferences[screen] = pageOrder.filter(id => [...tabPreferences[screen],'tv'].includes(id)); write('mb.tabs.v1', tabPreferences); write('mb.tabs.tv', true); }
+// CO-115 : l'onglet Jeux apparaît une fois sur le bureau et la tablette (le téléphone le garde au choix dans les réglages).
+if (!read('mb.tabs.games', false)) { for (const screen of ['desktop','tablet']) if (!tabPreferences[screen].includes('games')) tabPreferences[screen] = pageOrder.filter(id => [...tabPreferences[screen],'games'].includes(id)); write('mb.tabs.v1', tabPreferences); write('mb.tabs.games', true); }
 export const visibleTabs = profile => tabPreferences[profile] || tabPreferences.desktop;
 export function setTabs(profile, ids) {
   if (!screenOrder.includes(profile)) return false;

@@ -16,7 +16,7 @@ const config = {
   directories: { output: 'dist/windows', buildResources: 'public/brand' },
   extraMetadata: { main: 'desktop.cjs', name: 'cockpit', version, description: pkg.description, author: 'Cockpit' },
   // Le client n'embarque que la fenêtre : tout le reste est servi par le Cockpit hébergé.
-  files: ['desktop.cjs', 'desktop-preload.cjs', 'desktop-features.cjs', 'desktop-games.cjs', 'public/brand/icon.png', 'package.json'],
+  files: ['desktop.cjs', 'desktop-preload.cjs', 'desktop-features.cjs', 'desktop-games.cjs', 'desktop-titlebar.html', 'desktop-titlebar-preload.cjs', 'public/brand/icon.png', 'package.json'],
   win: { target: [{ target: 'nsis', arch: ['x64'] }, { target: 'zip', arch: ['x64'] }], icon: 'public/brand/icon.png', artifactName: 'Cockpit-${version}-win-x64.${ext}', signAndEditExecutable: true },
   nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, createDesktopShortcut: true, createStartMenuShortcut: true, shortcutName: 'Cockpit', artifactName: 'Cockpit-Setup-${version}.${ext}' },
   npmRebuild: false,

@@ -1,6 +1,6 @@
 'use strict';
 const path=require('node:path'),fs=require('node:fs');
-module.exports=function desktopFeatures({app,win,origin}) {
+module.exports=function desktopFeatures({app,win,page=page,origin}) {
   const {screen,ipcMain,Tray,Menu,nativeImage,Notification}=require('electron');
   const file=path.join(app.getPath('userData'),'desktop-settings.json');
   let preferences={notifications:false}; try {preferences={...preferences,...JSON.parse(fs.readFileSync(file,'utf8'))};} catch {}
@@ -14,7 +14,7 @@ module.exports=function desktopFeatures({app,win,origin}) {
     release(); reveal();side=edge;win.unmaximize();
     const area=screen.getDisplayMatching(win.getBounds()).workArea,width=Math.min(480,Math.round(area.width*.32));
     win.setBounds({x:edge==='left'?area.x:area.x+area.width-width,y:area.y,width,height:area.height});
-    win.webContents.send('meta:surface','compact');
+    page.send('meta:surface','compact');
   }
   function reserve() {
     if (!appbar) throw Error('L’ancrage Windows nécessite le module AppBar de Cockpit installé sur ce PC.');
@@ -28,7 +28,7 @@ module.exports=function desktopFeatures({app,win,origin}) {
   }
   async function command(name) {
     if (name==='dock-left' || name==='dock-right') dock(name.slice(5));
-    else if (name==='window') {release();autoHide=false;reveal();win.setBounds({width:1510,height:1000});win.center();win.webContents.send('meta:surface','desktop');}
+    else if (name==='window') {release();autoHide=false;reveal();win.setBounds({width:1510,height:1000});win.center();page.send('meta:surface','desktop');}
     else if (name==='reserve') reserve();
     else if (name==='pin') win.setAlwaysOnTop(!win.isAlwaysOnTop());
     else if (name==='autohide') {release();reveal();autoHide=!autoHide;if (autoHide) {dock(side);win.setAlwaysOnTop(true);}}
@@ -38,7 +38,7 @@ module.exports=function desktopFeatures({app,win,origin}) {
     return state();
   }
   ipcMain.handle('meta:desktop',(event,name)=>{
-    if (event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame) throw Error('Fenêtre non autorisée.');
+    if (event.sender!==page || event.senderFrame!==page.mainFrame) throw Error('Fenêtre non autorisée.');
     if (!['state','dock-left','dock-right','window','reserve','pin','autohide','notifications','minimize','quit'].includes(name)) throw Error('Commande inconnue.');
     return command(name);
   });
@@ -66,7 +66,7 @@ module.exports=function desktopFeatures({app,win,origin}) {
       const response=await fetch(origin+'/api/feedme/agents/inbox',{signal:AbortSignal.timeout(3000)});if (!response.ok) return;const data=await response.json(),next=new Set(data.items.map(it=>it.id));
       if (seen && Notification.isSupported() && !(win.isVisible() && win.isFocused())) for (const item of data.items) if (!item.read && !seen.has(item.id)) {
         const notice=new Notification({title:'Cockpit · '+(item.displayName || item.agentId || 'Agent'),body:String(item.content || '').slice(0,200)});
-        notice.on('click',()=>{reveal();win.show();win.focus();win.webContents.send('meta:surface','agents');});notice.show();
+        notice.on('click',()=>{reveal();win.show();win.focus();page.send('meta:surface','agents');});notice.show();
       }
       seen=next;
     } catch {}

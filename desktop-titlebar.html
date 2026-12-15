@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file: data:">
+<title>Cockpit</title>
+<!-- CO-114 : barre de titre de l'application Windows (remplace la barre système et la barre de menus).
+     Toute la bande sert à déplacer la fenêtre ; les boutons Windows (réduire, agrandir, fermer) sont dessinés
+     par le système à droite (titleBarOverlay), aux couleurs de la page. -->
+<style>
+  :root { --bg: #0a0a0b; --fg: #a1a1aa; --line: rgba(255,255,255,.06); --hover: rgba(255,255,255,.08); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); transition: background-color .35s ease; }
+  body { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 6px 0 10px; box-sizing: border-box; border-bottom: 1px solid var(--line);
+    color: var(--fg); font: 500 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; letter-spacing: .02em; -webkit-app-region: drag; user-select: none; }
+  body.blur { opacity: .62; }
+  img { width: 16px; height: 16px; margin-right: 8px; border-radius: 4px; }
+  #title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #title b { color: color-mix(in srgb, var(--fg) 60%, white); font-weight: 600; }
+  .grow { flex: 1; }
+  button { -webkit-app-region: no-drag; display: grid; place-items: center; width: 34px; height: 26px; padding: 0; border: 0; border-radius: 7px;
+    background: transparent; color: var(--fg); cursor: default; transition: background-color .15s, color .15s; }
+  button:hover { background: var(--hover); color: color-mix(in srgb, var(--fg) 40%, white); }
+  button:active { transform: scale(.94); }
+  button:focus { outline: none; } button:focus-visible { box-shadow: inset 0 0 0 1px var(--fg); }
+  svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  /* Place des boutons Windows (env() fourni par Electron quand la superposition est active). */
+  #controls { width: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); min-width: 0; flex: none; }
+  body.mac { padding-left: 84px; }
+</style>
+<body>
+  <img src="public/brand/icon.png" alt="">
+  <span id="title"><b>Cockpit</b></span>
+  <span class="grow"></span>
+  <button id="menu" title="Affichage (recharger, zoom…)" aria-label="Affichage"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+  <button id="full" title="Plein écran (F11)" aria-label="Plein écran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <span id="controls"></span>
+<script>
+  const bar = window.cockpitTitlebar;
+  document.getElementById('full').onclick = () => bar.command('fullscreen');
+  document.getElementById('menu').onclick = event => { const r = event.currentTarget.getBoundingClientRect(); bar.command('menu', { x: Math.round(r.left), y: Math.round(r.bottom + 4) }); };
+  document.body.ondblclick = event => { if (!event.target.closest('button')) bar.command('maximize'); };
+  bar.onState(state => {
+    const root = document.documentElement.style;
+    if (state.bg) root.setProperty('--bg', state.bg);
+    if (state.fg) root.setProperty('--fg', state.fg);
+    if (state.line) root.setProperty('--line', state.line);
+    if (state.hover) root.setProperty('--hover', state.hover);
+    if ('focused' in state) document.body.classList.toggle('blur', !state.focused);
+    if (state.mac) document.body.classList.add('mac');
+  });
+</script>
+</body>
+</html>

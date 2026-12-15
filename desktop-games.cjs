@@ -66,7 +66,7 @@ const runningIn = (paths, dir) => { const d = normDir(dir); return d.length > 4 
 const splitArgs = s => [...String(s || '').matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
 
 // --- Branchement Electron ----------------------------------------------------------------------------------------
-function desktopGames({ app, win, isAllowedSender }) {
+function desktopGames({ app, win, page = win.webContents, isAllowedSender }) {
   const { ipcMain, dialog, shell } = require('electron');
   const approvedFile = path.join(app.getPath('userData'), 'approved-games.json');
   const sessionsFile = path.join(app.getPath('userData'), 'game-sessions.json');
@@ -78,7 +78,7 @@ function desktopGames({ app, win, isAllowedSender }) {
   let timer = null;
   const fingerprint = l => crypto.createHash('sha256').update(JSON.stringify([l.type, l.target, l.args || '', l.cwd || ''])).digest('hex');
   const approve = l => { approved.add(fingerprint(l)); store(approvedFile, [...approved]); };
-  const notify = () => { if (!win.isDestroyed()) win.webContents.send('meta:games', { running: [...running.keys()], pending: finished.length }); };
+  const notify = () => { if (!win.isDestroyed() && !page.isDestroyed()) page.send('meta:games', { running: [...running.keys()], pending: finished.length }); };
 
   async function scan() {
     if (process.platform !== 'win32') return { games: [], note: 'La détection des jeux installés fonctionne sous Windows.' };

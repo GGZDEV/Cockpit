@@ -144,7 +144,9 @@ test('desktop: the game bridge ships in the Windows app and is wired in the wind
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   assert.ok(require('../windows-app.cjs').SHELL_FILES.includes('desktop-games.cjs'), 'un changement du pont réclame un nouvel exe');
   assert.match(read('scripts/build-windows.js'), /'desktop-games\.cjs'/);
-  assert.match(read('desktop.cjs'), /require\('\.\/desktop-games\.cjs'\)\(\{ app, win, isAllowedSender: fromPage \}\)/);
+  // CO-114 : la page vit dans une vue sous la barre de titre ; le pont lui écrit directement (page), pas à la fenêtre.
+  assert.match(read('desktop.cjs'), /require\('\.\/desktop-games\.cjs'\)\(\{ app, win, page, isAllowedSender: fromPage \}\)/);
+  assert.match(read('desktop-games.cjs'), /page\.send\('meta:games'/);
   assert.match(read('desktop-preload.cjs'), /games:\{/);
 });
 

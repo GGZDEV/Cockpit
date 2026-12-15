@@ -66,7 +66,7 @@ Windows SmartScreen affiche un avertissement au premier lancement (« Informatio
 ### Construction, téléchargement et mises à jour (CO-114)
 
 **Quand reconstruire ?** L'application n'embarque que la fenêtre (`desktop.cjs`, `desktop-preload.cjs`,
-`desktop-features.cjs`, `desktop-games.cjs` (CO-115), l'icône) : tout le reste est la page du Cockpit hébergé, qui se met à jour seule
+`desktop-features.cjs`, `desktop-games.cjs` (CO-115), `desktop-titlebar.html` et `desktop-titlebar-preload.cjs`, l’icône) : tout le reste est la page du Cockpit hébergé, qui se met à jour seule
 (`public/updates.js`). Une nouvelle fonction de la page n'exige donc **pas** de nouvel exe ; seul un changement de ces
 fichiers l'exige. Le serveur compare leur empreinte à celle de la dernière construction : « À jour » ou « À reconstruire ».
 
@@ -89,3 +89,10 @@ sha512, le lance en silencieux (`/S --force-run`) et ferme Cockpit : l'installat
 puis la relance ; l'adresse du serveur et les réglages sont conservés. Les applications construites avant CO-114
 (0.1.0) ne savent pas s'installer seules : leur bandeau propose « Télécharger » (ouvre le navigateur), à installer une
 dernière fois à la main.
+
+**Barre de titre** : ni barre système ni barre de menus. Une bande fine (34 px, `desktop-titlebar.html`) aux couleurs du
+fond de la page (relues au chargement puis toutes les 4 s : elles suivent le thème), avec le logo, « ⋯ » (recharger,
+zoom, outils de développement), le plein écran, puis les boutons Windows dessinés par le système (`titleBarOverlay`).
+Toute la bande déplace la fenêtre ; double-clic pour agrandir. La page Cockpit est dans une vue (`WebContentsView`) posée
+sous la bande ; en plein écran (F11, bouton, ou lecteur TV) la bande disparaît. Raccourcis conservés : F11, Échap,
+Ctrl+R/F5, Ctrl+0/+/-, Ctrl+Maj+I.

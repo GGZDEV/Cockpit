@@ -66,7 +66,7 @@ Windows SmartScreen affiche un avertissement au premier lancement (« Informatio
 ### Construction, téléchargement et mises à jour (CO-114)
 
 **Quand reconstruire ?** L'application n'embarque que la fenêtre (`desktop.cjs`, `desktop-preload.cjs`,
-`desktop-features.cjs`, l'icône) : tout le reste est la page du Cockpit hébergé, qui se met à jour seule
+`desktop-features.cjs`, `desktop-games.cjs` (CO-115), l'icône) : tout le reste est la page du Cockpit hébergé, qui se met à jour seule
 (`public/updates.js`). Une nouvelle fonction de la page n'exige donc **pas** de nouvel exe ; seul un changement de ces
 fichiers l'exige. Le serveur compare leur empreinte à celle de la dernière construction : « À jour » ou « À reconstruire ».
 

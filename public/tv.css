@@ -2,8 +2,8 @@
    Neutres de la maquette ; l'accent suit celui du thème Cockpit (vert de la maquette par défaut). */
 .tv-panel{display:flex;min-height:0;overflow:hidden}
 .native-feed-panel .dashboard.tv-panel{display:flex;padding:0;min-height:0;flex:1}
-.tv-root{--tv-bg:#0B0D0C;--tv-card:#131615;--tv-line:#1F2422;--tv-track:#262C2A;--tv-chip:#1C2120;--tv-block:#1A1F1D;--tv-fg:#E8ECEA;--tv-fg2:#D3D9D6;--tv-sub:#B4BCB8;--tv-dim:#8A938F;
-  --tv-acc:var(--accent,#2FD38A);--tv-on-acc:#06120C;--tv-acc-10:color-mix(in srgb,var(--tv-acc) 10%,transparent);--tv-acc-12:color-mix(in srgb,var(--tv-acc) 12%,transparent);--tv-acc-ring:color-mix(in srgb,var(--tv-acc) 40%,transparent);
+.tv-root{--tv-bg:var(--bg,#0c0c0d);--tv-card:var(--ui-bg,#141415);--tv-line:var(--ui-line,#1f1f21);--tv-track:var(--border-strong,#2a2a2d);--tv-chip:var(--ui-field,#101011);--tv-block:var(--surface-1,#151516);--tv-hover:var(--ui-hover,#1a1a1c);--tv-modal:var(--ui-modal,#151516);--tv-fg:var(--ui-text,#ededed);--tv-fg2:var(--ui-text,#ededed);--tv-sub:var(--text-label,var(--ui-muted,#a3a3a8));--tv-dim:var(--ui-muted,#9a9a9f);
+  --tv-acc:var(--accent,#2FD38A);--tv-on-acc:#0c0c0d;--tv-acc-10:color-mix(in srgb,var(--tv-acc) 10%,transparent);--tv-acc-12:color-mix(in srgb,var(--tv-acc) 12%,transparent);--tv-acc-ring:color-mix(in srgb,var(--tv-acc) 40%,transparent);
   --tv-mono:'JetBrains Mono',ui-monospace,monospace;
   display:grid;grid-template-columns:240px 340px minmax(560px,1fr);grid-template-areas:"cats chans main";gap:12px;flex:1;min-width:0;min-height:0;height:100%;
   font-family:Inter,system-ui,sans-serif;color:var(--tv-fg)}
@@ -49,7 +49,7 @@
 .tv-ch:hover{background:rgba(255,255,255,.04)}
 .tv-ch[aria-selected=true]{background:rgba(255,255,255,.06)}
 .tv-ch.playing{background:var(--tv-acc-10);box-shadow:inset 0 0 0 1px var(--tv-acc-ring)}
-.tv-logo{width:48px;height:36px;border-radius:8px;background:#F2F4F3;color:#0B0D0C;font-size:10px;font-weight:700;line-height:1.1;display:flex;align-items:center;justify-content:center;text-align:center;flex-shrink:0;overflow:hidden;padding:3px;box-sizing:border-box;word-break:break-word}
+.tv-logo{width:48px;height:36px;border-radius:8px;background:#F2F4F3;color:#0c0c0d;font-size:10px;font-weight:700;line-height:1.1;display:flex;align-items:center;justify-content:center;text-align:center;flex-shrink:0;overflow:hidden;padding:3px;box-sizing:border-box;word-break:break-word}
 .tv-logo img{max-width:100%;max-height:100%;object-fit:contain;display:block}
 .tv-logo.xs{width:36px;height:26px;border-radius:6px;font-size:8px;padding:2px;line-height:1.05}
 .tv-ch-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -130,23 +130,23 @@
 .tv-prog.muted .tv-prog-title{font-weight:500;color:var(--tv-dim)}
 .tv-prog.picked{box-shadow:inset 0 0 0 2px var(--tv-acc)}
 .tv-now-line{position:absolute;top:-6px;bottom:-6px;width:2px;margin-left:-1px;background:var(--tv-acc);pointer-events:none;z-index:1}
-.tv-dialog{background:#131615;color:#E8ECEA;border:1px solid #1F2422;border-radius:16px;width:min(520px,94vw);padding:0;font-family:Inter,system-ui,sans-serif}
+.tv-dialog{--tv-bg:var(--bg,#0c0c0d);--tv-card:var(--ui-bg,#141415);--tv-line:var(--ui-line,#1f1f21);--tv-track:var(--border-strong,#2a2a2d);--tv-chip:var(--ui-field,#101011);--tv-block:var(--surface-1,#151516);--tv-hover:var(--ui-hover,#1a1a1c);--tv-modal:var(--ui-modal,#151516);--tv-fg:var(--ui-text,#ededed);--tv-fg2:var(--ui-text,#ededed);--tv-sub:var(--text-label,var(--ui-muted,#a3a3a8));--tv-dim:var(--ui-muted,#9a9a9f);background:var(--tv-modal);color:var(--tv-fg);border:1px solid var(--tv-line);border-radius:16px;width:min(520px,94vw);padding:0;font-family:Inter,system-ui,sans-serif}
 .tv-dialog::backdrop{background:rgba(0,0,0,.6)}
-.tv-dialog-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #1F2422}
+.tv-dialog-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--tv-line)}
 .tv-dialog-head h2{font-size:16px;margin:0}
 .tv-source-list{list-style:none;margin:0;padding:8px 16px}
-.tv-source-list li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #1F2422}
+.tv-source-list li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--tv-line)}
 .tv-source-list li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.tv-source-list small{color:#8A938F}
+.tv-source-list small{color:var(--tv-dim)}
 .tv-add{display:grid;gap:10px;padding:12px 16px 16px}
-.tv-add label{display:grid;gap:4px;color:#8A938F;font-size:13px}
-.tv-add input:not([type=radio]){background:#1C2120;border:1px solid #262C2A;border-radius:10px;padding:8px 10px;color:#E8ECEA}
+.tv-add label{display:grid;gap:4px;color:var(--tv-dim);font-size:13px}
+.tv-add input:not([type=radio]){background:var(--tv-chip);border:1px solid var(--tv-track);border-radius:10px;padding:8px 10px;color:var(--tv-fg)}
 .tv-add fieldset{border:0;padding:0;margin:0;display:flex;gap:16px;flex-wrap:wrap}
-.tv-add legend{font-weight:600;color:#E8ECEA;margin-bottom:6px}
-.tv-kind label{display:flex;gap:6px;align-items:center;color:#E8ECEA}
-.tv-note{color:#8A938F;font-size:12px;margin:0}
+.tv-add legend{font-weight:600;color:var(--tv-fg);margin-bottom:6px}
+.tv-kind label{display:flex;gap:6px;align-items:center;color:var(--tv-fg)}
+.tv-note{color:var(--tv-dim);font-size:12px;margin:0}
 .tv-error{color:#ff8a80;margin:0;min-height:1em}
-.tv-primary{background:var(--accent,#2FD38A);border:0;border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer;color:#06120C}
+.tv-primary{background:var(--accent,#2FD38A);border:0;border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer;color:#0c0c0d}
 .tv-primary[disabled]{opacity:.6;cursor:progress}
 /* Écran moyen (< 1300 px) : les catégories deviennent un menu dans la colonne des chaînes. */
 /* CO-93 : « Programme Foot » — bouton en tête des catégories ; le panneau des matchs remplace la liste des chaînes. */
@@ -179,7 +179,7 @@
 .tv-foot-meta{flex-shrink:0;padding:8px 18px 12px;font-size:11.5px;color:var(--tv-dim)}
 .tv-match{display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px;padding:11px 14px 11px 14px;border-radius:12px;border:1px solid var(--tv-line);background:var(--tv-block);flex-shrink:0}
 .tv-match.playable{cursor:pointer}
-.tv-match.playable:hover{border-color:var(--tv-track);background:#1d2321}
+.tv-match.playable:hover{border-color:var(--tv-track);background:var(--tv-hover)}
 .tv-match.playing{border-color:var(--tv-acc-ring);background:var(--tv-acc-10)}
 .tv-match.post{opacity:.6}
 .tv-match-when{padding-top:3px;font-size:12.5px;font-weight:700;color:var(--tv-sub)}
@@ -224,7 +224,7 @@ body[data-profile="phone"] .tv-screen{max-height:none;min-height:0}
 body[data-profile="phone"] .tv-panel{padding:0}
 /* Page Streaming : sélecteur Films & séries (Jellyfin) / Live TV au-dessus d'un seul contenu actif.
    Couleurs du thème Cockpit (Instrument) quand il est actif, neutres de la maquette TV sinon. */
-.stream-root{display:flex;flex-direction:column;gap:12px;flex:1;min-width:0;min-height:0;height:100%;font-family:var(--font,Inter,system-ui,sans-serif);color:var(--text,#E8ECEA)}
+.stream-root{display:flex;flex-direction:column;gap:12px;flex:1;min-width:0;min-height:0;height:100%;font-family:var(--font,Inter,system-ui,sans-serif);color:var(--text,#ededed)}
 /* Le cadre Jellyfin remplit la zone par positionnement, pas par « height:100% » : Safari iOS ne résout pas
    ce pourcentage dans un élément flexible et retombait sur la hauteur par défaut d'une iframe (150 px). */
 .stream-body{position:relative;display:flex;flex:1;min-height:0;min-width:0}
@@ -232,7 +232,7 @@ body[data-profile="phone"] .tv-panel{padding:0}
 /* Pas de border-radius sur le cadre Jellyfin : Chrome abandonne la couche vidéo matérielle (HEVC/H.264)
    lorsqu'elle doit être découpée par des coins arrondis, ce qui laisse la zone noire jusqu'au plein écran.
    Un cadre rectangulaire garde la vidéo dans la composition de la page. */
-.stream-frame{position:absolute;inset:0;box-sizing:border-box;display:block;width:100%;height:100%;border:1px solid var(--border,#1F2422);border-radius:0;background:#000}
+.stream-frame{position:absolute;inset:0;box-sizing:border-box;display:block;width:100%;height:100%;border:1px solid var(--border,#1f1f21);border-radius:0;background:#000}
 /* Téléphone : la page Streaming ne défile plus du tout (html[data-streaming], posé par streaming.js). Le contenu est
    fixé entre la barre d'état et la barre d'onglets (6 + 48 + 6 px + filet) ; seul Jellyfin (ou la liste des chaînes) défile,
    à l'intérieur. Sinon Safari iOS fait défiler la page, replie/déplie sa barre d'adresse et la barre du bas saute. */
@@ -243,7 +243,9 @@ body[data-profile="phone"] .stream-root .tv-root{height:auto}
 body[data-profile="phone"] .stream-frame{border-radius:0}
 /* CO-88 : menu « Vidéo » ouvert depuis l’icône Streaming (remplace la bascule en haut de page) */
 .stream-menu{min-width:280px;z-index:90}
-.stream-menu-title{padding:10px 16px 6px;color:var(--text-dim,#8A938F);font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.stream-menu-title{padding:10px 16px 6px;color:var(--text-dim,#9a9a9f);font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
 .stream-menu-item[aria-checked="true"]{background:color-mix(in srgb,var(--accent,#2FD38A) 14%,transparent);color:var(--accent,#2FD38A);font-weight:600}
 .stream-menu-item[aria-checked="true"] kbd{color:var(--accent,#2FD38A);border-color:color-mix(in srgb,var(--accent,#2FD38A) 40%,transparent)}
 .stream-menu-item svg{flex:none}
+/* CO-117 : fonds alignés sur les modules (verre flouté du thème « home »). */
+body[data-theme="home"] .tv-card{-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}

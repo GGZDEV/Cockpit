@@ -129,7 +129,7 @@ async function account(req, res, url, session, secure, origin) {
   session.limiter.succeed(ip);
   return redirect(res, next, session.issue(secure));
 }
-function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = splitHosts(process.env.COCKPIT_ALLOWED_HOSTS), webPassword = process.env.COCKPIT_WEB_PASSWORD || secretFile('COCKPIT_WEB_PASSWORD_FILE'), stateDir = webSession.defaultStateDir(), haSessionFile, legacyHaSessionFile } = {}) {
+function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = splitHosts(process.env.COCKPIT_ALLOWED_HOSTS), webPassword = process.env.COCKPIT_WEB_PASSWORD || secretFile('COCKPIT_WEB_PASSWORD_FILE'), stateDir = webSession.defaultStateDir(), haSessionFile, legacyHaSessionFile, gamesOptions } = {}) {
   if (serverMode && !webPassword) throw new Error('COCKPIT_WEB_PASSWORD_FILE est obligatoire en mode serveur.');
   // Jeton HA et secret de session dans le dossier d'état (hors du clone, qui est remplacé à chaque déploiement).
   if (!haSessionFile) { haSessionFile = path.join(stateDir, 'ha-session.json'); legacyHaSessionFile ??= path.join(__dirname, 'data', 'ha-session.json'); }
@@ -137,7 +137,7 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
   const iptv = require('./iptv.cjs').createIptv({ stateDir }); // CO-72 : TV en direct
   const spotify = require('./spotify.cjs').createSpotify({ stateDir }); // CO-102 : Spotify intégré à Cockpit
   const windowsApp = require('./windows-app.cjs').createWindowsApp({ stateDir }); // CO-114 : exe Windows
-  const games = require('./games.cjs').createGames({ stateDir }); // CO-115 : bibliothèque de jeux
+  const games = require('./games.cjs').createGames({ stateDir, ...gamesOptions }); // CO-115/116 : bibliothèque de jeux
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');

@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-16
+
+- **CO-116** · Jeux, collection automatique façon Playnite : l'application Windows détecte seule les jeux (au démarrage puis toutes les 6 h) — Steam, Epic, GOG, Ubisoft, et désormais Riot (LoL, Teamfight Tactics, VALORANT), les dossiers de jeux (`C:\Jeux`…, titres nettoyés), les jeux reconnus par la Game Bar de Windows et les programmes installés (EA, Battle.net, lanceurs propres comme The Bazaar). Un jeu qui quitte le PC passe « Désinstallé » et garde son historique ; ajout d'un jeu par simple recherche (aussi pour garder une trace). Catalogue Steam : temps de jeu et jeux déjà joués lus sur le PC, bibliothèque complète avec une clé Steam Web API. Fiches recoupées en arrière-plan avec Steam (visuels à jour dont les logos manquants, description, étiquettes, avis, captures, bandes-annonces, Metacritic) et Backloggd (note des joueurs, jaquettes des jeux hors Steam), y compris pour les jeux d'autres sources associés par leur nom. Ma note en demi-étoiles, statut (à faire, en cours, terminé…), nouveaux filtres et tris, bouton « Installer » pour un jeu Steam absent. Nécessite de reconstruire l'exe.
+
 ## 2026-12-15
 
 - **CO-115** · « Steam Cockpit » : nouvelle page **Jeux** (manette dans le rail), un lanceur façon Steam pour tous les jeux quelle que soit leur source — bibliothèque avec recherche, favoris, filtres par source, « Récemment joués », jaquettes en grille et fiche à bannière avec bouton Jouer, temps de jeu et dernière partie. Dans l'application Windows : détection des jeux installés (Steam, Epic Games, GOG, Ubisoft Connect), lancement direct (lanceurs, exécutables, émulateurs, jeux web) et temps de jeu mesuré. Visuels Steam automatiques, ou image envoyée / adresse pour les autres jeux. Nécessite de reconstruire l'exe.

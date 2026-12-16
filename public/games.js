@@ -1,4 +1,5 @@
-// CO-115 : page « Jeux » de Cockpit — un lanceur façon Steam pour tous les jeux, quelle que soit leur source.
+// CO-115/116 : page « Jeux » de Cockpit — une collection façon Steam/Playnite pour tous les jeux, quelle que soit leur
+// source : détection automatique du PC, catalogue Steam, jeux désinstallés gardés, fiches recoupées (Steam, Backloggd).
 // Bibliothèque sur le serveur (/api/games) ; lancement, détection des jeux installés et temps de jeu par l'application
 // Windows (window.metaDesktop.games, desktop-games.cjs). Dans un navigateur, les jeux web et les liens de lanceurs
 // (steam://…) restent jouables ; un exécutable demande l'application Windows.
@@ -20,12 +21,19 @@ const ICONS = {
   pad: svg('<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4m-2-2h4m6-.5h.01m3 1.5h.01"/>', 16),
   folder: svg('<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>', 16),
   grid: svg('<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>', 16),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  refresh: svg('<path d="M20 11a8 8 0 0 0-14.9-3.9M4 5v4h4M4 13a8 8 0 0 0 14.9 3.9M20 19v-4h-4"/>'),
+  download: svg('<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>', 20), ext: svg('<path d="M14 4h6v6m0-6-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', 14),
+  link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 16),
   windows: svg('<path d="M3 5.5 10.5 4.5v7H3zM12 4.3 21 3v8.5h-9zM3 12.5h7.5v7L3 18.5zM12 12.5h9V21l-9-1.3z" fill="currentColor" stroke="none"/>', 16),
 };
-export const SOURCES = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', ubisoft: 'Ubisoft Connect', ea: 'EA App', battlenet: 'Battle.net', xbox: 'Xbox / Game Pass', itch: 'itch.io', emulator: 'Émulateur', web: 'Jeu web', other: 'Autre' };
+export const SOURCES = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', ubisoft: 'Ubisoft Connect', ea: 'EA App', battlenet: 'Battle.net', riot: 'Riot Games', xbox: 'Xbox / Game Pass', amazon: 'Amazon Games', itch: 'itch.io', local: 'Dossier du PC', emulator: 'Émulateur', web: 'Jeu web', other: 'Autre' };
 const LAUNCH = { uri: 'Lien de lanceur (steam://…)', exe: 'Exécutable ou raccourci', web: 'Page web' };
-const SORTS = { recent: 'Joué récemment', name: 'Nom', playtime: 'Temps de jeu', added: 'Ajout récent' };
-const FILTERS = { all: 'Tous', favorites: 'Favoris', played: 'Joués', installed: 'Sur ce PC' };
+const SORTS = { recent: 'Joué récemment', name: 'Nom', playtime: 'Temps de jeu', rating: 'Ma note', community: 'Note des joueurs', released: 'Date de sortie', added: 'Ajout récent' };
+const FILTERS = { all: 'Tous', installed: 'Installés', missing: 'Non installés', favorites: 'Favoris', played: 'Joués', finished: 'Terminés' };
+export const STATUSES = { '': 'Sans statut', backlog: 'À faire', playing: 'En cours', finished: 'Terminé', completed: 'Complété 100 %', abandoned: 'Abandonné' };
+const DETECTED = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', ubisoft: 'Ubisoft Connect', riot: 'Riot Client', folder: 'Dossier de jeux', gamebar: 'Game Bar de Windows', uninstall: 'Programmes installés' };
+const AUTO_SCAN_EVERY = 6 * 3600000;
 
 // --- Fonctions pures (testées) -------------------------------------------------------------------------------------
 export function formatPlaytime(seconds) {
@@ -45,18 +53,26 @@ export function formatLastPlayed(iso, now = Date.now()) {
   return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) });
 }
 const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Installé : dit par le scan du PC (installed), sinon déduit d'un dossier ou d'un exécutable (anciennes fiches).
+export const installed = g => g.installed === true || (g.installed !== false && (g.installedNow ?? !!(g.installDir || (g.launch?.type === 'exe' && g.launch?.target))));
+// Note des joueurs sur 100 : avis Steam, sinon Backloggd (sur 5).
+export const communityScore = g => g.meta?.reviews?.percent ?? (g.meta?.backloggd?.rating != null ? Math.round(g.meta.backloggd.rating * 20) : null);
 export function filterGames(games, { query = '', filter = 'all', source = '', sort = 'recent' } = {}) {
   const q = fold(query).trim();
   const out = games.filter(g => !g.hidden || filter === 'hidden')
-    .filter(g => !q || fold(g.title).includes(q) || (g.tags || []).some(t => fold(t).includes(q)))
+    .filter(g => !q || fold(g.title).includes(q) || (g.tags || []).some(t => fold(t).includes(q)) || (g.meta?.tags || []).some(t => fold(t).includes(q)) || (g.meta?.developers || []).some(t => fold(t).includes(q)))
     .filter(g => !source || g.source === source)
-    .filter(g => filter === 'favorites' ? g.favorite : filter === 'played' ? g.playtime > 0 || g.lastPlayed : filter === 'installed' ? g.launch?.type === 'exe' || !!g.installDir : true);
+    .filter(g => filter === 'favorites' ? g.favorite : filter === 'played' ? g.playtime > 0 || g.lastPlayed : filter === 'installed' ? installed(g) : filter === 'missing' ? g.installed === false
+      : filter === 'finished' ? ['finished', 'completed'].includes(g.status) : true);
   const byName = (a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base', numeric: true });
   const time = v => Date.parse(v) || 0;
   const cmp = { name: byName, playtime: (a, b) => (b.playtime || 0) - (a.playtime || 0) || byName(a, b), added: (a, b) => time(b.addedAt) - time(a.addedAt) || byName(a, b),
-    recent: (a, b) => time(b.lastPlayed) - time(a.lastPlayed) || byName(a, b) }[sort] || byName;
+    recent: (a, b) => time(b.lastPlayed) - time(a.lastPlayed) || byName(a, b), rating: (a, b) => (b.rating || 0) - (a.rating || 0) || byName(a, b),
+    community: (a, b) => (communityScore(b) ?? -1) - (communityScore(a) ?? -1) || byName(a, b), released: (a, b) => time(b.meta?.released) - time(a.meta?.released) || byName(a, b) }[sort] || byName;
   return out.sort(cmp);
 }
+// Note sur 10 → étoiles (demi-étoiles comprises) ; 0 = pas de note.
+export const stars = r => { const n = Math.max(0, Math.min(10, Math.round(Number(r) || 0))); return '★'.repeat(n >> 1) + (n & 1 ? '½' : ''); };
 // Lien du magasin Steam, « steam://rungameid/… » ou simple numéro → identifiant de l'application Steam.
 export function steamAppId(value) {
   const s = String(value || '').trim();
@@ -64,7 +80,9 @@ export function steamAppId(value) {
 }
 // Ce qu'il faut pour jouer ici : l'application Windows pour un exécutable, sinon le navigateur suffit.
 export function playability(game, desktop) {
-  const l = game?.launch || {};
+  const l = game?.launch || {}, sid = game?.source === 'steam' ? steamAppId(game.externalId) : '';
+  // Pas (ou plus) sur ce PC : Steam sait l'installer ; un jeu web reste jouable ; sinon on garde la trace.
+  if (game?.installed === false && l.type !== 'web') return sid ? { ok: true, install: 'steam://install/' + sid } : { ok: false, reason: game.uninstalledAt ? 'Désinstallé' : 'Non installé' };
   if (!l.target) return { ok: false, reason: 'Lancement à configurer' };
   if (desktop) return { ok: true };
   if (l.type === 'exe') return { ok: false, reason: 'Via l’app Windows' };
@@ -74,7 +92,8 @@ const initials = t => String(t || '?').split(/\s+/).filter(Boolean).slice(0, 3).
 
 export function createGamesUI({ toast = () => {} } = {}) {
   const desktop = typeof window !== 'undefined' ? window.metaDesktop?.games : null;
-  let root = null, games = [], loaded = false, loading = null, running = new Set(), syncing = false;
+  let root = null, games = [], settings = {}, loaded = false, loading = null, running = new Set(), syncing = false, pending = 0, pollTimer = null, scanning = null;
+  const full = new Map(); // fiches complètes (captures, bandes-annonces) des jeux ouverts
   const view = { query: '', filter: store.get('filter', 'all'), source: store.get('source', ''), sort: store.get('sort', 'recent'), selected: store.get('selected', '') };
   if (!FILTERS[view.filter]) view.filter = 'all';
   if (!SORTS[view.sort]) view.sort = 'recent';
@@ -85,12 +104,27 @@ export function createGamesUI({ toast = () => {} } = {}) {
     if (!res.ok) throw Error(data.error || 'Erreur ' + res.status);
     return data;
   }
+  function take(d) {
+    if (Array.isArray(d.games)) games = d.games;
+    if (d.settings) settings = d.settings;
+    pending = Number(d.pending) || 0; loaded = true;
+    // Le serveur recoupe encore des fiches (visuels, avis…) : on repasse un peu plus tard.
+    clearTimeout(pollTimer);
+    if (pending && root) pollTimer = setTimeout(refresh, 5000);
+  }
   async function load() {
-    loading ||= api('').then(d => { games = d.games || []; loaded = true; }).finally(() => { loading = null; });
+    loading ||= api('').then(take).finally(() => { loading = null; });
     return loading;
   }
+  // Rafraîchissement discret : on ne redessine que si quelque chose a changé (la vidéo de la fiche continue).
+  async function refresh() {
+    const before = JSON.stringify(games);
+    try { await load(); } catch { return; }
+    if (JSON.stringify(games) !== before) paint();
+  }
   const byId = id => games.find(g => g.id === id);
-  const replace = g => { const i = games.findIndex(x => x.id === g.id); if (i < 0) games.push(g); else games[i] = g; };
+  const replace = g => { if (g.meta?.screenshots) full.set(g.id, g.meta); const i = games.findIndex(x => x.id === g.id); if (i < 0) games.push(g); else games[i] = g; };
+  const metaOf = g => full.get(g.id) || g.meta || null;
 
   // Sessions terminées mesurées par l'application : envoyées au serveur, puis confirmées à l'application.
   async function syncSessions() {
@@ -104,9 +138,30 @@ export function createGamesUI({ toast = () => {} } = {}) {
       if (done.length) { await desktop.ack(done); if (root) paint(); }
     } catch {} finally { syncing = false; }
   }
+
+  // --- Détection automatique (application Windows) : au démarrage puis toutes les 6 h, sans fenêtre ---------------
+  async function runScan({ silent = true } = {}) {
+    if (!desktop) return null;
+    if (scanning) return scanning;
+    scanning = (async () => {
+      if (!loaded) await load();
+      const r = await desktop.scan({ folders: settings.folders || [] });
+      if (r.note) return { note: r.note };
+      const d = await api('/import', { method: 'POST', body: JSON.stringify({ games: r.games || [], candidates: r.candidates || [], scanned: r.scanned || [], roots: r.roots || [], steam: r.steam || null }) });
+      take(d); store.set('lastScan', Date.now());
+      if (settings.steamKey && Date.now() - (Date.parse(settings.steamSyncedAt) || 0) > 24 * 3600000) api('/steam/sync', { method: 'POST' }).then(take).then(() => root && paint()).catch(() => {});
+      if (root) paint();
+      if (silent && (d.added || d.uninstalled)) toast('Jeux : ' + [d.added ? d.added + ' ajouté' + (d.added > 1 ? 's' : '') : '', d.uninstalled ? d.uninstalled + ' désinstallé' + (d.uninstalled > 1 ? 's' : '') : ''].filter(Boolean).join(', ') + '.');
+      return { ...d, errors: r.errors || [], found: (r.games || []).length };
+    })().finally(() => { scanning = null; });
+    return scanning;
+  }
   if (desktop) {
     desktop.onChange(state => { running = new Set(state.running || []); if (state.pending) syncSessions(); if (root) paint(); });
     desktop.state().then(s => { running = new Set((s.running || []).map(r => r.id)); if (s.pending) syncSessions(); }).catch(() => {});
+    const auto = () => { if (settings.autoScan !== false && Date.now() - store.get('lastScan', 0) > 30 * 60000) runScan().catch(() => {}); };
+    setTimeout(() => load().then(auto).catch(() => {}), 15000);
+    setInterval(() => { if (Date.now() - store.get('lastScan', 0) >= AUTO_SCAN_EVERY - 60000) auto(); }, 15 * 60000);
   }
 
   // --- Rendu ------------------------------------------------------------------------------------------------------
@@ -114,73 +169,117 @@ export function createGamesUI({ toast = () => {} } = {}) {
   function art(g, kind, cls) {
     const src = g.images?.[kind] || '', fb = kind === 'cover' ? g.images?.header || '' : kind === 'hero' ? g.images?.header || g.images?.cover || '' : '';
     const hue = [...String(g.title)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-    return `<span class="gm-art ${cls}${src || fb ? '' : ' no-img'}" style="--gm-hue:${hue}"><span class="gm-art-fallback" aria-hidden="true"><b>${esc(initials(g.title))}</b><small>${esc(g.title)}</small></span>${src || fb ? `<img src="${esc(src || fb)}"${src && fb ? ` data-fallback="${esc(fb)}"` : ''} alt="" loading="lazy" decoding="async">` : ''}</span>`;
+    return `<span class="gm-art ${cls}${src || fb ? '' : ' no-img'}${kind === 'hero' && !g.images?.hero ? ' is-fallback' : ''}" style="--gm-hue:${hue}"><span class="gm-art-fallback" aria-hidden="true"><b>${esc(initials(g.title))}</b><small>${esc(g.title)}</small></span>${src || fb ? `<img src="${esc(src || fb)}"${src && fb ? ` data-fallback="${esc(fb)}"` : ''} alt="" loading="lazy" decoding="async">` : ''}</span>`;
   }
   const badge = g => `<span class="gm-badge gm-src-${esc(g.source)}">${esc(SOURCES[g.source] || 'Autre')}</span>`;
   const isRunning = g => running.has(g.id);
   function playButton(g, big = false) {
     const p = playability(g, !!desktop);
     if (isRunning(g)) return `<button type="button" class="gm-play is-running${big ? ' big' : ''}" disabled>${ICONS.pad}<span>En cours</span></button>`;
-    return `<button type="button" class="gm-play${big ? ' big' : ''}" data-gm="play" data-id="${esc(g.id)}" ${p.ok ? '' : `disabled title="${esc(p.reason)}"`}>${ICONS.play}<span>${p.ok ? 'Jouer' : esc(p.reason)}</span></button>`;
+    if (p.install) return `<button type="button" class="gm-play is-install${big ? ' big' : ''}" data-gm="play" data-id="${esc(g.id)}" title="Installer avec Steam">${ICONS.download}<span>Installer</span></button>`;
+    return `<button type="button" class="gm-play${big ? ' big' : ''}" data-gm="play" data-id="${esc(g.id)}" ${p.ok ? '' : `disabled title="${esc(p.reason)}"`}>${p.ok ? ICONS.play : ''}<span>${p.ok ? 'Jouer' : esc(p.reason)}</span></button>`;
   }
 
   function sidebar(list) {
-    const favs = list.filter(g => g.favorite), item = g => `<li><button type="button" class="gm-item${view.selected === g.id ? ' is-on' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, 'cover', 'gm-thumb')}<span class="gm-item-title">${esc(g.title)}</span>${isRunning(g) ? '<span class="gm-live" title="En cours"></span>' : ''}</button></li>`;
+    const favs = list.filter(g => g.favorite), item = g => `<li><button type="button" class="gm-item${view.selected === g.id ? ' is-on' : ''}${g.installed === false ? ' is-missing' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, 'cover', 'gm-thumb')}<span class="gm-item-title">${esc(g.title)}</span>${isRunning(g) ? '<span class="gm-live" title="En cours"></span>' : ''}</button></li>`;
     const sources = [...new Set(games.map(g => g.source))].sort((a, b) => (SOURCES[a] || a).localeCompare(SOURCES[b] || b, 'fr'));
     return `<aside class="gm-side" aria-label="Bibliothèque">
       <header class="gm-side-head"><button type="button" class="gm-home${view.selected ? '' : ' is-on'}" data-gm="home">${ICONS.grid}<span>Bibliothèque</span><small>${games.filter(g => !g.hidden).length}</small></button>
-        ${desktop ? `<button type="button" class="gm-ic" data-gm="scan" title="Détecter les jeux installés sur ce PC" aria-label="Détecter les jeux installés">${ICONS.scan}</button>` : ''}
+        ${desktop ? `<button type="button" class="gm-ic${scanning ? ' is-busy' : ''}" data-gm="scan" title="Détecter les jeux de ce PC" aria-label="Détecter les jeux installés">${ICONS.scan}</button>` : ''}
+        <button type="button" class="gm-ic" data-gm="settings" title="Réglages de la bibliothèque" aria-label="Réglages">${ICONS.gear}</button>
         <button type="button" class="gm-ic" data-gm="add" title="Ajouter un jeu" aria-label="Ajouter un jeu">${ICONS.plus}</button></header>
-      <label class="gm-search">${ICONS.search}<span class="gm-sr">Rechercher un jeu</span><input id="gm-query" type="search" placeholder="Rechercher" value="${esc(view.query)}" autocomplete="off" maxlength="80"></label>
-      <div class="gm-filters" role="group" aria-label="Filtre">${Object.entries(FILTERS).filter(([k]) => k !== 'installed' || desktop).map(([k, v]) => `<button type="button" class="gm-chip${view.filter === k ? ' is-on' : ''}" data-gm="filter" data-id="${k}" aria-pressed="${view.filter === k}">${v}</button>`).join('')}</div>
+      <label class="gm-search">${ICONS.search}<span class="gm-sr">Rechercher un jeu</span><input id="gm-query" type="search" placeholder="Rechercher (titre, étiquette, studio)" value="${esc(view.query)}" autocomplete="off" maxlength="80"></label>
+      <div class="gm-filters" role="group" aria-label="Filtre">${Object.entries(FILTERS).map(([k, v]) => `<button type="button" class="gm-chip${view.filter === k ? ' is-on' : ''}" data-gm="filter" data-id="${k}" aria-pressed="${view.filter === k}">${v}</button>`).join('')}</div>
       ${sources.length > 1 ? `<label class="gm-sr" for="gm-source">Source</label><select id="gm-source" class="gm-select"><option value="">Toutes les sources</option>${sources.map(s => `<option value="${esc(s)}"${view.source === s ? ' selected' : ''}>${esc(SOURCES[s] || s)}</option>`).join('')}</select>` : ''}
       <div class="gm-list">${favs.length && view.filter !== 'favorites' ? `<h3>Favoris <small>${favs.length}</small></h3><ul>${favs.map(item).join('')}</ul>` : ''}
         <h3>${esc(FILTERS[view.filter])} <small>${list.length}</small></h3><ul>${list.map(item).join('') || '<li class="gm-none">Aucun jeu</li>'}</ul></div>
+      ${pending ? `<p class="gm-side-note"><span class="gm-spin"></span>Mise à jour des fiches…</p>` : ''}
     </aside>`;
+  }
+
+  function card(g) {
+    const p = playability(g, !!desktop), score = communityScore(g);
+    return `<div class="gm-card${isRunning(g) ? ' is-running' : ''}${g.installed === false ? ' is-missing' : ''}"><button type="button" class="gm-card-open" data-gm="open" data-id="${esc(g.id)}" aria-label="${esc(g.title)}">${art(g, 'cover', 'gm-cover')}</button>
+      ${p.ok && !isRunning(g) ? `<button type="button" class="gm-card-play" data-gm="play" data-id="${esc(g.id)}" aria-label="${p.install ? 'Installer' : 'Jouer à'} ${esc(g.title)}" title="${p.install ? 'Installer' : 'Jouer'}">${p.install ? ICONS.download : ICONS.play}</button>` : ''}
+      ${g.favorite ? `<span class="gm-card-fav" aria-label="Favori">${ICONS.star}</span>` : ''}${isRunning(g) ? '<span class="gm-card-live">En cours</span>' : g.installed === false ? `<span class="gm-card-state">${g.uninstalledAt ? 'Désinstallé' : 'Non installé'}</span>` : ''}
+      <span class="gm-card-title">${esc(g.title)}</span>
+      <span class="gm-card-sub">${g.rating ? `<span class="gm-stars" title="Ma note">${stars(g.rating)}</span>` : g.status ? `<span>${esc(STATUSES[g.status])}</span>` : ''}${score != null ? `<span class="gm-score" title="Note des joueurs">${score} %</span>` : ''}</span></div>`;
   }
 
   function library(list) {
     if (!games.length) return `<div class="gm-empty"><div class="gm-empty-art">${svg('<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4m-2-2h4m6-.5h.01m3 1.5h.01"/>', 54)}</div>
-      <h2>Votre bibliothèque est vide</h2><p>Rassemblez ici tous vos jeux : Steam, Epic, GOG, Ubisoft, émulateurs, exécutables ou jeux web.</p>
+      <h2>Votre bibliothèque est vide</h2><p>Rassemblez ici tous vos jeux : Steam, Epic, GOG, Ubisoft, Riot, dossiers de jeux, émulateurs ou jeux web — même ceux que vous avez désinstallés.</p>
       <div class="gm-empty-actions">${desktop ? `<button type="button" class="gm-btn primary" data-gm="scan">${ICONS.scan} Détecter les jeux de ce PC</button>` : ''}<button type="button" class="gm-btn${desktop ? '' : ' primary'}" data-gm="add">${ICONS.plus} Ajouter un jeu</button></div>
-      ${desktop ? '' : '<p class="gm-hint">Dans l’application Windows de Cockpit, les jeux installés sont détectés et lancés directement.</p>'}</div>`;
+      ${desktop ? '' : '<p class="gm-hint">Dans l’application Windows de Cockpit, les jeux installés sont détectés automatiquement et lancés directement.</p>'}</div>`;
     const recent = filterGames(games, { sort: 'recent' }).filter(g => g.lastPlayed).slice(0, 6);
     return `<div class="gm-scroll">
       ${recent.length && !view.query && view.filter === 'all' && !view.source ? `<section class="gm-shelf" aria-label="Récemment joués"><h2>Récemment joués</h2><div class="gm-recent">${recent.map((g, i) => `<button type="button" class="gm-capsule${i === 0 ? ' first' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, i === 0 ? 'hero' : 'cover', 'gm-capsule-art')}<span class="gm-capsule-meta"><b>${esc(g.title)}</b><small>${esc(formatLastPlayed(g.lastPlayed))}</small></span></button>`).join('')}</div></section>` : ''}
-      <section aria-label="Tous les jeux"><header class="gm-grid-head"><h2>${view.query ? 'Résultats' : FILTERS[view.filter] === 'Tous' ? 'Tous les jeux' : esc(FILTERS[view.filter])} <small>${list.length}</small></h2>
+      <section aria-label="Tous les jeux"><header class="gm-grid-head"><h2>${view.query ? 'Résultats' : view.filter === 'all' ? 'Tous les jeux' : esc(FILTERS[view.filter])} <small>${list.length}</small></h2>
         <label class="gm-sort">Trier par <select id="gm-sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${view.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label></header>
-      <div class="gm-grid">${list.map(g => `<div class="gm-card${isRunning(g) ? ' is-running' : ''}"><button type="button" class="gm-card-open" data-gm="open" data-id="${esc(g.id)}" aria-label="${esc(g.title)}">${art(g, 'cover', 'gm-cover')}</button>
-        ${playability(g, !!desktop).ok && !isRunning(g) ? `<button type="button" class="gm-card-play" data-gm="play" data-id="${esc(g.id)}" aria-label="Jouer à ${esc(g.title)}" title="Jouer">${ICONS.play}</button>` : ''}
-        ${g.favorite ? `<span class="gm-card-fav" aria-label="Favori">${ICONS.star}</span>` : ''}${isRunning(g) ? '<span class="gm-card-live">En cours</span>' : ''}
-        <span class="gm-card-title">${esc(g.title)}</span></div>`).join('') || '<p class="gm-none">Aucun jeu ne correspond.</p>'}</div></section></div>`;
+      <div class="gm-grid">${list.map(card).join('') || '<p class="gm-none">Aucun jeu ne correspond.</p>'}</div></section></div>`;
+  }
+
+  // Lecteur de bande-annonce : MP4 complet si Steam le fournit, sinon HLS (Safari, Chrome récent), sinon courte boucle.
+  function trailer(t, appid) {
+    const canHls = typeof document !== 'undefined' && !!document.createElement('video').canPlayType?.('application/vnd.apple.mpegurl');
+    const src = t.mp4 || (canHls && t.hls) || t.micro;
+    return `<figure class="gm-trailer"><video src="${esc(src)}" poster="${esc(t.poster || '')}" controls preload="none" playsinline${src === t.micro ? ' loop' : ''}></video>
+      <figcaption>${esc(t.name)}${src === t.micro && appid ? ` · <a href="https://store.steampowered.com/app/${esc(appid)}/" target="_blank" rel="noopener noreferrer">bande-annonce complète sur Steam ${ICONS.ext}</a>` : ''}</figcaption></figure>`;
+  }
+  function ratingPanel(g, m) {
+    const r = Number(g.rating) || 0;
+    const starBtns = [1, 2, 3, 4, 5].map(i => `<button type="button" class="gm-star${r >= i * 2 ? ' on' : r === i * 2 - 1 ? ' half' : ''}" data-gm="rate" data-id="${esc(g.id)}" data-v="${i}" aria-label="${i} étoile${i > 1 ? 's' : ''}" title="${i}/5 — cliquer à gauche pour une demi-étoile">★</button>`).join('');
+    const rows = [];
+    if (m?.reviews) rows.push(`<div class="gm-rev"><b class="gm-rev-score ${m.reviews.percent >= 80 ? 'good' : m.reviews.percent >= 60 ? 'mid' : 'bad'}">${m.reviews.percent} %</b><span><small>Avis Steam</small>${esc(m.reviews.label ? m.reviews.label[0].toUpperCase() + m.reviews.label.slice(1) : '')} · ${Number(m.reviews.count).toLocaleString('fr-FR')} avis</span></div>`);
+    if (m?.metacritic) rows.push(`<div class="gm-rev"><b class="gm-rev-score mc">${m.metacritic.score}</b><span><small>Metacritic</small>${m.metacritic.url ? `<a href="${esc(m.metacritic.url)}" target="_blank" rel="noopener noreferrer">Voir les critiques ${ICONS.ext}</a>` : 'Presse'}</span></div>`);
+    if (m?.backloggd?.rating != null) rows.push(`<div class="gm-rev"><b class="gm-rev-score bl">${String(m.backloggd.rating.toFixed(1)).replace('.', ',')}</b><span><small>Backloggd · sur 5</small>${Number(m.backloggd.count || 0).toLocaleString('fr-FR')} notes · <a href="${esc(m.backloggd.url)}" target="_blank" rel="noopener noreferrer">fiche ${ICONS.ext}</a></span></div>`);
+    return `<section class="gm-panel"><h3>Ma note</h3><div class="gm-rate">${starBtns}${r ? `<button type="button" class="gm-link" data-gm="rate" data-id="${esc(g.id)}" data-v="0">effacer</button>` : ''}</div>
+      <label class="gm-field gm-status"><span>Statut</span><select data-gm-status="${esc(g.id)}">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}"${(g.status || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      ${rows.length ? `<h3 class="gm-sub-h">Note des joueurs</h3>${rows.join('')}` : ''}</section>`;
   }
 
   function detail(g) {
-    const l = g.launch || {};
+    const l = g.launch || {}, m = metaOf(g), sid = m?.appid || '';
+    const micro = m?.trailers?.find(t => t.micro)?.micro;
+    const facts = [['Développeur', (m?.developers || []).join(', ') || g.developer], ['Éditeur', (m?.publishers || []).join(', ')], ['Sortie', m?.released ? new Date(m.released).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + (m.earlyAccess ? ' · accès anticipé' : '') : g.released]].filter(([, v]) => v);
+    const tags = [...new Set([...(m?.genres || []), ...(m?.tags || [])])].slice(0, 10);
+    const steamPart = Number(g.steamPlaytime) > 0 && Number(g.steamPlaytime) >= (Number(g.playtime) || 0) ? ' (Steam)' : '';
     return `<div class="gm-scroll gm-detail">
-      <section class="gm-hero">${art(g, 'hero', 'gm-hero-art')}<span class="gm-hero-shade"></span>
+      <section class="gm-hero">${art(g, 'hero', 'gm-hero-art')}${micro ? `<video class="gm-hero-video" src="${esc(micro)}" muted loop playsinline autoplay aria-hidden="true"></video>` : ''}<span class="gm-hero-shade"></span>
         <button type="button" class="gm-back" data-gm="home">${ICONS.back}<span>Bibliothèque</span></button>
         <div class="gm-hero-title">${g.images?.logo ? `<img class="gm-logo" src="${esc(g.images.logo)}" alt="${esc(g.title)}" data-logo-fallback>` : ''}<h1${g.images?.logo ? ' hidden' : ''}>${esc(g.title)}</h1></div></section>
       <div class="gm-bar">${playButton(g, true)}
         <div class="gm-stat">${ICONS.cal}<span><small>Dernière partie</small><b>${esc(formatLastPlayed(g.lastPlayed))}</b></span></div>
-        <div class="gm-stat">${ICONS.clock}<span><small>Temps de jeu</small><b>${esc(formatPlaytime(g.playtime))}</b></span></div>
-        <div class="gm-stat">${ICONS.pad}<span><small>Source</small><b>${esc(SOURCES[g.source] || 'Autre')}</b></span></div>
+        <div class="gm-stat">${ICONS.clock}<span><small>Temps de jeu${esc(steamPart)}</small><b>${esc(formatPlaytime(g.playtime))}</b></span></div>
+        <div class="gm-stat">${ICONS.pad}<span><small>${g.installed === false ? 'État' : 'Source'}</small><b>${g.installed === false ? (g.uninstalledAt ? 'Désinstallé le ' + esc(new Date(g.uninstalledAt).toLocaleDateString('fr-FR')) : 'Non installé') : esc(SOURCES[g.source] || 'Autre')}</b></span></div>
         <span class="gm-bar-push"></span>
         <button type="button" class="gm-ic${g.favorite ? ' is-on' : ''}" data-gm="fav" data-id="${esc(g.id)}" aria-pressed="${!!g.favorite}" title="${g.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}" aria-label="Favori">${ICONS.star}</button>
         <button type="button" class="gm-ic" data-gm="edit" data-id="${esc(g.id)}" title="Modifier" aria-label="Modifier">${ICONS.edit}</button>
         <button type="button" class="gm-ic" data-gm="delete" data-id="${esc(g.id)}" title="Retirer de la bibliothèque" aria-label="Retirer">${ICONS.trash}</button></div>
       <div class="gm-info">
-        <section class="gm-panel"><h3>Notes</h3>${g.notes ? `<p class="gm-notes">${esc(g.notes)}</p>` : '<p class="gm-muted">Aucune note. « Modifier » pour en ajouter (codes, sauvegardes, configuration…).</p>'}
-          ${(g.tags || []).length ? `<div class="gm-tags">${g.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</section>
-        <section class="gm-panel"><h3>Lancement</h3><dl>
-          <dt>Type</dt><dd>${esc(LAUNCH[l.type] || '—')}</dd>
-          <dt>Cible</dt><dd class="gm-mono">${esc(l.target || 'À configurer')}</dd>
-          ${l.args ? `<dt>Arguments</dt><dd class="gm-mono">${esc(l.args)}</dd>` : ''}
-          ${g.installDir ? `<dt>Dossier</dt><dd class="gm-mono">${esc(g.installDir)}</dd>` : ''}
-          <dt>Sessions</dt><dd>${Number(g.sessions) || 0}</dd>
-          <dt>Ajouté</dt><dd>${esc(formatLastPlayed(g.addedAt))}</dd></dl>
-          ${!desktop && l.type === 'exe' ? `<p class="gm-hint">${ICONS.windows} Ouvrez Cockpit dans l’application Windows pour lancer cet exécutable.</p>` : ''}
-          ${desktop && l.type !== 'web' && !g.installDir ? '<p class="gm-hint">Indiquez le dossier d’installation pour mesurer le temps de jeu.</p>' : ''}</section>
+        <div class="gm-col">
+          ${m?.short || m?.about ? `<section class="gm-panel"><h3>À propos</h3><p class="gm-about">${esc(m.short || '')}</p>${m.about && m.about.length > (m.short || '').length + 40 ? `<details class="gm-more"><summary>Lire la suite</summary><p class="gm-notes">${esc(m.about)}</p></details>` : ''}
+            ${tags.length ? `<div class="gm-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</section>` : ''}
+          ${m?.trailers?.length ? `<section class="gm-panel gm-media"><h3>Bandes-annonces</h3>${m.trailers.slice(0, 2).map(t => trailer(t, sid)).join('')}</section>` : ''}
+          ${m?.screenshots?.length ? `<section class="gm-panel gm-media"><h3>Captures</h3><div class="gm-shots">${m.screenshots.map((s, i) => `<button type="button" data-gm="shot" data-id="${esc(g.id)}" data-v="${i}"><img src="${esc(s.thumb)}" data-fallback="${esc(s.full)}" alt="Capture ${i + 1}" loading="lazy"></button>`).join('')}</div></section>` : ''}
+          <section class="gm-panel"><h3>Mes notes</h3>${g.notes ? `<p class="gm-notes">${esc(g.notes)}</p>` : '<p class="gm-muted">Aucune note. « Modifier » pour en ajouter (codes, sauvegardes, configuration…).</p>'}
+            ${(g.tags || []).length ? `<div class="gm-tags mine">${g.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</section>
+        </div>
+        <div class="gm-col">
+          ${ratingPanel(g, m)}
+          ${facts.length ? `<section class="gm-panel"><h3>Infos</h3><dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>` : ''}
+          <section class="gm-panel"><h3>Installation et lancement</h3><dl>
+            <dt>État</dt><dd>${g.installed === false ? (g.uninstalledAt ? 'Désinstallé le ' + esc(new Date(g.uninstalledAt).toLocaleDateString('fr-FR')) : 'Pas sur ce PC') : installed(g) ? 'Installé' : 'Inconnu'}</dd>
+            ${g.detectedBy ? `<dt>Détecté par</dt><dd>${esc(DETECTED[g.detectedBy] || g.detectedBy)}</dd>` : ''}
+            <dt>Lancement</dt><dd>${esc(LAUNCH[l.type] || '—')}</dd>
+            <dt>Cible</dt><dd class="gm-mono">${esc(l.target || 'À configurer')}${l.args ? ' ' + esc(l.args) : ''}</dd>
+            ${g.installDir ? `<dt>Dossier</dt><dd class="gm-mono">${esc(g.installDir)}</dd>` : ''}
+            <dt>Sessions</dt><dd>${Number(g.sessions) || 0}</dd>
+            <dt>Ajouté</dt><dd>${esc(formatLastPlayed(g.addedAt))}</dd></dl>
+            ${!desktop && l.type === 'exe' && g.installed !== false ? `<p class="gm-hint">${ICONS.windows} Ouvrez Cockpit dans l’application Windows pour lancer cet exécutable.</p>` : ''}</section>
+          <section class="gm-panel"><h3>Fiche</h3><p class="gm-muted">${sid ? `Associée à <a href="https://store.steampowered.com/app/${esc(sid)}/" target="_blank" rel="noopener noreferrer">${esc(m?.name || 'Steam ' + sid)} ${ICONS.ext}</a>${g.metaMatch === 'auto' ? ' (trouvée par le nom)' : ''}.` : m?.backloggd ? 'Pas de fiche Steam ; infos de Backloggd.' : 'Aucune fiche associée.'}</p>
+            <div class="gm-actions"><button type="button" class="gm-btn sm" data-gm="match" data-id="${esc(g.id)}">${ICONS.link} ${sid ? 'Ce n’est pas le bon jeu' : 'Associer une fiche'}</button><button type="button" class="gm-btn sm" data-gm="refresh" data-id="${esc(g.id)}">${ICONS.refresh} Mettre à jour</button></div></section>
+        </div>
       </div></div>`;
   }
 
@@ -189,8 +288,10 @@ export function createGamesUI({ toast = () => {} } = {}) {
     const list = filterGames(games, view), sel = view.selected && byId(view.selected);
     if (view.selected && !sel && loaded) { view.selected = ''; store.set('selected', ''); }
     const focus = document.activeElement?.id, caret = document.activeElement?.selectionStart;
+    const scroll = root.querySelector('.gm-main .gm-scroll')?.scrollTop || 0;
     root.classList.toggle('has-selection', !!sel);
     root.innerHTML = loaded ? sidebar(list) + `<main class="gm-main">${sel ? detail(sel) : library(list)}</main>` : '<p class="gm-loading">Chargement de la bibliothèque…</p>';
+    const sc = root.querySelector('.gm-main .gm-scroll'); if (sc && scroll) sc.scrollTop = scroll;
     if (focus) { const el = root.querySelector('#' + focus); if (el) { el.focus({ preventScroll: true }); if (caret != null && el.setSelectionRange) el.setSelectionRange(caret, caret); } }
   }
 
@@ -199,6 +300,12 @@ export function createGamesUI({ toast = () => {} } = {}) {
     const g = byId(id); if (!g) return;
     const p = playability(g, !!desktop); if (!p.ok) return toast(p.reason);
     try {
+      if (p.install) {
+        // Installer par Steam : pas de partie comptée.
+        if (desktop) await desktop.launch({ id: g.id, title: g.title, launch: { type: 'uri', target: p.install }, installDir: '', install: true });
+        else { const a = document.createElement('a'); a.href = p.install; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
+        return toast('Steam ouvre l’installation de ' + g.title + '. Il apparaîtra comme installé au prochain scan.');
+      }
       if (desktop) {
         const r = await desktop.launch({ id: g.id, title: g.title, launch: g.launch, installDir: g.installDir || '' });
         if (r?.cancelled) return;
@@ -216,35 +323,103 @@ export function createGamesUI({ toast = () => {} } = {}) {
   }
   async function patch(id, body) { const d = await api('/' + id, { method: 'PATCH', body: JSON.stringify(body) }); replace(d.game); paint(); return d.game; }
   async function remove(id) {
-    const g = byId(id); if (!g || !confirm('Retirer « ' + g.title + ' » de la bibliothèque ? (Le jeu n’est pas désinstallé.)')) return;
-    await api('/' + id, { method: 'DELETE' }); games = games.filter(x => x.id !== id); view.selected = ''; store.set('selected', ''); paint();
+    const g = byId(id); if (!g || !confirm('Retirer « ' + g.title + ' » de la bibliothèque ?\n\nLe jeu n’est pas désinstallé du PC' + (g.detectedBy || g.source === 'steam' ? ' et ne sera plus ajouté par la détection automatique (réversible dans les réglages).' : '.') + '\nPour garder sa trace après une désinstallation, inutile de le retirer : il passe tout seul en « Désinstallé ».')) return;
+    await api('/' + id, { method: 'DELETE' }); games = games.filter(x => x.id !== id); full.delete(id); view.selected = ''; store.set('selected', ''); paint();
   }
-  function open(id) { view.selected = id; store.set('selected', id); paint(); root?.querySelector('.gm-main .gm-scroll')?.scrollTo(0, 0); }
+  // Fiche complète (captures, bandes-annonces, Metacritic, Backloggd) chargée à l'ouverture.
+  async function details(id, path = '/details', method = 'GET') {
+    try { const d = await api('/' + id + path, { method }); replace(d.game); if (view.selected === id) paint(); }
+    catch (e) { if (method !== 'GET') toast(e.message); }
+  }
+  function open(id) { view.selected = id; store.set('selected', id); paint(); root?.querySelector('.gm-main .gm-scroll')?.scrollTo(0, 0); if (!full.has(id)) details(id); }
 
-  // --- Fenêtres : ajout/modification, détection -------------------------------------------------------------------
+  // --- Fenêtres ---------------------------------------------------------------------------------------------------
   function dialog(html, cls = '') {
     const d = document.createElement('dialog'); d.className = 'gm-dialog ' + cls; d.innerHTML = html;
-    document.body.appendChild(d); d.addEventListener('close', () => d.remove()); d.showModal(); return d;
+    document.body.appendChild(d); d.addEventListener('close', () => d.remove()); d.showModal();
+    d.addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target === d) d.close(); });
+    return d;
   }
+  // Recherche dans le magasin Steam (ajout d'un jeu ou association d'une fiche).
+  function steamPicker({ title, intro = '', initial = '', footer = '', onPick, extra = '' }) {
+    const d = dialog(`<div class="gm-form"><header><h2>${title}</h2><button type="button" class="gm-ic" data-close aria-label="Fermer">✕</button></header>
+      <div class="gm-form-body">${intro}<label class="gm-search gm-search-big">${ICONS.search}<input type="search" data-q placeholder="Nom du jeu" value="${esc(initial)}" autocomplete="off" maxlength="80" autofocus></label>${extra}
+        <ul class="gm-results" aria-live="polite"></ul><p class="gm-error" role="alert"></p></div>
+      <footer>${footer}<span class="gm-bar-push"></span><button type="button" class="gm-btn" data-close>Fermer</button></footer></div>`, 'gm-picker');
+    const list = d.querySelector('.gm-results'), input = d.querySelector('[data-q]'); let timer = null, seq = 0, results = [];
+    const run = async () => {
+      const q = input.value.trim(), n = ++seq;
+      if (q.length < 2) { list.innerHTML = ''; return; }
+      list.innerHTML = '<li class="gm-loading">Recherche…</li>';
+      try {
+        const r = await api('/search?q=' + encodeURIComponent(q)); if (n !== seq) return; results = r.results || [];
+        list.innerHTML = results.map((x, i) => `<li><button type="button" class="gm-result" data-pick="${i}"><img src="${esc(x.image)}" alt="" loading="lazy"><span><b>${esc(x.name)}</b><small>${esc([x.released?.slice(0, 4), (x.developers || []).join(', '), x.reviews ? x.reviews.percent + ' % d’avis positifs' : ''].filter(Boolean).join(' · '))}</small></span>${x.inLibrary ? '<em>Dans la bibliothèque</em>' : ''}</button></li>`).join('') || '<li class="gm-muted">Aucun jeu trouvé sur Steam.</li>';
+      } catch (e) { if (n === seq) list.innerHTML = `<li class="gm-error">${esc(e.message)}</li>`; }
+    };
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 350); });
+    d.addEventListener('click', async e => {
+      const b = e.target.closest('[data-pick]'); if (!b) return;
+      const x = results[Number(b.dataset.pick)]; if (!x) return;
+      b.disabled = true; d.querySelector('.gm-error').textContent = '';
+      try { await onPick(x, d); } catch (err) { d.querySelector('.gm-error').textContent = err.message; b.disabled = false; }
+    });
+    if (initial) run();
+    return d;
+  }
+  function addGame() {
+    steamPicker({ title: 'Ajouter un jeu',
+      intro: '<p class="gm-muted">Cherchez le jeu : visuels, description, avis et bandes-annonces sont récupérés tout seuls. Les jeux installés sur ce PC sont ajoutés automatiquement par la détection.</p>',
+      extra: `<div class="gm-row gm-add-opts"><label class="gm-check"><input type="checkbox" data-steam checked> Je l’ai sur Steam</label><label class="gm-check"><input type="checkbox" data-installed> Installé sur ce PC</label></div>`,
+      footer: `<button type="button" class="gm-btn" data-manual>${ICONS.edit} Ajout manuel…</button>`,
+      onPick: async (x, d) => {
+        if (x.inLibrary) { d.close(); return open(x.inLibrary); }
+        const onSteam = d.querySelector('[data-steam]').checked, inst = d.querySelector('[data-installed]').checked;
+        const body = onSteam ? { title: x.name, source: 'steam', externalId: x.appid, launch: { type: 'uri', target: 'steam://rungameid/' + x.appid }, installed: inst }
+          : { title: x.name, source: 'other', steamAppId: x.appid, installed: false };
+        const { game } = await api('', { method: 'POST', body: JSON.stringify(body) });
+        replace(game); d.close(); open(game.id);
+        if (!onSteam) toast('« ' + game.title + ' » est gardé dans la bibliothèque. « Modifier » pour indiquer comment le lancer.');
+      } }).addEventListener('click', e => { if (e.target.closest('[data-manual]')) { e.target.closest('dialog').close(); editor(); } });
+  }
+  function matchGame(g) {
+    steamPicker({ title: 'Associer une fiche Steam', initial: g.title,
+      intro: `<p class="gm-muted">Choisissez le bon jeu pour « ${esc(g.title)} » : visuels, avis et bandes-annonces viendront de cette fiche. Le lancement ne change pas.</p>`,
+      footer: g.steamAppId || g.metaMatch === 'auto' ? `<button type="button" class="gm-btn" data-none>Aucune fiche</button>` : '',
+      onPick: async (x, d) => {
+        if (g.source === 'steam') throw Error('Un jeu Steam garde sa propre fiche.');
+        full.delete(g.id); await patch(g.id, { steamAppId: x.appid }); d.close(); details(g.id);
+      } }).addEventListener('click', async e => { if (e.target.closest('[data-none]')) { e.target.closest('dialog').close(); full.delete(g.id); await patch(g.id, { steamAppId: '' }).catch(err => toast(err.message)); } });
+  }
+  function lightbox(g, i) {
+    const shots = metaOf(g)?.screenshots || []; if (!shots.length) return;
+    let n = i;
+    const d = dialog(`<div class="gm-lightbox"><img alt=""><button type="button" class="gm-lb prev" aria-label="Précédente">‹</button><button type="button" class="gm-lb next" aria-label="Suivante">›</button><button type="button" class="gm-ic gm-lb-close" data-close aria-label="Fermer">✕</button><small></small></div>`, 'gm-lightbox-dialog');
+    const show = () => { d.querySelector('img').src = shots[n].full; d.querySelector('small').textContent = (n + 1) + ' / ' + shots.length; };
+    d.addEventListener('click', e => { if (e.target.closest('.prev')) { n = (n + shots.length - 1) % shots.length; show(); } if (e.target.closest('.next')) { n = (n + 1) % shots.length; show(); } });
+    d.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { n = (n + shots.length - 1) % shots.length; show(); } if (e.key === 'ArrowRight') { n = (n + 1) % shots.length; show(); } });
+    show();
+  }
+
   function editor(g = null) {
     const l = g?.launch || { type: 'uri', target: '' };
     const field = (name, label, value, attrs = '') => `<label class="gm-field"><span>${label}</span><input name="${name}" value="${esc(value || '')}" ${attrs}></label>`;
-    const image = (kind, label, hint) => `<div class="gm-field gm-image"><span>${label} <small>${hint}</small></span><div class="gm-image-row"><input name="${kind}" type="url" placeholder="https://… (vide : visuel par défaut)" value="${esc(String(g?.[kind] || '').startsWith('upload:') ? '' : g?.[kind] || '')}"><label class="gm-btn sm">Fichier<input type="file" name="${kind}-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div>${String(g?.[kind] || '').startsWith('upload:') ? `<label class="gm-check"><input type="checkbox" name="${kind}-keep" checked> Garder le fichier envoyé</label>` : ''}</div>`;
+    const image = (kind, label, hint) => `<div class="gm-field gm-image"><span>${label} <small>${hint}</small></span><div class="gm-image-row"><input name="${kind}" type="url" placeholder="https://… (vide : visuel de la fiche)" value="${esc(String(g?.[kind] || '').startsWith('upload:') ? '' : g?.[kind] || '')}"><label class="gm-btn sm">Fichier<input type="file" name="${kind}-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div>${String(g?.[kind] || '').startsWith('upload:') ? `<label class="gm-check"><input type="checkbox" name="${kind}-keep" checked> Garder le fichier envoyé</label>` : ''}</div>`;
     const d = dialog(`<form method="dialog" class="gm-form">
-      <header><h2>${g ? 'Modifier le jeu' : 'Ajouter un jeu'}</h2><button type="button" class="gm-ic" value="cancel" data-close aria-label="Fermer">✕</button></header>
+      <header><h2>${g ? 'Modifier le jeu' : 'Ajouter un jeu à la main'}</h2><button type="button" class="gm-ic" value="cancel" data-close aria-label="Fermer">✕</button></header>
       <div class="gm-form-body">
         ${field('title', 'Titre', g?.title, 'required maxlength="120" autofocus')}
         <div class="gm-row"><label class="gm-field"><span>Source</span><select name="source">${Object.entries(SOURCES).map(([k, v]) => `<option value="${k}"${(g?.source || 'other') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-          <label class="gm-field" data-steam><span>App ID Steam <small>ou lien du magasin</small></span><input name="externalId" value="${esc(g?.externalId || '')}" maxlength="200" placeholder="ex. 1145360"></label></div>
+          <label class="gm-field" data-steam><span>App ID Steam <small>ou lien du magasin</small></span><input name="externalId" value="${esc(g?.externalId || '')}" maxlength="400" placeholder="ex. 1145360"></label></div>
+        <label class="gm-field"><span>État</span><select name="installed"><option value="yes"${g?.installed === false ? '' : ' selected'}>Installé sur ce PC</option><option value="no"${g?.installed === false ? ' selected' : ''}>Pas installé — garder sa trace</option></select></label>
         <fieldset><legend>Lancement</legend>
           <label class="gm-field"><span>Type</span><select name="launchType">${Object.entries(LAUNCH).map(([k, v]) => `<option value="${k}"${l.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
           <div class="gm-field"><span data-target-label>Cible</span><div class="gm-image-row"><input name="target" value="${esc(l.target || '')}" maxlength="2000" spellcheck="false">${desktop ? '<button type="button" class="gm-btn sm" data-pick>Parcourir…</button>' : ''}</div></div>
           <div class="gm-row" data-exe>${field('args', 'Arguments', l.args, 'maxlength="1000" spellcheck="false" placeholder="ex. -fullscreen"')}${field('cwd', 'Dossier de lancement', l.cwd, 'maxlength="1000" spellcheck="false"')}</div>
           ${field('installDir', 'Dossier d’installation <small>(mesure du temps de jeu)</small>', g?.installDir, 'maxlength="1000" spellcheck="false" placeholder="C:\\Jeux\\MonJeu"')}
           <p class="gm-hint" data-launch-hint></p></fieldset>
-        <fieldset><legend>Visuels</legend>
+        <fieldset><legend>Visuels <small>(vides : ceux de la fiche Steam)</small></legend>
           ${image('cover', 'Jaquette', 'portrait 600 × 900')}${image('hero', 'Bannière', 'paysage 1920 × 620')}${image('logo', 'Logo', 'PNG transparent')}</fieldset>
-        ${field('tags', 'Étiquettes <small>(séparées par des virgules)</small>', (g?.tags || []).join(', '), 'maxlength="400"')}
+        ${field('tags', 'Mes étiquettes <small>(séparées par des virgules)</small>', (g?.tags || []).join(', '), 'maxlength="400"')}
         <label class="gm-field"><span>Notes</span><textarea name="notes" rows="3" maxlength="4000">${esc(g?.notes || '')}</textarea></label>
         <p class="gm-error" role="alert"></p>
       </div>
@@ -273,11 +448,10 @@ export function createGamesUI({ toast = () => {} } = {}) {
       }
     });
     f.addEventListener('click', async e => {
-      if (e.target.closest('[data-close]')) { d.close(); return; }
       if (e.target.closest('[data-pick]')) {
         try {
           const r = await desktop.pick(); if (!r) return;
-          $('launchType').value = 'exe'; $('target').value = r.launch.target; $('cwd').value = r.launch.cwd; if (!$('installDir').value) $('installDir').value = r.installDir; if (!$('title').value) $('title').value = r.title; sync();
+          $('launchType').value = 'exe'; $('target').value = r.launch.target; $('cwd').value = r.launch.cwd; if (!$('installDir').value) $('installDir').value = r.installDir; if (!$('title').value) $('title').value = r.title; $('installed').value = 'yes'; sync();
         } catch (err) { f.querySelector('.gm-error').textContent = err.message; }
       }
     });
@@ -288,7 +462,7 @@ export function createGamesUI({ toast = () => {} } = {}) {
         const type = $('launchType').value, source = $('source').value;
         const body = { title: $('title').value, source, externalId: source === 'steam' ? steamAppId($('externalId').value) || $('externalId').value : $('externalId').value,
           launch: { type, target: $('target').value, ...(type === 'exe' ? { args: $('args').value, cwd: $('cwd').value } : {}) },
-          installDir: $('installDir').value, tags: $('tags').value, notes: $('notes').value };
+          installDir: $('installDir').value, tags: $('tags').value, notes: $('notes').value, installed: $('installed').value === 'yes' };
         for (const k of ['cover', 'hero', 'logo']) body[k] = f.elements[k + '-keep']?.checked && !$(k).value ? g[k] : $(k).value;
         if (body.launch.target && type !== 'exe' && !/^[a-z][a-z0-9+.-]*:/i.test(body.launch.target)) throw Error(type === 'web' ? 'Adresse web invalide (https://…).' : 'Lien de lanceur invalide (ex. steam://rungameid/…).');
         let saved = g ? (await api('/' + g.id, { method: 'PATCH', body: JSON.stringify(body) })).game : (await api('', { method: 'POST', body: JSON.stringify(body) })).game;
@@ -302,31 +476,73 @@ export function createGamesUI({ toast = () => {} } = {}) {
     });
   }
 
+  // Détection manuelle : même scan que l'automatique, avec le détail et les programmes à confirmer.
   async function scan() {
-    const d = dialog(`<div class="gm-form"><header><h2>Jeux installés sur ce PC</h2><button type="button" class="gm-ic" data-close aria-label="Fermer">✕</button></header>
-      <div class="gm-form-body"><p class="gm-loading">Recherche dans Steam, Epic Games, GOG et Ubisoft Connect…</p></div>
-      <footer><button type="button" class="gm-btn" data-close>Fermer</button><button type="button" class="gm-btn primary" data-import disabled>Importer</button></footer></div>`, 'gm-scan');
-    d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close(); });
-    let found = [];
-    try { const r = await desktop.scan(); found = r.games || []; if (r.note) d.querySelector('.gm-form-body').innerHTML = `<p class="gm-muted">${esc(r.note)}</p>`; }
-    catch (e) { d.querySelector('.gm-form-body').innerHTML = `<p class="gm-error">${esc(e.message)}</p>`; return; }
+    const d = dialog(`<div class="gm-form"><header><h2>Jeux de ce PC</h2><button type="button" class="gm-ic" data-close aria-label="Fermer">✕</button></header>
+      <div class="gm-form-body"><p class="gm-loading">Recherche : Steam, Epic Games, GOG, Ubisoft Connect, Riot, dossiers de jeux, Game Bar de Windows et programmes installés…</p></div>
+      <footer><span class="gm-bar-push"></span><button type="button" class="gm-btn" data-close>Fermer</button><button type="button" class="gm-btn primary" data-import hidden>Ajouter la sélection</button></footer></div>`, 'gm-scan');
+    const bodyEl = d.querySelector('.gm-form-body');
+    let r;
+    try { r = await runScan({ silent: false }); } catch (e) { bodyEl.innerHTML = `<p class="gm-error">${esc(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))}</p>`; return; }
     if (!d.open) return;
-    const key = g => g.source + ':' + String(g.externalId || '').toLowerCase(), known = new Set(games.map(key));
-    found.sort((a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
-    const fresh = found.filter(g => !known.has(key(g)));
-    if (!found.length) { d.querySelector('.gm-form-body').innerHTML = '<p class="gm-muted">Aucun jeu détecté. Ajoutez-les à la main avec « + » (exécutable, émulateur, lien de lanceur…).</p>'; return; }
-    d.querySelector('.gm-form-body').innerHTML = `<p class="gm-muted">${found.length} jeu${found.length > 1 ? 'x' : ''} trouvé${found.length > 1 ? 's' : ''}, dont ${fresh.length} nouveau${fresh.length > 1 ? 'x' : ''}. Les jeux déjà présents gardent leurs réglages ; leur chemin est mis à jour.</p>
-      <label class="gm-check gm-all"><input type="checkbox" data-all checked> Tout sélectionner</label>
-      <ul class="gm-found">${found.map((g, i) => `<li><label class="gm-check"><input type="checkbox" data-i="${i}" checked><span class="gm-found-title">${esc(g.title)}</span>${badge(g)}${known.has(key(g)) ? '<small>déjà ajouté</small>' : ''}</label></li>`).join('')}</ul>`;
-    const btn = d.querySelector('[data-import]'), count = () => { const n = d.querySelectorAll('[data-i]:checked').length; btn.disabled = !n; btn.textContent = 'Importer ' + n + ' jeu' + (n > 1 ? 'x' : ''); };
-    count();
-    d.addEventListener('change', e => { if (e.target.matches('[data-all]')) d.querySelectorAll('[data-i]').forEach(c => { c.checked = e.target.checked; }); count(); });
+    if (r?.note) { bodyEl.innerHTML = `<p class="gm-muted">${esc(r.note)}</p>`; return; }
+    const sug = r.suggestions || [];
+    bodyEl.innerHTML = `<div class="gm-scan-sum"><div><b>${r.found}</b><small>jeux détectés</small></div><div><b>${r.added}</b><small>ajoutés</small></div><div><b>${r.uninstalled}</b><small>désinstallés</small></div></div>
+      <p class="gm-muted">Les jeux déjà présents gardent leurs réglages ; un jeu qui n’est plus sur le PC passe en « Désinstallé » et garde son historique. Les fiches (visuels, avis, bandes-annonces) se complètent en arrière-plan.${(settings.folders || []).length ? '' : ' Dossiers parcourus : C:\\Jeux, C:\\Games (et D:, E:, F:) — modifiables dans les réglages.'}</p>
+      ${(r.errors || []).length ? `<p class="gm-error">${r.errors.map(esc).join('<br>')}</p>` : ''}
+      ${sug.length ? `<h3 class="gm-sub-h">Autres programmes installés <small>— cochez ceux qui sont des jeux</small></h3><ul class="gm-found">${sug.map((g, i) => `<li><label class="gm-check"><input type="checkbox" data-i="${i}"><span class="gm-found-title">${esc(g.title)}</span>${g.publisher ? `<small>${esc(g.publisher)}</small>` : ''}</label></li>`).join('')}</ul>
+        <p class="gm-hint">Ceux que Steam reconnaît comme jeux sont ajoutés tout seuls dans quelques instants.</p>` : ''}`;
+    const btn = d.querySelector('[data-import]'); btn.hidden = !sug.length; btn.disabled = true;
+    d.addEventListener('change', () => { const n = d.querySelectorAll('[data-i]:checked').length; btn.disabled = !n; btn.textContent = n ? 'Ajouter ' + n + ' jeu' + (n > 1 ? 'x' : '') : 'Ajouter la sélection'; });
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       try {
-        const r = await api('/import', { method: 'POST', body: JSON.stringify({ games: [...d.querySelectorAll('[data-i]:checked')].map(c => found[Number(c.dataset.i)]) }) });
-        games = r.games; d.close(); paint(); toast(r.added + ' jeu' + (r.added > 1 ? 'x' : '') + ' ajouté' + (r.added > 1 ? 's' : '') + (r.updated ? ', ' + r.updated + ' mis à jour' : '') + '.');
+        const pick = [...d.querySelectorAll('[data-i]:checked')].map(c => ({ ...sug[Number(c.dataset.i)], autoTitle: true }));
+        const res = await api('/import', { method: 'POST', body: JSON.stringify({ games: pick, manual: true }) });
+        take(res); d.close(); paint(); toast(res.added + ' jeu' + (res.added > 1 ? 'x' : '') + ' ajouté' + (res.added > 1 ? 's' : '') + '.');
       } catch (e) { toast(e.message); btn.disabled = false; }
+    });
+  }
+
+  function settingsDialog() {
+    const s = settings;
+    const d = dialog(`<form method="dialog" class="gm-form"><header><h2>Réglages de la bibliothèque</h2><button type="button" class="gm-ic" data-close aria-label="Fermer">✕</button></header>
+      <div class="gm-form-body">
+        <fieldset><legend>Détection sur ce PC</legend>
+          <label class="gm-check"><input type="checkbox" name="autoScan"${s.autoScan !== false ? ' checked' : ''}> Détecter automatiquement (au démarrage de l’application Windows, puis toutes les 6 h)</label>
+          <label class="gm-field"><span>Dossiers de jeux <small>(un par ligne ; chaque sous-dossier avec un .exe est un jeu)</small></span><textarea name="folders" rows="3" spellcheck="false" placeholder="C:\\Jeux&#10;D:\\Games">${esc((s.folders || []).join('\n'))}</textarea></label>
+          <p class="gm-hint">Vide : C:\\Jeux, C:\\Games (et sur D:, E:, F:) et les jeux itch.io. Toujours détectés : Steam, Epic Games, GOG, Ubisoft Connect, Riot (LoL, TFT, VALORANT), Game Bar de Windows, programmes installés (EA app, Battle.net, lanceurs propres).</p></fieldset>
+        <fieldset><legend>Steam</legend>
+          <p class="gm-muted">Sans rien configurer : jeux installés, temps de jeu et jeux déjà joués avec ce compte (lus sur le PC). Pour <b>tout le catalogue</b>, même jamais lancé, ajoutez une clé Steam Web API (<a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer">steamcommunity.com/dev/apikey</a>) ; elle reste sur le serveur.</p>
+          <div class="gm-row"><label class="gm-field"><span>SteamID64 <small>(trouvé par la détection)</small></span><input name="steamId" value="${esc(s.steamId || '')}" inputmode="numeric" maxlength="17" placeholder="7656119…"></label>
+            <label class="gm-field"><span>Clé Web API ${s.steamKeyFromEnv ? '<small>(fournie par le serveur)</small>' : ''}</span><input name="steamApiKey" type="password" autocomplete="off" placeholder="${s.steamKey ? '•••••••• configurée — vide pour garder' : '32 caractères'}" maxlength="64"></label></div>
+          <div class="gm-actions">${s.steamKey && !s.steamKeyFromEnv ? '<label class="gm-check"><input type="checkbox" name="dropKey"> Supprimer la clé</label>' : ''}<button type="button" class="gm-btn sm" data-sync${s.steamKey ? '' : ' disabled'}>${ICONS.download} Importer ma bibliothèque Steam</button>${s.steamSyncedAt ? `<small class="gm-muted">Dernier import : ${esc(formatLastPlayed(s.steamSyncedAt))}</small>` : ''}</div></fieldset>
+        <fieldset><legend>Fiches</legend>
+          <div class="gm-actions"><button type="button" class="gm-btn sm" data-refresh>${ICONS.refresh} Recouper toutes les fiches</button>${s.ignored ? `<button type="button" class="gm-btn sm" data-unignore>Réafficher ${s.ignored} jeu${s.ignored > 1 ? 'x' : ''} retiré${s.ignored > 1 ? 's' : ''}</button>` : ''}</div>
+          <p class="gm-hint">Visuels, descriptions, avis et bandes-annonces : magasin Steam (y compris pour les jeux d’autres sources, associés par leur nom) ; note des joueurs et jaquettes des jeux absents de Steam : Backloggd.</p></fieldset>
+        <p class="gm-error" role="alert"></p>
+      </div>
+      <footer><button type="button" class="gm-btn" data-close>Annuler</button><button type="submit" class="gm-btn primary">Enregistrer</button></footer></form>`, 'gm-settings');
+    const f = d.querySelector('form'), err = f.querySelector('.gm-error');
+    const save = async () => {
+      const body = { autoScan: f.elements.autoScan.checked, folders: f.elements.folders.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean), steamId: f.elements.steamId.value.trim() };
+      if (f.elements.steamApiKey.value.trim()) body.steamApiKey = f.elements.steamApiKey.value.trim();
+      else if (f.elements.dropKey?.checked) body.steamApiKey = '';
+      const r = await api('/settings', { method: 'PUT', body: JSON.stringify(body) }); settings = r.settings; return r;
+    };
+    f.addEventListener('click', async e => {
+      const b = e.target.closest('[data-sync],[data-refresh],[data-unignore]'); if (!b) return;
+      b.disabled = true; err.textContent = '';
+      try {
+        if (b.matches('[data-sync]')) { await save(); const r = await api('/steam/sync', { method: 'POST' }); take(r); paint(); toast('Steam : ' + r.owned + ' jeux possédés, ' + r.added + ' ajouté' + (r.added > 1 ? 's' : '') + '.'); }
+        if (b.matches('[data-refresh]')) { take(await api('/refresh', { method: 'POST' })); full.clear(); paint(); toast('Les fiches se mettent à jour en arrière-plan.'); }
+        if (b.matches('[data-unignore]')) { settings = (await api('/settings', { method: 'PUT', body: JSON.stringify({ clearIgnored: true }) })).settings; b.remove(); toast('Les jeux retirés reviendront à la prochaine détection.'); }
+      } catch (x) { err.textContent = x.message; }
+      b.disabled = false;
+    });
+    f.addEventListener('submit', async e => {
+      e.preventDefault(); err.textContent = '';
+      try { await save(); d.close(); paint(); toast('Réglages enregistrés.'); } catch (x) { err.textContent = x.message; }
     });
   }
 
@@ -337,12 +553,22 @@ export function createGamesUI({ toast = () => {} } = {}) {
     if (act === 'open') open(id);
     else if (act === 'home') { view.selected = ''; store.set('selected', ''); paint(); }
     else if (act === 'play') play(id);
-    else if (act === 'add') editor();
+    else if (act === 'add') addGame();
     else if (act === 'edit') editor(byId(id));
     else if (act === 'scan') scan();
+    else if (act === 'settings') settingsDialog();
     else if (act === 'fav') patch(id, { favorite: !byId(id)?.favorite }).catch(err => toast(err.message));
     else if (act === 'delete') remove(id).catch(err => toast(err.message));
     else if (act === 'filter') { view.filter = id; store.set('filter', id); paint(); }
+    else if (act === 'match') matchGame(byId(id));
+    else if (act === 'refresh') { b.disabled = true; full.delete(id); details(id, '/refresh', 'POST').then(() => toast('Fiche mise à jour.')); }
+    else if (act === 'shot') lightbox(byId(id), Number(b.dataset.v));
+    else if (act === 'rate') {
+      // Clic sur la moitié gauche d'une étoile : demi-étoile.
+      const v = Number(b.dataset.v), r = b.getBoundingClientRect(), half = v && e.clientX < r.left + r.width / 2;
+      const next = v ? v * 2 - (half ? 1 : 0) : 0;
+      patch(id, { rating: next === byId(id)?.rating ? 0 : next }).catch(err => toast(err.message));
+    }
   }
   function onInput(e) {
     if (e.target.id === 'gm-query') { view.query = e.target.value; if (view.selected) { view.selected = ''; store.set('selected', ''); } paint(); }
@@ -350,10 +576,12 @@ export function createGamesUI({ toast = () => {} } = {}) {
   function onChange(e) {
     if (e.target.id === 'gm-sort') { view.sort = e.target.value; store.set('sort', view.sort); paint(); }
     if (e.target.id === 'gm-source') { view.source = e.target.value; store.set('source', view.source); paint(); }
+    if (e.target.dataset.gmStatus) patch(e.target.dataset.gmStatus, { status: e.target.value }).catch(err => toast(err.message));
   }
   // Visuel absent (vieux jeu Steam sans jaquette…) : repli sur la bannière, puis sur les initiales.
   function onError(e) {
-    const img = e.target; if (img.tagName !== 'IMG') return;
+    const img = e.target; if (img.tagName === 'VIDEO' && img.classList.contains('gm-hero-video')) { img.remove(); return; }
+    if (img.tagName !== 'IMG') return;
     if (img.hasAttribute('data-logo-fallback')) { img.nextElementSibling?.removeAttribute('hidden'); img.remove(); return; }
     if (img.dataset.fallback) { const fb = img.dataset.fallback; delete img.dataset.fallback; img.src = fb; img.closest('.gm-art')?.classList.add('is-fallback'); return; }
     img.closest('.gm-art')?.classList.add('no-img'); img.remove();
@@ -370,11 +598,12 @@ export function createGamesUI({ toast = () => {} } = {}) {
     if (!el.dataset.gmBound) { el.dataset.gmBound = '1'; el.addEventListener('click', onClick); el.addEventListener('input', onInput); el.addEventListener('change', onChange); el.addEventListener('error', onError, true); }
     document.addEventListener('keydown', onKey, true);
     paint();
-    load().then(() => { paint(); syncSessions(); }).catch(e => { if (root) root.innerHTML = `<div class="gm-empty"><h2>Bibliothèque indisponible</h2><p>${esc(e.message)}</p></div>`; });
+    load().then(() => { paint(); syncSessions(); if (view.selected && !full.has(view.selected)) details(view.selected); }).catch(e => { if (root) root.innerHTML = `<div class="gm-empty"><h2>Bibliothèque indisponible</h2><p>${esc(e.message)}</p></div>`; });
   }
   function leave() {
     if (!root) return;
     document.removeEventListener('keydown', onKey, true);
+    clearTimeout(pollTimer);
     root = null;
   }
   return { enter, leave, html: () => '<div id="games-root" class="gm-root" data-morph-keep></div>' };

@@ -6,10 +6,10 @@ contextBridge.exposeInMainWorld('metaDesktop',{
   // CO-114 : version installée et mise à jour sans réinstallation manuelle.
   appInfo:()=>ipcRenderer.invoke('meta:app-info'),
   installUpdate:()=>ipcRenderer.invoke('meta:update'),
-  // CO-115 : page Jeux — scan des lanceurs, choix d'un exécutable, lancement et sessions de jeu mesurées.
+  // CO-115/116 : page Jeux — scan du PC (lanceurs, dossiers, Game Bar, programmes, compte Steam), choix d'un exécutable, lancement et sessions de jeu mesurées.
   games:{
     state:()=>ipcRenderer.invoke('meta:games','state'),
-    scan:()=>ipcRenderer.invoke('meta:games','scan'),
+    scan:options=>ipcRenderer.invoke('meta:games','scan',options),
     pick:()=>ipcRenderer.invoke('meta:games','pick'),
     launch:game=>ipcRenderer.invoke('meta:games','launch',game),
     sessions:()=>ipcRenderer.invoke('meta:games','sessions'),

@@ -22,7 +22,7 @@ export function createStreamingUI({ tvUI }) {
   let root = null, mode = read();
 
   // CO-88 : plus de bascule en haut de page. Un clic sur l’icône Streaming (rail, onglets) ouvre un petit menu
-  // « Vidéo » ancré à côté du bouton : Films & séries (F) / Live TV (T), plus « Ouvrir Jellyfin » dans un onglet.
+  // « Vidéo » ancré à côté du bouton : Films & séries (F) / Live TV (T).
   let menu = null, anchor = null, bypass = false;
   function closeMenu() {
     if (!menu) return;
@@ -35,7 +35,7 @@ export function createStreamingUI({ tvUI }) {
     const item = id => `<button type="button" class="rail-menu-item stream-menu-item" role="menuitemradio" data-stream="${id}" aria-checked="${id === mode}"><span>${ICONS[id]}</span><span>${MODES[id]}</span><kbd>${KEYS[id]}</kbd></button>`;
     menu = document.createElement('div');
     menu.className = 'rail-menu stream-menu'; menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Vidéo');
-    menu.innerHTML = `<div class="stream-menu-title">Vidéo</div>${item('films')}${item('live')}<hr class="rail-menu-sep"><a class="rail-menu-item stream-menu-item" role="menuitem" href="${JELLYFIN_URL}" target="_blank" rel="noopener"><span>${ICONS.open}</span><span>Ouvrir Jellyfin</span></a>`;
+    menu.innerHTML = `<div class="stream-menu-title">Vidéo</div>${item('films')}${item('live')}`;
     document.body.appendChild(menu);
     const r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
     let left, top;

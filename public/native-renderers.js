@@ -270,5 +270,6 @@ export function nativeContent(c, fallback) {
     const contacts = c.sources.data.agents?.contacts || [];
     return (home ? head(title) : '') + `<div class="messenger native-agent-list">${contacts.map((a, i) => `<button class="messenger-contact" data-action="chat"><span class="messenger-avatar"><span class="messenger-initial">${esc(a.name?.[0] || 'A')}</span></span><span class="messenger-contact-copy"><strong>${esc(a.name)}</strong><span>${esc(a.preview || 'Ouvrir la conversation')}</span></span>${a.unread ? `<span class="messenger-count">${a.unread}</span>` : ''}</button>`).join('') || empty('Retrouvez vos conversations en connectant Cockpit.')}</div>`;
   }
+  if (type === 'image') return fallback(c); // CO-125 : aucune en-tête, l'image seule.
   return (home ? head(title) : '') + fallback(c);
 }

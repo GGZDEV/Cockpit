@@ -2,13 +2,14 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
 const { createProjects } = require('./projects.cjs');
 const { createRss } = require('./rss.cjs');
 const webSession = require('./web-session.cjs');
 const SERVER_MODE = process.env.COCKPIT_SERVER_MODE === '1';
 const ROOT = path.join(__dirname, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.excalidraw': 'application/json', '.png':'image/png', '.woff2':'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.excalidraw': 'application/json', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.webp':'image/webp', '.gif':'image/gif', '.woff2':'font/woff2' };
 const READS = new Set(['/api/articles', '/api/feeds', '/api/categories', '/api/boards', '/api/todos', '/api/calendar', '/api/system/metrics', '/api/spotify/now-playing', '/api/spotify/status', '/api/agents/', '/api/ai-usage']);
 const ROUTES = {
  GET:[/^\/api\/articles\/[a-f0-9]{20}\/content$/,/^\/api\/(feed-suggestions|feedly\/status|spotify\/(status|now-playing|devices|saved|history|lyrics)|weather(?:\/search)?|ai\/(status|clusters)|ai-usage(?:\/config)?|agents\/(?:events|inbox|connections\/[^/]+\/(?:agents|contacts\/[^/]+)|conversations\/[^/]+(?:\/models)?))$/],
@@ -172,6 +173,30 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
       if (require('./games.cjs').handles(url.pathname)) return await games.handle(req, res, url, json);
       if (url.pathname === '/server-config.js') { res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end('globalThis.COCKPIT_SERVER_MODE=' + JSON.stringify(serverMode) + ';'); }
       if (url.pathname === '/api/status') return json(res, 200, { app: 'metaboard', serverMode, rss: true, feedme: serverMode ? false : !!await discoverFeedMe(), haSuggestedUrl: serverMode ? '' : 'http://192.168.1.251:8123' });
+      // CO-125 : images du module Image, stockées hors dépôt et servies par Cockpit.
+      if (url.pathname === '/api/module-image' && req.method === 'POST') {
+        const types = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+        const ext = types[String(req.headers['content-type'] || '').split(';')[0].trim()];
+        if (!ext) return json(res, 415, { error: 'Format d’image non pris en charge (PNG, JPEG, WebP ou GIF).' });
+        const chunks = []; let size = 0;
+        for await (const chunk of req) { size += chunk.length; if (size > 8 * 1024 * 1024) return json(res, 413, { error: 'Image trop lourde : 8 Mo au maximum.' }); chunks.push(chunk); }
+        const data = Buffer.concat(chunks);
+        if (!data.length) return json(res, 400, { error: 'Le fichier est vide.' });
+        const id = crypto.randomUUID() + '.' + ext;
+        const folder = path.join(stateDir, 'module-images');
+        await fs.promises.mkdir(folder, { recursive: true });
+        await fs.promises.writeFile(path.join(folder, id.replace(/[^\w.-]/g, '')), data);
+        return json(res, 201, { url: '/api/module-image/' + id });
+      }
+      if (url.pathname.startsWith('/api/module-image/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        const id = url.pathname.slice('/api/module-image/'.length);
+        if (!/^[a-f0-9-]{36}\.(png|jpg|webp|gif)$/i.test(id)) return json(res, 404, { error: 'Image introuvable.' });
+        try {
+          const data = await fs.promises.readFile(path.join(stateDir, 'module-images', id));
+          res.writeHead(200, { 'Content-Type': TYPES[path.extname(id)] || 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+          return res.end(req.method === 'HEAD' ? undefined : data);
+        } catch { return json(res, 404, { error: 'Image introuvable.' }); }
+      }
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);
       // CO-56 : assistant écrit et vocal (jeton éphémère Gemini, outils Projets).
       if (require('./voice.cjs').handles(url.pathname)) return await require('./voice.cjs').handle(req, res, url, json, { projects: projects || projectsService(), stateDir });

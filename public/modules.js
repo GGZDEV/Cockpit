@@ -82,6 +82,13 @@ export const modules = {
   // dès le démarrage (marge de plusieurs écrans) et Excalidraw, en prenant le focus, faisait défiler l'accueil jusqu'à sa page.
   excalidraw: meta('Excalidraw', 'Quotidien', 'local', 'edit', 'Votre tableau blanc Excalidraw, hébergé chez vous.', () => `<div class="excalidraw-mod"><iframe class="excalidraw-frame" title="Excalidraw" ${awakeFrames.has('excalidraw') ? 'src' : 'data-src'}="/excalidraw-frame" data-frame="excalidraw" allow="clipboard-read; clipboard-write; fullscreen"></iframe><div class="excalidraw-links"><a class="text-button" href="/schema/cockpit-vulgarise.excalidraw" download title="Télécharger le schéma de Cockpit, puis ☰ → Ouvrir (Ctrl+O) dans Excalidraw">Schéma Cockpit ⤓</a><a class="text-button" href="/excalidraw.html">Ouvrir en grand ↗</a></div></div>`, { size: 'wide' }),
   notes: meta('Un coin pour vos idées', 'Quotidien', 'local', 'note', 'Un mémo personnel, conservé dans ce navigateur.', c => `<textarea class="note-input" data-note="${esc(c.widget.id)}" aria-label="Votre note" placeholder="Une idée, une envie, quelque chose à ne pas oublier…" maxlength="20000">${esc(c.note)}</textarea><div class="note-foot">${icon('note')} Enregistré sur cet écran</div>`, { tone: 'butter' }),
+  // CO-125 : module purement décoratif — une image pour meubler le tableau.
+  image: meta('Image', 'Décor', 'local', 'image', 'Une image pour décorer votre tableau : photo, illustration ou fond.', c => {
+    const o = c.widget.options || {}, url = safeUrl(o.url || '');
+    if (!url || url === '#') return empty('Choisissez une image', 'Ajoutez l’adresse d’une image dans les réglages du module.');
+    const fit = ['cover', 'contain', 'fill'].includes(o.fit) ? o.fit : 'cover';
+    return `<figure class="image-mod"><img src="${esc(url)}" alt="${esc(o.caption || 'Image décorative')}" loading="lazy" style="object-fit:${fit}">${o.caption ? `<figcaption>${esc(o.caption)}</figcaption>` : ''}</figure>`;
+  }, { tone: 'butter' }),
   scenes: meta('Les bonnes ambiances', 'Maison', 'ha', 'sun', 'Lancez les scènes de votre maison en un geste.', c => {
     const list = filtered(c, c.sources.states('scene')); if (!list.length) return empty('Aucune scène disponible');
     return `<div class="scene-list">${list.slice(0, c.detail ? 30 : 4).map((s, i) => `<button data-action="scene" data-id="${esc(s.entity_id)}"><span class="scene-icon sc-${i % 3}">${icon(['sun', 'logout', 'play'][i % 3])}</span><b>${esc(name(s))}</b>${icon('arrow')}</button>`).join('')}</div>`;

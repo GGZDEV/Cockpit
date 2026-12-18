@@ -458,6 +458,7 @@ test('games page: CO-121 filters by status and rating, sort direction keeps miss
   assert.deepEqual(ids({ status: 'backlog' }), ['c']);
   assert.deepEqual(ids({ status: 'abandoned' }), ['b']);
   assert.deepEqual(ids({ status: 'none' }), ['e']);
+  assert.deepEqual(ids({ status: 'never', sort: 'name' }), ['c', 'e'], 'jamais lancé');
   assert.deepEqual(ids({ rating: 'min:8', sort: 'name' }), ['d', 'a']);
   assert.deepEqual(ids({ rating: 'none', sort: 'name' }), ['c', 'e']);
   assert.deepEqual(ids({ status: 'playing', rating: 'min:9' }), [], 'filtres combinés');

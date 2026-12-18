@@ -7,10 +7,12 @@ complète chaque fiche en ligne (visuels, description, avis, bandes-annonces).
 
 ## Utilisation
 
-- **Bibliothèque** (colonne de gauche) : recherche (`/` ; titre, étiquettes, studio), filtres Tous · Installés ·
-  Non installés · Favoris · Joués · Terminés, choix de la source, **statut** (À faire, En cours, Terminé, Complété 100 %,
-  Abandonné, Sans statut — avec le nombre de jeux) et **ma note** (★★★★½, ★★★★, ★★★, ★★ et plus, notés, non notés) ;
-  tous ces filtres se combinent (« Effacer les filtres »). Favoris en tête de liste. Les jeux absents du PC sont grisés.
+- **Bibliothèque** (colonne de gauche) : recherche (`/` ; titre, étiquettes, studio) et bouton **Filtres** (pastille =
+  nombre de filtres actifs), onglets Tous · Installés · Favoris (avec leur nombre), puis la liste des jeux avec leur
+  temps de jeu. Le panneau Filtres (CO-121) choisit la **source**, le **statut** (À faire, En cours, Terminé,
+  Complété 100 %, Abandonné, Jamais lancé), **ma note minimale** (1 à 5 étoiles) et le tri ; « Voir N jeux » le
+  referme (clic à côté ou Échap aussi). Les filtres actifs restent affichés en pastilles sous les onglets (× pour en
+  retirer un, « Tout effacer »). Les jeux absents du PC sont grisés.
 - **Accueil** : « Récemment joués » (sans filtre), puis les jeux en jaquettes (ma note ou statut, note des joueurs),
   triés par dernière partie, nom, temps de jeu, ma note, note des joueurs, date de sortie, date d'ajout ou statut ; le
   bouton à côté du tri l'inverse (moins joués, moins bien notés, plus anciens, Z → A…). Les jeux sans valeur (jamais

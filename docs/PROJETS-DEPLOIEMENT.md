@@ -66,6 +66,28 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
 - **Nom public** : si le service attend l'accord de l'utilisateur, le bouton **« Valider la mise en ligne publique de x.ggz.ovh »** apparaît ; il demande une
   confirmation, vérifie que le nom correspond à celui du service, puis appelle `subdomain/approve`. C'est le seul chemin vers cet appel. Cockpit ne touche ni au DNS ni au proxy.
 
+## Contrôle des tâches (CO-129)
+
+Ce qui vérifie, autorise et bloque vit dans le code et dans le dépôt, pas dans les consignes données à l'agent :
+
+- **Check** : quand l'agent a fini, la tâche est « À valider » et Cockpit lance lui-même `scripts/check.sh` dans le worktree (sans agent ni jeton,
+  15 min au plus, environnement sans secrets). Rouge → **Bloqué**, avec la raison, la sortie du check et l'historique des checks. Vert → déploiement
+  automatique (même chemin que « Déployer »), ou attente de votre clic si le projet est **sensible**. « Déployer » et « Clore » refusent toute
+  publication tant que le dernier check de la dernière exécution n'est pas vert (`409 check-required`). Sans `scripts/check.sh`, rien ne change.
+- **Bloqué** : boutons « Relancer en Sonnet », « Relancer en Opus » (même session, modèle forcé pour cette relance, consigne = la sortie du check),
+  « Relancer le check » (sans agent) et « Abandonner » (close sans rien publier, la branche reste).
+- **Hook Stop du dépôt** (`.claude/hooks/on-stop.sh`) : actif seulement si `COCKPIT_TASK=1` (posé par Cockpit), il relance Claude sur un check rouge
+  au plus `COCKPIT_STOP_RETRIES` fois (réglage du projet, 0 à 2, défaut 2). Chaque essai consomme des jetons : 0 pour comparer.
+- **Projet sensible** : `--permission-mode auto` (le classifieur de Claude Code juge les actions à risque, ce qui consomme des jetons) ; une action
+  refusée met la tâche en Bloqué. Les autres projets restent en `bypassPermissions` avec les interdits fixes.
+- **Une tâche à la fois par projet** : un lancement pendant qu'une autre tâche du projet travaille ou passe son check attend dans une file
+  (« Retirer de la file » possible) et part seul ensuite. Écrire une tâche ne la lance jamais.
+- **Base à jour** : un nouveau worktree part de la branche de production locale, ou de celle de GitHub si elle est en avance ; avant chaque
+  exécution, Cockpit pousse la branche de la tâche sur GitHub (jamais bloquant).
+- **Jetons** : chaque carte affiche les jetons de la tâche (entrée + sortie + écriture de cache ; la relecture du cache et le coût estimé au prix
+  de l'API sont dans l'infobulle), chaque projet son total sur 7 jours glissants. Calculé sur les exécutions déjà enregistrées : rétroactif.
+- **Retour arrière** : décocher « Check obligatoire » dans un projet, ou `COCKPIT_CHECK_GATE=0` pour tout couper.
+
 ## Créer un projet
 
 1. **À partir d'un dépôt existant** : comme avant (clone dans le dossier des projets, `CLAUDE.md` court généré). Le déploiement est facultatif et se règle plus tard.

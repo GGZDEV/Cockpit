@@ -60,25 +60,23 @@ function analyze(repo) {
 }
 
 // ----- Rendu : court, stable, en français ---------------------------------------------------------
-function render(project, analysis) {
+function render(project, analysis, repo = '') {
+  // Lu à chaque session : seulement ce que Claude ne devine pas en lisant le code (CO-129). Pas de pile ni d'arborescence,
+  // et chaque règle porte sa raison.
   const c = project.context || {}, a = analysis, out = [MARK, '', '# ' + clip(project.name, 80)];
-  const about = clip(project.description || a.summary, 240);
-  if (about) out.push(about);
-  out.push('', '## Projet');
   if (c.objective) out.push('- Objectif : ' + String(c.objective));
-  out.push('- Pile : ' + a.stack.join(', '));
-  if (a.dirs.length) out.push('- Dossiers : ' + a.dirs.join(', '));
   if (c.environment) out.push('- Environnement : ' + String(c.environment));
-  const cmds = Object.entries(a.commands);
   out.push('', '## Commandes');
+  if (repo && fs.existsSync(path.join(repo, 'scripts', 'check.sh'))) out.push('- Vérification complète : `bash scripts/check.sh`. Cockpit la relance après toi et elle seule décide si la tâche est finie.');
   const label = { test: 'Tests', build: 'Build', lint: 'Lint', typecheck: 'Types', check: 'Vérification' };
+  const cmds = Object.entries(a.commands);
   out.push(...(cmds.length ? cmds.map(([k, v]) => `- ${label[k] || k} : \`${v}\`${a.hints[k] ? ' — ' + a.hints[k] : ''}`) : ['- Aucune commande de test détectée automatiquement.']));
-  out.push('', '## Conventions');
-  for (const note of a.notes) out.push('- ' + note[0].toUpperCase() + note.slice(1) + '.');
-  if (c.instructions) out.push('- Consignes du projet :', ...String(c.instructions).split('\n').filter(Boolean).map(l => '  ' + l));
-  out.push('', '## Intégration Cockpit',
-    '- Les modifications restent dans la branche de cette tâche. La publication est pilotée par Cockpit et Deployer ; ne contourne pas les validations existantes.',
-    '- Pose directement tes questions lorsque des précisions sont nécessaires.');
+  const rules = a.notes.filter(n => /^aucune dépendance/.test(n)).map(n => n[0].toUpperCase() + n.slice(1) + ', car le projet tourne sans installation et chaque ajout change son déploiement.');
+  if (rules.length || c.instructions) out.push('', '## Règles', ...rules.map(r => '- ' + r));
+  if (c.instructions) out.push(...String(c.instructions).split('\n').filter(Boolean).map(l => '- ' + l.replace(/^\s*-\s*/, '')));
+  out.push('', '## Cockpit',
+    '- Committe dans la branche de la tâche : Cockpit publie lui-même après un check vert, et git push t’est interdit.',
+    '- Si une précision manque, pose la question au lieu de deviner : la tâche attend ta réponse sans perdre son travail.');
   return out.join('\n') + '\n';
 }
 
@@ -125,7 +123,7 @@ async function prepare(project, repo, previous = {}, { regenerate = false, now =
     const context = await prepareContext(project, repo, previous.context);
     return { status: 'existing', path: target, tracked: isTracked, chars: current.length, context, at: now() };
   }
-  const text = render(project, analyze(repo));
+  const text = render(project, analyze(repo), repo);
   fs.writeFileSync(target, text);
   await ensureExcluded(repo);
   return { status: 'generated', path: target, hash: sha(text), previousHashes: [...new Set([...(previous.previousHashes || []), ...(ours ? [previous.hash] : [])])].slice(-20), chars: text.length, at: now() };

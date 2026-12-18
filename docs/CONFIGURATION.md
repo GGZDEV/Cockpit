@@ -23,6 +23,7 @@ Les réglages de l’assistant (fournisseur, modèles, voix, clés) se font de p
 | `COCKPIT_WORKSPACES` | Dossier des copies locales des dépôts (défaut : dossier parent de Cockpit) |
 | `COCKPIT_CLAUDE_WORKTREES` | Dossier des worktrees de tâches (défaut `<COCKPIT_WORKSPACES>/.cockpit-worktrees`) |
 | `COCKPIT_DIRECT` | `0` désactive les moteurs directs Claude Code et Codex (actifs par défaut) |
+| `COCKPIT_CHECK_GATE` | `0` coupe tout le contrôle des tâches de CO-129 (check, file par projet, poussée de branche, déploiement automatique) : retour au comportement précédent |
 | `COCKPIT_CODEX_DIRECT` | `0` désactive seulement Codex |
 | `COCKPIT_MAX_PARALLEL` | Exécutions simultanées (1 à 8, défaut 2) |
 | `COCKPIT_CLAUDE_BIN` | Chemin du CLI Claude Code (défaut `claude`) |

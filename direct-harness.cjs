@@ -27,7 +27,10 @@ const DEFAULT_BASH = ['*'];
 const LEGACY_BASH = ['git status', 'git diff', 'git log', 'git show', 'git add', 'git commit', 'git rev-parse', 'git branch', 'git ls-files', 'npm test', 'npm run test', 'npm run lint', 'npm run build', 'node --test', 'node --check'];
 const LEGACY_TIMEOUT_MIN = 30;
 const DEFAULTS = Object.freeze({ model: DEFAULT_MODEL, effort: '', maxBudgetUsd: 5, taskBudgetUsd: 20, timeoutMin: 0, maxRuns: 10, web: false, allowedBash: DEFAULT_BASH,
-  fallback: '', codexModel: '', codexEffort: '' });
+  fallback: '', codexModel: '', codexEffort: '',
+  // CO-129 : check = scripts/check.sh décide de la sortie de « À valider » ; sensitive = mode auto + déploiement sur votre clic ;
+  // stopRetries = essais de correction donnés par le hook Stop du dépôt (0 à 2) avant que Cockpit ne tranche.
+  check: true, sensitive: false, stopRetries: 2 });
 const MARKER = /^\s*\**\s*STATUT\s*:\s*(TERMIN[ÉE]E?|BLOQU[ÉE]E?|[ÉE]CHEC)\s*\**\s*$/gim;
 
 class DirectError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -48,6 +51,7 @@ function directSettings(input = {}, previous = {}) {
     allowedBash: (b => b.length && b.join('\n') !== LEGACY_BASH.join('\n') ? b : DEFAULT_BASH)(lines(v.allowedBash, 40, 200)),
     fallback: ENGINES.includes(v.fallback) ? v.fallback : '',
     codexModel: modelName(v.codexModel), codexEffort: CODEX_EFFORTS.includes(v.codexEffort) ? v.codexEffort : '',
+    check: v.check !== false, sensitive: v.sensitive === true, stopRetries: Math.round(num(v.stopRetries, 0, 2, DEFAULTS.stopRetries)),
   };
 }
 
@@ -165,7 +169,8 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
   }
 
   // Un worktree et une branche par tâche, quel que soit le moteur ; la copie principale du projet n'est jamais modifiée.
-  async function worktree(project, task, repo) {
+  // base : commit de départ choisi par Cockpit (branche de production à jour avec GitHub) ; à défaut, le HEAD de la copie locale.
+  async function worktree(project, task, repo, { base = '' } = {}) {
     if (!worktreeRoot) throw new DirectError(500, 'Dossier des worktrees inconnu.');
     const dir = path.join(worktreeRoot, path.basename(repo).replace(/[^\w.-]/g, '_') + '-' + project.id.slice(0, 8), task.code.replace(/[^A-Za-z0-9-]/g, '') || task.id.slice(0, 8));
     const branch = 'cockpit/' + task.code.toLowerCase().replace(/[^a-z0-9-]/g, '') + '-' + task.id.slice(0, 6);
@@ -175,7 +180,7 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
       if (head.trim() !== branch || mine !== theirs) throw new DirectError(409, 'Le dossier ' + dir + ' existe mais n’est pas le worktree de cette tâche : rien n’a été modifié.');
       return { path: dir, branch, created: false };
     }
-    const baseSha = (await git(['-C', repo, 'rev-parse', 'HEAD'])).trim();
+    const baseSha = (await git(['-C', repo, 'rev-parse', (base || 'HEAD') + '^{commit}'])).trim();
     const exists = await git(['-C', repo, 'rev-parse', '--verify', '--quiet', 'refs/heads/' + branch]).then(() => true, () => false);
     fs.mkdirSync(path.dirname(dir), { recursive: true });
     try { await git(['-C', repo, 'worktree', 'add', ...(exists ? ['--', dir, branch] : ['-b', branch, '--', dir, baseSha])]); }

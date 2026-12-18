@@ -6,7 +6,7 @@ function dock() {
   const context = { esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), iconNames: ['home','grid','rss','chat','kanban','server','link','settings'], icon: name => `<svg data-icon="${name}"></svg>`, HD: { IC: { gear: 'M1 1h2' } } };
   context.globalThis = context;
   const source = fs.readFileSync(require.resolve('../public/dock.js'), 'utf8').replace(/^import .*;\r?\n/m, '').replace(/export /g, '');
-  vm.runInNewContext(source + '\nthis.api={sanitizeDock,defaultDock,visibleDock,moveDockItem,iconLibrary,dockIcon,validIcon,validHref,builtinLinks,offerNewLinks,lookClass,lookAttr,iconStyles};', context);
+  vm.runInNewContext(source + '\nthis.api={sanitizeDock,defaultDock,visibleDock,customPageId,dockPages,moveDockItem,iconLibrary,dockIcon,validIcon,validHref,builtinLinks,offerNewLinks,lookClass,lookAttr,iconStyles};', context);
   return context.api;
 }
 const pages = ['overview','home','news','agents','projects'];
@@ -117,4 +117,29 @@ test('icons get a style and a colour; the assistant entry keeps its look but nev
   assert.equal(api.lookAttr(out[0]), ' style="--dock-color:#ff8800"');
   assert.equal(api.lookAttr({ color: '#fff"><script>' }), '');
   assert.deepEqual(plain(api.iconStyles).map(s => s[1]), ['Trait', 'Duo', 'Plein', 'Pastille', 'Sans couleur']);
+});
+
+// CO-119 : on peut supprimer une page d’origine (elle ne revient pas seule) ou créer des pages vierges.
+test('removed built-in pages stay out of the rail and created pages are kept with their name', () => {
+  const api = dock();
+  const saved = [
+    { kind: 'page', id: 'news', removed: true, icon: 'e:🚀' },
+    { kind: 'page', id: 'page-abc123', custom: true, label: '  Cuisine ', icon: 'e:🍳' },
+    { kind: 'page', id: 'page-noname', custom: true },
+    { kind: 'page', id: 'page-BAD!', custom: true, label: 'Piège' },
+    { kind: 'page', id: 'page-notcustom', label: 'Sans marque' },
+  ];
+  const out = plain(api.sanitizeDock(saved, pages));
+  assert.deepEqual(out.find(i => i.id === 'news'), { kind: 'page', id: 'news', icon: 'e:🚀', removed: true });
+  assert.deepEqual(out.find(i => i.id === 'page-abc123'), { kind: 'page', id: 'page-abc123', custom: true, label: 'Cuisine', icon: 'e:🍳' });
+  assert.equal(out.find(i => i.id === 'page-noname').label, 'Nouvelle page');
+  assert.equal(out.some(i => i.id === 'page-BAD!' || i.id === 'page-notcustom'), false);
+  assert.equal(out.filter(i => i.id === 'news').length, 1, 'a removed page is not appended again');
+  assert.deepEqual(plain(api.dockPages(out)), ['page-abc123', 'page-noname', 'overview', 'home', 'agents', 'projects']);
+  const shown = plain(api.visibleDock(out, [...pages, 'page-abc123'])).map(i => i.id);
+  assert.equal(shown.includes('news'), false);
+  assert.equal(shown.includes('page-abc123'), true);
+  assert.equal(shown.includes('page-noname'), false, 'a page hidden on this screen stays out of the rail');
+  assert.equal(api.customPageId('page-a1'), true);
+  assert.equal(api.customPageId('news'), false);
 });

@@ -135,6 +135,10 @@ const legacyLinks = { radio: 'https://radio.garden/' };
 export const validHref = href => typeof href === 'string' && href.length <= 500 && !/[\s<>"']/.test(href) && (/^https?:\/\/[^/]/i.test(href) || /^\/(?!\/)/.test(href));
 // L’entrée Paramètres fait partie du dock : déplaçable et d’icône réglable, mais jamais retirée.
 const settingsEntries = () => [{ kind: 'sep', id: 'sep-settings' }, { kind: 'settings', id: 'settings' }];
+// CO-119 : identifiant d’une page créée par l’utilisateur ; ses modules sont rangés sous cette clé dans chaque disposition.
+export const customPageId = id => typeof id === 'string' && /^page-[a-z0-9]{1,40}$/.test(id);
+// Pages présentes dans le dock (d’origine non retirées et pages créées), dans l’ordre du dock.
+export const dockPages = items => items.filter(i => i.kind === 'page' && !i.removed).map(i => i.id);
 export const defaultDock = (pageIds, serverMode = false) => [...pageIds.map(id => ({ kind: 'page', id })), ...(serverMode ? Object.entries(builtinLinks).map(([id, l]) => ({ kind: 'link', id, ...l })) : []), ...settingsEntries()];
 export function sanitizeDock(value, pageIds, serverMode = false) {
   if (!Array.isArray(value)) return defaultDock(pageIds, serverMode);
@@ -148,7 +152,10 @@ export function sanitizeDock(value, pageIds, serverMode = false) {
     // Bouton de l’assistant (chat) : toujours en bas du rail ; l’entrée ne garde que son nom, son icône et son style.
     else if (item.kind === 'voice' && item.id === 'voice') out.push({ kind: 'voice', id: 'voice', ...ico, ...(label ? { label } : {}), ...look });
     else if (item.id === 'voice') continue;
-    else if (item.kind === 'page' && pageIds.includes(item.id)) out.push({ kind: 'page', id: item.id, ...ico, ...(label ? { label } : {}), ...look });
+    // CO-119 : une page d’origine retirée reste dans le dock, marquée « removed », pour ne pas revenir toute seule ;
+    // une page créée (« page-… ») porte son nom et garde ses modules sous son identifiant.
+    else if (item.kind === 'page' && pageIds.includes(item.id)) out.push({ kind: 'page', id: item.id, ...ico, ...(label ? { label } : {}), ...look, ...(item.removed === true ? { removed: true } : {}) });
+    else if (item.kind === 'page' && item.custom === true && customPageId(item.id)) out.push({ kind: 'page', id: item.id, custom: true, label: label || 'Nouvelle page', ...ico, ...look });
     else if (item.kind === 'sep' && !pageIds.includes(item.id)) out.push({ kind: 'sep', id: item.id });
     else if (item.kind === 'link' && !pageIds.includes(item.id) && validHref(item.href) && (serverMode || !builtinLinks[item.id])) out.push({ kind: 'link', id: item.id, label: label || 'Lien', href: item.href, icon: ico.icon || 'link', newTab: item.newTab === true, ...look });
     else continue;
@@ -162,7 +169,7 @@ export function sanitizeDock(value, pageIds, serverMode = false) {
 export function visibleDock(items, visiblePages) {
   const out = [];
   for (const item of items) {
-    if ((item.kind === 'page' && !visiblePages.includes(item.id)) || (item.kind === 'link' && !item.href) || item.kind === 'voice') continue;
+    if ((item.kind === 'page' && (item.removed || !visiblePages.includes(item.id))) || (item.kind === 'link' && !item.href) || item.kind === 'voice') continue;
     if (item.kind === 'sep' && (!out.length || out[out.length - 1].kind === 'sep')) continue;
     out.push(item);
   }

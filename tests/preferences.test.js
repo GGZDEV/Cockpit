@@ -6,7 +6,7 @@ function preferences() {
   const store = new Map();
   const context = { read:(key,otherwise)=>store.has(key) ? store.get(key) : otherwise, write:(key,value)=>{store.set(key,JSON.parse(JSON.stringify(value)));return true;}, location:{pathname:'/local/maison/metaboard/index.html'} };
   const source=fs.readFileSync(require.resolve('../public/preferences.js'),'utf8').replace(/^import .*;\r?\n/,'').replace(/export /g,'');
-  vm.runInNewContext(source+'\nthis.api={usesGrid,selectedTheme,migrateTheme,instrumentAccent,visibleTabs,setTabs,importTabs,sanitizeTabs,screenOrder,isPhoneScreen,defaultProfile,phoneWidgets};',context);
+  vm.runInNewContext(source+'\nthis.api={setKnownPages,showTabEverywhere,forgetTab,usesGrid,selectedTheme,migrateTheme,instrumentAccent,visibleTabs,setTabs,importTabs,sanitizeTabs,screenOrder,isPhoneScreen,defaultProfile,phoneWidgets};',context);
   return {api:context.api,store};
 }
 test('switching skins leaves each screen layout and its visible tabs unchanged',()=>{
@@ -68,4 +68,22 @@ test('DA 3.0 : Instrument par défaut, migration unique, choix ultérieur respec
   assert.equal(api.instrumentAccent(),'#ff4a3d');
   store.set('mb.accent','#2F6FEB'); assert.equal(api.instrumentAccent(),'#2f6feb');
   store.set('mb.accent','red;}'); assert.equal(api.instrumentAccent(),'#ff4a3d');
+});
+
+// CO-119 : les pages créées ont leurs onglets ; une page supprimée disparaît des onglets de chaque écran.
+test('created pages get tabs on every screen and removed pages leave the visible tabs',()=>{
+  const {api,store}=preferences();
+  assert.equal(api.showTabEverywhere('page-abc'),true);
+  for (const screen of api.screenOrder) assert.equal(api.visibleTabs(screen).at(-1),'page-abc');
+  api.importTabs(store.get('mb.tabs.v1'));
+  assert.ok(api.visibleTabs('desktop').includes('page-abc'));
+  assert.equal(api.setTabs('desktop',['page-abc','overview','page-<script>']),true);
+  assert.deepEqual(Array.from(api.visibleTabs('desktop')),['overview','page-abc']);
+  api.setKnownPages(['page-abc','agents']);
+  assert.deepEqual(Array.from(api.visibleTabs('desktop')),['page-abc']);
+  api.forgetTab('page-abc');
+  assert.deepEqual(Array.from(api.visibleTabs('desktop')),['page-abc'],'the only remaining page stays reachable');
+  api.setKnownPages(['agents','news']);
+  assert.deepEqual(Array.from(api.visibleTabs('desktop')),['agents'],'a screen whose tabs were all removed falls back to the first page');
+  assert.deepEqual(Array.from(api.visibleTabs('compact')),['agents']);
 });

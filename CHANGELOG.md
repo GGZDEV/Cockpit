@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-18
+
+- **CO-120** · Mode agents OpenClaw rendu au mode serveur : Cockpit parle lui-même à la passerelle OpenClaw (WebSocket, identité d’appareil chiffrée dans `<COCKPIT_STATE_DIR>/agents`), sans FeedMe ni PC. Nouvelle carte **Paramètres › Agents · OpenClaw** (adresse `ws://` en réseau local/Tailscale ou `wss://`, accès par mot de passe ou jeton, état, commande d’approbation de l’appareil). Page Agents : conversations en direct, boîte de réception, et **sessions par agent** (fil personnel fusionné, session principale, sessions Telegram et autres canaux, « Nouvelle session »). Backend FeedMe porté sans Express dans `agents/` ; la passerelle autonome `agents-hub.cjs` l’utilise aussi.
+
 ## 2026-12-16
 
 - **CO-116** · Jeux, collection automatique façon Playnite : l'application Windows détecte seule les jeux (au démarrage puis toutes les 6 h) — Steam, Epic, GOG, Ubisoft, et désormais Riot (LoL, Teamfight Tactics, VALORANT), les dossiers de jeux (`C:\Jeux`…, titres nettoyés), les jeux reconnus par la Game Bar de Windows et les programmes installés (EA, Battle.net, lanceurs propres comme The Bazaar). Un jeu qui quitte le PC passe « Désinstallé » et garde son historique ; ajout d'un jeu par simple recherche (aussi pour garder une trace). Catalogue Steam : temps de jeu et jeux déjà joués lus sur le PC, bibliothèque complète avec une clé Steam Web API. Fiches recoupées en arrière-plan avec Steam (visuels à jour dont les logos manquants, description, étiquettes, avis, captures, bandes-annonces, Metacritic) et Backloggd (note des joueurs, jaquettes des jeux hors Steam), y compris pour les jeux d'autres sources associés par leur nom. Ma note en demi-étoiles, statut (à faire, en cours, terminé…), nouveaux filtres et tris, bouton « Installer » pour un jeu Steam absent. Nécessite de reconstruire l'exe.

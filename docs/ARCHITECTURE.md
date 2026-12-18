@@ -41,7 +41,7 @@ flowchart LR
 
 - **Home Assistant** est joint directement par le navigateur (client WebSocket `public/vendor/ha.js`) : le serveur ne relaie pas les commandes de la maison. Il ne garde que le jeton mémorisé (`/api/ha-session`).
 - **Projets** : le serveur lance lui-même les CLI Claude Code ou Codex dans un worktree Git par tâche, suit leur flux, puis fusionne/pousse vers GitHub au clic « Déployer ». Deployer clone ensuite depuis GitHub et publie.
-- **Mode local / mode serveur** : `COCKPIT_SERVER_MODE=1` impose le mot de passe, désactive OpenClaw, la passerelle FeedMe, le relais tablette et l’accès agents sur 3890 (voir [SERVER-WEB.md](SERVER-WEB.md)).
+- **Mode local / mode serveur** : `COCKPIT_SERVER_MODE=1` impose le mot de passe, désactive le moteur OpenClaw des Projets, la passerelle FeedMe (les agents OpenClaw sont alors servis par `agents/`), le relais tablette et l’accès agents sur 3890 (voir [SERVER-WEB.md](SERVER-WEB.md)).
 
 ## Composants serveur (racine du dépôt)
 
@@ -58,6 +58,7 @@ flowchart LR
 | `workspace.cjs`, `github-repos.cjs`, `project-bootstrap.cjs` | Clone des dépôts, création de dépôt via `gh`, squelette d’un projet neuf |
 | `deployer-client.cjs`, `project-deploy.cjs` | Client de l’API Deployer, validation des réglages de déploiement |
 | `attachments.cjs` | Pièces jointes des tâches (`data/attachments/`) |
+| `agents/` | Service agents OpenClaw intégré (CO-120) : client de passerelle, conversations et sessions, boîte de réception, quotas ; servi sous `/api/feedme/agents/*` et `/api/feedme/ai-usage*` en mode serveur (ou `COCKPIT_AGENTS=native` en local), données dans `<COCKPIT_STATE_DIR>/agents` |
 | `agent-access.cjs`, `agents-hub.cjs` | Accès des agents sur le port 3890 ; passerelle agents autonome (voir [agents-server.md](agents-server.md)) |
 | `voice.cjs`, `voice-settings.cjs`, `voice-providers.cjs`, `assistant-web.cjs` | Assistant écrit/vocal, réglages, fournisseurs, recherche web |
 | `rss.cjs` | Lecture des flux RSS par le serveur |
@@ -132,7 +133,7 @@ Toutes les routes passent par `server.js`. En mode serveur, tout (sauf manifeste
 | `/api/voice/*` | Assistant : session, conversations, flux `/api/voice/chat`, outils |
 | `/api/iptv/*` | Sources TV, chaînes, guide, relais `/api/iptv/s/<jeton>` |
 | `/api/games/*` | Bibliothèque de jeux, sessions de jeu, visuels |
-| `/api/feedme/*` | Veille RSS (servie par `rss.cjs`) ; en mode local, autres lectures relayées vers FeedMe (liste blanche `READS`/`allowed`) |
+| `/api/feedme/*` | Veille RSS (servie par `rss.cjs`) ; agents et quotas servis par `agents/` en mode serveur ; en mode local, autres lectures relayées vers FeedMe (liste blanche `READS`/`allowed`) |
 | `/openradio.html`, `/excalidraw.html`, `/worldmonitor.html`, `/godseye.html` | Pages des applications hébergées |
 | `/agent/v1/*` (port 3890, mode local) | API des agents, clé par agent |
 

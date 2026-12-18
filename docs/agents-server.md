@@ -12,18 +12,15 @@ Une panne du serveur configuré ne bascule jamais silencieusement sur le PC.
 Prérequis : Node 22 ou supérieur, accès du serveur à Home Assistant et OpenClaw,
 et accès de la tablette à l’adresse du nouveau service. Une adresse Tailscale
 nécessite Tailscale sur la tablette ; sinon prévoir un relais réseau accessible.
-Le service utilise les adaptateurs HTTP existants de FeedMe, sans lancer Electron
-ni le serveur desktop. Révision validée :
-`GGZDEV/FeedMe@010fbab3fa99bb216050817d111082316479bfae`.
+Depuis CO-120, le service utilise le backend agents intégré à Cockpit (`agents/`),
+sans clone FeedMe, sans Express et sans `npm install`. Le serveur web Cockpit en mode
+serveur embarque déjà ce backend : cette passerelle autonome n'est utile que pour une
+page servie par Home Assistant (tablette) qui doit joindre les agents sans le site Cockpit.
 
 Avec un compte administrateur du serveur :
 
 ```sh
 git clone https://github.com/GGZDEV/Cockpit.git ~/Cockpit
-git clone https://github.com/GGZDEV/FeedMe.git ~/FeedMe
-cd ~/FeedMe
-git checkout 010fbab3fa99bb216050817d111082316479bfae
-npm install --omit=dev --ignore-scripts
 mkdir -p ~/.config/systemd/user ~/.local/share/cockpit-agents
 chmod 700 ~/.local/share/cockpit-agents
 cp ~/Cockpit/deploy/cockpit-agents.service ~/.config/systemd/user/
@@ -33,7 +30,6 @@ Créer `~/.config/cockpit-agents.env` (mode 600), avec les chemins absolus
 correspondant au compte Linux :
 
 ```ini
-BACKEND_DIR=/home/openclaw/FeedMe
 AGENTS_DATA_DIR=/home/openclaw/.local/share/cockpit-agents
 HA_ORIGIN=http://192.168.1.251:8123
 AGENTS_HOST=127.0.0.1

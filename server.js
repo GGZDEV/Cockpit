@@ -130,7 +130,7 @@ async function account(req, res, url, session, secure, origin) {
   session.limiter.succeed(ip);
   return redirect(res, next, session.issue(secure));
 }
-function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = splitHosts(process.env.COCKPIT_ALLOWED_HOSTS), webPassword = process.env.COCKPIT_WEB_PASSWORD || secretFile('COCKPIT_WEB_PASSWORD_FILE'), stateDir = webSession.defaultStateDir(), haSessionFile, legacyHaSessionFile, gamesOptions } = {}) {
+function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowedHosts = splitHosts(process.env.COCKPIT_ALLOWED_HOSTS), webPassword = process.env.COCKPIT_WEB_PASSWORD || secretFile('COCKPIT_WEB_PASSWORD_FILE'), stateDir = webSession.defaultStateDir(), haSessionFile, legacyHaSessionFile, gamesOptions } = {}) {
   if (serverMode && !webPassword) throw new Error('COCKPIT_WEB_PASSWORD_FILE est obligatoire en mode serveur.');
   // Jeton HA et secret de session dans le dossier d'état (hors du clone, qui est remplacé à chaque déploiement).
   if (!haSessionFile) { haSessionFile = path.join(stateDir, 'ha-session.json'); legacyHaSessionFile ??= path.join(__dirname, 'data', 'ha-session.json'); }
@@ -139,7 +139,12 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
   const spotify = require('./spotify.cjs').createSpotify({ stateDir }); // CO-102 : Spotify intégré à Cockpit
   const windowsApp = require('./windows-app.cjs').createWindowsApp({ stateDir }); // CO-114 : exe Windows
   const games = require('./games.cjs').createGames({ stateDir, ...gamesOptions }); // CO-115/116 : bibliothèque de jeux
-  return http.createServer(async (req, res) => {
+  // CO-120 : agents OpenClaw servis par Cockpit lui-même (mode serveur, ou COCKPIT_AGENTS=native en local),
+  // au lieu de la passerelle FeedMe du PC. Créé au premier besoin, données dans <stateDir>/agents.
+  const nativeAgents = agents !== undefined ? !!agents : serverMode || process.env.COCKPIT_AGENTS === 'native';
+  let agentsInstance = agents || null;
+  const agentsService = () => nativeAgents ? agentsInstance ||= require('./agents/index.cjs').createAgentsService({ dataDir: path.join(stateDir, 'agents') }) : null;
+  const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
       const secure = serverMode && req.headers['x-forwarded-proto'] === 'https';
@@ -172,7 +177,7 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
       if (require('./windows-app.cjs').handles(url.pathname)) return await windowsApp.handle(req, res, url, json);
       if (require('./games.cjs').handles(url.pathname)) return await games.handle(req, res, url, json);
       if (url.pathname === '/server-config.js') { res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end('globalThis.COCKPIT_SERVER_MODE=' + JSON.stringify(serverMode) + ';'); }
-      if (url.pathname === '/api/status') return json(res, 200, { app: 'metaboard', serverMode, rss: true, feedme: serverMode ? false : !!await discoverFeedMe(), haSuggestedUrl: serverMode ? '' : 'http://192.168.1.251:8123' });
+      if (url.pathname === '/api/status') return json(res, 200, { app: 'metaboard', serverMode, rss: true, agents: nativeAgents, feedme: serverMode ? false : !!await discoverFeedMe(), haSuggestedUrl: serverMode ? '' : 'http://192.168.1.251:8123' });
       // CO-125 : images du module Image, stockées hors dépôt et servies par Cockpit.
       if (url.pathname === '/api/module-image' && req.method === 'POST') {
         const types = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
@@ -211,6 +216,9 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
         // La veille est servie par Cockpit lui-même : elle ne dépend plus de l'application PC.
         const feeds = rss || rssService();
         if (feeds.handles(req.method, targetPath)) return feeds.handle(req, res, targetPath, json);
+        const native = agentsService();
+        if (native?.handles(req.method, targetPath)) return await native.handle(req, res, targetPath);
+        if (native && /^\/api\/(agents|ai-usage)(\/|$)/.test(targetPath)) return json(res, 404, { error: 'Route agents inconnue.' });
         const origin = await discoverFeedMe();
         if (!origin) return json(res, 503, { error: 'Ouvrez Cockpit sur ce PC pour accéder à ses données.' });
         const abort = new AbortController();
@@ -250,10 +258,15 @@ function createServer({ projects, rss, serverMode = SERVER_MODE, allowedHosts = 
       } catch { json(res, 404, { error: 'Fichier introuvable.' }); }
     } catch { if (!res.headersSent) json(res, 500, { error: 'Une erreur est survenue.' }); else res.end(); }
   });
+  server.startAgents = agentsService;
+  server.on('close', () => agentsInstance?.close());
+  return server;
 }
 if (require.main === module) {
   const server = createServer();
   projectsService(); // relit l'état des exécutions dès le démarrage
+  // Reconnexion des passerelles OpenClaw déjà approuvées et synchronisation de la boîte de réception.
+  try { server.startAgents(); } catch (error) { console.error('Agents : ' + error.message); }
   const port = Number(process.env.PORT || 3888), host = process.env.HOST || (SERVER_MODE ? '0.0.0.0' : '127.0.0.1');
   server.on('error', err => { console.error(err.code === 'EADDRINUSE' ? `Le port ${port} est occupé. Utilisez PORT pour en choisir un autre.` : err.message); process.exitCode = 1; });
   server.listen(port, host, () => console.log(`Cockpit prêt : http://${host}:${port}`));

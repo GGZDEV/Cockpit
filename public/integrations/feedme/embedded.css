@@ -52,3 +52,17 @@ body.embedded-dialog-open .sheet-overlay.open>.sheet{position:relative;inset:aut
 @media(hover:none) and (pointer:coarse){.kbd,.messenger-search kbd{display:none}}
 /* Module étroit (téléphone) : « Nouveau » devient un bouton +, le titre et l’état de connexion tiennent sur la ligne. */
 @media(max-width:420px){.messenger-top{gap:8px;padding:4px 2px 12px}.messenger-top h2{font-size:20px}.messenger-top .messenger-new{flex:none;width:40px;height:40px;min-width:40px;padding:0;gap:0;font-size:0}.messenger-search kbd{display:none}}
+
+/* CO-120 : sessions d'un agent et consignes d'appairage OpenClaw. */
+.agent-setup-status { white-space:pre-line; }
+.agent-session-trigger { font-family:var(--font); }
+.agent-session-trigger>span { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-session-menu { width:300px; }
+.agent-session-list { display:flex; flex-direction:column; gap:2px; }
+.agent-session-menu .agent-model-option { min-height:46px; padding:6px 10px; }
+.agent-session-menu .agent-model-option>span:first-child { display:flex; flex-direction:column; gap:2px; white-space:normal; }
+.agent-session-menu .agent-model-option strong { font-weight:600; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-session-menu .agent-model-option small { font-size:11px; color:#8a8a93; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-session-menu .agent-model-option[aria-checked=true] { background:#222226; color:var(--text-strong); }
+.agent-session-menu .agent-model-option>.messenger-count,.agent-session-menu .agent-model-option>.messenger-pulse { flex:none; }
+.agent-session-new { margin-top:4px; border-top:1px solid #26262a !important; border-radius:0 0 9px 9px !important; color:var(--text-strong) !important; }

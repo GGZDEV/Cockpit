@@ -31,7 +31,7 @@ const isGithub = value => /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]
 const fmtDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const fmtTime = iso => iso ? new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const lastRun = task => task.runs?.findLast(r => !r.rewound); // les échanges annulés par un retour arrière ne comptent plus
+const lastRun = task => task.runs?.findLast(r => !r.rewound && !r.aux); // les échanges annulés par un retour arrière ne comptent plus ; les sessions auxiliaires (CO-129) non plus
 const openRun = task => task.runs?.find(r => OPEN.includes(r.status));
 const linksText = links => (links || []).map(l => l.label ? l.label + ' | ' + l.url : l.url).join('\n');
 const parseLinks = value => String(value || '').split('\n').map(line => line.trim()).filter(Boolean).map(line => { const [a, b] = line.split('|').map(s => s.trim()); return b ? { label: a, url: b } : { url: a }; });
@@ -240,6 +240,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (run.outcome === 'result' && task.status === 'review' && !run.accepted) return '<span class="pj-tag is-ok"><i></i>Résultat à valider</span>';
     return '';
   }
+  // CO-129 · « Préparer le repo » (PR du kit) et « Rétro » (PR de protections contre les bugs récurrents) : sur clic seulement.
+  function repoTools(p) {
+    if (!st.capabilities.checkGate || !p.context?.repository || p.workspace?.status !== 'ready') return '';
+    const open = kind => st.tasks.some(t => t.projectId === p.id && t.kind === kind && t.status !== 'done');
+    return `<button class="button" data-pj="prepare-repo" data-id="${esc(p.id)}" ${open('kit') ? 'disabled title="Une préparation est déjà ouverte"' : 'title="Ouvre une PR : check.sh, hook Stop, règles deny, skill verify, REVIEW.md, CLAUDE.md et CI"'}>Préparer le repo</button>
+      <button class="button" data-pj="retro" data-id="${esc(p.id)}" ${open('retro') ? 'disabled title="Une rétro est déjà ouverte"' : 'title="Analyse les dernières fusions et les échecs, puis propose des protections par PR"'}>Rétro</button>`;
+  }
   // CO-129 · Jetons consommés : par tâche (pastille) et par projet sur 7 jours.
   function tokensChip(task) {
     const u = taskUsage(task); if (!u.runs) return '';
@@ -281,7 +288,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const deploy = project ? deployHTML(project) + (isCockpitProject(project) ? windowsBuildCard(st.winapp) : '') : '';
     const context = project ? `<section class="pj-context ${deploy ? 'has-deploy' : ''}" aria-label="Contexte du projet">
         <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span><span class="pj-grow"></span>
-          ${deploy ? '' : docsButton(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
+          ${deploy ? '' : docsButton(project)}${repoTools(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
         ${project.description ? `<p>${esc(project.description)}</p>` : ''}${project.context?.objective ? `<p class="muted"><b>Objectif :</b> ${esc(project.context.objective)}</p>` : ''}
         ${project.agent || project.agentRequest ? agentLine(project) : ''}
         <div class="pj-ctx-facts">${workspaceHTML(project)}${bootstrapHTML(project)}${weekHTML(project)}</div></div>
@@ -344,6 +351,12 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const run = lastRun(task), who = assignee(task)?.name || 'Manuelle';
     if (pendingAsk(task)) return askLabel(pendingAsk(task)) + ' · en attente de vous';
     if (openRun(task)) return openRun(task).status === 'started' ? who + ' travaille…' : 'En attente de démarrage';
+    if (task.checking) return 'Check en cours';
+    if (task.queued) return 'En file d’attente';
+    if (task.status === 'blocked' && task.blocked) return (task.blocked.kind === 'check' ? 'Check rouge' : 'Action refusée') + ' · à décider';
+    if (task.status === 'done' && task.abandonedAt) return 'Abandonnée';
+    if (task.status === 'done' && task.splitInto?.length) return 'Découpée';
+    if (task.pr && task.status !== 'done') return 'PR ouverte · à fusionner sur GitHub';
     if (task.status === 'deployed') return 'Déployé · à vérifier';
     if (deployFailed(task)) return 'Déploiement échoué';
     if (task.status === 'done') return 'Validé';
@@ -450,6 +463,19 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       ${d && (d.url || d.auto) ? `<div class="pj-aside-card"><span>Déploiement</span><p>${d.auto ? `Automatique dès que la tâche est close (branche ${esc(d.branch)}).` : 'Manuel, avec le bouton « Déployer » du projet.'}</p>${d.url ? ext(d.url, d.url.replace(/^https:\/\//, '')) : ''}</div>` : ''}
       <button class="button" type="button" data-pj="task-details" data-id="${esc(task.id)}">${icon('edit')} Détails de la tâche</button></aside>`;
   }
+  // CO-129 · Boutons manuels de la tâche : chacun lance une session Claude Code (Sonnet) seulement quand on clique.
+  function toolsHTML(task) {
+    if (!st.capabilities.checkGate || !isDirect(task) || isClosed(task)) return '';
+    const busy = openRun(task) || st.launching.has(task.id) || task.checking ? 'disabled' : '', worked = !!task.direct?.cwd;
+    const draft = task.status === 'todo' && !(task.runs || []).some(r => !r.aux);
+    const btn = (action, label, title, extra = '') => `<button type="button" class="pj-chip" data-pj="${action}" data-id="${esc(task.id)}" title="${esc(title)}" ${busy} ${extra}>${label}</button>`;
+    const items = [
+      draft ? btn('split', 'Découper', 'Une session neuve propose plusieurs tâches ; rien n’est créé ni lancé sans votre validation. Consomme des jetons.') : '',
+      worked ? btn('review', 'Review', 'Un relecteur neuf (qui n’a pas vu le travail) relit le diff selon REVIEW.md ; s’il trouve un problème important, l’agent de la tâche corrige. Consomme des jetons.') : '',
+      worked ? `${btn('verify', 'Verify', 'Lance le skill verify du dépôt pour prouver que le changement marche. Consomme des jetons.')}<label class="pj-check pj-tool-opt"><input type="checkbox" data-pj-capture="${esc(task.id)}"> avec capture</label>` : '',
+    ].filter(Boolean);
+    return items.length ? `<div class="pj-task-tools" aria-label="Outils de la tâche">${items.join('')}</div>` : '';
+  }
   // Tâche ouverte : en-tête (statut, avancement, actions), fil de messages, zone de saisie et contexte.
   function chatTask(task) {
     const p = projectOf(task), [label, tone] = isCancelled(task) ? ['Annulé', 'is-cancelled'] : TASK_PILL[task.status] || TASK_PILL.todo, step = STEP_OF[task.status] ?? 0, banner = reviewBanner(task);
@@ -462,7 +488,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         <div class="pj-chat-title"><div><h1>${esc(task.title)}</h1><span class="pj-pill ${tone}"><i></i>${label}</span><span class="pj-code">${esc(task.code)}</span></div><ol class="pj-steps ${tone}" aria-label="Avancement">${steps}</ol></div>
         <div class="pj-panel-actions">${stop}${planned}${banner ? '' : closeHTML(task)}<button type="button" class="icon-button" data-pj="task-details" data-id="${esc(task.id)}" aria-label="Détails de la tâche" title="Détails de la tâche">${G.dots}</button>
           <button type="button" class="icon-button pj-chat-newbtn" data-pj="chat-new" aria-label="Nouvelle tâche" title="Nouvelle tâche">${G.compose}</button></div></header>
-      ${missed}<div class="pj-chat-body"><div class="pj-chat-conv"><div class="pj-chat-thread"><div class="pj-thread" aria-live="polite">${threadHTML(task)}</div></div>
+      ${toolsHTML(task)}${missed}<div class="pj-chat-body"><div class="pj-chat-conv"><div class="pj-chat-thread"><div class="pj-thread" aria-live="polite">${threadHTML(task)}</div></div>
         <div class="pj-chat-composer">${banner}${composerHTML(task, true)}</div></div>${contextHTML(task, p)}</div>`;
   }
   function chatHTML(error) {
@@ -811,6 +837,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (item.type === 'build-failed') return `<div class="pj-sys pj-sys-conflict pj-sys-build"><span>${esc(item.text)}</span>${time}${item.lines.length ? `<pre>${esc(item.lines.join('\n'))}</pre>` : ''}<button type="button" class="pj-chip" data-pj="fix-build" data-id="${esc(task.id)}" ${openRun(task) || st.launching.has(task.id) ? 'disabled' : ''}>${G.launch} Demander à l’agent de corriger</button></div>`;
     if (item.type === 'check') { const c = item.check; return `<details class="pj-sys pj-sys-check ${c.ok ? 'is-ok' : 'is-bad'}" ${c.ok ? '' : 'open'}><summary><span>${esc(item.text)}</span>${time}</summary>${c.lines?.length ? `<pre>${esc(c.lines.join('\n'))}</pre>` : ''}</details>`; }
     if (item.type === 'checking' || item.type === 'queued') return `<p class="pj-sys pj-sys-publishing" role="status"><span>${esc(item.text)}</span>${time}${item.type === 'queued' ? `<button type="button" class="pj-chip" data-pj="unqueue" data-id="${esc(task.id)}">Retirer de la file</button>` : ''}</p>`;
+    if (item.type === 'split') return `<div class="pj-sys pj-sys-split" data-pj-split="${esc(task.id)}"><span><b>Découpage proposé</b> · cochez et renommez, rien n’est lancé</span>${time}
+      <ol>${item.items.map((x, i) => `<li data-split-item="${i}"><label><input type="checkbox" checked aria-label="Garder"> <input type="text" maxlength="200" value="${esc(x.title)}" aria-label="Titre"></label><small>${esc(x.instructions)}</small></li>`).join('')}</ol>
+      <div class="pj-blocked-actions"><button type="button" class="pj-chip" data-pj="split-accept" data-id="${esc(task.id)}">Créer les tâches</button><button type="button" class="pj-chip" data-pj="split-dismiss" data-id="${esc(task.id)}">Ignorer</button></div></div>`;
+    if (item.type === 'pr') return `<p class="pj-sys pj-sys-deploy"><span>${esc(item.text)}</span>${time}${item.url ? `<a class="pj-chip" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener">Ouvrir la PR</a>` : ''}</p>`;
     if (item.type === 'blocked') {
       const busy = openRun(task) || st.launching.has(task.id) || task.checking ? 'disabled' : '', history = (task.checks || []).slice(-6);
       return `<div class="pj-sys pj-sys-conflict pj-sys-blocked" role="alert"><span><b>Bloqué</b> · ${esc(item.text)}${history.length > 1 ? `<small>Derniers checks : ${history.map(c => (c.ok ? '✓' : '✗') + ' ' + fmtTime(c.at)).join(' · ')}</small>` : ''}</span>${time}
@@ -1134,6 +1164,18 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         }
         case 'retry-bootstrap': { setProject(await api('projects/' + idv + '/bootstrap', 'POST', {})); toast('Création relancée.'); setTimeout(refresh, 2000); break; }
         case 'quick-continue': await launch(idv, 'reprise', 'Oui, continue.', el); break;
+        case 'split': { upsert(await api('tasks/' + idv + '/split', 'POST', {})); toast('Découpage demandé : la proposition s’affichera dans la conversation.'); refresh(); break; }
+        case 'review': { upsert(await api('tasks/' + idv + '/review', 'POST', {})); toast('Relecture lancée dans une nouvelle session.'); refresh(); break; }
+        case 'verify': { const cap = !!document.querySelector(`[data-pj-capture="${CSS.escape(idv)}"]`)?.checked; upsert(await api('tasks/' + idv + '/verify', 'POST', { capture: cap })); toast('Vérification lancée' + (cap ? ' avec captures.' : '.')); refresh(); break; }
+        case 'split-accept': {
+          const box = el.closest('[data-pj-split]'), t = st.tasks.find(x => x.id === idv); if (!box || !t?.split) break;
+          const items = [...box.querySelectorAll('[data-split-item]')].filter(r => r.querySelector('input[type=checkbox]').checked).map(r => ({ title: r.querySelector('input[type=text]').value, instructions: t.split.items[Number(r.dataset.splitItem)]?.instructions || '' }));
+          if (!items.length) { toast('Cochez au moins une sous-tâche.'); break; }
+          const out = await api('tasks/' + idv + '/split-accept', 'POST', { items }); upsert(out.task); out.created.forEach(upsert); toast(out.created.length + ' tâche(s) créée(s) dans « À faire » : rien n’est lancé.'); refresh(); break;
+        }
+        case 'split-dismiss': { upsert(await api('tasks/' + idv + '/split-dismiss', 'POST', {})); refresh(); break; }
+        case 'prepare-repo': { if (!confirm('Préparer le dépôt ?\n\nUne tâche Claude Code (Sonnet) lit le dépôt et écrit check.sh, le skill verify, REVIEW.md et CLAUDE.md ; Cockpit ajoute les réglages, le hook et la CI, lance le check, puis ouvre une PR. Rien n’est fusionné sans vous. Consomme des jetons.')) break; const t = await api('projects/' + idv + '/kit', 'POST', {}); upsert(t); toast('Préparation lancée : ' + t.code); refresh(); break; }
+        case 'retro': { if (!confirm('Lancer une rétro ?\n\nCockpit rassemble les dernières fusions et les échecs (sans jeton), puis une tâche Claude Code (Sonnet) propose des tests, règles de lint ou lignes de REVIEW.md par une PR. Consomme des jetons.')) break; const t = await api('projects/' + idv + '/retro', 'POST', {}); upsert(t); toast('Rétro lancée : ' + t.code); refresh(); break; }
         case 'relaunch': { const t = st.tasks.find(x => x.id === idv); if (t) await launch(idv, 'reprise', blockedNote(t), el, { model: el.dataset.model }); break; }
         case 'recheck': { upsert(await api('tasks/' + idv + '/check', 'POST', {})); toast('Check relancé : Cockpit exécute scripts/check.sh, sans agent.'); refresh(); break; }
         case 'abandon': { if (!confirm('Abandonner cette tâche ? Rien n’est publié ; sa branche et son dossier de travail restent.')) break; upsert(await api('tasks/' + idv + '/abandon', 'POST', {})); refresh(); break; }

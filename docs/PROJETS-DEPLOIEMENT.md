@@ -86,6 +86,19 @@ Ce qui vérifie, autorise et bloque vit dans le code et dans le dépôt, pas dan
   exécution, Cockpit pousse la branche de la tâche sur GitHub (jamais bloquant).
 - **Jetons** : chaque carte affiche les jetons de la tâche (entrée + sortie + écriture de cache ; la relecture du cache et le coût estimé au prix
   de l'API sont dans l'infobulle), chaque projet son total sur 7 jours glissants. Calculé sur les exécutions déjà enregistrées : rétroactif.
+- **Boutons manuels** (une session Claude Code Sonnet neuve, seulement au clic ; ses jetons comptent dans la tâche) :
+  - **Review** : relecteur en lecture seule qui n'a pas vu le travail ; il reçoit le diff et le `REVIEW.md` du dépôt et ne corrige jamais. S'il relève
+    un problème « Important », l'agent de la tâche reçoit la liste et corrige (une seule ronde) ; des remarques mineures seules ne relancent rien.
+  - **Verify** : le skill `verify` du dépôt, dans le dossier de la tâche ; texte par défaut, captures jointes si « avec capture » est coché.
+    S'il modifie un fichier, la publication attend un nouveau check.
+  - **Découper** (brouillon jamais lancé) : proposition de sous-tâches en lecture seule ; vous cochez et renommez, « Créer les tâches » les met
+    dans « À faire » sans rien lancer, et le brouillon d'origine passe « Découpée ».
+  - **Préparer le repo** (projet) : une tâche écrit `scripts/check.sh`, le skill verify, `REVIEW.md` et un `CLAUDE.md` court ; Cockpit ajoute
+    lui-même `.claude/settings.json` (hook Stop et règles deny), `.claude/hooks/on-stop.sh` et la CI GitHub (aucun jeton), lance le check, pousse la
+    branche et **ouvre une PR** (jamais de fusion par Cockpit ; « Déployer » est refusé). La PR signale si la branche de production n'est pas protégée.
+  - **Rétro** (projet) : Cockpit rassemble sans jeton les 20 dernières PR fusionnées, les fusions et corrections de la branche de production, les
+    checks rouges et les problèmes de relecture de ses tâches ; une tâche en tire des tests, règles de lint ou lignes de `REVIEW.md`, livrés par PR.
+  - Quand le dépôt suit désormais un `CLAUDE.md` (après la PR du kit), le fichier généré par Cockpit dans la copie locale est retiré avant la fusion.
 - **Retour arrière** : décocher « Check obligatoire » dans un projet, ou `COCKPIT_CHECK_GATE=0` pour tout couper.
 
 ## Créer un projet

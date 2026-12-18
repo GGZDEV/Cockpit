@@ -79,3 +79,86 @@ test('without scripts/check.sh, or with the check disabled, the task behaves as 
   assert.equal(done.status, 'review'); assert.ok(!done.checks);
   assert.match(done.runs.at(-1).events.map(e => e.text).join('\n'), /Pas de scripts\/check\.sh/);
 });
+
+// ----- Boutons manuels (CO-129) : Review, Verify, Découper, Préparer le repo -----------------------------------------
+const reply = (s, text) => fs.writeFileSync(path.join(path.dirname(s.dir + '/fake/calls.log'), 'reply'), text);
+const noReply = s => fs.rmSync(path.join(s.dir, 'fake', 'reply'), { force: true });
+
+test('Review: a fresh read-only Sonnet session reviews the diff with REVIEW.md; on an important problem the task agent fixes it', async t => {
+  const s = await setup(t, { repos: { alpha: { 'scripts/check.sh': PASS, 'REVIEW.md': 'Une perte de données est toujours Important.' } } });
+  const p = await s.project('alpha', { direct: { sensitive: true } }), task = await s.create(p.id);
+  await s.launch(task.id); await s.until(task.id, x => x.checks?.length && !x.checking);
+  const sessions = s.calls().length;
+  reply(s, '- [Important] feature.txt:1 — écrase le fichier — relancer deux fois perd la première ligne\nVERDICT: À CORRIGER');
+  assert.equal((await s.ui('tasks/' + task.id + '/review', 'POST', {})).status, 202);
+  const fixed = await s.until(task.id, x => x.runs.filter(r => !r.aux).length === 2 && !x.runs.some(r => ['pending', 'started'].includes(r.status)));
+  const calls = s.calls(), reviewer = calls[sessions], fixer = calls[sessions + 1];
+  assert.equal(arg(reviewer.args, '--permission-mode'), 'plan'); assert.equal(arg(reviewer.args, '--model'), 'sonnet');
+  assert.ok(reviewer.args.includes('--session-id'), 'nouvelle session'); assert.notEqual(arg(reviewer.args, '--session-id'), fixed.direct.sessionId);
+  assert.match(reviewer.input, /Une perte de données est toujours Important/); assert.match(reviewer.input, /feature\.txt/);
+  assert.ok(fixer.args.includes('--resume'), 'la correction reprend la session de la tâche'); assert.match(fixer.input, /écrase le fichier/);
+  assert.equal(fixed.runs.find(r => r.aux === 'review').review.important, 1);
+  // Sans problème important : aucune correction lancée.
+  reply(s, 'Rien à signaler.\nVERDICT: OK');
+  await s.until(task.id, x => x.checks.length === 2 && !x.checking);
+  const before = s.calls().length;
+  await s.ui('tasks/' + task.id + '/review', 'POST', {});
+  const ok = await s.until(task.id, x => x.runs.filter(r => r.aux === 'review').length === 2 && x.runs.at(-1).status === 'succeeded');
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(s.calls().length, before + 1); assert.equal(ok.runs.at(-1).review.ok, true);
+});
+
+test('Verify runs the repository skill in the task folder; Découper proposes sub-tasks created only on validation', async t => {
+  const s = await setup(t, { repos: { alpha: { 'scripts/check.sh': PASS, '.claude/skills/verify/SKILL.md': '---\nname: verify\n---\nnpm start' } } });
+  const p = await s.project('alpha', { direct: { sensitive: true } }), task = await s.create(p.id);
+  // Découper : brouillon seulement, lecture seule, rien n'est créé avant validation.
+  reply(s, 'Voici :\n[{"title":"Modèle","instructions":"Ajouter le champ"},{"title":"Écran","instructions":"Afficher le champ"}]');
+  await s.ui('tasks/' + task.id + '/split', 'POST', {});
+  const proposed = await s.until(task.id, x => x.split);
+  assert.deepEqual(proposed.split.items.map(i => i.title), ['Modèle', 'Écran']);
+  assert.equal(arg(s.calls().at(-1).args, '--permission-mode'), 'plan');
+  assert.equal(proposed.status, 'todo'); assert.equal((await s.ui('state')).body.tasks.filter(x => x.projectId === p.id).length, 1);
+  const accepted = (await s.ui('tasks/' + task.id + '/split-accept', 'POST', { items: [proposed.split.items[1]] })).body;
+  assert.equal(accepted.created.length, 1); assert.equal(accepted.created[0].status, 'todo'); assert.equal(accepted.task.status, 'done');
+  assert.ok(!accepted.created[0].runs.length, 'rien n’est lancé');
+  // Verify : skill du dépôt, dans le dossier de la tâche, verdict lu.
+  noReply(s);
+  const work = await s.create(p.id); await s.launch(work.id); await s.until(work.id, x => x.checks?.length && !x.checking);
+  reply(s, 'Lancé npm start, observé 200.\nVÉRIFIÉ: OUI'); s.mode('quiet');
+  await s.ui('tasks/' + work.id + '/verify', 'POST', {});
+  const v = await s.until(work.id, x => x.runs.at(-1).aux === 'verify' && x.runs.at(-1).verified);
+  const call = s.calls().at(-1);
+  assert.match(call.input, /^\/verify/); assert.equal(call.cwd, v.direct.cwd); assert.equal(v.runs.at(-1).verified, 'OUI');
+  assert.equal(v.status, 'review', 'Verify ne change pas la colonne'); assert.ok(!v.checkStale);
+  const none = await s.create(p.id);
+  assert.equal((await s.ui('tasks/' + none.id + '/verify', 'POST', {})).status, 409);
+});
+
+test('Préparer le repo: the agent writes the repo-specific files, Cockpit adds settings, hook and CI, checks, then opens a PR — never a merge', async t => {
+  const prs = [];
+  const github = { status: async () => ({ available: true }), createRepo: async () => { throw new Error('non'); }, mergedPrs: async () => [],
+    branchProtected: async () => false, createPr: async x => { prs.push(x); return { url: 'https://github.com/ggzdev/alpha/pull/7' }; } };
+  const s = await setup(t, { projectsOptions: { github } });
+  // Le faux Claude « écrit le kit » : un check.sh qui passe.
+  const bare = path.join(s.dir, 'alpha.git');
+  require('node:child_process').execFileSync('git', ['clone', '-q', '--bare', path.join(s.root, 'alpha'), bare]);
+  require('node:child_process').execFileSync('git', ['-C', path.join(s.root, 'alpha'), 'remote', 'add', 'origin', bare]);
+  const p = await s.project('alpha');
+  s.mode('kit');
+  const kitTask = (await s.ui('projects/' + p.id + '/kit', 'POST', {})).body;
+  assert.equal(kitTask.kind, 'kit');
+  const done = await s.until(kitTask.id, x => x.pr || x.prError || x.status === 'blocked', 15000);
+  assert.ok(!done.prError, JSON.stringify(done.prError)); assert.equal(done.pr.url, 'https://github.com/ggzdev/alpha/pull/7'); assert.equal(done.pr.unprotected, true);
+  for (const f of ['.claude/settings.json', '.claude/hooks/on-stop.sh', '.github/workflows/check.yml']) assert.ok(fs.existsSync(path.join(done.direct.cwd, f)), f);
+  assert.match(fs.readFileSync(path.join(done.direct.cwd, '.github/workflows/check.yml'), 'utf8'), /setup-node[\s\S]*bash scripts\/check\.sh/);
+  assert.equal(prs[0].base, 'main'); assert.equal(prs[0].head, done.direct.branch); assert.match(prs[0].body, /n’est pas protégée/);
+  assert.match(s.calls()[0].input, /scripts\/check\.sh/);
+  assert.equal((await s.ui('tasks/' + kitTask.id + '/deploy', 'POST', {})).status, 409, 'jamais fusionnée par Cockpit');
+  const main = require('node:child_process').execFileSync('git', ['--git-dir', bare, 'log', '-1', '--format=%s', 'main']).toString().trim();
+  assert.equal(main, 'init');
+  assert.equal((await s.ui('projects/' + p.id + '/kit', 'POST', {})).status, 409, 'une seule préparation ouverte à la fois');
+  // Rétro : Cockpit rassemble PR, fusions et échecs (aucun jeton), puis une tâche livrée par PR.
+  github.mergedPrs = async () => [{ number: 3, title: 'Corrige le cache', files: [{ path: 'src/cache.js' }] }];
+  const retro = (await s.ui('projects/' + p.id + '/retro', 'POST', {})).body;
+  assert.equal(retro.kind, 'retro'); assert.match(retro.instructions, /#3 Corrige le cache \(src\/cache\.js\)/);
+});

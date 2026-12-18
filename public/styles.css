@@ -169,3 +169,6 @@ body[data-design="home"]{--ui-text:var(--fg);--ui-muted:var(--fg-muted);--ui-bg:
 .native-widget.type-image .image-mod img{border-radius:inherit}
 .native-widget.type-image figcaption{position:absolute;left:0;right:0;bottom:0}
 .native-widget.type-image .widget-body{padding:0!important}
+/* Module Image sans en-tête (CO-125) : ses réglages restent accessibles en surimpression au survol (CO-129). */
+.native-widget.type-image{position:relative}.native-widget.type-image .image-tools{position:absolute;right:10px;top:8px;z-index:2;display:flex;opacity:0;transition:opacity .15s;border-radius:10px;background:rgba(50,43,48,.8)}.native-widget.type-image:hover .image-tools,.native-widget.type-image:focus-within .image-tools{opacity:1}
+@media (hover:none){.native-widget.type-image .image-tools{opacity:1}}

@@ -16,7 +16,7 @@ const ICONS = {
   scan: svg('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>'),
   star: svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>'),
   edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'), trash: svg('<path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/>'),
-  back: svg('<path d="m15 6-6 6 6 6"/>'), clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 16),
+  back: svg('<path d="m15 6-6 6 6 6"/>'), down: svg('<path d="M8 4v16m0 0-4-4m4 4 4-4M14 6h7M14 11h5M14 16h3"/>', 16), up: svg('<path d="M8 20V4m0 0L4 8m4-4 4 4M14 6h3M14 11h5M14 16h7"/>', 16), clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 16),
   cal: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>', 16),
   pad: svg('<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4m-2-2h4m6-.5h.01m3 1.5h.01"/>', 16),
   folder: svg('<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>', 16),
@@ -29,7 +29,7 @@ const ICONS = {
 };
 export const SOURCES = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', ubisoft: 'Ubisoft Connect', ea: 'EA App', battlenet: 'Battle.net', riot: 'Riot Games', xbox: 'Xbox / Game Pass', amazon: 'Amazon Games', itch: 'itch.io', local: 'Dossier du PC', emulator: 'Émulateur', web: 'Jeu web', other: 'Autre' };
 const LAUNCH = { uri: 'Lien de lanceur (steam://…)', exe: 'Exécutable ou raccourci', web: 'Page web' };
-const SORTS = { recent: 'Joué récemment', name: 'Nom', playtime: 'Temps de jeu', rating: 'Ma note', community: 'Note des joueurs', released: 'Date de sortie', added: 'Ajout récent' };
+const SORTS = { recent: 'Joué récemment', name: 'Nom', playtime: 'Temps de jeu', rating: 'Ma note', community: 'Note des joueurs', released: 'Date de sortie', added: 'Ajout récent', status: 'Statut' };
 const FILTERS = { all: 'Tous', installed: 'Installés', missing: 'Non installés', favorites: 'Favoris', played: 'Joués', finished: 'Terminés' };
 export const STATUSES = { '': 'Sans statut', backlog: 'À faire', playing: 'En cours', finished: 'Terminé', completed: 'Complété 100 %', abandoned: 'Abandonné' };
 const DETECTED = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', ubisoft: 'Ubisoft Connect', riot: 'Riot Client', folder: 'Dossier de jeux', gamebar: 'Game Bar de Windows', uninstall: 'Programmes installés' };
@@ -57,19 +57,29 @@ const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '
 export const installed = g => g.installed === true || (g.installed !== false && (g.installedNow ?? !!(g.installDir || (g.launch?.type === 'exe' && g.launch?.target))));
 // Note des joueurs sur 100 : avis Steam, sinon Backloggd (sur 5).
 export const communityScore = g => g.meta?.reviews?.percent ?? (g.meta?.backloggd?.rating != null ? Math.round(g.meta.backloggd.rating * 20) : null);
-export function filterGames(games, { query = '', filter = 'all', source = '', sort = 'recent' } = {}) {
+// CO-121 : filtres combinables (statut, note) et sens du tri. « min:N » = au moins N/10 ; « none » = non noté ;
+// statut « none » = sans statut. Les valeurs absentes (jamais joué, non noté…) restent en fin de liste dans les deux sens.
+export const STATUS_FILTERS = { '': 'Tous les statuts', backlog: 'À faire', playing: 'En cours', finished: 'Terminé', completed: 'Complété 100 %', abandoned: 'Abandonné', none: 'Sans statut' };
+export const RATING_FILTERS = { '': 'Toutes les notes', 'min:9': '★★★★½ et plus', 'min:8': '★★★★ et plus', 'min:6': '★★★ et plus', 'min:4': '★★ et plus', rated: 'Notés', none: 'Non notés' };
+const STATUS_ORDER = ['playing', 'backlog', 'finished', 'completed', 'abandoned'];
+const matchStatus = (g, status) => !status || (status === 'none' ? !g.status : g.status === status);
+const matchRating = (g, rating) => { const r = Number(g.rating) || 0; return !rating || (rating === 'none' ? !r : rating === 'rated' ? r > 0 : rating.startsWith('min:') ? r >= Number(rating.slice(4)) : true); };
+export function filterGames(games, { query = '', filter = 'all', source = '', status = '', rating = '', sort = 'recent', reverse = false } = {}) {
   const q = fold(query).trim();
   const out = games.filter(g => !g.hidden || filter === 'hidden')
     .filter(g => !q || fold(g.title).includes(q) || (g.tags || []).some(t => fold(t).includes(q)) || (g.meta?.tags || []).some(t => fold(t).includes(q)) || (g.meta?.developers || []).some(t => fold(t).includes(q)))
     .filter(g => !source || g.source === source)
+    .filter(g => matchStatus(g, status) && matchRating(g, rating))
     .filter(g => filter === 'favorites' ? g.favorite : filter === 'played' ? g.playtime > 0 || g.lastPlayed : filter === 'installed' ? installed(g) : filter === 'missing' ? g.installed === false
       : filter === 'finished' ? ['finished', 'completed'].includes(g.status) : true);
   const byName = (a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base', numeric: true });
-  const time = v => Date.parse(v) || 0;
-  const cmp = { name: byName, playtime: (a, b) => (b.playtime || 0) - (a.playtime || 0) || byName(a, b), added: (a, b) => time(b.addedAt) - time(a.addedAt) || byName(a, b),
-    recent: (a, b) => time(b.lastPlayed) - time(a.lastPlayed) || byName(a, b), rating: (a, b) => (b.rating || 0) - (a.rating || 0) || byName(a, b),
-    community: (a, b) => (communityScore(b) ?? -1) - (communityScore(a) ?? -1) || byName(a, b), released: (a, b) => time(b.meta?.released) - time(a.meta?.released) || byName(a, b) }[sort] || byName;
-  return out.sort(cmp);
+  const time = v => Date.parse(v) || null, pos = v => (Number(v) > 0 ? Number(v) : null);
+  // Clé de tri (null = absente) et sens naturel : décroissant (plus récent, plus long, mieux noté…) sauf nom et statut.
+  const key = { playtime: g => pos(g.playtime), added: g => time(g.addedAt), recent: g => time(g.lastPlayed), rating: g => pos(g.rating),
+    community: g => communityScore(g), released: g => time(g.meta?.released), status: g => (STATUS_ORDER.includes(g.status) ? -STATUS_ORDER.indexOf(g.status) : null) }[sort];
+  if (!key) return out.sort((a, b) => (reverse ? -1 : 1) * byName(a, b));
+  const dir = reverse ? -1 : 1;
+  return out.map(g => [g, key(g)]).sort(([a, ka], [b, kb]) => ka == null || kb == null ? (ka == null) - (kb == null) || byName(a, b) : dir * (kb - ka) || byName(a, b)).map(([g]) => g);
 }
 // Note sur 10 → étoiles (demi-étoiles comprises) ; 0 = pas de note.
 export const stars = r => { const n = Math.max(0, Math.min(10, Math.round(Number(r) || 0))); return '★'.repeat(n >> 1) + (n & 1 ? '½' : ''); };
@@ -94,9 +104,13 @@ export function createGamesUI({ toast = () => {} } = {}) {
   const desktop = typeof window !== 'undefined' ? window.metaDesktop?.games : null;
   let root = null, games = [], settings = {}, loaded = false, loading = null, running = new Set(), syncing = false, pending = 0, pollTimer = null, scanning = null;
   const full = new Map(); // fiches complètes (captures, bandes-annonces) des jeux ouverts
-  const view = { query: '', filter: store.get('filter', 'all'), source: store.get('source', ''), sort: store.get('sort', 'recent'), selected: store.get('selected', '') };
+  const view = { query: '', filter: store.get('filter', 'all'), source: store.get('source', ''), sort: store.get('sort', 'recent'), reverse: !!store.get('reverse', false),
+    status: store.get('status', ''), rating: store.get('rating', ''), selected: store.get('selected', '') };
   if (!FILTERS[view.filter]) view.filter = 'all';
   if (!SORTS[view.sort]) view.sort = 'recent';
+  if (!(view.status in STATUS_FILTERS)) view.status = '';
+  if (!(view.rating in RATING_FILTERS)) view.rating = '';
+  const narrowed = () => !!(view.query || view.filter !== 'all' || view.source || view.status || view.rating);
 
   async function api(path, options = {}) {
     const res = await fetch('/api/games' + path, { cache: 'no-store', ...options, headers: { ...(options.body && !(options.body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
@@ -180,6 +194,12 @@ export function createGamesUI({ toast = () => {} } = {}) {
     return `<button type="button" class="gm-play${big ? ' big' : ''}" data-gm="play" data-id="${esc(g.id)}" ${p.ok ? '' : `disabled title="${esc(p.reason)}"`}>${p.ok ? ICONS.play : ''}<span>${p.ok ? 'Jouer' : esc(p.reason)}</span></button>`;
   }
 
+  // Liste déroulante de filtre (statut, note), avec le nombre de jeux par choix quand il est connu.
+  const count = fn => games.filter(g => !g.hidden && fn(g)).length;
+  const select = (id, label, choices, n = () => null) => `<label class="gm-sr" for="gm-${id}">${label}</label><select id="gm-${id}" class="gm-select${view[id] ? ' is-on' : ''}" title="${label}">${Object.entries(choices).map(([k, v]) => { const c = n(k); return `<option value="${k}"${view[id] === k ? ' selected' : ''}>${esc(v)}${c != null ? ` (${c})` : ''}</option>`; }).join('')}</select>`;
+  // Titre de la liste : filtre rapide, puis statut et note choisis.
+  const heading = () => [view.filter === 'all' ? '' : FILTERS[view.filter], view.status ? STATUS_FILTERS[view.status] : '', view.rating ? RATING_FILTERS[view.rating] : ''].filter(Boolean).join(' · ');
+
   function sidebar(list) {
     const favs = list.filter(g => g.favorite), item = g => `<li><button type="button" class="gm-item${view.selected === g.id ? ' is-on' : ''}${g.installed === false ? ' is-missing' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, 'cover', 'gm-thumb')}<span class="gm-item-title">${esc(g.title)}</span>${isRunning(g) ? '<span class="gm-live" title="En cours"></span>' : ''}</button></li>`;
     const sources = [...new Set(games.map(g => g.source))].sort((a, b) => (SOURCES[a] || a).localeCompare(SOURCES[b] || b, 'fr'));
@@ -191,8 +211,11 @@ export function createGamesUI({ toast = () => {} } = {}) {
       <label class="gm-search">${ICONS.search}<span class="gm-sr">Rechercher un jeu</span><input id="gm-query" type="search" placeholder="Rechercher (titre, étiquette, studio)" value="${esc(view.query)}" autocomplete="off" maxlength="80"></label>
       <div class="gm-filters" role="group" aria-label="Filtre">${Object.entries(FILTERS).map(([k, v]) => `<button type="button" class="gm-chip${view.filter === k ? ' is-on' : ''}" data-gm="filter" data-id="${k}" aria-pressed="${view.filter === k}">${v}</button>`).join('')}</div>
       ${sources.length > 1 ? `<label class="gm-sr" for="gm-source">Source</label><select id="gm-source" class="gm-select"><option value="">Toutes les sources</option>${sources.map(s => `<option value="${esc(s)}"${view.source === s ? ' selected' : ''}>${esc(SOURCES[s] || s)}</option>`).join('')}</select>` : ''}
+      <div class="gm-refine">${select('status', 'Statut', STATUS_FILTERS, k => k === 'none' ? count(g => !g.status) : k ? count(g => g.status === k) : null)}
+        ${select('rating', 'Ma note', RATING_FILTERS)}</div>
+      ${view.status || view.rating || view.source || view.filter !== 'all' ? `<button type="button" class="gm-reset" data-gm="reset">Effacer les filtres</button>` : ''}
       <div class="gm-list">${favs.length && view.filter !== 'favorites' ? `<h3>Favoris <small>${favs.length}</small></h3><ul>${favs.map(item).join('')}</ul>` : ''}
-        <h3>${esc(FILTERS[view.filter])} <small>${list.length}</small></h3><ul>${list.map(item).join('') || '<li class="gm-none">Aucun jeu</li>'}</ul></div>
+        <h3>${esc(heading() || FILTERS.all)} <small>${list.length}</small></h3><ul>${list.map(item).join('') || '<li class="gm-none">Aucun jeu</li>'}</ul></div>
       ${pending ? `<p class="gm-side-note"><span class="gm-spin"></span>Mise à jour des fiches…</p>` : ''}
     </aside>`;
   }
@@ -206,6 +229,12 @@ export function createGamesUI({ toast = () => {} } = {}) {
       <span class="gm-card-sub">${g.rating ? `<span class="gm-stars" title="Ma note">${stars(g.rating)}</span>` : g.status ? `<span>${esc(STATUSES[g.status])}</span>` : ''}${score != null ? `<span class="gm-score" title="Note des joueurs">${score} %</span>` : ''}</span></div>`;
   }
 
+  // Sens affiché du tri : naturel (plus récent, plus long, mieux noté ; A → Z ; en cours d'abord) ou inversé.
+  function orderLabel() {
+    const [a, b] = { name: ['A → Z', 'Z → A'], status: ['En cours d’abord', 'Abandonnés d’abord'], playtime: ['Plus joués d’abord', 'Moins joués d’abord'], rating: ['Mieux notés d’abord', 'Moins bien notés d’abord'], community: ['Mieux notés d’abord', 'Moins bien notés d’abord'] }[view.sort] || ['Plus récents d’abord', 'Plus anciens d’abord'];
+    return view.reverse ? b : a;
+  }
+
   function library(list) {
     if (!games.length) return `<div class="gm-empty"><div class="gm-empty-art">${svg('<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4m-2-2h4m6-.5h.01m3 1.5h.01"/>', 54)}</div>
       <h2>Votre bibliothèque est vide</h2><p>Rassemblez ici tous vos jeux : Steam, Epic, GOG, Ubisoft, Riot, dossiers de jeux, émulateurs ou jeux web — même ceux que vous avez désinstallés.</p>
@@ -213,9 +242,10 @@ export function createGamesUI({ toast = () => {} } = {}) {
       ${desktop ? '' : '<p class="gm-hint">Dans l’application Windows de Cockpit, les jeux installés sont détectés automatiquement et lancés directement.</p>'}</div>`;
     const recent = filterGames(games, { sort: 'recent' }).filter(g => g.lastPlayed).slice(0, 6);
     return `<div class="gm-scroll">
-      ${recent.length && !view.query && view.filter === 'all' && !view.source ? `<section class="gm-shelf" aria-label="Récemment joués"><h2>Récemment joués</h2><div class="gm-recent">${recent.map((g, i) => `<button type="button" class="gm-capsule${i === 0 ? ' first' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, i === 0 ? 'hero' : 'cover', 'gm-capsule-art')}<span class="gm-capsule-meta"><b>${esc(g.title)}</b><small>${esc(formatLastPlayed(g.lastPlayed))}</small></span></button>`).join('')}</div></section>` : ''}
-      <section aria-label="Tous les jeux"><header class="gm-grid-head"><h2>${view.query ? 'Résultats' : view.filter === 'all' ? 'Tous les jeux' : esc(FILTERS[view.filter])} <small>${list.length}</small></h2>
-        <label class="gm-sort">Trier par <select id="gm-sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${view.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label></header>
+      ${recent.length && !narrowed() ? `<section class="gm-shelf" aria-label="Récemment joués"><h2>Récemment joués</h2><div class="gm-recent">${recent.map((g, i) => `<button type="button" class="gm-capsule${i === 0 ? ' first' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, i === 0 ? 'hero' : 'cover', 'gm-capsule-art')}<span class="gm-capsule-meta"><b>${esc(g.title)}</b><small>${esc(formatLastPlayed(g.lastPlayed))}</small></span></button>`).join('')}</div></section>` : ''}
+      <section aria-label="Tous les jeux"><header class="gm-grid-head"><h2>${view.query ? 'Résultats' : esc(heading() || 'Tous les jeux')} <small>${list.length}</small></h2>
+        <label class="gm-sort">Trier par <select id="gm-sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${view.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+        <button type="button" class="gm-ic gm-order" data-gm="order" title="${esc(orderLabel())}" aria-label="Inverser le tri (${esc(orderLabel())})">${view.reverse ? ICONS.up : ICONS.down}</button></header>
       <div class="gm-grid">${list.map(card).join('') || '<p class="gm-none">Aucun jeu ne correspond.</p>'}</div></section></div>`;
   }
 
@@ -560,6 +590,8 @@ export function createGamesUI({ toast = () => {} } = {}) {
     else if (act === 'fav') patch(id, { favorite: !byId(id)?.favorite }).catch(err => toast(err.message));
     else if (act === 'delete') remove(id).catch(err => toast(err.message));
     else if (act === 'filter') { view.filter = id; store.set('filter', id); paint(); }
+    else if (act === 'order') { view.reverse = !view.reverse; store.set('reverse', view.reverse); paint(); }
+    else if (act === 'reset') { Object.assign(view, { filter: 'all', source: '', status: '', rating: '' }); for (const k of ['filter', 'source', 'status', 'rating']) store.set(k, view[k]); paint(); }
     else if (act === 'match') matchGame(byId(id));
     else if (act === 'refresh') { b.disabled = true; full.delete(id); details(id, '/refresh', 'POST').then(() => toast('Fiche mise à jour.')); }
     else if (act === 'shot') lightbox(byId(id), Number(b.dataset.v));
@@ -576,6 +608,7 @@ export function createGamesUI({ toast = () => {} } = {}) {
   function onChange(e) {
     if (e.target.id === 'gm-sort') { view.sort = e.target.value; store.set('sort', view.sort); paint(); }
     if (e.target.id === 'gm-source') { view.source = e.target.value; store.set('source', view.source); paint(); }
+    for (const k of ['status', 'rating']) if (e.target.id === 'gm-' + k) { view[k] = e.target.value; store.set(k, view[k]); if (view.selected) { view.selected = ''; store.set('selected', ''); } paint(); }
     if (e.target.dataset.gmStatus) patch(e.target.dataset.gmStatus, { status: e.target.value }).catch(err => toast(err.message));
   }
   // Visuel absent (vieux jeu Steam sans jaquette…) : repli sur la bannière, puis sur les initiales.

@@ -8,10 +8,13 @@ complète chaque fiche en ligne (visuels, description, avis, bandes-annonces).
 ## Utilisation
 
 - **Bibliothèque** (colonne de gauche) : recherche (`/` ; titre, étiquettes, studio), filtres Tous · Installés ·
-  Non installés · Favoris · Joués · Terminés, choix de la source, favoris en tête de liste. Les jeux absents du PC sont
-  grisés.
-- **Accueil** : « Récemment joués », puis tous les jeux en jaquettes (ma note ou statut, note des joueurs), triés par
-  dernière partie, nom, temps de jeu, ma note, note des joueurs, date de sortie ou date d'ajout.
+  Non installés · Favoris · Joués · Terminés, choix de la source, **statut** (À faire, En cours, Terminé, Complété 100 %,
+  Abandonné, Sans statut — avec le nombre de jeux) et **ma note** (★★★★½, ★★★★, ★★★, ★★ et plus, notés, non notés) ;
+  tous ces filtres se combinent (« Effacer les filtres »). Favoris en tête de liste. Les jeux absents du PC sont grisés.
+- **Accueil** : « Récemment joués » (sans filtre), puis les jeux en jaquettes (ma note ou statut, note des joueurs),
+  triés par dernière partie, nom, temps de jeu, ma note, note des joueurs, date de sortie, date d'ajout ou statut ; le
+  bouton à côté du tri l'inverse (moins joués, moins bien notés, plus anciens, Z → A…). Les jeux sans valeur (jamais
+  joués, non notés…) restent en fin de liste dans les deux sens.
 - **Fiche d'un jeu** : bannière (la courte boucle vidéo de Steam s'y joue en fond), logo, bouton **Jouer** — ou
   **Installer** pour un jeu Steam absent du PC (`steam://install/…`) —, dernière partie, temps de jeu, état.
   - *À propos* : description (et texte complet), genres et étiquettes Steam.
@@ -119,7 +122,7 @@ vérifiés (signature du format) et servis avec `CSP: sandbox`. La clé Steam We
   `GET/PATCH/DELETE /api/games/<id>`, `GET /api/games/<id>/details`, `POST /api/games/<id>/refresh`,
   `POST /api/games/<id>/session` (`startedAt`, `endedAt`, 7 jours au plus),
   `GET/PUT/DELETE /api/games/<id>/image/<cover|hero|logo>`.
-- Page : `public/games.js`, `public/games.css` ; filtre, tri, jeu ouvert et date de la dernière détection sont gardés
+- Page : `public/games.js`, `public/games.css` ; filtres (CO-121 : statut, note), tri et son sens, jeu ouvert et date de la dernière détection sont gardés
   dans ce navigateur (`cockpit.games.*`).
 - Application : `desktop-games.cjs` (IPC `meta:games`, exposé à la page par `desktop-preload.cjs` sous
   `metaDesktop.games`). Ce fichier fait partie de la fenêtre : le modifier demande de **reconstruire l'exe**

@@ -424,3 +424,27 @@ test('page: install state, filters, ratings and Steam install button', async () 
   assert.equal(installed(games[1]), true);
   assert.equal(stars(9), '★★★★½'); assert.equal(stars(0), '');
 });
+
+test('games page: CO-121 filters by status and rating, sort direction keeps missing values last', async () => {
+  const { filterGames } = await import('../public/games.js');
+  const games = [
+    { id: 'a', title: 'Hades', status: 'finished', rating: 9, playtime: 3600, lastPlayed: '2026-12-01T00:00:00Z' },
+    { id: 'b', title: 'Celeste', status: 'abandoned', rating: 5, playtime: 600 },
+    { id: 'c', title: 'Outer Wilds', status: 'backlog' },
+    { id: 'd', title: 'Balatro', status: 'playing', rating: 8, playtime: 90000, lastPlayed: '2026-12-10T00:00:00Z' },
+    { id: 'e', title: 'Tunic' },
+  ];
+  const ids = o => filterGames(games, o).map(g => g.id);
+  assert.deepEqual(ids({ status: 'backlog' }), ['c']);
+  assert.deepEqual(ids({ status: 'abandoned' }), ['b']);
+  assert.deepEqual(ids({ status: 'none' }), ['e']);
+  assert.deepEqual(ids({ rating: 'min:8', sort: 'name' }), ['d', 'a']);
+  assert.deepEqual(ids({ rating: 'none', sort: 'name' }), ['c', 'e']);
+  assert.deepEqual(ids({ status: 'playing', rating: 'min:9' }), [], 'filtres combinés');
+  assert.deepEqual(ids({ sort: 'playtime' }), ['d', 'a', 'b', 'c', 'e']);
+  assert.deepEqual(ids({ sort: 'playtime', reverse: true }), ['b', 'a', 'd', 'c', 'e'], 'jamais joués en fin de liste');
+  assert.deepEqual(ids({ sort: 'rating', reverse: true }), ['b', 'd', 'a', 'c', 'e']);
+  assert.deepEqual(ids({ sort: 'name', reverse: true }), ['e', 'c', 'a', 'b', 'd']);
+  assert.deepEqual(ids({ sort: 'status' }), ['d', 'c', 'a', 'b', 'e']);
+  assert.deepEqual(ids({ sort: 'recent', reverse: true }), ['a', 'd', 'b', 'c', 'e']);
+});

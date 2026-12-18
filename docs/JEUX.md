@@ -86,7 +86,7 @@ Sur le serveur, en arrière-plan, sans clé (`games-meta.cjs`, cache `$COCKPIT_S
 | Lien de lanceur (`steam://`…), installation Steam | ✓ (le navigateur demande d'ouvrir le lanceur) | ✓ |
 | Exécutable, émulateur, Riot | — (« Via l'app Windows ») | ✓ |
 | Détection des jeux installés | — | ✓ |
-| Temps de jeu mesuré | — (le lancement compte comme partie) | ✓ (+ temps Steam) |
+| Temps de jeu mesuré | — (le lancement compte comme partie) | ✓ (+ temps Steam, + jeux lancés hors de Cockpit) |
 
 ## Temps de jeu
 
@@ -96,6 +96,18 @@ apparaître (mise à jour du lanceur…) ; la partie se termine quand plus aucun
 terminées sont gardées par l'application (`game-sessions.json` du profil) jusqu'à ce que la page les ait enregistrées
 sur le serveur : rien n'est perdu si Cockpit est fermé entre-temps. Sans dossier d'installation, seul le lancement est
 compté. Limite : un jeu lancé en administrateur peut masquer le chemin de son processus (durée non mesurée).
+
+**Jeux lancés hors de Cockpit** (CO-121 ; Epic, GOG, Riot, raccourci du bureau, Steam…) : tant que l'application
+Windows est ouverte, elle relève les processus chaque minute et compte une partie pour le jeu installé dont le
+dossier d'installation contient un processus en cours (puis toutes les 15 s jusqu'à la fin de la partie). Le temps
+compte donc à partir de l'activation, sans historique. Règles :
+- le dossier le plus précis l'emporte (jeux imbriqués) ; un dossier générique (`C:\Games`, `steamapps\common`,
+  `Program Files`…) n'est pas suivi, ni un dossier partagé par plusieurs jeux (League of Legends et Teamfight Tactics) ;
+- les outils (crash handler, updater, helper, éditeur, serveur dédié…) ne comptent pas, ni une partie de moins
+  d'une minute ;
+- pour un jeu Steam, le plus grand temps entre Cockpit et Steam reste affiché (pas de double compte) ;
+- réglages › « Compter le temps de jeu des jeux lancés hors de Cockpit » (`autoTrack`, actif par défaut). La liste
+  surveillée est gardée par l'application (`watched-games.json` du profil).
 
 ## Sécurité
 
@@ -127,4 +139,4 @@ vérifiés (signature du format) et servis avec `CSP: sandbox`. La clé Steam We
 - Application : `desktop-games.cjs` (IPC `meta:games`, exposé à la page par `desktop-preload.cjs` sous
   `metaDesktop.games`). Ce fichier fait partie de la fenêtre : le modifier demande de **reconstruire l'exe**
   (Projets › Cockpit › « Reconstruire l'exe ») ; l'application installée propose ensuite la mise à jour.
-- Pistes : sauvegardes des parties (manifeste Ludusavi / PCGamingWiki), Xbox / Game Pass, Amazon Games.
+- Pistes : historique du temps de jeu GOG Galaxy (`galaxy-2.0.db`) ou Epic (compte), sauvegardes des parties (manifeste Ludusavi / PCGamingWiki), Xbox / Game Pass, Amazon Games.

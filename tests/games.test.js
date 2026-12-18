@@ -138,6 +138,24 @@ test('desktop: play-time tracking matches processes inside the game folder; args
   assert.equal(dg.runningIn(paths, 'd:/steamlibrary/steamapps/common/hades'), true);
   assert.equal(dg.runningIn(paths, 'D:\\SteamLibrary\\steamapps\\common\\Had'), false, 'un dossier voisin au nom proche ne compte pas');
   assert.equal(dg.runningIn(paths, 'C:\\'), false);
+  // CO-121 : suivi des jeux lancés hors de Cockpit.
+  assert.equal(dg.watchableDir('C:\\Games'), '', 'dossier racine de jeux : trop large');
+  assert.equal(dg.watchableDir('D:\\SteamLibrary\\steamapps\\common'), '');
+  assert.equal(dg.watchableDir('relatif\\jeu'), '');
+  assert.equal(dg.watchableDir('C:\\Jeux\\Celeste\\'), 'c:\\jeux\\celeste\\');
+  const watched = [
+    { id: 'hades', dir: 'D:\\SteamLibrary\\steamapps\\common\\Hades' },
+    { id: 'lol', dir: 'C:\\Riot Games\\League of Legends' }, { id: 'tft', dir: 'C:\\Riot Games\\League of Legends' },
+    { id: 'mod', dir: 'C:\\Jeux\\Skyrim' }, { id: 'modorg', dir: 'C:\\Jeux\\Skyrim\\MO2' },
+    { id: 'big', dir: 'C:\\Games' }, { id: 'tool', dir: 'C:\\Jeux\\Tool' },
+  ];
+  assert.deepEqual([...dg.autoMatches([
+    'D:\\SteamLibrary\\steamapps\\common\\Hades\\x64\\Hades.exe',
+    'C:\\Riot Games\\League of Legends\\LeagueClient.exe',
+    'C:\\Jeux\\Skyrim\\MO2\\ModOrganizer.exe',
+    'C:\\Games\\Other\\Other.exe',
+    'C:\\Jeux\\Tool\\CrashHandler.exe',
+  ], watched)].sort(), ['hades', 'modorg'], 'dossier le plus proche, dossiers partagés ou génériques et outils ignorés');
   assert.deepEqual(dg.splitArgs('-L "C:\\Roms\\Super Game.sfc" --fullscreen'), ['-L', 'C:\\Roms\\Super Game.sfc', '--fullscreen']);
 });
 
@@ -275,6 +293,8 @@ test('collection: rating, status, installed state and settings are validated; th
   const s = (await call('/settings', { method: 'PUT', body: JSON.stringify({ steamApiKey: 'ABCDEF0123456789ABCDEF0123456789', folders: ['C:\\Jeux\\', 'relatif', 'D:\\Games'], autoScan: false }) })).body.settings;
   assert.deepEqual(s.folders, ['C:\\Jeux', 'D:\\Games']);
   assert.equal(s.steamKey, true); assert.equal(s.autoScan, false);
+  assert.equal(s.autoTrack, true, 'suivi hors Cockpit actif par défaut');
+  assert.equal((await call('/settings', { method: 'PUT', body: JSON.stringify({ autoTrack: false }) })).body.settings.autoTrack, false);
   assert.doesNotMatch(JSON.stringify((await call('')).body), /ABCDEF0123/);
   assert.equal(fs.statSync(path.join(stateDir, 'games.json')).mode & 0o777, 0o600);
   assert.equal((await call('/steam/sync', { method: 'POST' })).status, 400, 'SteamID inconnu');

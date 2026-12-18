@@ -122,6 +122,7 @@ export function createGamesUI({ toast = () => {} } = {}) {
     if (Array.isArray(d.games)) games = d.games;
     if (d.settings) settings = d.settings;
     pending = Number(d.pending) || 0; loaded = true;
+    sendWatch();
     // Le serveur recoupe encore des fiches (visuels, avis…) : on repasse un peu plus tard.
     clearTimeout(pollTimer);
     if (pending && root) pollTimer = setTimeout(refresh, 5000);
@@ -137,8 +138,17 @@ export function createGamesUI({ toast = () => {} } = {}) {
     if (JSON.stringify(games) !== before) paint();
   }
   const byId = id => games.find(g => g.id === id);
-  const replace = g => { if (g.meta?.screenshots) full.set(g.id, g.meta); const i = games.findIndex(x => x.id === g.id); if (i < 0) games.push(g); else games[i] = g; };
+  const replace = g => { if (g.meta?.screenshots) full.set(g.id, g.meta); const i = games.findIndex(x => x.id === g.id); if (i < 0) games.push(g); else games[i] = g; sendWatch(); };
   const metaOf = g => full.get(g.id) || g.meta || null;
+
+  // CO-121 : jeux installés que l'application Windows surveille pour compter aussi les parties lancées hors de Cockpit.
+  let watched = '';
+  function sendWatch() {
+    if (!desktop?.watch) return;
+    const list = { enabled: settings.autoTrack !== false, games: games.filter(g => !g.hidden && g.installed !== false && g.installDir).map(g => ({ id: g.id, dir: g.installDir, title: g.title })) };
+    const key = JSON.stringify(list); if (key === watched) return;
+    watched = key; desktop.watch(list).catch(() => { watched = ''; });
+  }
 
   // Sessions terminées mesurées par l'application : envoyées au serveur, puis confirmées à l'application.
   async function syncSessions() {
@@ -540,6 +550,7 @@ export function createGamesUI({ toast = () => {} } = {}) {
       <div class="gm-form-body">
         <fieldset><legend>Détection sur ce PC</legend>
           <label class="gm-check"><input type="checkbox" name="autoScan"${s.autoScan !== false ? ' checked' : ''}> Détecter automatiquement (au démarrage de l’application Windows, puis toutes les 6 h)</label>
+          <label class="gm-check"><input type="checkbox" name="autoTrack"${s.autoTrack !== false ? ' checked' : ''}> Compter le temps de jeu des jeux lancés hors de Cockpit (Epic, GOG, Riot, raccourcis…) tant que l’application Windows est ouverte</label>
           <label class="gm-field"><span>Dossiers de jeux <small>(un par ligne ; chaque sous-dossier avec un .exe est un jeu)</small></span><textarea name="folders" rows="3" spellcheck="false" placeholder="C:\\Jeux&#10;D:\\Games">${esc((s.folders || []).join('\n'))}</textarea></label>
           <p class="gm-hint">Vide : C:\\Jeux, C:\\Games (et sur D:, E:, F:) et les jeux itch.io. Toujours détectés : Steam, Epic Games, GOG, Ubisoft Connect, Riot (LoL, TFT, VALORANT), Game Bar de Windows, programmes installés (EA app, Battle.net, lanceurs propres).</p></fieldset>
         <fieldset><legend>Steam</legend>
@@ -555,10 +566,10 @@ export function createGamesUI({ toast = () => {} } = {}) {
       <footer><button type="button" class="gm-btn" data-close>Annuler</button><button type="submit" class="gm-btn primary">Enregistrer</button></footer></form>`, 'gm-settings');
     const f = d.querySelector('form'), err = f.querySelector('.gm-error');
     const save = async () => {
-      const body = { autoScan: f.elements.autoScan.checked, folders: f.elements.folders.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean), steamId: f.elements.steamId.value.trim() };
+      const body = { autoScan: f.elements.autoScan.checked, autoTrack: f.elements.autoTrack.checked, folders: f.elements.folders.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean), steamId: f.elements.steamId.value.trim() };
       if (f.elements.steamApiKey.value.trim()) body.steamApiKey = f.elements.steamApiKey.value.trim();
       else if (f.elements.dropKey?.checked) body.steamApiKey = '';
-      const r = await api('/settings', { method: 'PUT', body: JSON.stringify(body) }); settings = r.settings; return r;
+      const r = await api('/settings', { method: 'PUT', body: JSON.stringify(body) }); settings = r.settings; sendWatch(); return r;
     };
     f.addEventListener('click', async e => {
       const b = e.target.closest('[data-sync],[data-refresh],[data-unignore]'); if (!b) return;

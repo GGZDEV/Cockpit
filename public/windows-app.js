@@ -74,16 +74,15 @@ export function startUpdateBanner({ toast } = {}) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 }
 
-// Carte du projet Cockpit (page Projets) : état, « Reconstruire l'exe » et téléchargement.
+// Ligne du projet Cockpit (page Projets, sous la documentation) : état, version, date et « Reconstruire l'exe ».
 export function windowsBuildCard(status, error = '') {
-  if (!status) return `<div class="pj-deploy pj-winapp"><div class="pj-repo"><b>Application Windows</b></div><p class="pj-help ${error ? 'is-warn' : ''}">${esc(error || 'Lecture de l’état…')}</p></div>`;
+  const head = '<b>Application Windows</b>';
+  if (!status) return `<div class="pj-repo pj-winapp" data-pj-winapp>${head}<span class="pj-help ${error ? 'is-warn' : ''}">${esc(error || 'Lecture de l’état…')}</span></div>`;
   const l = status.latest, busy = status.building;
   const pill = busy ? '<span class="pj-ws s-cloning">Construction en cours</span>' : !l ? '<span class="pj-ws">Jamais construite</span>' : status.needsBuild ? '<span class="pj-ws s-failed">À reconstruire</span>' : '<span class="pj-ws s-ready">À jour</span>';
-  const line = l ? `<p class="pj-help">Version ${esc(l.version)} · ${esc(when(l.builtAt))}${l.commit ? ' · ' + esc(l.commit.slice(0, 7)) : ''}${status.needsBuild && !busy ? ' — la fenêtre Windows a changé depuis cette construction.' : ''}</p>` : '';
+  const line = l ? `<span class="pj-help">Version ${esc(l.version)} · ${esc(when(l.builtAt))}</span>` : '';
   const log = busy || status.error ? `<pre class="pj-winapp-log">${esc((status.log || []).slice(-8).join('\n'))}</pre>` : '';
-  return `<div class="pj-deploy pj-winapp" data-pj-winapp><div class="pj-repo"><b>Application Windows</b>${pill}</div>${line}
-    ${status.error ? `<p class="pj-help is-bad">${esc(status.error)}</p>` : ''}${log}
-    <div class="pj-repo"><button class="button ${status.needsBuild ? 'primary' : ''}" type="button" data-pj="winapp-build" ${busy ? 'disabled' : ''} title="Construit l’installateur et la version portable depuis le code en service (commit ${esc((status.commit || '').slice(0, 7))}), sans IA. Compter quelques minutes.">${icon('refresh')} ${busy ? 'Construction…' : 'Reconstruire l’exe'}</button>
-      ${l ? `<a class="button" href="${downloadUrl()}" download target="_blank" rel="noopener">${icon('download')} Télécharger</a>` : ''}</div>
-    <p class="pj-help">Inutile après chaque fonction : l’application affiche le Cockpit hébergé. À reconstruire seulement quand la fenêtre change ; les applications installées proposent alors la mise à jour.</p></div>`;
+  return `<div class="pj-winapp" data-pj-winapp><div class="pj-repo">${head}${pill}${line}
+    <button class="button ${status.needsBuild ? 'primary' : ''}" type="button" data-pj="winapp-build" ${busy ? 'disabled' : ''} title="Construit l’installateur et la version portable depuis le code en service (commit ${esc((status.commit || '').slice(0, 7))}), sans IA. Compter quelques minutes.">${icon('refresh')} ${busy ? 'Construction…' : 'Reconstruire l’exe'}</button></div>
+    ${status.error ? `<p class="pj-help is-bad">${esc(status.error)}</p>` : ''}${log}</div>`;
 }

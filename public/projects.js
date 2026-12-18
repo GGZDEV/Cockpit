@@ -285,13 +285,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const list = st.tasks.filter(matches).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     const project = st.project !== 'all' && st.projects.find(p => p.id === st.project);
     // Contexte du projet : identité et dépôt à gauche, déploiement dans son propre panneau à droite.
-    const deploy = project ? deployHTML(project) + (isCockpitProject(project) ? windowsBuildCard(st.winapp) : '') : '';
+    const deploy = project ? deployHTML(project) : '';
     const context = project ? `<section class="pj-context ${deploy ? 'has-deploy' : ''}" aria-label="Contexte du projet">
         <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span><span class="pj-grow"></span>
           ${deploy ? '' : docsButton(project)}${repoTools(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
         ${project.description ? `<p>${esc(project.description)}</p>` : ''}${project.context?.objective ? `<p class="muted"><b>Objectif :</b> ${esc(project.context.objective)}</p>` : ''}
         ${project.agent || project.agentRequest ? agentLine(project) : ''}
-        <div class="pj-ctx-facts">${workspaceHTML(project)}${bootstrapHTML(project)}${weekHTML(project)}</div></div>
+        <div class="pj-ctx-facts">${workspaceHTML(project)}${isCockpitProject(project) ? windowsBuildCard(st.winapp) : ''}${bootstrapHTML(project)}${weekHTML(project)}</div></div>
         ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
     // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Terminé » en liste compacte.
     // CO-81 : en-tête fixe, seules les cartes défilent (.pj-col-body), comme les lignes de « Terminé » (.pj-rows).

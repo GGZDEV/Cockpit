@@ -17,11 +17,14 @@ export const instrumentAccent = () => { const a = String(read('mb.accent', instr
 // La synchro du compte n'importe le thème que s'il a été enregistré après cette migration (themeVersion ≥ 3).
 export const themeVersion = 3;
 export function migrateTheme() { if (read('mb.da3', false)) return false; write('mb.theme', 'instrument'); write('mb.da3', true); return true; }
+// CO-119 : les pages créées (« page-… ») ont aussi leurs onglets par écran, rangés après les pages d’origine.
+const customTab = id => typeof id === 'string' && /^page-[a-z0-9]{1,40}$/.test(id);
+const orderTabs = ids => [...pageOrder.filter(id => ids.includes(id)), ...[...new Set(ids.filter(customTab))].slice(0, 40)];
 export function sanitizeTabs(value) {
   const out = {};
   for (const screen of screenOrder) {
     const saved = value && value[screen];
-    const valid = Array.isArray(saved) ? pageOrder.filter(id => saved.includes(id)) : null;
+    const valid = Array.isArray(saved) ? orderTabs(saved) : null;
     out[screen] = valid?.length ? valid : screen === 'compact' ? ['overview','agents'] : [...pageOrder];
   }
   return out;
@@ -39,10 +42,27 @@ if (!read('mb.tabs.projects', false)) { for (const screen of ['desktop','tablet'
 if (!read('mb.tabs.tv', false)) { for (const screen of ['desktop','tablet','phone']) if (!tabPreferences[screen].includes('tv')) tabPreferences[screen] = pageOrder.filter(id => [...tabPreferences[screen],'tv'].includes(id)); write('mb.tabs.v1', tabPreferences); write('mb.tabs.tv', true); }
 // CO-115 : l'onglet Jeux apparaît une fois sur le bureau et la tablette (le téléphone le garde au choix dans les réglages).
 if (!read('mb.tabs.games', false)) { for (const screen of ['desktop','tablet']) if (!tabPreferences[screen].includes('games')) tabPreferences[screen] = pageOrder.filter(id => [...tabPreferences[screen],'games'].includes(id)); write('mb.tabs.v1', tabPreferences); write('mb.tabs.games', true); }
-export const visibleTabs = profile => tabPreferences[profile] || tabPreferences.desktop;
+// Pages qui existent encore (le dock peut en retirer ou en créer) : un onglet d’une page retirée n’est plus affiché.
+let knownPages = null;
+export function setKnownPages(ids) { knownPages = Array.isArray(ids) && ids.length ? [...ids] : null; }
+export const visibleTabs = profile => {
+  const saved = tabPreferences[profile] || tabPreferences.desktop;
+  if (!knownPages) return saved;
+  const shown = saved.filter(id => knownPages.includes(id));
+  return shown.length ? shown : knownPages.slice(0, 1);
+};
+// Une page créée ou rétablie apparaît sur chaque écran ; une page supprimée quitte tous les écrans.
+export function showTabEverywhere(id) {
+  for (const screen of screenOrder) if (!tabPreferences[screen].includes(id)) tabPreferences[screen] = orderTabs([...tabPreferences[screen], id]);
+  return write('mb.tabs.v1', tabPreferences);
+}
+export function forgetTab(id) {
+  for (const screen of screenOrder) { const rest = tabPreferences[screen].filter(t => t !== id); if (rest.length) tabPreferences[screen] = rest; }
+  return write('mb.tabs.v1', tabPreferences);
+}
 export function setTabs(profile, ids) {
   if (!screenOrder.includes(profile)) return false;
-  const valid = pageOrder.filter(id => ids.includes(id));
+  const valid = orderTabs(ids);
   if (!valid.length) return false;
   tabPreferences[profile] = valid;
   return write('mb.tabs.v1', tabPreferences);

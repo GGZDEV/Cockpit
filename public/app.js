@@ -19,9 +19,9 @@ import { createGamesUI } from './games.js';
 import { createStreamingUI } from './streaming.js';
 import { attachAssistant } from './voice/chat.js';
 import { voiceSettingsCard, openVoiceSettings } from './voice/settings.js';
-import { usesGrid, selectedTheme, themes, instrumentAccent, instrumentAccents, migrateTheme, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
+import { usesGrid, selectedTheme, themes, instrumentAccent, instrumentAccents, migrateTheme, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, setKnownPages, showTabEverywhere, forgetTab, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
 import { attachHomeEditor } from './home-editor.js';
-import { sanitizeDock, defaultDock, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref, iconStyles, validColor, lookClass, lookAttr } from './dock.js';
+import { sanitizeDock, defaultDock, customPageId, dockPages, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref, iconStyles, validColor, lookClass, lookAttr } from './dock.js';
 import { gridCols, gridRows, placeCells, placeModule, halfCells } from './home-grid.js';
 import { headerSettingsHTML, moduleSettingsHTML, colorSettingsHTML, updateSettingControl, commitEntityChoice } from './module-settings.js';
 import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen, clockModuleTick } from './home-display.js';
@@ -33,7 +33,7 @@ const sources = new Sources();
 sources.cockpitSpotify = createCockpitSpotify({ emit: () => sources.emit(), toast: m => toast(m), showModal: (...a) => showModal(...a) });
 const serverMode = globalThis.COCKPIT_SERVER_MODE === true;
 window.MetaBoardFeedMeFetch=(route,options)=>sources.feedmeFetch(String(route).replace(/^\/api\//,''),options); sources.roomPreferences=read('mb.rooms.v1',null);
-const pages = serverMode
+const builtinPages = serverMode
   ? { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], games: ['Jeux', 'Tous vos jeux, d’où qu’ils viennent.', 'x:gamepad'] }
   : { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], games: ['Jeux', 'Tous vos jeux, d’où qu’ils viennent.', 'x:gamepad'], system: ['Les coulisses', 'Un œil sur les machines qui font tourner le reste.', 'server'] };
 const profiles = { desktop: ['Bureau', 'monitor'], tablet: ['Tablette', 'tablet'], phone: ['Téléphone', 'phone'], compact: ['Compact', 'panel'] };
@@ -50,8 +50,17 @@ const params = new URLSearchParams(location.search);
 let profile = profiles[params.get('surface')] ? params.get('surface') : read('mb.profile', defaultProfile({ phone: isPhoneScreen(), servedByHA: HD.Auth?.servedByHA() }));
 if (!profiles[profile]) profile = 'desktop';
 let selectedRoomId = read('mb.room', read('hd.room',null));
-let page = read('mb.page', 'overview'); if (!pages[page]) page = 'overview';
-let dock = sanitizeDock(read('mb.dock.v1', null), Object.keys(pages), serverMode), dockSelected = '', dockQuery = '';
+let dock = sanitizeDock(read('mb.dock.v1', null), Object.keys(builtinPages), serverMode), dockSelected = '', dockQuery = '';
+// CO-119 : pages disponibles = pages d’origine non retirées du dock + pages créées depuis le dock ([nom, sous-titre, icône]).
+let pages = {};
+function syncPages() {
+  const ids = dockPages(dock);
+  if (!ids.length) { const first = dock.find(i => i.kind === 'page'); if (first) { delete first.removed; ids.push(first.id); } }
+  pages = Object.fromEntries(ids.map(id => [id, builtinPages[id] || [dock.find(i => i.id === id)?.label || 'Nouvelle page', '', 'grid']]));
+  setKnownPages(ids);
+}
+syncPages();
+let page = read('mb.page', 'overview'); if (!pages[page]) page = Object.keys(pages)[0];
 // Un nouveau lien d’origine (Excalidraw…) apparaît une fois dans un dock déjà enregistré ; s’il est retiré, il ne revient pas.
 { const saved = read('mb.dock.v1', null) !== null, next = offerNewLinks(dock, read('mb.dock.links', saved ? null : Object.keys(builtinLinks)), serverMode);
   if (next.changed) { dock = next.dock; if (saved) write('mb.dock.v1', dock); }
@@ -86,14 +95,14 @@ const syncAccount=accountSync(sources,()=>({layouts,notes,todos,tasks,homeDispla
   sources.roomPreferences=data.rooms || null; write('mb.rooms.v1',sources.roomPreferences);
   layouts=cleanLayouts(data.layouts); notes={}; for (const [id,value] of Object.entries(data.notes || {})) if (/^[\w-]{1,80}$/.test(id) && typeof value==='string') notes[id]=value.slice(0,20000);
   todos=Array.isArray(data.todos) ? data.todos.filter(t=>typeof t?.id==='string' && typeof t.title==='string').slice(0,1000) : [];
-  if (data.homeDisplay) importDisplay(data.homeDisplay); if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(pages),serverMode); write('mb.dock.v1',dock); } if (themes.includes(data.theme) && data.themeVersion >= themeVersion) write('mb.theme',data.theme);
+  if (data.homeDisplay) importDisplay(data.homeDisplay); if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(builtinPages),serverMode); syncPages(); write('mb.dock.v1',dock); } if (themes.includes(data.theme) && data.themeVersion >= themeVersion) write('mb.theme',data.theme);
   if (Array.isArray(data.tasks)) tasks=cleanTasks(data.tasks);
   write('mb.layouts.native.v1',layouts); write('mb.notes.v1',notes); write('mb.todos.v1',todos); write(TASKS_KEY,tasks);
 },message=>toast(message));
 function cleanLayouts(data) {
   const result = {};
   if (!data || typeof data !== 'object') return result;
-  for (const p of Object.keys(profiles)) for (const key of Object.keys(data[p] || {}).filter(key => Object.prototype.hasOwnProperty.call(presets,key) || key.startsWith('room:'))) {
+  for (const p of Object.keys(profiles)) for (const key of Object.keys(data[p] || {}).filter(key => Object.prototype.hasOwnProperty.call(presets,key) || key.startsWith('room:') || customPageId(key))) {
     const entries = data[p]?.[key]; if (!Array.isArray(entries)) continue;
     result[p] ||= {};
     result[p][key] = entries.filter(w => w && Object.prototype.hasOwnProperty.call(modules, w.type)).slice(0, 40).map(w => ({ id: typeof w.id === 'string' && /^[\w-]{1,80}$/.test(w.id) ? w.id : uid(), type: p === 'tablet' && w.type === 'todos' && w.id === 'native-tablet-overview-todos' ? 'ha-todos' : w.type, scope: w.scope === 'all' ? 'all' : 'room', ...(Array.isArray(w.entities) ? {entities:w.entities.filter(id=>typeof id==='string' && /^[a-z_]+\.[\w-]+$/.test(id))} : {}), options:w.options && typeof w.options==='object' && !Array.isArray(w.options) ? w.options : {}, size: ['normal', 'wide', 'full'].includes(w.size) ? w.size : 'normal', ...(Number.isInteger(w.width) && w.width >= 1 && w.width <= gridCols ? { width: w.width } : {}), ...(w.half === true ? { half: true } : {}), ...(Number.isInteger(w.x) && w.x >= 0 && w.x < gridCols && Number.isInteger(w.y) && w.y >= 0 && w.y < 1000 ? { x: w.x, y: w.y } : {}),title: typeof w.title === 'string' ? w.title.slice(0,80) : '', accent: color(w.accent), collapsed: !!w.collapsed, height: Number.isInteger(Number(w.height)) && Number(w.height) >= 1 && Number(w.height) <= maxHeight(p) ? Number(w.height) : 2, category: typeof w.category === 'string' ? w.category.slice(0, 150) : '', sort: w.sort === 'trending' ? 'trending' : 'date', showDisks: w.showDisks !== false, bigArt: !!w.bigArt, descriptions: w.descriptions !== false, ...(Array.isArray(w.metrics) ? {metrics:w.metrics.filter(k => ['cpu','ram','gpu','vram'].includes(k))} : {}), ...(typeof w.entity === 'string' && /^[a-z_]+\.[\w-]+$/.test(w.entity) ? { entity: w.entity } : {}) }));
@@ -125,7 +134,7 @@ function layoutList() {
   }
   if (!layouts[profile][page] && profile === 'phone' && layouts.tablet?.[page]) layouts[profile][page] = phoneWidgets(layouts.tablet[page]);
   if (!layouts[profile][page]) {
-    const defaults = page === 'overview' ? (usesGrid(profile) ? ['weather', 'rooms', 'ha-todos', 'notes', 'calendar', 'spotify', 'transit'] : ['system', 'quotas', 'spotify', 'rss']) : page === 'home' ? ['weather', 'rooms', 'ha-todos', 'notes', 'calendar', 'spotify', 'transit'] : presets[page];
+    const defaults = page === 'overview' ? (usesGrid(profile) ? ['weather', 'rooms', 'ha-todos', 'notes', 'calendar', 'spotify', 'transit'] : ['system', 'quotas', 'spotify', 'rss']) : page === 'home' ? ['weather', 'rooms', 'ha-todos', 'notes', 'calendar', 'spotify', 'transit'] : presets[page] || [];
     layouts[profile][page] = defaults.map(type => ({ ...newWidget(type), id: 'native-' + profile + '-' + page + '-' + type, size: type === 'calendar' && profile === 'tablet' ? 'wide' : 'normal' }));
     const old = read('mb.layouts.v1', {})[profile]?.[page] || [];
     const previousNote = old.find(w => w.type === 'notes' && notes[w.id]);
@@ -334,12 +343,17 @@ function selectedDockItem(create = false) {
   let item = dock.find(i => i.kind === 'voice'); if (!item && create) dock.push(item = { kind: 'voice', id: 'voice' });
   return item || voiceEntry();
 }
-function saveDock() { write('mb.dock.v1', dock); syncAccount(); render(true); }
+function saveDock() { syncPages(); write('mb.dock.v1', dock); syncAccount(); render(true); }
 function dockRows() {
-  const shown = visibleTabs(profile), rows = dock.filter(item => item.kind !== 'voice'), voice = voiceEntry();
+  const shown = visibleTabs(profile), rows = dock.filter(item => item.kind !== 'voice' && !item.removed), voice = voiceEntry();
   const rowIcon = item => `<span class="dock-row-icon ${lookClass(item)}"${lookAttr(item)}>${dockIcon(item.icon || pageIcon(item.id))}</span>`;
-  return rows.map((item, i) => `<li class="dock-row ${dockSelected === item.id ? 'is-on' : ''}" draggable="true" data-dock-item="${esc(item.id)}"><span class="dock-grip" aria-hidden="true">${icon('grip')}</span><button type="button" class="dock-row-main" data-action="dock-select" data-id="${esc(item.id)}" aria-pressed="${dockSelected === item.id}">${item.kind === 'sep' ? '<span class="dock-row-icon"><span class="dock-row-sep"></span></span>' : rowIcon(item)}<span class="dock-row-name">${esc(dockName(item))}${item.kind === 'page' && !shown.includes(item.id) ? '<small>Masqué sur cet écran</small>' : item.kind === 'link' ? `<small>${esc(item.href || 'Adresse à saisir')}</small>` : ''}</span></button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="-1" aria-label="Monter ${esc(dockName(item))}" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="1" aria-label="Descendre ${esc(dockName(item))}" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>${['page', 'settings'].includes(item.kind) ? '' : `<button type="button" class="button" data-action="dock-remove" data-id="${esc(item.id)}" aria-label="Retirer ${esc(dockName(item))}" title="Retirer">${icon('trash')}</button>`}</li>`).join('')
+  return rows.map((item, i) => `<li class="dock-row ${dockSelected === item.id ? 'is-on' : ''}" draggable="true" data-dock-item="${esc(item.id)}"><span class="dock-grip" aria-hidden="true">${icon('grip')}</span><button type="button" class="dock-row-main" data-action="dock-select" data-id="${esc(item.id)}" aria-pressed="${dockSelected === item.id}">${item.kind === 'sep' ? '<span class="dock-row-icon"><span class="dock-row-sep"></span></span>' : rowIcon(item)}<span class="dock-row-name">${esc(dockName(item))}${item.kind === 'page' && !shown.includes(item.id) ? '<small>Masqué sur cet écran</small>' : item.kind === 'link' ? `<small>${esc(item.href || 'Adresse à saisir')}</small>` : ''}</span></button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="-1" aria-label="Monter ${esc(dockName(item))}" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="1" aria-label="Descendre ${esc(dockName(item))}" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>${item.kind === 'settings' ? '' : `<button type="button" class="button" data-action="dock-remove" data-id="${esc(item.id)}" aria-label="${item.kind === 'page' ? 'Supprimer la page' : 'Retirer'} ${esc(dockName(item))}" title="${item.kind === 'page' ? 'Supprimer la page' : 'Retirer'}" ${item.kind === 'page' && Object.keys(pages).length <= 1 ? 'disabled' : ''}>${icon('trash')}</button>`}</li>`).join('')
     + `<li class="dock-row dock-row-fixed ${dockSelected === 'voice' ? 'is-on' : ''}"><span class="dock-grip" aria-hidden="true"></span><button type="button" class="dock-row-main" data-action="dock-select" data-id="voice" aria-pressed="${dockSelected === 'voice'}">${rowIcon(voice)}<span class="dock-row-name">${esc(dockName(voice))}<small>Tuile en bas du rail, au-dessus du panneau de réglages</small></span></button></li>`;
+}
+// CO-119 : une page d’origine supprimée se rétablit ici, avec ses modules d’avant.
+function removedPages() {
+  const list = dock.filter(i => i.kind === 'page' && i.removed);
+  return list.length ? `<div class="dock-removed"><h4>Pages supprimées</h4><div class="settings-buttons">${list.map(i => `<button type="button" class="button" data-action="dock-restore-page" data-id="${esc(i.id)}" aria-label="Rétablir la page ${esc(dockName(i))}">${icon('plus')} ${esc(dockName(i))}</button>`).join('')}</div></div>` : '';
 }
 function filterDockIcons() {
   const q = dockQuery.trim().toLowerCase();
@@ -355,7 +369,7 @@ function dockSettings(selected = dockSelected) {
   const editor = !item ? '<p class="settings-help">Choisissez une entrée pour changer son nom ou son icône. Glissez les lignes, ou utilisez ↑ ↓, pour changer l’ordre.</p><p class="settings-help">Le groupe de Paramètres (les entrées entre le séparateur qui le précède et le suivant) s’ouvre dans le panneau du bas du rail, avec Personnaliser, Plein écran et Réglages.</p>'
     : item.kind === 'sep' ? '<p class="settings-help">Un séparateur trace un trait entre deux groupes d’entrées du dock.</p>'
     : `<div class="connection-form dock-fields"><label>Nom<input data-dock-field="label" maxlength="60" value="${esc(item.label || '')}" placeholder="${esc(pageNames[item.id] || 'Lien')}"></label>${item.kind === 'link' ? `<label>Adresse<input data-dock-field="href" inputmode="url" maxlength="500" value="${esc(item.href)}" placeholder="https://… ou /page.html"></label><label class="dock-check"><input type="checkbox" data-dock-field="newTab" ${item.newTab ? 'checked' : ''}> Ouvrir dans un nouvel onglet</label>` : ''}</div><div class="dock-icon-head"><h3>Style</h3></div><div class="dock-styles" role="group" aria-label="Style de l’icône">${iconStyles.map(([id, name]) => `<button type="button" class="dock-style-choice ${(item.style || '') === id ? 'is-on' : ''}" data-action="dock-style" data-id="${id}" aria-pressed="${(item.style || '') === id}"><span class="${lookClass({ ...item, style: id })}"${lookAttr(item)}>${dockIcon(current)}</span>${name}</button>`).join('')}<label class="dock-color" title="Couleur de l’icône"><input type="color" data-dock-field="color" value="${esc(item.color || '#0a84ff')}" aria-label="Couleur de l’icône"><span>${item.color ? 'Couleur' : 'Couleur du thème'}</span></label>${item.color ? '<button type="button" class="button" data-action="dock-color-reset">Sans couleur</button>' : ''}</div><div class="dock-icon-head"><h3>Icône</h3>${item.kind !== 'link' && item.icon ? '<button type="button" class="button" data-action="dock-icon-reset">Icône d’origine</button>' : ''}</div><label class="library-search">${icon('search')}<input id="dock-icon-search" aria-label="Chercher une icône" placeholder="Maison, musique, météo…" value="${esc(dockQuery)}"></label><div class="dock-icon-grid">${choices}</div>`;
-  showModal('Dock', 'Ordre, icônes, liens et séparateurs du rail', `<div class="dock-editor"><div class="dock-side"><ol class="dock-list">${dockRows()}</ol><div class="settings-buttons"><button type="button" class="button" data-action="dock-add-sep">${icon('plus')} Séparateur</button><button type="button" class="button" data-action="dock-add-link">${icon('link')} Lien</button><button type="button" class="button" data-action="dock-reset">${icon('refresh')} Dock d’origine</button></div></div><section class="dock-item-editor" aria-label="${item ? esc(dockName(item)) : 'Entrée du dock'}">${item ? `<h3>${esc(dockName(item))}</h3>` : ''}${editor}</section></div>`, 'dock', true);
+  showModal('Dock', 'Ordre, icônes, liens et séparateurs du rail', `<div class="dock-editor"><div class="dock-side"><ol class="dock-list">${dockRows()}</ol><div class="settings-buttons"><button type="button" class="button" data-action="dock-add-page">${icon('plus')} Page</button><button type="button" class="button" data-action="dock-add-sep">${icon('plus')} Séparateur</button><button type="button" class="button" data-action="dock-add-link">${icon('link')} Lien</button><button type="button" class="button" data-action="dock-reset">${icon('refresh')} Dock d’origine</button></div>${removedPages()}</div><section class="dock-item-editor" aria-label="${item ? esc(dockName(item)) : 'Entrée du dock'}">${item ? `<h3>${esc(dockName(item))}</h3>` : ''}${item?.custom ? `<p class="settings-help">Page créée : ouvrez-la, puis ajoutez-y des modules avec Personnaliser.</p><div class="settings-buttons"><button type="button" class="button" data-action="page" data-id="${esc(item.id)}">${icon('arrow')} Ouvrir la page</button></div>` : ''}${editor}</section></div>`, 'dock', true);
   filterDockIcons();
   if (reopen) { modal.querySelector('.dialog-body').scrollTop = scroll || 0; const grid = modal.querySelector('.dock-icon-grid'); if (grid) grid.scrollTop = gridScroll || 0; }
 }
@@ -368,7 +382,7 @@ function settings() {
   const desktop = window.metaDesktop ? `<section class="settings-card"><h3>Fenêtre Windows</h3><p class="settings-help">Fermer la fenêtre la range dans la zone de notification. Les notifications des agents sont désactivées par défaut.</p><div class="settings-pills">${[['window','Fenêtre libre'],['dock-left','Panneau gauche'],['dock-right','Panneau droit'],['reserve','Ancrer / détacher du bureau'],['autohide','Masquage automatique'],['pin','Toujours au premier plan'],['notifications','Notifications des agents'],['quit','Quitter Cockpit']].map(([cmd,label])=>`<button class="button settings-pill" data-action="desktop" data-id="${cmd}">${label}</button>`).join('')}</div></section>` : '';
   // CO-114 : télécharger l'application Windows, ou voir sa version et la mettre à jour depuis l'application.
   const winApp = serverMode || window.metaDesktop ? `<section class="settings-card"><h3>Application Windows</h3><p class="settings-help">${window.metaDesktop ? 'Version installée, mise à jour sans réinstaller.' : 'Cockpit dans sa propre fenêtre sur un PC Windows.'}</p><div class="settings-pills"><button class="button settings-pill" data-action="windows-app">${icon('download')} ${window.metaDesktop ? 'Version et mise à jour' : 'Télécharger l’application'}</button></div></section>` : '';
-  const tabs = `<section class="settings-card"><h3>Onglets par écran</h3><p class="settings-help">Masquer un onglet conserve ses modules et ses données.</p><div class="tab-screen-settings"><table><thead><tr><th></th>${Object.values(profiles).map(p => `<th scope="col">${icon(p[1])}<span>${p[0]}</span></th>`).join('')}</tr></thead><tbody>${Object.keys(pages).map(id => `<tr><th scope="row">${esc(tabNames[id])}</th>${Object.entries(profiles).map(([screen,p]) => `<td><input type="checkbox" data-tab-screen="${screen}" data-tab-page="${id}" aria-label="${esc(tabNames[id])} · ${p[0]}" ${visibleTabs(screen).includes(id) ? 'checked' : ''} ${visibleTabs(screen).length === 1 && visibleTabs(screen).includes(id) ? 'disabled' : ''}></td>`).join('')}</tr>`).join('')}</tbody></table></div><button class="button settings-pill" data-action="edit">${icon('edit')} Personnaliser la disposition</button><button class="button settings-pill" data-action="dock-edit">${icon('panel')} Modifier le dock</button></section>`;
+  const tabs = `<section class="settings-card"><h3>Onglets par écran</h3><p class="settings-help">Masquer un onglet conserve ses modules et ses données.</p><div class="tab-screen-settings"><table><thead><tr><th></th>${Object.values(profiles).map(p => `<th scope="col">${icon(p[1])}<span>${p[0]}</span></th>`).join('')}</tr></thead><tbody>${Object.keys(pages).map(id => `<tr><th scope="row">${esc(tabNames[id] || pages[id][0])}</th>${Object.entries(profiles).map(([screen,p]) => `<td><input type="checkbox" data-tab-screen="${screen}" data-tab-page="${id}" aria-label="${esc(tabNames[id] || pages[id][0])} · ${p[0]}" ${visibleTabs(screen).includes(id) ? 'checked' : ''} ${visibleTabs(screen).length === 1 && visibleTabs(screen).includes(id) ? 'disabled' : ''}></td>`).join('')}</tr>`).join('')}</tbody></table></div><button class="button settings-pill" data-action="edit">${icon('edit')} Personnaliser la disposition</button><button class="button settings-pill" data-action="dock-edit">${icon('panel')} Modifier le dock</button></section>`;
   const layout = `<section class="settings-card"><h3>Votre disposition</h3><p class="settings-help">Un agencement par écran. Dispositions, notes et tâches Cockpit sont synchronisées dans votre compte Home Assistant une fois connecté.</p><div class="settings-buttons"><button class="button settings-pill" data-action="export">${icon('download')} Exporter</button><label class="button settings-pill file-button">Importer<input type="file" id="import-layout" accept="application/json,.json" hidden></label><button class="button settings-pill" data-action="reset">Réinitialiser cette vue</button></div></section>`;
   const ha = `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('home')}</span><div><h4>Home Assistant</h4><p>Pièces, capteurs, éclairage, scènes.</p></div>${tag(sources.status.ha === 'connected', sources.demo ? 'Mode démo' : sources.status.ha === 'connected' ? 'Connecté' : 'Non connecté')}</div><form data-form="ha" class="settings-ha-form"><div class="settings-list"><label class="settings-field">Adresse<input name="url" type="url" required value="${esc(read('mb.ha.url', sources.suggestedHA || 'http://192.168.1.251:8123'))}" placeholder="http://homeassistant.local:8123"></label><label class="settings-field">Jeton d’accès longue durée<input name="token" type="password" ${read('mb.ha.token', null) ? '' : 'required'} autocomplete="off" placeholder="${read('mb.ha.token', null) ? 'Jeton enregistré sur cet appareil' : 'Collez votre jeton'}"></label><label class="settings-row"><span>Se souvenir du jeton</span><input class="settings-switch" name="remember" type="checkbox" role="switch" checked></label></div><p class="settings-help">Mémorisé, le jeton est aussi gardé par le serveur Cockpit (protégé par le mot de passe du site) : vos autres appareils se connectent sans le redemander. « Déconnecter » l’efface partout.</p><div class="settings-pills"><button type="button" class="button settings-pill" data-action="room-settings">Pièces et appareils</button><button type="button" class="button settings-pill" data-action="legacy-pages">Reprendre une page du dashboard</button></div><div class="form-status" role="status"></div><button class="button primary settings-cta" ${sources.demo ? 'disabled' : ''}>Connecter la maison ${icon('arrow')}</button>${sources.ha ? '<button type="button" class="button settings-pill" data-action="disconnect-ha">Déconnecter</button>' : ''}</form></section>`;
   const feeds = Array.isArray(sources.data.feeds) ? sources.data.feeds : null, feedError = sources.errors.feeds || sources.errors.articles || '';
@@ -458,7 +472,7 @@ async function action(button) {
   const id = button.dataset.id, widget = findWidget(id), act = button.dataset.action;
   switch (act) {
     case 'room': { if (!roomModel(sources).rooms.some(r=>r.id===id)) return; selectedRoomId=id; write('mb.room',id); page='home'; write('mb.page',page); render(true); break; }
-    case 'page': editing = false; page = id; query = ''; write('mb.page', page); render(true); persist(); if (id === 'projects') projectsUI.enter(); else projectsUI.leave(); break;
+    case 'page': if (!pages[id]) return; if (dialogType === 'dock' && modal.open) modal.close(); editing = false; page = id; query = ''; write('mb.page', page); render(true); persist(); if (id === 'projects') projectsUI.enter(); else projectsUI.leave(); break;
     case 'profile': profile = id; write('mb.profile', profile); query = ''; render(true); persist(); toast(`Disposition ${profiles[profile][0].toLowerCase()} · enregistrée séparément`); break;
     case 'room-temp': write('mb.rooms.outdoor', id !== 'off'); render(true); persist(); break;
     case 'edit': if (dialogType === 'settings' && modal.open) modal.close(); editing = !editing; render(true); break;
@@ -470,11 +484,38 @@ async function action(button) {
     case 'dock-edit': dockQuery = ''; dockSettings(id || ''); break;
     case 'dock-select': dockSettings(dockSelected === id ? '' : id); break;
     case 'dock-move': { const i = dock.findIndex(x => x.id === id); if (i < 0) return; dock = moveDockItem(dock, id, i + Number(button.dataset.step)); saveDock(); dockSettings(); break; }
-    case 'dock-remove': dock = dock.filter(x => x.id !== id || ['page', 'settings'].includes(x.kind)); saveDock(); dockSettings(); break;
+    // CO-119 : supprimer une page. Une page d’origine se rétablit plus tard avec ses modules ; une page créée part avec les siens.
+    case 'dock-remove': {
+      const item = dock.find(x => x.id === id); if (!item || item.kind === 'settings') return;
+      if (item.kind === 'page') {
+        if (Object.keys(pages).length <= 1) { toast('Gardez au moins une page.'); return; }
+        if (item.custom) {
+          if (!confirm(`Supprimer la page « ${dockName(item)} » et ses modules ?`)) return;
+          dock = dock.filter(x => x.id !== id); forgetTab(id);
+          for (const p of Object.values(layouts)) delete p[id];
+          persist();
+        } else item.removed = true;
+        toast(`Page « ${dockName(item)} » supprimée.`);
+      } else dock = dock.filter(x => x.id !== id);
+      saveDock(); dockSettings(); break;
+    }
+    case 'dock-restore-page': { const item = dock.find(x => x.id === id && x.kind === 'page' && x.removed); if (!item) return; delete item.removed; showTabEverywhere(id); saveDock(); dockSettings(id); break; }
+    case 'dock-add-page': {
+      if (dock.filter(x => x.custom).length >= 40) { toast('40 pages créées au plus.'); return; }
+      const item = { kind: 'page', id: 'page-' + uid().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10), custom: true, label: 'Nouvelle page' };
+      // Après l’entrée choisie ; sinon avant le groupe de Paramètres, pour que la page reste dans le rail.
+      const sel = dock.findIndex(x => x.id === dockSelected), group = dock.findIndex(x => x.id === 'sep-settings' || x.kind === 'settings'), at = sel >= 0 ? sel + 1 : group >= 0 ? group : dock.length;
+      dock = [...dock.slice(0, at), item, ...dock.slice(at)]; showTabEverywhere(item.id); saveDock(); dockSettings(item.id);
+      const name = modal.querySelector('[data-dock-field="label"]'); name?.focus(); name?.select(); break;
+    }
     case 'dock-add-sep': case 'dock-add-link': { const item = act === 'dock-add-sep' ? { kind: 'sep', id: 'sep-' + uid().slice(0, 8) } : { kind: 'link', id: 'link-' + uid().slice(0, 8), label: 'Nouveau lien', href: '', icon: 'link', newTab: true }; const at = dock.findIndex(x => x.id === dockSelected); dock = at < 0 ? [...dock, item] : [...dock.slice(0, at + 1), item, ...dock.slice(at + 1)]; saveDock(); dockSettings(item.id); if (item.kind === 'link') modal.querySelector('[data-dock-field="href"]')?.focus(); break; }
     case 'dock-icon': case 'dock-icon-reset': { const item = selectedDockItem(true); if (!item || item.kind === 'sep' || (act === 'dock-icon' && !validIcon(id))) return; if (act === 'dock-icon') item.icon = id; else delete item.icon; saveDock(); dockSettings(); break; }
     case 'dock-style': case 'dock-color-reset': { const item = selectedDockItem(true); if (!item || item.kind === 'sep') return; if (act === 'dock-color-reset') delete item.color; else if (iconStyles.some(([s]) => s && s === id)) item.style = id; else delete item.style; saveDock(); dockSettings(); break; }
-    case 'dock-reset': if (confirm('Rétablir le dock d’origine ? Vos liens, séparateurs et icônes choisies seront retirés.')) { dock = defaultDock(Object.keys(pages), serverMode); saveDock(); dockSettings(''); } break;
+    case 'dock-reset': if (confirm('Rétablir le dock d’origine ? Vos liens, séparateurs et icônes choisies seront retirés ; les pages supprimées reviennent et vos pages créées restent.')) {
+      const created = dock.filter(x => x.custom).map(({ kind, id, custom, label }) => ({ kind, id, custom, label })), fresh = defaultDock(Object.keys(builtinPages), serverMode), at = fresh.findIndex(x => x.kind !== 'page');
+      for (const x of dock) if (x.removed) showTabEverywhere(x.id);
+      dock = [...fresh.slice(0, at), ...created, ...fresh.slice(at)]; saveDock(); dockSettings('');
+    } break;
     case 'desktop': if (window.metaDesktop) { const state=await window.metaDesktop.command(id); toast('Fenêtre mise à jour · ancrage '+(state.reserved?'actif':'inactif')+' · notifications '+(state.notifications?'activées':'désactivées')); } break;
     case 'legacy-pages': {
       const keys=Object.keys(sources.originalLayout?.pages || {}).filter(key=>!key.startsWith('room:'));
@@ -647,7 +688,7 @@ document.addEventListener('change', async event => {
     if (field === 'color') { if (!validColor(value)) return; item.color = value.toLowerCase(); saveDock(); dockSettings(); return; }
     if (field === 'href') { if (!validHref(value)) { toast('Adresse invalide : commencez par https://, http:// ou /.'); return; } item.href = value; }
     else if (field === 'newTab') item.newTab = el.checked;
-    else if (value) item.label = value.slice(0, 60); else if (item.kind === 'link') item.label = 'Lien'; else delete item.label;
+    else if (value) item.label = value.slice(0, 60); else if (item.kind === 'link') item.label = 'Lien'; else if (item.custom) item.label = 'Nouvelle page'; else delete item.label;
     saveDock(); modal.querySelector('.dock-list').innerHTML = dockRows(); return;
   }
   if (el.matches('[name=entities]')) { const automatic=el.closest('form')?.querySelector('[name=automatic]'); if (automatic) automatic.checked=false; }
@@ -678,7 +719,7 @@ document.addEventListener('change', async event => {
       layouts = imported; notes = {};
       if (data.feedmePreferences) importFeedmePreferences(data.feedmePreferences);
       if (data.homeDisplay) importDisplay(data.homeDisplay);
-      if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(pages),serverMode); write('mb.dock.v1',dock); }
+      if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(builtinPages),serverMode); syncPages(); write('mb.dock.v1',dock); }
       if (themes.includes(data.theme)) write('mb.theme', data.theme);
       for (const [k, v] of Object.entries(data.notes || {})) if (/^[\w-]{1,80}$/.test(k) && typeof v === 'string') notes[k] = v.slice(0, 20000);
       todos = Array.isArray(data.todos) ? data.todos.filter(t => typeof t?.title === 'string').slice(0, 1000).map(t => ({ id: uid(), title: t.title.slice(0, 200), done: !!t.done })) : [];

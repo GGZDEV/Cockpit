@@ -17,6 +17,8 @@ body[data-profile="phone"] .rail>.rail-sep{width:1px;height:24px;margin:0 2px}
 /* Éditeur du dock : liste ordonnable à gauche, nom et bibliothèque d’icônes à droite. */
 .dock-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;align-items:start}
 .dock-list{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:6px}
+.dock-removed{margin-top:14px}
+.dock-removed h4{margin:0 0 8px;font-size:12px;font-weight:600;opacity:.7}
 .dock-row{display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--ui-line,rgba(255,255,255,.1));border-radius:12px;background:rgba(255,255,255,.03)}
 .dock-row.is-on{border-color:var(--accent,#0a84ff)}
 .dock-row.dragging{opacity:.45}

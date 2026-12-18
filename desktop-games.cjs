@@ -170,6 +170,28 @@ function gameBarGames(out) {
 // Processus en cours dont l'exécutable est dans le dossier du jeu (comparaison sans casse, séparateurs Windows).
 const normDir = d => String(d || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() + '\\';
 const runningIn = (paths, dir) => { const d = normDir(dir); return d.length > 4 && paths.some(p => p.toLowerCase().startsWith(d)); };
+// CO-121 : suivi des jeux lancés hors de Cockpit (Epic, GOG, Riot, raccourci du bureau…). Un processus compte pour le
+// jeu dont le dossier d'installation le contient au plus près (jeux imbriqués) ; un dossier générique (« C:\Games »,
+// « steamapps\common »…) ou partagé par plusieurs jeux (LoL et TFT) n'est pas suivi, ni les outils (crash, updater…).
+const GENERIC_DIR = /^(program files( \(x86\))?|programdata|windows|users|appdata|local|roaming|games?|jeux|steam|steamlibrary|steamapps|common|epic games|gog games|gog galaxy|riot games|xboxgames|ubisoft|ubisoft game launcher|ea games|origin games|battle\.net|itch|apps|desktop|bureau|downloads|téléchargements)$/i;
+function watchableDir(dir) {
+  if (!absolute(dir)) return '';
+  const d = normDir(dir), parts = d.split('\\').filter(Boolean);
+  return parts.length < 2 || GENERIC_DIR.test(parts[parts.length - 1]) ? '' : d;
+}
+function autoMatches(paths, watched) {
+  const byDir = new Map();
+  for (const w of watched || []) { const d = watchableDir(w?.dir); if (d) byDir.set(d, [...(byDir.get(d) || []), w.id]); }
+  const dirs = [...byDir.entries()].sort((a, b) => b[0].length - a[0].length), found = new Set();
+  for (const p of paths || []) {
+    const lp = String(p).toLowerCase(), exe = path.win32.basename(lp, path.win32.extname(lp));
+    if (NOT_GAME_EXE.test(exe)) continue;
+    const hit = dirs.find(([d]) => lp.startsWith(d));
+    if (hit && hit[1].length === 1) found.add(hit[1][0]);
+  }
+  return found;
+}
+const AUTO_MIN = 60000; // une session détectée de moins d'une minute (mise à jour, outil) n'est pas comptée
 // Arguments d'une ligne de commande : mots séparés par des espaces, "entre guillemets" gardés ensemble.
 const splitArgs = s => [...String(s || '').matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
 
@@ -178,10 +200,15 @@ function desktopGames({ app, win, page = win.webContents, isAllowedSender }) {
   const { ipcMain, dialog, shell } = require('electron');
   const approvedFile = path.join(app.getPath('userData'), 'approved-games.json');
   const sessionsFile = path.join(app.getPath('userData'), 'game-sessions.json');
+  const watchFile = path.join(app.getPath('userData'), 'watched-games.json');
   const load = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
   const store = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v)); };
   let approved = new Set(load(approvedFile, [])), finished = load(sessionsFile, []);
   if (!Array.isArray(finished)) finished = [];
+  // Jeux installés à surveiller (envoyés par la page, gardés pour le prochain démarrage) : { enabled, games: [{ id, dir, title }] }.
+  let watch = load(watchFile, { enabled: true, games: [] });
+  if (!watch || !Array.isArray(watch.games)) watch = { enabled: true, games: [] };
+  const watching = () => process.platform === 'win32' && watch.enabled !== false && watch.games.length > 0;
   const running = new Map(); // id → { startedAt, dir, seen, title }
   let timer = null;
   const fingerprint = l => crypto.createHash('sha256').update(JSON.stringify([l.type, l.target, l.args || '', l.cwd || ''])).digest('hex');
@@ -342,7 +369,7 @@ function desktopGames({ app, win, page = win.webContents, isAllowedSender }) {
     // Suivi : processus présents dans le dossier du jeu (ou celui de l'exécutable).
     const dir = absolute(game.installDir) ? game.installDir : l.type === 'exe' ? path.dirname(String(l.target)) : '';
     const startedAt = new Date().toISOString();
-    if (dir && process.platform === 'win32') { running.set(id, { startedAt, dir, seen: false, launchedAt: Date.now(), title: game.title }); poll(); }
+    if (dir && process.platform === 'win32') { running.set(id, { startedAt, dir, seen: false, launchedAt: Date.now(), title: game.title }); if (!polling) poll(); }
     else finish(id, startedAt, startedAt); // durée inconnue : on garde au moins « dernier lancement »
     notify();
     return { tracking: !!dir };
@@ -351,38 +378,69 @@ function desktopGames({ app, win, page = win.webContents, isAllowedSender }) {
   function finish(id, startedAt, endedAt) {
     finished.push({ id, startedAt, endedAt }); finished = finished.slice(-200); store(sessionsFile, finished); notify();
   }
+  // Relevé des processus : toutes les 15 s pendant une partie, toutes les minutes sinon (suivi automatique).
+  let polling = false;
   async function poll() {
     clearTimeout(timer); timer = null;
-    if (!running.size) return;
-    const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Process | ForEach-Object { $_.Path } | Where-Object { $_ }'], 20000);
-    const paths = out.split(/\r?\n/).map(s => s.trim()).filter(Boolean), now = Date.now();
-    for (const [id, r] of running) {
-      if (runningIn(paths, r.dir)) { r.seen = true; r.lastSeen = now; continue; }
-      // Le jeu peut mettre du temps à démarrer (mise à jour du lanceur…) : 5 minutes pour apparaître.
-      if (!r.seen && now - r.launchedAt < 5 * 60000) continue;
-      running.delete(id);
-      finish(id, r.startedAt, r.seen ? new Date(r.lastSeen).toISOString() : r.startedAt);
-    }
-    if (running.size) timer = setTimeout(poll, 15000);
-    notify();
+    if ((!running.size && !watching()) || polling) return schedule();
+    polling = true;
+    try {
+      const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Process | ForEach-Object { $_.Path } | Where-Object { $_ }'], 20000);
+      const paths = out.split(/\r?\n/).map(s => s.trim()).filter(Boolean), now = Date.now();
+      if (!paths.length) return; // PowerShell n'a rien rendu : on ne conclut pas que les jeux sont fermés
+      const auto = watching() ? autoMatches(paths, watch.games) : new Set();
+      let changed = false;
+      for (const [id, r] of running) {
+        if (r.auto ? auto.has(id) : runningIn(paths, r.dir)) { r.seen = true; r.lastSeen = now; continue; }
+        // Le jeu peut mettre du temps à démarrer (mise à jour du lanceur…) : 5 minutes pour apparaître.
+        if (!r.seen && now - r.launchedAt < 5 * 60000) continue;
+        running.delete(id); changed = true;
+        if (r.auto && r.lastSeen - Date.parse(r.startedAt) < AUTO_MIN) continue;
+        finish(id, r.startedAt, r.seen ? new Date(r.lastSeen).toISOString() : r.startedAt);
+      }
+      // Jeu lancé hors de Cockpit : la partie commence au premier relevé où il tourne.
+      for (const id of auto) if (!running.has(id)) {
+        const w = watch.games.find(g => g.id === id);
+        running.set(id, { startedAt: new Date(now).toISOString(), dir: w.dir, seen: true, lastSeen: now, launchedAt: now, title: w.title, auto: true }); changed = true;
+      }
+      if (changed) notify();
+    } finally { polling = false; schedule(); }
   }
+  function schedule() {
+    clearTimeout(timer); timer = null;
+    if (running.size || watching()) timer = setTimeout(poll, running.size ? 15000 : 60000);
+  }
+  function setWatch(input) {
+    const games = (Array.isArray(input?.games) ? input.games : []).slice(0, 5000)
+      .filter(g => g && /^[a-f0-9]{16}$/.test(String(g.id)) && typeof g.dir === 'string' && g.dir.length < 400 && watchableDir(g.dir))
+      .map(g => ({ id: String(g.id), dir: g.dir, title: String(g.title || '').slice(0, 120) }));
+    watch = { enabled: input?.enabled !== false, games };
+    try { store(watchFile, watch); } catch {}
+    // Suivi coupé : les parties détectées en cours s'arrêtent ici.
+    if (!watching()) for (const [id, r] of running) if (r.auto) { running.delete(id); if (r.lastSeen - Date.parse(r.startedAt) >= AUTO_MIN) finish(id, r.startedAt, new Date(r.lastSeen).toISOString()); }
+    if (!timer && !polling) schedule();
+    notify();
+    return { watching: watching() ? games.length : 0 };
+  }
+  if (watching()) setTimeout(poll, 20000);
 
   ipcMain.handle('meta:games', async (event, cmd, payload) => {
     if (!isAllowedSender(event)) throw Error('Fenêtre non autorisée.');
-    if (cmd === 'state') return { running: [...running.entries()].map(([id, r]) => ({ id, startedAt: r.startedAt, seen: r.seen })), pending: finished.length, platform: process.platform };
+    if (cmd === 'state') return { running: [...running.entries()].map(([id, r]) => ({ id, startedAt: r.startedAt, seen: r.seen, auto: !!r.auto })), pending: finished.length, platform: process.platform, watching: watching() ? watch.games.length : 0 };
     if (cmd === 'scan') return scan(payload && typeof payload === 'object' ? payload : {});
     if (cmd === 'pick') return pick();
     if (cmd === 'launch') return launch(payload);
     // La page envoie les sessions terminées au serveur puis confirme : elles ne sont retirées qu'ensuite.
     if (cmd === 'sessions') return finished.slice();
+    if (cmd === 'watch') return setWatch(payload);
     if (cmd === 'ack') { const done = new Set((Array.isArray(payload) ? payload : []).map(s => s && s.id + '|' + s.startedAt)); finished = finished.filter(s => !done.has(s.id + '|' + s.startedAt)); store(sessionsFile, finished); return finished.length; }
     throw Error('Commande inconnue.');
   });
   app.on('before-quit', () => {
     // Cockpit se ferme pendant une partie : la session s'arrête au dernier passage où le jeu tournait.
-    for (const [id, r] of running) if (r.seen) finished.push({ id, startedAt: r.startedAt, endedAt: new Date(r.lastSeen).toISOString() });
+    for (const [id, r] of running) if (r.seen && !(r.auto && r.lastSeen - Date.parse(r.startedAt) < AUTO_MIN)) finished.push({ id, startedAt: r.startedAt, endedAt: new Date(r.lastSeen).toISOString() });
     running.clear(); clearTimeout(timer); try { store(sessionsFile, finished); } catch {}
   });
 }
 module.exports = desktopGames;
-Object.assign(module.exports, { steamLibraries, steamManifest, epicManifest, regBlocks, gogGames, ubisoftGames, runningIn, splitArgs, KNOWN_SCHEMES, parseVdf, steamAccount, steamPlaytimes, cleanTitle, pickExe, gameRoot, riotGames, riotSetting, uninstallGames, gameBarGames });
+Object.assign(module.exports, { steamLibraries, steamManifest, epicManifest, regBlocks, gogGames, ubisoftGames, runningIn, watchableDir, autoMatches, splitArgs, KNOWN_SCHEMES, parseVdf, steamAccount, steamPlaytimes, cleanTitle, pickExe, gameRoot, riotGames, riotSetting, uninstallGames, gameBarGames });

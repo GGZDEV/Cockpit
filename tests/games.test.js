@@ -138,6 +138,24 @@ test('desktop: play-time tracking matches processes inside the game folder; args
   assert.equal(dg.runningIn(paths, 'd:/steamlibrary/steamapps/common/hades'), true);
   assert.equal(dg.runningIn(paths, 'D:\\SteamLibrary\\steamapps\\common\\Had'), false, 'un dossier voisin au nom proche ne compte pas');
   assert.equal(dg.runningIn(paths, 'C:\\'), false);
+  // CO-121 : suivi des jeux lancés hors de Cockpit.
+  assert.equal(dg.watchableDir('C:\\Games'), '', 'dossier racine de jeux : trop large');
+  assert.equal(dg.watchableDir('D:\\SteamLibrary\\steamapps\\common'), '');
+  assert.equal(dg.watchableDir('relatif\\jeu'), '');
+  assert.equal(dg.watchableDir('C:\\Jeux\\Celeste\\'), 'c:\\jeux\\celeste\\');
+  const watched = [
+    { id: 'hades', dir: 'D:\\SteamLibrary\\steamapps\\common\\Hades' },
+    { id: 'lol', dir: 'C:\\Riot Games\\League of Legends' }, { id: 'tft', dir: 'C:\\Riot Games\\League of Legends' },
+    { id: 'mod', dir: 'C:\\Jeux\\Skyrim' }, { id: 'modorg', dir: 'C:\\Jeux\\Skyrim\\MO2' },
+    { id: 'big', dir: 'C:\\Games' }, { id: 'tool', dir: 'C:\\Jeux\\Tool' },
+  ];
+  assert.deepEqual([...dg.autoMatches([
+    'D:\\SteamLibrary\\steamapps\\common\\Hades\\x64\\Hades.exe',
+    'C:\\Riot Games\\League of Legends\\LeagueClient.exe',
+    'C:\\Jeux\\Skyrim\\MO2\\ModOrganizer.exe',
+    'C:\\Games\\Other\\Other.exe',
+    'C:\\Jeux\\Tool\\CrashHandler.exe',
+  ], watched)].sort(), ['hades', 'modorg'], 'dossier le plus proche, dossiers partagés ou génériques et outils ignorés');
   assert.deepEqual(dg.splitArgs('-L "C:\\Roms\\Super Game.sfc" --fullscreen'), ['-L', 'C:\\Roms\\Super Game.sfc', '--fullscreen']);
 });
 
@@ -275,6 +293,8 @@ test('collection: rating, status, installed state and settings are validated; th
   const s = (await call('/settings', { method: 'PUT', body: JSON.stringify({ steamApiKey: 'ABCDEF0123456789ABCDEF0123456789', folders: ['C:\\Jeux\\', 'relatif', 'D:\\Games'], autoScan: false }) })).body.settings;
   assert.deepEqual(s.folders, ['C:\\Jeux', 'D:\\Games']);
   assert.equal(s.steamKey, true); assert.equal(s.autoScan, false);
+  assert.equal(s.autoTrack, true, 'suivi hors Cockpit actif par défaut');
+  assert.equal((await call('/settings', { method: 'PUT', body: JSON.stringify({ autoTrack: false }) })).body.settings.autoTrack, false);
   assert.doesNotMatch(JSON.stringify((await call('')).body), /ABCDEF0123/);
   assert.equal(fs.statSync(path.join(stateDir, 'games.json')).mode & 0o777, 0o600);
   assert.equal((await call('/steam/sync', { method: 'POST' })).status, 400, 'SteamID inconnu');
@@ -423,4 +443,28 @@ test('page: install state, filters, ratings and Steam install button', async () 
   assert.deepEqual(playability(games[2], true), { ok: false, reason: 'Non installé' });
   assert.equal(installed(games[1]), true);
   assert.equal(stars(9), '★★★★½'); assert.equal(stars(0), '');
+});
+
+test('games page: CO-121 filters by status and rating, sort direction keeps missing values last', async () => {
+  const { filterGames } = await import('../public/games.js');
+  const games = [
+    { id: 'a', title: 'Hades', status: 'finished', rating: 9, playtime: 3600, lastPlayed: '2026-12-01T00:00:00Z' },
+    { id: 'b', title: 'Celeste', status: 'abandoned', rating: 5, playtime: 600 },
+    { id: 'c', title: 'Outer Wilds', status: 'backlog' },
+    { id: 'd', title: 'Balatro', status: 'playing', rating: 8, playtime: 90000, lastPlayed: '2026-12-10T00:00:00Z' },
+    { id: 'e', title: 'Tunic' },
+  ];
+  const ids = o => filterGames(games, o).map(g => g.id);
+  assert.deepEqual(ids({ status: 'backlog' }), ['c']);
+  assert.deepEqual(ids({ status: 'abandoned' }), ['b']);
+  assert.deepEqual(ids({ status: 'none' }), ['e']);
+  assert.deepEqual(ids({ rating: 'min:8', sort: 'name' }), ['d', 'a']);
+  assert.deepEqual(ids({ rating: 'none', sort: 'name' }), ['c', 'e']);
+  assert.deepEqual(ids({ status: 'playing', rating: 'min:9' }), [], 'filtres combinés');
+  assert.deepEqual(ids({ sort: 'playtime' }), ['d', 'a', 'b', 'c', 'e']);
+  assert.deepEqual(ids({ sort: 'playtime', reverse: true }), ['b', 'a', 'd', 'c', 'e'], 'jamais joués en fin de liste');
+  assert.deepEqual(ids({ sort: 'rating', reverse: true }), ['b', 'd', 'a', 'c', 'e']);
+  assert.deepEqual(ids({ sort: 'name', reverse: true }), ['e', 'c', 'a', 'b', 'd']);
+  assert.deepEqual(ids({ sort: 'status' }), ['d', 'c', 'a', 'b', 'e']);
+  assert.deepEqual(ids({ sort: 'recent', reverse: true }), ['a', 'd', 'b', 'c', 'e']);
 });

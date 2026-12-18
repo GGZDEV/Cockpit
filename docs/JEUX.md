@@ -8,10 +8,13 @@ complète chaque fiche en ligne (visuels, description, avis, bandes-annonces).
 ## Utilisation
 
 - **Bibliothèque** (colonne de gauche) : recherche (`/` ; titre, étiquettes, studio), filtres Tous · Installés ·
-  Non installés · Favoris · Joués · Terminés, choix de la source, favoris en tête de liste. Les jeux absents du PC sont
-  grisés.
-- **Accueil** : « Récemment joués », puis tous les jeux en jaquettes (ma note ou statut, note des joueurs), triés par
-  dernière partie, nom, temps de jeu, ma note, note des joueurs, date de sortie ou date d'ajout.
+  Non installés · Favoris · Joués · Terminés, choix de la source, **statut** (À faire, En cours, Terminé, Complété 100 %,
+  Abandonné, Sans statut — avec le nombre de jeux) et **ma note** (★★★★½, ★★★★, ★★★, ★★ et plus, notés, non notés) ;
+  tous ces filtres se combinent (« Effacer les filtres »). Favoris en tête de liste. Les jeux absents du PC sont grisés.
+- **Accueil** : « Récemment joués » (sans filtre), puis les jeux en jaquettes (ma note ou statut, note des joueurs),
+  triés par dernière partie, nom, temps de jeu, ma note, note des joueurs, date de sortie, date d'ajout ou statut ; le
+  bouton à côté du tri l'inverse (moins joués, moins bien notés, plus anciens, Z → A…). Les jeux sans valeur (jamais
+  joués, non notés…) restent en fin de liste dans les deux sens.
 - **Fiche d'un jeu** : bannière (la courte boucle vidéo de Steam s'y joue en fond), logo, bouton **Jouer** — ou
   **Installer** pour un jeu Steam absent du PC (`steam://install/…`) —, dernière partie, temps de jeu, état.
   - *À propos* : description (et texte complet), genres et étiquettes Steam.
@@ -83,7 +86,7 @@ Sur le serveur, en arrière-plan, sans clé (`games-meta.cjs`, cache `$COCKPIT_S
 | Lien de lanceur (`steam://`…), installation Steam | ✓ (le navigateur demande d'ouvrir le lanceur) | ✓ |
 | Exécutable, émulateur, Riot | — (« Via l'app Windows ») | ✓ |
 | Détection des jeux installés | — | ✓ |
-| Temps de jeu mesuré | — (le lancement compte comme partie) | ✓ (+ temps Steam) |
+| Temps de jeu mesuré | — (le lancement compte comme partie) | ✓ (+ temps Steam, + jeux lancés hors de Cockpit) |
 
 ## Temps de jeu
 
@@ -93,6 +96,18 @@ apparaître (mise à jour du lanceur…) ; la partie se termine quand plus aucun
 terminées sont gardées par l'application (`game-sessions.json` du profil) jusqu'à ce que la page les ait enregistrées
 sur le serveur : rien n'est perdu si Cockpit est fermé entre-temps. Sans dossier d'installation, seul le lancement est
 compté. Limite : un jeu lancé en administrateur peut masquer le chemin de son processus (durée non mesurée).
+
+**Jeux lancés hors de Cockpit** (CO-121 ; Epic, GOG, Riot, raccourci du bureau, Steam…) : tant que l'application
+Windows est ouverte, elle relève les processus chaque minute et compte une partie pour le jeu installé dont le
+dossier d'installation contient un processus en cours (puis toutes les 15 s jusqu'à la fin de la partie). Le temps
+compte donc à partir de l'activation, sans historique. Règles :
+- le dossier le plus précis l'emporte (jeux imbriqués) ; un dossier générique (`C:\Games`, `steamapps\common`,
+  `Program Files`…) n'est pas suivi, ni un dossier partagé par plusieurs jeux (League of Legends et Teamfight Tactics) ;
+- les outils (crash handler, updater, helper, éditeur, serveur dédié…) ne comptent pas, ni une partie de moins
+  d'une minute ;
+- pour un jeu Steam, le plus grand temps entre Cockpit et Steam reste affiché (pas de double compte) ;
+- réglages › « Compter le temps de jeu des jeux lancés hors de Cockpit » (`autoTrack`, actif par défaut). La liste
+  surveillée est gardée par l'application (`watched-games.json` du profil).
 
 ## Sécurité
 
@@ -119,9 +134,9 @@ vérifiés (signature du format) et servis avec `CSP: sandbox`. La clé Steam We
   `GET/PATCH/DELETE /api/games/<id>`, `GET /api/games/<id>/details`, `POST /api/games/<id>/refresh`,
   `POST /api/games/<id>/session` (`startedAt`, `endedAt`, 7 jours au plus),
   `GET/PUT/DELETE /api/games/<id>/image/<cover|hero|logo>`.
-- Page : `public/games.js`, `public/games.css` ; filtre, tri, jeu ouvert et date de la dernière détection sont gardés
+- Page : `public/games.js`, `public/games.css` ; filtres (CO-121 : statut, note), tri et son sens, jeu ouvert et date de la dernière détection sont gardés
   dans ce navigateur (`cockpit.games.*`).
 - Application : `desktop-games.cjs` (IPC `meta:games`, exposé à la page par `desktop-preload.cjs` sous
   `metaDesktop.games`). Ce fichier fait partie de la fenêtre : le modifier demande de **reconstruire l'exe**
   (Projets › Cockpit › « Reconstruire l'exe ») ; l'application installée propose ensuite la mise à jour.
-- Pistes : sauvegardes des parties (manifeste Ludusavi / PCGamingWiki), Xbox / Game Pass, Amazon Games.
+- Pistes : historique du temps de jeu GOG Galaxy (`galaxy-2.0.db`) ou Epic (compte), sauvegardes des parties (manifeste Ludusavi / PCGamingWiki), Xbox / Game Pass, Amazon Games.

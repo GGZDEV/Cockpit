@@ -278,7 +278,7 @@ function createGames({ stateDir, now = () => Date.now(), fetch: fetchImpl, meta:
   const steamKey = () => load().settings.steamApiKey || env.STEAM_API_KEY || '';
   function settingsView() {
     const s = load().settings;
-    return { folders: Array.isArray(s.folders) ? s.folders : [], steamId: s.steamId || '', steamKey: !!steamKey(), steamKeyFromEnv: !s.steamApiKey && !!env.STEAM_API_KEY, autoScan: s.autoScan !== false, steamSyncedAt: s.steamSyncedAt || '', ignored: load().ignored.length };
+    return { folders: Array.isArray(s.folders) ? s.folders : [], steamId: s.steamId || '', steamKey: !!steamKey(), steamKeyFromEnv: !s.steamApiKey && !!env.STEAM_API_KEY, autoScan: s.autoScan !== false, autoTrack: s.autoTrack !== false, steamSyncedAt: s.steamSyncedAt || '', ignored: load().ignored.length };
   }
   function updateSettings(input) {
     const d = load(), s = d.settings;
@@ -286,6 +286,7 @@ function createGames({ stateDir, now = () => Date.now(), fetch: fetchImpl, meta:
     if (typeof input.steamApiKey === 'string') { const k = input.steamApiKey.trim(); if (k && !/^[A-F0-9]{32}$/i.test(k)) throw Object.assign(Error('Clé Steam Web API invalide (32 caractères hexadécimaux).'), { status: 400 }); if (k) s.steamApiKey = k; else delete s.steamApiKey; }
     if (typeof input.steamId === 'string') { const id = input.steamId.trim(); if (id && !/^\d{17}$/.test(id)) throw Object.assign(Error('SteamID64 attendu (17 chiffres).'), { status: 400 }); s.steamId = id; }
     if (typeof input.autoScan === 'boolean') s.autoScan = input.autoScan;
+    if (typeof input.autoTrack === 'boolean') s.autoTrack = input.autoTrack;
     if (input.clearIgnored === true) d.ignored = [];
     save(); return settingsView();
   }

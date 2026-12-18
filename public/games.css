@@ -29,6 +29,11 @@
 .gm-chip{height:28px;padding:0 10px!important;border-radius:999px;font-size:12.5px;font-weight:500;color:var(--gm-sub)!important;background:var(--gm-chip)!important}
 .gm-chip.is-on{background:var(--gm-acc-12)!important;color:var(--gm-acc)!important}
 .gm-select{margin:0 10px 8px;background:var(--gm-chip);border:1px solid var(--gm-track);border-radius:10px;padding:7px 9px;color:var(--gm-fg)}
+/* CO-121 : filtres par statut et note, sens du tri */
+.gm-refine{display:flex;gap:6px;margin:0 10px 8px}.gm-refine .gm-select{margin:0;flex:1;min-width:0;font-size:13px;padding:6px 7px}
+.gm-select.is-on{border-color:var(--gm-acc);color:var(--gm-acc)}
+.gm-reset{align-self:flex-start;margin:-2px 10px 8px;padding:0!important;background:none!important;border:0;font:inherit;font-size:12px;color:var(--gm-acc)!important;cursor:pointer}.gm-reset:hover{text-decoration:underline}
+.gm-order{width:30px;height:30px;border:1px solid var(--gm-track)!important;background:var(--gm-chip)!important;border-radius:8px}
 .gm-list{flex:1;min-height:0;overflow-y:auto;padding:0 6px 12px;scrollbar-width:thin;scrollbar-color:var(--gm-track) transparent}
 .gm-list h3{margin:10px 8px 4px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--gm-dim)}
 .gm-list h3 small{font-weight:500;margin-left:4px}

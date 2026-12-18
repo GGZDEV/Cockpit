@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('metaDesktop',{
     launch:game=>ipcRenderer.invoke('meta:games','launch',game),
     sessions:()=>ipcRenderer.invoke('meta:games','sessions'),
     ack:list=>ipcRenderer.invoke('meta:games','ack',list),
+    watch:list=>ipcRenderer.invoke('meta:games','watch',list),
     onChange:callback=>ipcRenderer.on('meta:games',(_event,state)=>callback(state))
   },
   onSurface:callback=>ipcRenderer.on('meta:surface',(_event,surface)=>callback(surface))

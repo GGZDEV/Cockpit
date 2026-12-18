@@ -40,7 +40,8 @@ function buildArgs({ mode = 'work', askPermissions = false, sessionId, fresh, se
   // Travail : les mêmes outils que Claude Code sur le poste (web, sous-agents, liste de tâches…) ; plan : lecture seule.
   const tools = mode === 'plan' ? ['Read', 'Glob', 'Grep'] : ['default'];
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--input-format', 'stream-json', '--permission-prompt-tool', 'stdio'];
-  args.push('--tools', tools.join(','), '--permission-mode', mode === 'plan' ? 'plan' : askPermissions ? 'acceptEdits' : 'bypassPermissions');
+  // Projet sensible (CO-129) : mode auto, un classifieur de Claude Code juge chaque action à risque (il consomme des jetons, d'où ce seul cas).
+  args.push('--tools', tools.join(','), '--permission-mode', mode === 'plan' ? 'plan' : askPermissions ? 'acceptEdits' : s.sensitive ? 'auto' : 'bypassPermissions');
   if (mode !== 'plan') args.push('--allowedTools', ...s.allowedBash.map(rule), ...(s.allowedBash.includes('*') ? [] : [rule('node ' + VISUAL_CHECK)]), 'WebFetch', 'WebSearch');
   const denied = applications.enabled() ? ['git push', 'npm publish'] : DENY_BASH;
   args.push('--disallowedTools', ...denied.map(rule));
@@ -57,6 +58,8 @@ function buildArgs({ mode = 'work', askPermissions = false, sessionId, fresh, se
   return args;
 }
 
+// Actions refusées (règles deny, mode auto) : outil et commande, courts et expurgés, pour la raison d'un blocage.
+const deniedList = list => (Array.isArray(list) ? list : []).slice(0, 10).map(d => short((d.tool_name || 'outil') + ' · ' + (d.tool_input?.command || d.tool_input?.file_path || JSON.stringify(d.tool_input || {}))));
 // ----- Lecture du flux stream-json ----------------------------------------------------------
 const short = value => h.redact(h.clip(value, 100)).replace(/\s+/g, ' ');
 function toolHint(block) {
@@ -113,7 +116,7 @@ function createCollector() {
     return { engine: 'claude', model: [...st.models].join(', ') || st.model, ...total, totalTokens: total.input + total.cacheWrite + total.cacheRead + total.output,
       calls: st.calls.size, turns: r.num_turns || 0, tools: st.tools, firstCallContext: first ? ctx(first.usage) : null,
       durationMs: r.duration_ms || 0, apiMs: r.duration_api_ms || 0, costUsd: raw >= costBefore ? raw - costBefore : raw, costTotal: raw, usageTotal: cumulative,
-      denials: Array.isArray(r.permission_denials) ? r.permission_denials.length : 0, byModel, source: byModel.length ? 'modelUsage' : u ? 'result' : 'stream' };
+      denials: Array.isArray(r.permission_denials) ? r.permission_denials.length : 0, denied: deniedList(r.permission_denials), byModel, source: byModel.length ? 'modelUsage' : u ? 'result' : 'stream' };
   }
   // Issue normalisée : réussite, texte final, erreur lisible, budget atteint.
   function outcome({ code, stderr = '' } = {}) {

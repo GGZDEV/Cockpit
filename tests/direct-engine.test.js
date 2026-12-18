@@ -15,7 +15,7 @@ test('creating a project prepares the folder: short CLAUDE.md, never committed, 
   const file = path.join(root, 'alpha', 'CLAUDE.md'), body = fs.readFileSync(file, 'utf8');
   assert.ok(body.length < 2600, 'short and stable: ' + body.length);
   assert.match(body, /Généré par Cockpit/); assert.match(body, /# alpha/); assert.match(body, /Objectif : Objectif alpha/);
-  assert.match(body, /Tests : `npm test`/); assert.match(body, /src\/ \(code source\)/); assert.match(body, /Répondre en français/);
+  assert.match(body, /Tests : `npm test`/); assert.doesNotMatch(body, /Pile|Dossiers|src\//, 'CO-129 : ni pile ni arborescence, Claude les lit dans le code'); assert.match(body, /Répondre en français/);
   assert.doesNotMatch(body, /Plafonner toute sortie|suite complète|Un seul commit/); assert.doesNotMatch(body, /STATUT: BLOQUÉ/);
   assert.equal(git(path.join(root, 'alpha'), 'status', '--porcelain'), '', 'ignored locally: never committed by accident');
   assert.match(fs.readFileSync(path.join(root, 'alpha', '.git', 'info', 'exclude'), 'utf8'), /^\/CLAUDE\.md$/m);
@@ -231,7 +231,8 @@ test('limits: executions per task, budget per task, parallel runs', async t => {
   mode('budget'); await launch(t2.id); await lastDone(t2.id);
   const b = await launch(t2.id, { kind: 'retry' }); assert.equal(b.status, 409); assert.match(b.body.error, /Budget de la tâche presque épuisé/);
   // Deux exécutions en parallèle au plus.
-  mode('hang'); const a = await project('alpha'), t3 = await create(a.id), t4 = await create(a.id), t5 = await create(a.id);
+  // Projets distincts : dans un même projet, la deuxième tâche attendrait son tour (CO-129).
+  mode('hang'); const t3 = await create((await project('alpha')).id), t4 = await create((await project('beta')).id), t5 = await create((await project('alpha')).id);
   assert.equal((await launch(t3.id)).status, 202); assert.equal((await launch(t4.id)).status, 202);
   const third = await launch(t5.id); assert.equal(third.status, 409); assert.match(third.body.error, /Déjà 2 exécutions/);
   for (const x of [t3, t4]) await ui('tasks/' + x.id + '/stop', 'POST', {});

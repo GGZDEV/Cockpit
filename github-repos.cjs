@@ -58,7 +58,33 @@ function createGithub({ run = defaultRun, env = process.env, cacheMs = 30000 } =
     }
     return { owner, name, web: `https://github.com/${owner}/${name}`, url: `https://github.com/${owner}/${name}.git` };
   }
-  return { status, createRepo };
+  // CO-129 · PR (jamais de fusion par Cockpit), PR fusionnées pour la rétro, protection de la branche de production.
+  const repoArg = ({ owner, name }) => {
+    if (!OWNER.test(String(owner || '')) || !NAME.test(String(name || ''))) throw Object.assign(new Error('Dépôt GitHub non valide.'), { status: 400 });
+    return owner + '/' + name;
+  };
+  async function createPr({ owner, name, base, head, title, body }) {
+    const repo = repoArg({ owner, name });
+    const state = await status();
+    if (!state.available) throw Object.assign(new Error(state.reason), { status: 409 });
+    try {
+      const out = await run(['pr', 'create', '--repo', repo, '--base', String(base), '--head', String(head), '--title', String(title).slice(0, 200), '--body', String(body).slice(0, 60000)], { env: childEnvironment() });
+      return { url: (/https:\/\/github\.com\/\S+\/pull\/\d+/.exec(out) || [''])[0] };
+    } catch (error) {
+      const why = lastLine(error), existing = /already exists[^\n]*?(https:\/\/github\.com\/\S+\/pull\/\d+)/.exec(String(error.stderr || ''));
+      if (existing) return { url: existing[1], existing: true };
+      throw Object.assign(new Error('GitHub a refusé la PR : ' + (why || 'erreur inconnue') + '.'), { status: 409 });
+    }
+  }
+  async function mergedPrs({ owner, name, limit = 20 }) {
+    const out = await run(['pr', 'list', '--repo', repoArg({ owner, name }), '--state', 'merged', '--limit', String(limit), '--json', 'number,title,mergedAt,files,body'], { env: childEnvironment() });
+    try { return JSON.parse(out.slice(out.indexOf('['))); } catch { return []; }
+  }
+  async function branchProtected({ owner, name, branch }) {
+    try { return (await run(['api', 'repos/' + repoArg({ owner, name }) + '/branches/' + encodeURIComponent(branch), '--jq', '.protected'], { env: childEnvironment() })).trim().startsWith('true'); }
+    catch { return null; }
+  }
+  return { status, createRepo, createPr, mergedPrs, branchProtected };
 }
 
 module.exports = { createGithub, OWNER, NAME };

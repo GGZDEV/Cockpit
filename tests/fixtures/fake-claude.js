@@ -72,6 +72,11 @@ function main() {
     execFileSync('git', ['-c', 'user.name=Fake', '-c', 'user.email=fake@example.com', 'commit', '-qm', 'Fonction ajoutée']);
     out({ type: 'assistant', message: { id: 'msg_2', model, content: [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'git commit -m x --token=ghp_abcdefghijklmnopqrstuvwxyz' } }], usage: usage(4, 100, 1000, 20) } });
   }
+  if (!plan && mode === 'kit') {
+    fs.mkdirSync('scripts', { recursive: true }); fs.writeFileSync('scripts/check.sh', '#!/usr/bin/env bash\necho "check.sh : OK"\n');
+    execFileSync('git', ['add', 'scripts/check.sh']);
+    execFileSync('git', ['-c', 'user.name=Fake', '-c', 'user.email=fake@example.com', 'commit', '-qm', 'Kit']);
+  }
   if (!plan && mode === 'recipe') {
     fs.mkdirSync('deploy', { recursive: true });
     fs.writeFileSync('deploy/application.json', JSON.stringify({ compose: 'compose.yaml', healthUrl: 'http://192.168.1.236:3210/', expect: 'Alpha' }));
@@ -79,7 +84,9 @@ function main() {
     execFileSync('git', ['-c', 'user.name=Fake', '-c', 'user.email=fake@example.com', 'commit', '-qm', 'Recette']);
   }
   if (plan) out({ type: 'assistant', message: { id: 'msg_3', model, content: [{ type: 'tool_use', id: 't3', name: 'ExitPlanMode', input: { plan: '## Plan\n1. Ajouter feature.txt\n2. Lancer les tests' } }], usage: usage(2, 0, 1100, 40) } });
-  const text = mode === 'blocked' ? 'Quelle branche de base ?\nSTATUT: BLOQUÉ' : mode === 'fail-marker' ? 'Impossible : dépendance absente.\nSTATUT: ÉCHEC'
+  // Fichier « reply » à côté du journal : réponse imposée par le test (relecture, découpage, vérification).
+  const reply = path.join(dir, 'reply');
+  const text = fs.existsSync(reply) ? fs.readFileSync(reply, 'utf8') : mode === 'blocked' ? 'Quelle branche de base ?\nSTATUT: BLOQUÉ' : mode === 'fail-marker' ? 'Impossible : dépendance absente.\nSTATUT: ÉCHEC'
     : plan ? 'Plan prêt : ajouter feature.txt puis lancer les tests.' : 'Fait : feature.txt ajouté et commité.';
   out({ type: 'assistant', message: { id: 'msg_4', model, content: [{ type: 'text', text }], usage: usage(5, 200, 1000, 80) } });
   const session = sessions[id] || { cost: 0 }, cost = session.cost + (mode === 'budget' ? 0.5 : 0.0123);

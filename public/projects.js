@@ -2,7 +2,7 @@
 // L'état réel (projets, tâches, exécutions) vit sur le serveur Cockpit : /api/projects/*.
 import { esc, icon, read, write, uid, safeUrl, timeoutSignal } from './core.js';
 import { windowsAppApi, windowsBuildCard } from './windows-app.js';
-import { chatItems, composerMode, canClose, richText, conflictNote, buildFailureNote } from './task-chat.js';
+import { chatItems, composerMode, canClose, richText, conflictNote, buildFailureNote, blockedNote } from './task-chat.js';
 
 const COLUMNS = [
   { id: 'todo', label: 'À faire', color: '#f5c542', ring: 'solid' },
@@ -31,7 +31,7 @@ const isGithub = value => /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]
 const fmtDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const fmtTime = iso => iso ? new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const lastRun = task => task.runs?.findLast(r => !r.rewound); // les échanges annulés par un retour arrière ne comptent plus
+const lastRun = task => task.runs?.findLast(r => !r.rewound && !r.aux); // les échanges annulés par un retour arrière ne comptent plus ; les sessions auxiliaires (CO-129) non plus
 const openRun = task => task.runs?.find(r => OPEN.includes(r.status));
 const linksText = links => (links || []).map(l => l.label ? l.label + ' | ' + l.url : l.url).join('\n');
 const parseLinks = value => String(value || '').split('\n').map(line => line.trim()).filter(Boolean).map(line => { const [a, b] = line.split('|').map(s => s.trim()); return b ? { label: a, url: b } : { url: a }; });
@@ -224,6 +224,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const askLabel = item => item.request?.tool_name === 'AskUserQuestion' ? 'Question de l’agent' : 'Autorisation demandée';
   function needsMe(task) { const run = lastRun(task); return !!pendingAsk(task) || task.status === 'review' || task.status === 'deployed' || task.status === 'blocked' || (run && ['failed', 'interrupted'].includes(run.status) && task.status !== 'done'); }
   function runBadge(task) {
+    if (task.checking) return '<span class="pj-tag is-live"><i></i>Check en cours</span>';
+    if (task.queued) return '<span class="pj-tag is-wait"><i></i>En file d’attente</span>';
+    if (task.abandonedAt && task.status === 'done') return '<span class="pj-tag d-done"><i></i>Abandonnée</span>';
+    if (task.status === 'blocked' && task.blocked?.kind === 'check') return '<span class="pj-tag is-bad"><i></i>Check rouge</span>';
+    if (task.status === 'blocked' && task.blocked?.kind === 'denied') return '<span class="pj-tag is-bad"><i></i>Action refusée</span>';
     const run = lastRun(task); if (!run) return '';
     if (pendingAsk(task)) return `<span class="pj-tag is-ask"><i></i>${askLabel(pendingAsk(task))}</span>`;
     if (OPEN.includes(run.status)) return `<span class="pj-tag ${run.status === 'started' ? 'is-live' : 'is-wait'}"><i></i>${run.status === 'started' ? 'Agent au travail' : 'En attente de démarrage'}</span>`;
@@ -234,6 +239,22 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (run.outcome === 'plan' && task.status === 'review') return '<span class="pj-tag is-ok"><i></i>Plan à relire</span>';
     if (run.outcome === 'result' && task.status === 'review' && !run.accepted) return '<span class="pj-tag is-ok"><i></i>Résultat à valider</span>';
     return '';
+  }
+  // CO-129 · « Préparer le repo » (PR du kit) et « Rétro » (PR de protections contre les bugs récurrents) : sur clic seulement.
+  function repoTools(p) {
+    if (!st.capabilities.checkGate || !p.context?.repository || p.workspace?.status !== 'ready') return '';
+    const open = kind => st.tasks.some(t => t.projectId === p.id && t.kind === kind && t.status !== 'done');
+    return `<button class="button" data-pj="prepare-repo" data-id="${esc(p.id)}" ${open('kit') ? 'disabled title="Une préparation est déjà ouverte"' : 'title="Ouvre une PR : check.sh, hook Stop, règles deny, skill verify, REVIEW.md, CLAUDE.md et CI"'}>Préparer le repo</button>
+      <button class="button" data-pj="retro" data-id="${esc(p.id)}" ${open('retro') ? 'disabled title="Une rétro est déjà ouverte"' : 'title="Analyse les dernières fusions et les échecs, puis propose des protections par PR"'}>Rétro</button>`;
+  }
+  // CO-129 · Jetons consommés : par tâche (pastille) et par projet sur 7 jours.
+  function tokensChip(task) {
+    const u = taskUsage(task); if (!u.runs) return '';
+    return `<span class="pj-tokens" title="${esc(usageText(u) + ' · ' + u.runs + ' exécution' + (u.runs > 1 ? 's' : ''))}">${fmtTokens(u.work)}</span>`;
+  }
+  function weekHTML(p) {
+    const u = weekUsage(p.id); if (!u.runs) return '';
+    return `<p class="pj-help pj-week">Cette semaine : ${esc(usageText(u))} · ${u.runs} exécution${u.runs > 1 ? 's' : ''}</p>`;
   }
   function dueChip(due, done) {
     if (!due) return '';
@@ -247,7 +268,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <div class="pj-card-top"><span class="pj-code">${esc(task.code)}</span><span class="pj-grow"></span>${st.project === 'all' ? `<span class="pj-proj">${esc(p?.name || '')}</span>` : ''}</div>
       <h3>${esc(task.title)}</h3>
       <div class="pj-tags">${runBadge(task) || `<span class="pj-tag d-${task.status === 'deployed' && !deployFailed(task) ? 'deployed' : dotKind(task)}"><i></i>${metaHTML(task)}</span>`}</div>
-      <div class="pj-card-foot"><span class="pj-who">${fmtTime(task.updatedAt || task.createdAt)}</span><span class="pj-grow"></span>${dueChip(task.due, done)}</div>
+      <div class="pj-card-foot"><span class="pj-who">${fmtTime(task.updatedAt || task.createdAt)}</span><span class="pj-grow"></span>${tokensChip(task)}${dueChip(task.due, done)}</div>
     </article>`;
   }
   function quickAdd(colId) {
@@ -267,10 +288,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const deploy = project ? deployHTML(project) + (isCockpitProject(project) ? windowsBuildCard(st.winapp) : '') : '';
     const context = project ? `<section class="pj-context ${deploy ? 'has-deploy' : ''}" aria-label="Contexte du projet">
         <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span><span class="pj-grow"></span>
-          ${deploy ? '' : docsButton(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
+          ${deploy ? '' : docsButton(project)}${repoTools(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
         ${project.description ? `<p>${esc(project.description)}</p>` : ''}${project.context?.objective ? `<p class="muted"><b>Objectif :</b> ${esc(project.context.objective)}</p>` : ''}
         ${project.agent || project.agentRequest ? agentLine(project) : ''}
-        <div class="pj-ctx-facts">${workspaceHTML(project)}${bootstrapHTML(project)}</div></div>
+        <div class="pj-ctx-facts">${workspaceHTML(project)}${bootstrapHTML(project)}${weekHTML(project)}</div></div>
         ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
     // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Terminé » en liste compacte.
     // CO-81 : en-tête fixe, seules les cartes défilent (.pj-col-body), comme les lignes de « Terminé » (.pj-rows).
@@ -302,6 +323,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <div class="pj-progress" role="progressbar" aria-label="Progression" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
       <div class="pj-pstats"><span>${done}/${tasks.length} terminées · ${pct} %</span><span class="pj-grow"></span>
         <span title="En cours">${count('doing')} en cours</span><span class="${count('blocked') ? 'is-bad' : ''}">${count('blocked')} bloquée${count('blocked') > 1 ? 's' : ''}</span><span class="${count('review') ? 'is-ok' : ''}">${count('review')} à valider</span></div>
+      ${weekHTML(p)}
       <footer><button class="button" data-pj="open-project" data-id="${esc(p.id)}">${G.board} Tableau</button><button class="button" data-pj="edit-project" data-id="${esc(p.id)}">${icon('edit')} Modifier</button>
         <button class="button" data-pj="archive-project" data-id="${esc(p.id)}">${G.archive} ${p.archived ? 'Restaurer' : 'Archiver'}</button></footer>
     </article>`;
@@ -329,6 +351,12 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const run = lastRun(task), who = assignee(task)?.name || 'Manuelle';
     if (pendingAsk(task)) return askLabel(pendingAsk(task)) + ' · en attente de vous';
     if (openRun(task)) return openRun(task).status === 'started' ? who + ' travaille…' : 'En attente de démarrage';
+    if (task.checking) return 'Check en cours';
+    if (task.queued) return 'En file d’attente';
+    if (task.status === 'blocked' && task.blocked) return (task.blocked.kind === 'check' ? 'Check rouge' : 'Action refusée') + ' · à décider';
+    if (task.status === 'done' && task.abandonedAt) return 'Abandonnée';
+    if (task.status === 'done' && task.splitInto?.length) return 'Découpée';
+    if (task.pr && task.status !== 'done') return 'PR ouverte · à fusionner sur GitHub';
     if (task.status === 'deployed') return 'Déployé · à vérifier';
     if (deployFailed(task)) return 'Déploiement échoué';
     if (task.status === 'done') return 'Validé';
@@ -435,6 +463,19 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       ${d && (d.url || d.auto) ? `<div class="pj-aside-card"><span>Déploiement</span><p>${d.auto ? `Automatique dès que la tâche est close (branche ${esc(d.branch)}).` : 'Manuel, avec le bouton « Déployer » du projet.'}</p>${d.url ? ext(d.url, d.url.replace(/^https:\/\//, '')) : ''}</div>` : ''}
       <button class="button" type="button" data-pj="task-details" data-id="${esc(task.id)}">${icon('edit')} Détails de la tâche</button></aside>`;
   }
+  // CO-129 · Boutons manuels de la tâche : chacun lance une session Claude Code (Sonnet) seulement quand on clique.
+  function toolsHTML(task) {
+    if (!st.capabilities.checkGate || !isDirect(task) || isClosed(task)) return '';
+    const busy = openRun(task) || st.launching.has(task.id) || task.checking ? 'disabled' : '', worked = !!task.direct?.cwd;
+    const draft = task.status === 'todo' && !(task.runs || []).some(r => !r.aux);
+    const btn = (action, label, title, extra = '') => `<button type="button" class="pj-chip" data-pj="${action}" data-id="${esc(task.id)}" title="${esc(title)}" ${busy} ${extra}>${label}</button>`;
+    const items = [
+      draft ? btn('split', 'Découper', 'Une session neuve propose plusieurs tâches ; rien n’est créé ni lancé sans votre validation. Consomme des jetons.') : '',
+      worked ? btn('review', 'Review', 'Un relecteur neuf (qui n’a pas vu le travail) relit le diff selon REVIEW.md ; s’il trouve un problème important, l’agent de la tâche corrige. Consomme des jetons.') : '',
+      worked ? `${btn('verify', 'Verify', 'Lance le skill verify du dépôt pour prouver que le changement marche. Consomme des jetons.')}<label class="pj-check pj-tool-opt"><input type="checkbox" data-pj-capture="${esc(task.id)}"> avec capture</label>` : '',
+    ].filter(Boolean);
+    return items.length ? `<div class="pj-task-tools" aria-label="Outils de la tâche">${items.join('')}</div>` : '';
+  }
   // Tâche ouverte : en-tête (statut, avancement, actions), fil de messages, zone de saisie et contexte.
   function chatTask(task) {
     const p = projectOf(task), [label, tone] = isCancelled(task) ? ['Annulé', 'is-cancelled'] : TASK_PILL[task.status] || TASK_PILL.todo, step = STEP_OF[task.status] ?? 0, banner = reviewBanner(task);
@@ -447,7 +488,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         <div class="pj-chat-title"><div><h1>${esc(task.title)}</h1><span class="pj-pill ${tone}"><i></i>${label}</span><span class="pj-code">${esc(task.code)}</span></div><ol class="pj-steps ${tone}" aria-label="Avancement">${steps}</ol></div>
         <div class="pj-panel-actions">${stop}${planned}${banner ? '' : closeHTML(task)}<button type="button" class="icon-button" data-pj="task-details" data-id="${esc(task.id)}" aria-label="Détails de la tâche" title="Détails de la tâche">${G.dots}</button>
           <button type="button" class="icon-button pj-chat-newbtn" data-pj="chat-new" aria-label="Nouvelle tâche" title="Nouvelle tâche">${G.compose}</button></div></header>
-      ${missed}<div class="pj-chat-body"><div class="pj-chat-conv"><div class="pj-chat-thread"><div class="pj-thread" aria-live="polite">${threadHTML(task)}</div></div>
+      ${toolsHTML(task)}${missed}<div class="pj-chat-body"><div class="pj-chat-conv"><div class="pj-chat-thread"><div class="pj-thread" aria-live="polite">${threadHTML(task)}</div></div>
         <div class="pj-chat-composer">${banner}${composerHTML(task, true)}</div></div>${contextHTML(task, p)}</div>`;
   }
   function chatHTML(error) {
@@ -765,6 +806,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         <label>Modèle Claude Code<select name="model">${(() => { const selected=p.direct?.model || st.capabilities.directDefaults?.model || 'claude-sonnet-5-5'; const models=st.capabilities.claudeModels?.models || [{id:'claude-sonnet-5-5',name:'Sonnet 5.5'},{id:'claude-opus-5-5',name:'Opus 5.5'},{id:'claude-haiku-5-5',name:'Haiku 5.5'}]; return [...(models.some(m=>m.id===selected)?[]:[{id:selected,name:selected}]),...models].map(m=>`<option value="${esc(m.id)}" ${selected===m.id?'selected':''}>${esc(m.name)}${m.id==='claude-sonnet-5-5'?' · recommandé':''}</option>`).join(''); })()}</select></label>
         <label>Secours automatique<select name="fallback"><option value="">Aucun</option>${['claude', 'codex'].map(v => `<option value="${v}" ${p.direct?.fallback === v ? 'selected' : ''}>${ENGINE[v]}</option>`).join('')}</select></label></div>
       <p class="pj-help">Claude Code (ou Codex) reçoit chaque tâche directement, dans une seule session reprise à chaque message. ${st.capabilities.engines?.openclaw === false ? 'Le moteur OpenClaw desktop est désactivé dans ce mode serveur.' : 'OpenClaw reste possible : il garde son agent et sa conversation.'} Le secours ne se déclenche que si le moteur échoue avant d’avoir touché au dossier.</p>
+      ${pipelineFields(p)}
       <details class="pj-details"><summary>Limites Cockpit et effort de réflexion</summary>
       <p class="pj-help">Ces limites sont propres à Cockpit, pas à votre abonnement Claude. Les montants sont des estimations de consommation, pas une facturation supplémentaire. Une réponse à une question en cours ne compte pas comme un nouveau lancement. Le délai est suspendu pendant cette attente. Les changements s’appliquent aux prochains lancements.</p>
       <div class="pj-two">${[['timeoutMin','Durée max par lancement (minutes, 0 = sans limite)',0,1440,1],['maxRuns','Lancements maximum par tâche',1,30,1],['maxBudgetUsd','Coût estimé maximum par lancement ($)',0.1,100,0.1],['taskBudgetUsd','Coût estimé maximum par tâche ($)',0.1,500,0.1]].map(([key,label,min,max,step]) => `<label>${label}<input type="number" name="${key}" min="${min}" max="${max}" step="${step}" required value="${esc(p.direct?.[key] ?? st.capabilities.directDefaults?.[key] ?? ({timeoutMin:0,maxRuns:10,maxBudgetUsd:5,taskBudgetUsd:20})[key])}"></label>`).join('')}</div>
@@ -793,6 +835,17 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       return `<p class="pj-sys pj-sys-deploy is-${esc(x.undone ? 'undone' : x.status)}${item.behind ? ' is-behind' : ''}"><span>${online ? G.launch : ''}${esc(text)}</span>${time}${online && url ? `<a class="pj-chip" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">Ouvrir</a>` : ''}${item.canRewind ? `<button type="button" class="pj-chip" data-pj="rewind-task" data-id="${esc(task.id)}" data-deploy="${esc(item.deploy.id)}" ${openRun(task) ? 'disabled' : ''} title="Revenir à ce déploiement : conversation, code de la tâche et production">Revenir ici</button>` : ''}</p>`;
     }
     if (item.type === 'build-failed') return `<div class="pj-sys pj-sys-conflict pj-sys-build"><span>${esc(item.text)}</span>${time}${item.lines.length ? `<pre>${esc(item.lines.join('\n'))}</pre>` : ''}<button type="button" class="pj-chip" data-pj="fix-build" data-id="${esc(task.id)}" ${openRun(task) || st.launching.has(task.id) ? 'disabled' : ''}>${G.launch} Demander à l’agent de corriger</button></div>`;
+    if (item.type === 'check') { const c = item.check; return `<details class="pj-sys pj-sys-check ${c.ok ? 'is-ok' : 'is-bad'}" ${c.ok ? '' : 'open'}><summary><span>${esc(item.text)}</span>${time}</summary>${c.lines?.length ? `<pre>${esc(c.lines.join('\n'))}</pre>` : ''}</details>`; }
+    if (item.type === 'checking' || item.type === 'queued') return `<p class="pj-sys pj-sys-publishing" role="status"><span>${esc(item.text)}</span>${time}${item.type === 'queued' ? `<button type="button" class="pj-chip" data-pj="unqueue" data-id="${esc(task.id)}">Retirer de la file</button>` : ''}</p>`;
+    if (item.type === 'split') return `<div class="pj-sys pj-sys-split" data-pj-split="${esc(task.id)}"><span><b>Découpage proposé</b> · cochez et renommez, rien n’est lancé</span>${time}
+      <ol>${item.items.map((x, i) => `<li data-split-item="${i}"><label><input type="checkbox" checked aria-label="Garder"> <input type="text" maxlength="200" value="${esc(x.title)}" aria-label="Titre"></label><small>${esc(x.instructions)}</small></li>`).join('')}</ol>
+      <div class="pj-blocked-actions"><button type="button" class="pj-chip" data-pj="split-accept" data-id="${esc(task.id)}">Créer les tâches</button><button type="button" class="pj-chip" data-pj="split-dismiss" data-id="${esc(task.id)}">Ignorer</button></div></div>`;
+    if (item.type === 'pr') return `<p class="pj-sys pj-sys-deploy"><span>${esc(item.text)}</span>${time}${item.url ? `<a class="pj-chip" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener">Ouvrir la PR</a>` : ''}</p>`;
+    if (item.type === 'blocked') {
+      const busy = openRun(task) || st.launching.has(task.id) || task.checking ? 'disabled' : '', history = (task.checks || []).slice(-6);
+      return `<div class="pj-sys pj-sys-conflict pj-sys-blocked" role="alert"><span><b>Bloqué</b> · ${esc(item.text)}${history.length > 1 ? `<small>Derniers checks : ${history.map(c => (c.ok ? '✓' : '✗') + ' ' + fmtTime(c.at)).join(' · ')}</small>` : ''}</span>${time}
+        <div class="pj-blocked-actions"><button type="button" class="pj-chip" data-pj="relaunch" data-model="sonnet" data-id="${esc(task.id)}" ${busy}>${G.launch} Relancer en Sonnet</button><button type="button" class="pj-chip" data-pj="relaunch" data-model="opus" data-id="${esc(task.id)}" ${busy}>${G.launch} Relancer en Opus</button>${item.kind === 'check' ? `<button type="button" class="pj-chip" data-pj="recheck" data-id="${esc(task.id)}" ${busy}>Relancer le check</button>` : ''}<button type="button" class="pj-chip" data-pj="abandon" data-id="${esc(task.id)}" ${busy}>Abandonner</button></div></div>`;
+    }
     if (item.type === 'publishing') return `<p class="pj-sys pj-sys-publishing" role="status"><span>${esc(item.text)}</span>${time}</p>`;
     if (item.type === 'conflict') return `<div class="pj-sys pj-sys-conflict"><span>${esc(item.text)}${item.files.length ? `<small>Fichiers : ${esc(item.files.join(', '))}</small>` : ''}</span>${time}<button type="button" class="pj-chip" data-pj="fix-conflict" data-id="${esc(task.id)}" ${openRun(task) || st.launching.has(task.id) ? 'disabled' : ''}>${G.launch} Demander à l’agent de récupérer ${esc(item.branch)}</button></div>`;
     if (item.role === 'system') return `<p class="pj-sys${item.rewound ? ' is-rewound' : ''}"><span>${esc(item.text)}</span>${time}</p>`;
@@ -826,7 +879,30 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const n = (count, one, many) => count + ' ' + (count > 1 ? many : one);
     return `<p class="pj-help pj-run-summary">Branche <code>${esc(s.branch)}</code> · ${n(s.files.length, 'fichier modifié', 'fichiers modifiés')} · ${n(s.commits.length, 'commit', 'commits')}${s.uncommitted.length ? ' · <b>' + n(s.uncommitted.length, 'changement non commité', 'changements non commités') + '</b>' : ''}</p>`;
   }
-  const fmtTokens = n => n >= 1000 ? Math.round(n / 100) / 10 + ' k' : String(n);
+  const fmtTokens = n => n >= 1e6 ? Math.round(n / 1e5) / 10 + ' M' : n >= 1000 ? Math.round(n / 100) / 10 + ' k' : String(n);
+  // CO-129 · Réglages du contrôle des tâches (check, projet sensible, essais du hook Stop).
+  function pipelineFields(p) {
+    if (!st.capabilities.checkGate) return '';
+    const d = { ...(st.capabilities.directDefaults || {}), ...(p.direct || {}) }, on = d.check !== false, retries = d.stopRetries ?? 2;
+    return `<div class="pj-two"><label class="pj-check"><input type="checkbox" name="checkGate" ${on ? 'checked' : ''}> Check obligatoire : une tâche ne quitte « À valider » que si <code>scripts/check.sh</code> passe</label>
+      <label class="pj-check"><input type="checkbox" name="sensitive" ${d.sensitive ? 'checked' : ''}> Projet sensible (prod, homelab) : mode auto de Claude Code et déploiement sur votre clic</label></div>
+      <label>Essais de correction avant Bloqué (hook Stop du dépôt)<select name="stopRetries">${[[0, 'Aucun · aucun jeton de plus'], [1, '1 essai'], [2, '2 essais']].map(([v, l]) => `<option value="${v}" ${retries === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <p class="pj-help">Le check est lancé par Cockpit, sans agent ni jeton. Le mode auto et chaque essai de correction consomment des jetons : comparez avec le compteur de chaque tâche.</p>`;
+  }
+  // Jetons d'une exécution : entrée + sortie + écriture de cache ; la relecture du cache, bien moins chère, est comptée à part.
+  const runTokens = r => { const m = r.metrics; return m ? { work: (m.input || 0) + (m.output || 0) + (m.cacheWrite || 0), cache: m.cacheRead || 0, cost: Number(m.costUsd) || 0 } : null; };
+  function usageOf(runs) {
+    const u = { work: 0, cache: 0, cost: 0, runs: 0 };
+    for (const r of runs) { const x = runTokens(r); if (!x) continue; u.work += x.work; u.cache += x.cache; u.cost += x.cost; u.runs++; }
+    return u;
+  }
+  const usageText = u => fmtTokens(u.work) + ' jetons' + (u.cache ? ' + ' + fmtTokens(u.cache) + ' relus en cache' : '') + (u.cost ? ' · ≈ ' + u.cost.toFixed(2) + ' $' : '');
+  const taskUsage = task => usageOf(task.runs || []);
+  // Total d'un projet sur 7 jours glissants (toutes les exécutions enregistrées, anciennes comprises).
+  function weekUsage(pid) {
+    const since = new Date(Date.now() - 7 * 864e5).toISOString();
+    return usageOf(st.tasks.filter(t => t.projectId === pid).flatMap(t => (t.runs || []).filter(r => (r.endedAt || r.createdAt || '') >= since)));
+  }
   function runFacts(run, task) {
     if (!run.engine) return '';
     const m = run.metrics, d = task.direct || {};
@@ -938,7 +1014,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
 
   // ----- Actions ------------------------------------------------------------------------
-  async function launch(taskId, kind, note, button) {
+  async function launch(taskId, kind, note, button, extra = {}) {
     if (st.launching.has(taskId)) return; // un double clic ne crée qu'un lancement
     const task = st.tasks.find(t => t.id === taskId); if (!task) return;
     const key = uid(); st.launching.add(taskId); if (button) button.disabled = true; updatePanel();
@@ -947,10 +1023,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       // La même clé est renvoyée en cas de nouvelle tentative réseau : le serveur ne crée pas de doublon.
       let result, attempt = 0;
       for (;;) {
-        try { result = await api('tasks/' + taskId + '/launch', 'POST', { launchKey: key, kind, note }); break; }
+        try { result = await api('tasks/' + taskId + '/launch', 'POST', { launchKey: key, kind, note, ...extra }); break; }
         catch (e) { if (!/fetch|network|réseau|timeout|abort/i.test(e.message) || ++attempt > 1) throw e; }
       }
-      upsert(result.task); sent = true; toast(result.repeated ? 'Ce lancement était déjà enregistré.' : 'Message transmis. La tâche passera en cours dès que l’agent confirme son démarrage.');
+      upsert(result.task); sent = true; toast(result.queued ? 'Une autre tâche du projet travaille : celle-ci partira à son tour.' : result.repeated ? 'Ce lancement était déjà enregistré.' : 'Message transmis. La tâche passera en cours dès que l’agent confirme son démarrage.');
     } catch (e) { toast(e.message); }
     finally { st.launching.delete(taskId); render(); updatePanel(); refresh(); }
     return sent;
@@ -1088,6 +1164,22 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         }
         case 'retry-bootstrap': { setProject(await api('projects/' + idv + '/bootstrap', 'POST', {})); toast('Création relancée.'); setTimeout(refresh, 2000); break; }
         case 'quick-continue': await launch(idv, 'reprise', 'Oui, continue.', el); break;
+        case 'split': { upsert(await api('tasks/' + idv + '/split', 'POST', {})); toast('Découpage demandé : la proposition s’affichera dans la conversation.'); refresh(); break; }
+        case 'review': { upsert(await api('tasks/' + idv + '/review', 'POST', {})); toast('Relecture lancée dans une nouvelle session.'); refresh(); break; }
+        case 'verify': { const cap = !!document.querySelector(`[data-pj-capture="${CSS.escape(idv)}"]`)?.checked; upsert(await api('tasks/' + idv + '/verify', 'POST', { capture: cap })); toast('Vérification lancée' + (cap ? ' avec captures.' : '.')); refresh(); break; }
+        case 'split-accept': {
+          const box = el.closest('[data-pj-split]'), t = st.tasks.find(x => x.id === idv); if (!box || !t?.split) break;
+          const items = [...box.querySelectorAll('[data-split-item]')].filter(r => r.querySelector('input[type=checkbox]').checked).map(r => ({ title: r.querySelector('input[type=text]').value, instructions: t.split.items[Number(r.dataset.splitItem)]?.instructions || '' }));
+          if (!items.length) { toast('Cochez au moins une sous-tâche.'); break; }
+          const out = await api('tasks/' + idv + '/split-accept', 'POST', { items }); upsert(out.task); out.created.forEach(upsert); toast(out.created.length + ' tâche(s) créée(s) dans « À faire » : rien n’est lancé.'); refresh(); break;
+        }
+        case 'split-dismiss': { upsert(await api('tasks/' + idv + '/split-dismiss', 'POST', {})); refresh(); break; }
+        case 'prepare-repo': { if (!confirm('Préparer le dépôt ?\n\nUne tâche Claude Code (Sonnet) lit le dépôt et écrit check.sh, le skill verify, REVIEW.md et CLAUDE.md ; Cockpit ajoute les réglages, le hook et la CI, lance le check, puis ouvre une PR. Rien n’est fusionné sans vous. Consomme des jetons.')) break; const t = await api('projects/' + idv + '/kit', 'POST', {}); upsert(t); toast('Préparation lancée : ' + t.code); refresh(); break; }
+        case 'retro': { if (!confirm('Lancer une rétro ?\n\nCockpit rassemble les dernières fusions et les échecs (sans jeton), puis une tâche Claude Code (Sonnet) propose des tests, règles de lint ou lignes de REVIEW.md par une PR. Consomme des jetons.')) break; const t = await api('projects/' + idv + '/retro', 'POST', {}); upsert(t); toast('Rétro lancée : ' + t.code); refresh(); break; }
+        case 'relaunch': { const t = st.tasks.find(x => x.id === idv); if (t) await launch(idv, 'reprise', blockedNote(t), el, { model: el.dataset.model }); break; }
+        case 'recheck': { upsert(await api('tasks/' + idv + '/check', 'POST', {})); toast('Check relancé : Cockpit exécute scripts/check.sh, sans agent.'); refresh(); break; }
+        case 'abandon': { if (!confirm('Abandonner cette tâche ? Rien n’est publié ; sa branche et son dossier de travail restent.')) break; upsert(await api('tasks/' + idv + '/abandon', 'POST', {})); refresh(); break; }
+        case 'unqueue': { upsert(await api('tasks/' + idv + '/stop', 'POST', {})); refresh(); break; }
         case 'fix-build': { const t = st.tasks.find(x => x.id === idv); if (t?.buildFailure) await launch(idv, 'reprise', buildFailureNote(t.buildFailure), el); break; }
         case 'fix-conflict': { const t = st.tasks.find(x => x.id === idv); if (t?.mergeConflict) await launch(idv, 'reprise', conflictNote(t.mergeConflict), el); break; }
         case 'request-agent': {
@@ -1195,7 +1287,8 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         const agentValue = String(fd.get('agent') || ''), [agentConnection, agentId] = agentValue.split('|');
         const body = { name: fd.get('name'), description: fd.get('description'), status: fd.get('status'), color: fd.get('color'),
           agent: agentValue ? { connectionId: agentConnection, agentId, name: form.elements.agent.selectedOptions[0]?.dataset.name || agentId } : null,
-          engine: fd.get('engine'), direct: { model: String(fd.get('model') || '').trim(), fallback: fd.get('fallback') || '', effort: fd.get('effort') || '', ...Object.fromEntries(['timeoutMin','maxRuns','maxBudgetUsd','taskBudgetUsd'].map(k => [k, Number(fd.get(k))])) },
+          engine: fd.get('engine'), direct: { model: String(fd.get('model') || '').trim(), fallback: fd.get('fallback') || '', effort: fd.get('effort') || '', ...Object.fromEntries(['timeoutMin','maxRuns','maxBudgetUsd','taskBudgetUsd'].map(k => [k, Number(fd.get(k))])),
+            ...(form.elements.checkGate ? { check: fd.has('checkGate'), sensitive: fd.has('sensitive'), stopRetries: Number(fd.get('stopRetries')) } : {}) },
           context: { instructions: fd.get('instructions'), links: parseLinks(fd.get('links')), repository: fd.get('repository') },
           deployment: { url: String(fd.get('deployUrl') || '').trim(), auto: fd.has('deployAuto'), branch: String(fd.get('deployBranch') || '').trim() } };
         if (!form.dataset.id && fd.get('repoMode') === 'new') { delete body.context.repository; body.newRepository = { name: String(fd.get('newRepoName') || '').trim(), owner: String(fd.get('newRepoOwner') || '').trim(), private: !fd.has('newRepoPublic') }; }

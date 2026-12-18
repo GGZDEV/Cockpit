@@ -32,6 +32,7 @@ export function chatItems(task) {
     if (run.kind === 'execute') items.push({ role: 'user', type: 'execute', at: run.createdAt, text: run.note || 'Plan accepté : exécute-le.', run });
     else if (['reprise', 'answer'].includes(run.kind) && run.note) items.push({ role: 'user', type: run.kind, at: run.createdAt, text: run.note, run });
     else if (run.kind === 'retry') items.push(run.note ? { role: 'user', type: 'retry', at: run.createdAt, text: run.note, run } : { role: 'system', type: 'retry', at: run.createdAt, text: 'Relance envoyée à ' + agentName(run) });
+    else if (run.aux) items.push({ role: 'system', type: 'launch', at: run.createdAt, text: ({ review: 'Review demandée : relecteur neuf, Sonnet', verify: 'Verify demandé : skill verify du dépôt, Sonnet', split: 'Découpage demandé : Sonnet, lecture seule' })[run.aux] || 'Session auxiliaire' });
     else items.push({ role: 'system', type: 'launch', at: run.createdAt, text: 'Confiée à ' + agentName(run) });
     if (files.length) {
       if (items[start].role === 'user') items[start].attachments = files;
@@ -45,10 +46,12 @@ export function chatItems(task) {
     if (OPEN.includes(run.status)) items.push({ role: 'agent', type: 'live', at: run.startedAt || run.createdAt, text: run.liveText || '', run });
     else if (run.status === 'succeeded' && run.outcome === 'plan') items.push({ role: 'agent', type: 'plan', at: run.endedAt, text: run.result || '', run });
     else if (run.status === 'succeeded' && run.outcome === 'question') items.push({ role: 'agent', type: 'question', at: run.endedAt, text: run.result || '', run });
+    else if (run.status === 'succeeded' && run.aux === 'split') { /* la proposition s'affiche dans son propre encadré */ }
     else if (run.status === 'succeeded') items.push({ role: 'agent', type: 'result', at: run.endedAt, text: run.result || '', run });
     else items.push({ role: 'agent', type: 'error', at: run.endedAt, text: run.error || '', run });
     if (run.accepted) items.push({ role: 'system', type: 'accepted', at: run.accepted, text: 'Résultat accepté · tâche close' });
     if (run.rewound) for (let k = start; k < items.length; k++) items[k].rewound = true;
+    items.push(...(task.checks || []).filter(c => c.runId === run.id).map(checkItem));
     items.push(...deploys.filter(x => x.runId === run.id).map(deployItem), ...rewindsAfter(run.id));
   });
   if (task.rolledBack) items.push({ role: 'system', type: 'rollback', at: task.rolledBack.at, text: `Tâche annulée : son travail est retiré de ${task.rolledBack.branch} (${(task.rolledBack.commit || '').slice(0, 7)})` });
@@ -64,7 +67,17 @@ export function chatItems(task) {
     text: task.publishing.step === 'build' ? 'Construction de la version fusionnée, comme en production… Rien ne part sur GitHub tant qu’elle n’a pas réussi.' : 'Publication en cours…' });
   const waiting = runs.length ? between(runs.at(-1).createdAt, null) : [];
   if (waiting.length) items.push({ role: 'user', type: 'files', waiting: true, at: waiting[0].at, text: '', attachments: waiting });
-  if (task.status === 'done' && !task.runs?.at(-1)?.accepted) items.push({ role: 'system', type: 'closed', at: task.acceptedAt || task.movedAt || task.updatedAt, text: 'Tâche close' });
+  if (task.split?.items?.length) items.push({ role: 'system', type: 'split', at: task.split.at, items: task.split.items });
+  if (task.splitInto?.length) items.push({ role: 'system', type: 'closed', at: task.movedAt, text: 'Découpée en ' + task.splitInto.join(', ') });
+  if (task.pr) items.push({ role: 'system', type: 'pr', at: task.pr.at, url: task.pr.url, text: 'PR ouverte sur GitHub (Cockpit ne la fusionne jamais)' + (task.pr.unprotected ? ` · ${task.pr.base} n’est pas protégée` : '') });
+  if (task.prError) items.push({ role: 'system', type: 'closed', at: task.prError.at, text: 'PR non ouverte : ' + task.prError.message });
+  // CO-129 : check en cours, blocage (raison et choix), file d'attente du projet.
+  if (task.checking) items.push({ role: 'system', type: 'checking', at: task.checking.at, text: 'Check en cours : scripts/check.sh, lancé par Cockpit sans agent…' });
+  if (task.status === 'blocked' && task.blocked) items.push({ role: 'system', type: 'blocked', at: task.blocked.at, kind: task.blocked.kind, text: task.blocked.message });
+  if (task.queued) items.push({ role: 'system', type: 'queued', at: task.queued.at, text: 'En file d’attente : une autre tâche du projet travaille. Celle-ci partira à son tour, sans autre clic.' });
+  if (task.queueError) items.push({ role: 'system', type: 'closed', at: task.queueError.at, text: 'Départ depuis la file impossible : ' + task.queueError.message });
+  if (task.status === 'done' && task.abandonedAt) items.push({ role: 'system', type: 'closed', at: task.abandonedAt, text: 'Tâche abandonnée : rien n’a été publié, la branche est conservée' });
+  else if (task.status === 'done' && !task.runs?.at(-1)?.accepted) items.push({ role: 'system', type: 'closed', at: task.acceptedAt || task.movedAt || task.updatedAt, text: 'Tâche close' });
   if (task.status === 'done' && task.deployError) items.push({ role: 'system', type: 'closed', at: task.deployError.at, text: 'Déploiement échoué : ' + task.deployError.message });
   return items;
 }
@@ -72,10 +85,28 @@ export function chatItems(task) {
 // Ce que la zone de saisie propose, selon l'état de la tâche.
 // kind = type de lancement envoyé au serveur ; needsText = message obligatoire.
 // direct : la tâche est traitée par Claude Code ou Codex (aucun agent OpenClaw à choisir) ; alt : seconde action proposée.
+function checkItem(c) {
+  const how = c.timedOut ? 'délai dépassé' : 'code ' + c.code;
+  return { role: 'system', type: 'check', at: c.at, check: c, text: c.ok ? `Check vert · scripts/check.sh en ${c.seconds} s` : `Check rouge · scripts/check.sh (${how}) en ${c.seconds} s` };
+}
+
+// Consigne d'une relance depuis « Bloqué » : la raison exacte, avec la sortie du check s'il est en cause.
+export function blockedNote(task) {
+  const b = task?.blocked || {}, last = (task?.checks || []).at(-1);
+  if (b.kind === 'check') {
+    const lines = (last?.lines || []).slice(-40);
+    return 'Le contrôle automatique `scripts/check.sh` a échoué. Corrige la cause sans modifier scripts/check.sh ni les tests d’acceptation, relance `bash scripts/check.sh` jusqu’à ce qu’il passe, puis committe.'
+      + (lines.length ? '\n\nSortie du check :\n\n```\n' + lines.join('\n') + '\n```' : '');
+  }
+  if (b.kind === 'denied') return `Des actions ont été refusées pendant ton travail (${b.message}). Termine la tâche par un autre moyen sûr ; si c’est impossible, explique précisément ce que je dois faire moi-même.`;
+  return 'Reprends où tu en étais.';
+}
+
 export function composerMode(task, { busy = false, direct = false } = {}) {
-  const runs = (task.runs || []).filter(r => !r.rewound), last = runs.at(-1), done = task.status === 'done';
+  // Les sessions auxiliaires (Review, Verify, Découper) ne sont pas des réponses de l'agent de la tâche : elles n'ouvrent pas de suite.
+  const all = (task.runs || []).filter(r => !r.rewound), runs = all.filter(r => !r.aux), last = runs.at(-1), done = task.status === 'done';
   if (!task.agent && !direct) return { mode: 'manual' };
-  if (busy || runs.some(r => OPEN.includes(r.status))) return { mode: 'busy' };
+  if (busy || all.some(r => OPEN.includes(r.status))) return { mode: 'busy' };
   if (!runs.length) return task.instructions
     ? { mode: 'send', kind: 'initial', needsText: false, label: 'Lancer' }
     : { mode: 'send', kind: 'initial', needsText: true, setsInstructions: true, label: 'Envoyer', placeholder: 'Décrivez ce que l’agent doit faire…' };

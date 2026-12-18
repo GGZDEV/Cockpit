@@ -96,3 +96,13 @@ button.settings-row:hover{background:var(--glass-hover)}
 .settings-card>.form-status:empty{display:none}
 @media(max-width:1180px){.settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-col:last-child{grid-column:1/-1}}
 @media(max-width:760px){.settings-grid{grid-template-columns:1fr}.settings-dialog .dialog-heading{padding:20px 16px 14px}.settings-dialog .dialog-heading h2{font-size:26px}.settings-dialog .dialog-body{padding:0 12px 24px}.settings-grid,.settings-col{gap:14px}.settings-card{padding:18px 16px;border-radius:22px}.settings-feed-form{grid-template-columns:1fr 1fr}.settings-feed-form .button{grid-column:1/-1}}
+/* CO-120 : Paramètres › Agents · OpenClaw */
+.settings-field select{width:100%;border:0;background:none;color:var(--ui-text);font:inherit;font-size:15px;font-weight:400;padding:0;outline:none;cursor:pointer}
+.settings-field select option{background:#1c1c1e;color:#fff}
+.settings-field input[readonly]{color:var(--ui-muted)}
+.agents-connections{margin-top:14px}
+.agents-connection{cursor:default;align-items:flex-start}
+.agents-connection>span:first-child{flex:1}
+.agents-connection small{overflow-wrap:anywhere}
+.agents-connection code{font-family:var(--mono,ui-monospace,monospace);font-size:12px;padding:1px 5px;border-radius:6px;background:var(--glass-hover);color:var(--ui-text);user-select:all}
+.agents-connection-actions{display:flex;align-items:center;gap:6px;flex:none}

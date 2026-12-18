@@ -31,7 +31,7 @@ Dépendances desktop neutralisées en mode serveur :
 - découverte locale FeedMe sur les ports 3777–3782 ;
 - fenêtre Electron, AppBar Windows, extension Brave et scripts `.cmd`/`.vbs` ;
 - relais Home Assistant/tablette et détection des interfaces réseau ;
-- métriques du PC, Spotify, RSS, maison et conversations OpenClaw fournies par FeedMe ;
+- métriques du PC et maison fournies par FeedMe (RSS, Spotify et conversations OpenClaw sont désormais servis par Cockpit : les agents se relient dans Paramètres › Agents · OpenClaw) ;
 - accès agent séparé sur le port 3890.
 
 Les fichiers historiques restent disponibles pour le mode local, mais ne sont ni démarrés ni présentés par le service web.

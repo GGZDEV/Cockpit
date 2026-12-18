@@ -34,6 +34,16 @@
     || Date.parse([...(thread.messages || [])].reverse().find(m => m.role === 'user')?.createdAt || '') || 0;
   const elapsed = since => { const s = Math.max(0, Math.floor((Date.now() - since) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const contactPath = thread => '/connections/' + thread.connectionId + '/contacts/' + agentId(thread);
+  // CO-120 : un agent a plusieurs sessions OpenClaw (fil principal, Telegram, sessions créées dans Cockpit…).
+  // Le « fil personnel » les fusionne ; une session ouverte seule (sessionView) se lit et s'écrit à part.
+  const loadThread = async thread => thread.sessionView
+    ? { ...await request('/conversations/' + thread.id), sessionView: true }
+    : request(contactPath(thread));
+  const sessionsOf = id => state.conversations.filter(c => c.connectionId === state.selected && (c.agentId || c.remote?.agentId) === id)
+    .sort((a, b) => (b.isMain ? 1 : 0) - (a.isMain ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
+  const sourceLabel = source => ({ telegram: 'Telegram', whatsapp: 'WhatsApp', discord: 'Discord', signal: 'Signal', slack: 'Slack', cockpit: 'Cockpit', feedme: 'Cockpit', webchat: 'Web', cron: 'Programmé', openclaw: 'OpenClaw' })[String(source || '').toLowerCase()] || source || 'OpenClaw';
+  const sessionTitle = c => c.isMain ? 'Session principale' : c.contact ? 'Fil Cockpit' : c.title && c.title !== 'Nouvelle conversation' ? c.title : 'Nouvelle session';
+  const sessionSource = c => c.remote?.sessionKey?.includes(':cockpit:') ? 'cockpit' : c.source;
   const safely = fn => async (...args) => { try { await fn(...args); } catch (error) { showToast(error.message, 'error'); } };
   const status = text => { const label = element('[data-agent-status]'); if (label) label.textContent = text; };
   const clock = value => value ? new Date(value).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -117,6 +127,7 @@
     if (!list.children.length) list.innerHTML = `<div class="messenger-welcome"><span class="messenger-avatar large">${avatar(agentId(state.thread))}</span><h2>${esc(agentName(agentId(state.thread)))}</h2><p>Le début de votre conversation.<br>Ses messages et vos réponses se retrouvent ici.</p></div>`;
     list.scrollTop = follow ? list.scrollHeight : top;
     if (state.thread) status(state.thread.historyError || (state.thread.readOnly ? 'Cette conversation est en lecture seule.' : ''));
+    const sessionLabel = element('[data-session-open] span'); if (sessionLabel && state.thread) sessionLabel.textContent = state.thread.sessionView ? sessionTitle(state.thread) : 'Fil personnel';
     renderComposerState(); renderQueued(); renderModels();
     if (state.thread && !busy(state.thread) && queues.get(state.thread.id)?.length) setTimeout(() => flushQueue().catch(error => showToast(error.message, 'error')), 0);
   }
@@ -261,7 +272,43 @@
   async function acknowledge(thread) {
     if (!isOpen() || state.thread?.id !== thread.id || !thread.receiptIds?.length) return;
     const ids = thread.receiptIds; thread.receiptIds = [];
-    await request(contactPath(thread) + '/read', { method: 'POST', json: { ids } });
+    await request(thread.sessionView ? '/conversations/' + thread.id + '/read' : contactPath(thread) + '/read', { method: 'POST', json: { ids } });
+  }
+  function closeSessionMenu(restoreFocus = false) {
+    const menu = element('[data-session-menu]'); if (!menu || menu.hidden) return;
+    menu.hidden = true; const trigger = element('[data-session-open]'); trigger?.setAttribute('aria-expanded', 'false'); if (restoreFocus) trigger?.focus();
+  }
+  function toggleSessionMenu(anchor) {
+    const menu = element('[data-session-menu]'), chat = element('.messenger-chat'), thread = state.thread; if (!menu || !chat || !thread) return;
+    if (!menu.hidden) { closeSessionMenu(); return; }
+    closeModelMenu();
+    const id = agentId(thread), sessions = sessionsOf(id), when = c => c.updatedAt ? new Date(c.updatedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    menu.innerHTML = `<div class="agent-model-menu-head"><span>Sessions de ${esc(agentName(id))}</span></div>
+      <div class="agent-session-list"><button type="button" role="menuitemradio" class="agent-model-option is-default" data-session="" aria-checked="${!thread.sessionView}"><span><strong>Fil personnel</strong><small>Toutes les sessions réunies</small></span></button>
+      ${sessions.map(c => `<button type="button" role="menuitemradio" class="agent-model-option is-default" data-session="${escAttr(c.id)}" aria-checked="${!!thread.sessionView && thread.id === c.id}"><span><strong>${esc(sessionTitle(c))}</strong><small>${esc([sourceLabel(sessionSource(c)), when(c), c.readOnly ? 'lecture seule' : ''].filter(Boolean).join(' · '))}</small></span>${c.unread ? `<span class="messenger-count">${c.unread}</span>` : ''}${c.active ? '<span class="messenger-pulse" aria-label="au travail"></span>' : ''}</button>`).join('')}</div>
+      <button type="button" role="menuitem" class="agent-model-option is-default agent-session-new" data-session-new>${icon('i-plus', 'ic-sm')}<span>Nouvelle session</span></button>
+      <p class="agent-model-note">Une nouvelle session repart d’un contexte vierge chez l’agent. Les autres restent disponibles ici.</p>`;
+    menu.hidden = false; anchor.setAttribute('aria-expanded', 'true');
+    const box = chat.getBoundingClientRect(), at = anchor.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(at.left - box.left - 6, box.width - menu.offsetWidth - 8)) + 'px'; menu.style.top = (at.bottom - box.top + 6) + 'px'; menu.style.bottom = '';
+    menu.querySelectorAll('[data-session]').forEach(button => button.addEventListener('click', safely(async () => { closeSessionMenu(); await openSession(button.dataset.session || null, id); })));
+    menu.querySelector('[data-session-new]').addEventListener('click', safely(async () => { closeSessionMenu(); await newSession(id); }));
+    (menu.querySelector('[aria-checked=true]') || menu.querySelector('button'))?.focus();
+  }
+  async function openSession(id, agent) {
+    if (loading) return;
+    if (!id) { await openThread({ agentId: agent }); return; }
+    rememberDraft(); loading = true;
+    try {
+      state.thread = streams.get(id)?.thread || await loadThread({ id, sessionView: true });
+      await refresh(); render(); await acknowledge(state.thread); await refresh(); renderList();
+      element('[data-prompt]')?.focus();
+    } finally { loading = false; if (element('[data-send]')) renderMessages(true); }
+  }
+  async function newSession(agent) {
+    const created = await request('/conversations', { method: 'POST', json: { connectionId: state.selected, agentId: agent } });
+    await refresh(); await openSession(created.id, agent);
+    showToast('Nouvelle session ouverte : votre prochain message la démarre.');
   }
   async function openThread(target) {
     if (loading) return;
@@ -271,7 +318,7 @@
       const descriptor = connection().kind === 'openclaw'
         ? await request('/threads/open', { method: 'POST', json: { connectionId: state.selected, agentId: id } })
         : contactFor(id)?.id ? { id: contactFor(id).id } : await request('/conversations', { method: 'POST', json: { connectionId: state.selected } });
-      state.thread = streams.get(descriptor.id)?.thread || await request(contactPath({ connectionId: state.selected, agentId: id }));
+      state.thread = streams.get(descriptor.id)?.thread || await loadThread({ connectionId: state.selected, agentId: id });
       await refresh(); render(); await acknowledge(state.thread); await refresh(); renderList();
       element('[data-prompt]')?.focus();
     } finally { loading = false; if (element('[data-send]')) renderMessages(true); }
@@ -283,7 +330,7 @@
     const stateLabel = selected ? connected ? 'Connecté' : gateway?.state === 'connecting' ? 'Connexion…' : 'Hors connexion' : '';
     root.innerHTML = `<div class="messenger-top"><h2>Messages</h2>${stateLabel ? `<button type="button" class="messenger-connection-state ${connected ? 'online' : gateway?.state === 'connecting' ? 'pending' : 'offline'}" data-settings title="Réglages de la connexion" aria-label="${escAttr(stateLabel + ' · réglages de la connexion')}">${esc(stateLabel)}</button>` : ''}<span class="messenger-top-spacer"></span><button type="button" class="messenger-tool messenger-new" data-add title="Ajouter une connexion" aria-label="Ajouter une connexion">${icon('i-plus')}Nouveau</button></div>
       <div class="messenger-layout"><aside class="messenger-sidebar"><div class="messenger-sidebar-tools">${state.connections.length > 1 ? `<select data-connection aria-label="Connexion">${state.connections.map(c => `<option value="${escAttr(c.id)}" ${selected?.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}${selected?.kind === 'openclaw' && !connected ? `<div class="messenger-alert"><span class="messenger-alert-icon">${icon('i-alert')}</span><div class="messenger-alert-copy"><strong>${esc(selected.name || 'OpenClaw')} déconnecté</strong><span>${gateway?.state === 'awaiting_approval' ? 'Approuvez Cockpit sur votre passerelle.' : gateway?.state === 'connecting' ? 'Connexion en cours…' : 'Reconnectez Cockpit à votre passerelle.'}</span></div><button type="button" class="btn primary" data-connect>${gateway?.state === 'awaiting_approval' ? 'Vérifier' : 'Connecter'}</button></div>` : ''}<label class="field messenger-search">${icon('i-search')}<input type="search" data-search aria-label="Rechercher une conversation" placeholder="Rechercher un agent ou un message" value="${escAttr(search)}"><kbd aria-hidden="true">Ctrl K</kbd></label></div><div class="messenger-contacts" data-chat-list aria-label="Conversations"></div></aside>
-      <section class="messenger-chat" aria-label="Discussion">${thread ? `<header class="messenger-chat-header"><button type="button" class="messenger-icon-btn messenger-back" data-back aria-label="Retour aux conversations">${icon('i-chevron-left')}</button><span class="messenger-avatar-wrap"><span class="messenger-avatar medium">${avatar(agentId(thread))}</span><span class="messenger-presence" aria-hidden="true" hidden></span></span><div class="messenger-chat-title"><h3>${esc(agentName(agentId(thread)))}</h3><div class="messenger-chat-sub">${selected.kind === 'openclaw' ? `<button type="button" class="agent-model-trigger" data-model-open aria-haspopup="listbox" aria-expanded="false"><span data-model-label>Modèle</span>${icon('i-chevron', 'ic-sm')}</button><span class="messenger-sep" aria-hidden="true">·</span>` : ''}<span>Fil personnel</span></div></div><button type="button" class="messenger-icon-btn" data-profile aria-label="Options de la conversation" title="Nom et photo dans Cockpit">${icon('i-more')}</button></header><div class="agent-messages" data-messages role="log" aria-live="polite" aria-label="Messages avec ${escAttr(agentName(agentId(thread)))}"></div><p class="agent-status" data-agent-status role="status"></p><form class="agent-composer" data-composer><div class="messenger-reply-target" data-reply hidden></div><div class="agent-queued" data-queued hidden></div><div class="agent-attachments" data-attachments aria-label="Pièces jointes" hidden></div><input type="file" data-file-input multiple hidden><textarea data-prompt aria-label="Message à ${escAttr(agentName(agentId(thread)))}" placeholder="Écrire à ${escAttr(agentName(agentId(thread)))}…" rows="2" maxlength="32000" ${thread.readOnly ? 'disabled' : ''}></textarea><div class="agent-composer-foot">${thread.readOnly ? '' : `<button type="button" class="agent-attach" data-attach aria-label="Joindre un fichier ou une photo" title="Joindre un fichier ou une photo (ou collez / glissez-la ici)">${icon('i-paperclip')}</button>`}${selected.kind === 'openclaw' ? `<button type="button" class="agent-model-chip" data-model-open aria-haspopup="listbox" aria-expanded="false"><span class="agent-model-dot" data-model-dot></span><span data-model-label>Modèle</span>${icon('i-chevron', 'ic-sm')}</button>` : ''}<span class="agent-composer-hint" data-composer-hint>⇧ ↵ nouvelle ligne</span><button type="button" class="agent-stop" data-stop hidden title="Arrêter la réception. L’agent distant peut continuer ses actions.">${'<span aria-hidden="true"></span>'}Arrêter</button><button type="submit" class="agent-send" data-send aria-label="Envoyer" disabled>${icon('i-arrow-up')}</button></div></form><div class="agent-model-menu" data-model-menu hidden></div>` : `<div class="messenger-welcome"><span class="agent-orb">${icon('i-sparkle')}</span><h2>Vos agents, vos conversations.</h2><p>Choisissez un agent pour lui écrire.<br>Ses prochains messages arriveront dans le même fil.</p></div>`}</section></div><section class="agent-setup" data-setup hidden aria-label="Réglages de connexion"></section>`;
+      <section class="messenger-chat" aria-label="Discussion">${thread ? `<header class="messenger-chat-header"><button type="button" class="messenger-icon-btn messenger-back" data-back aria-label="Retour aux conversations">${icon('i-chevron-left')}</button><span class="messenger-avatar-wrap"><span class="messenger-avatar medium">${avatar(agentId(thread))}</span><span class="messenger-presence" aria-hidden="true" hidden></span></span><div class="messenger-chat-title"><h3>${esc(agentName(agentId(thread)))}</h3><div class="messenger-chat-sub">${selected.kind === 'openclaw' ? `<button type="button" class="agent-model-trigger" data-model-open aria-haspopup="listbox" aria-expanded="false"><span data-model-label>Modèle</span>${icon('i-chevron', 'ic-sm')}</button><span class="messenger-sep" aria-hidden="true">·</span>` : ''}${selected.kind === 'openclaw' ? `<button type="button" class="agent-model-trigger agent-session-trigger" data-session-open aria-haspopup="menu" aria-expanded="false" title="Changer de session ou en créer une"><span>${esc(thread.sessionView ? sessionTitle(thread) : 'Fil personnel')}</span>${icon('i-chevron', 'ic-sm')}</button>` : '<span>Fil personnel</span>'}</div></div><button type="button" class="messenger-icon-btn" data-profile aria-label="Options de la conversation" title="Nom et photo dans Cockpit">${icon('i-more')}</button></header><div class="agent-messages" data-messages role="log" aria-live="polite" aria-label="Messages avec ${escAttr(agentName(agentId(thread)))}"></div><p class="agent-status" data-agent-status role="status"></p><form class="agent-composer" data-composer><div class="messenger-reply-target" data-reply hidden></div><div class="agent-queued" data-queued hidden></div><div class="agent-attachments" data-attachments aria-label="Pièces jointes" hidden></div><input type="file" data-file-input multiple hidden><textarea data-prompt aria-label="Message à ${escAttr(agentName(agentId(thread)))}" placeholder="Écrire à ${escAttr(agentName(agentId(thread)))}…" rows="2" maxlength="32000" ${thread.readOnly ? 'disabled' : ''}></textarea><div class="agent-composer-foot">${thread.readOnly ? '' : `<button type="button" class="agent-attach" data-attach aria-label="Joindre un fichier ou une photo" title="Joindre un fichier ou une photo (ou collez / glissez-la ici)">${icon('i-paperclip')}</button>`}${selected.kind === 'openclaw' ? `<button type="button" class="agent-model-chip" data-model-open aria-haspopup="listbox" aria-expanded="false"><span class="agent-model-dot" data-model-dot></span><span data-model-label>Modèle</span>${icon('i-chevron', 'ic-sm')}</button>` : ''}<span class="agent-composer-hint" data-composer-hint>⇧ ↵ nouvelle ligne</span><button type="button" class="agent-stop" data-stop hidden title="Arrêter la réception. L’agent distant peut continuer ses actions.">${'<span aria-hidden="true"></span>'}Arrêter</button><button type="submit" class="agent-send" data-send aria-label="Envoyer" disabled>${icon('i-arrow-up')}</button></div></form><div class="agent-model-menu" data-model-menu hidden></div><div class="agent-model-menu agent-session-menu" data-session-menu role="menu" hidden></div>` : `<div class="messenger-welcome"><span class="agent-orb">${icon('i-sparkle')}</span><h2>Vos agents, vos conversations.</h2><p>Choisissez un agent pour lui écrire.<br>Ses prochains messages arriveront dans le même fil.</p></div>`}</section></div><section class="agent-setup" data-setup hidden aria-label="Réglages de connexion"></section>`;
     renderList(); renderMessages(); renderReply();
     element('[data-search]').addEventListener('input', event => { search = event.target.value; renderList(); });
     element('[data-connection]')?.addEventListener('change', safely(async event => { if (loading) { event.target.value = state.selected; return; } rememberDraft(); state.selected = event.target.value; state.thread = null; search = ''; await refresh(); render(); }));
@@ -294,6 +341,8 @@
     element('[data-new]')?.addEventListener('click', safely(async () => { const thread = await request('/conversations', { method: 'POST', json: { connectionId: selected.id } }); await openThread({ id: thread.id }); }));
     if (thread) {
       if (selected.kind === 'openclaw') {
+        element('[data-session-open]')?.addEventListener('click', event => { event.stopPropagation(); toggleSessionMenu(event.currentTarget); });
+        element('[data-session-menu]')?.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closeSessionMenu(true); } });
         root.querySelectorAll('[data-model-open]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); openModelMenu(button); }));
         element('[data-model-menu]').addEventListener('keydown', event => {
           if (event.key === 'Escape') { event.stopPropagation(); closeModelMenu(true); return; }
@@ -382,10 +431,16 @@
   }
   // Teste la connexion sans toucher à l'écran : l'appelant décide quoi
   // afficher. Renvoie { ok, message }.
+  // CO-120 : l'approbation de l'appareil se fait sur la machine OpenClaw ; on donne la commande exacte.
+  function approvalHint(message, gateway) {
+    if (gateway?.state !== 'awaiting_approval') return message;
+    const command = gateway.requestId ? `openclaw devices approve ${gateway.requestId}` : 'openclaw devices list, puis openclaw devices approve <id>';
+    return `${message}\nSur la machine OpenClaw : ${command}${gateway.deviceId ? `\nAppareil Cockpit : ${gateway.deviceId.slice(0, 16)}…` : ''}`;
+  }
   async function testConnection(id) {
     try {
       const result = await request('/connections/' + id + '/test', { method: 'POST' });
-      return { ok: result.ok, message: result.gateway?.message || '' };
+      return { ok: result.ok, message: approvalHint(result.gateway?.message || '', result.gateway) };
     } catch (error) { return { ok: false, message: error.message }; }
   }
   async function connect(selected, button) {
@@ -400,12 +455,13 @@
     rememberDraft(); const panel = element('[data-setup]'); panel.hidden = false;
     let current = selected;
     const isOpenclaw = () => form.elements.kind.value === 'openclaw';
-    panel.innerHTML = `<form data-config><div class="agent-setup-title"><h3>${selected ? 'Connexion aux agents' : 'Ajouter une connexion'}</h3><button type="button" class="ghost-btn" data-close aria-label="Fermer les réglages">✕</button></div><label>Service<select name="kind"><option value="openclaw">OpenClaw</option><option value="hermes">Hermes</option><option value="compatible">API compatible</option></select></label><label>Nom<input name="name" required maxlength="80" value="${escAttr(selected?.name || 'OpenClaw')}"></label><label>Adresse du serveur<input name="endpoint" type="url" required value="${escAttr(selected?.endpoint || '')}" placeholder="wss://votre-serveur"></label><label>Mot de passe / jeton<input name="credential" type="password" autocomplete="new-password" placeholder="${selected?.hasToken ? 'Déjà enregistré · laisser vide pour le garder' : 'À saisir ici'}"></label><details><summary>Options avancées</summary><label>Modèle par défaut<input name="model" required value="${escAttr(selected?.model || 'default')}"></label></details><p class="agent-help">OpenClaw : Cockpit conserve son identité d’appareil. Le premier accès doit être approuvé sur votre passerelle. Les secrets sont chiffrés dans la version bureau.</p><div class="agent-setup-status" data-settings-result role="status" hidden></div><div class="agent-config-actions"><button type="submit" class="btn primary" data-connection-save>Enregistrer et connecter</button></div></form>`;
-    const form = panel.querySelector('form'); form.elements.kind.value = selected?.kind || 'openclaw';
+    panel.innerHTML = `<form data-config><div class="agent-setup-title"><h3>${selected ? 'Connexion aux agents' : 'Ajouter une connexion'}</h3><button type="button" class="ghost-btn" data-close aria-label="Fermer les réglages">✕</button></div><label>Service<select name="kind"><option value="openclaw">OpenClaw</option><option value="hermes">Hermes</option><option value="compatible">API compatible</option></select></label><label>Nom<input name="name" required maxlength="80" value="${escAttr(selected?.name || 'OpenClaw')}"></label><label>Adresse du serveur<input name="endpoint" type="url" required value="${escAttr(selected?.endpoint || '')}" placeholder="ws://192.168.1.x:18789 ou wss://votre-serveur"></label><label data-auth-mode>Accès à la passerelle<select name="authMode"><option value="password">Mot de passe (gateway.auth.mode = password)</option><option value="token">Jeton (gateway.auth.mode = token)</option></select></label><label>Mot de passe / jeton<input name="credential" type="password" autocomplete="new-password" placeholder="${selected?.hasToken ? 'Déjà enregistré · laisser vide pour le garder' : 'À saisir ici'}"></label><details><summary>Options avancées</summary><label>Modèle par défaut<input name="model" required value="${escAttr(selected?.model || 'default')}"></label></details><p class="agent-help">OpenClaw : Cockpit garde sa propre identité d’appareil et parle à vos agents comme Telegram, sans passer par le PC. Le premier accès doit être approuvé sur la passerelle (openclaw devices approve). Le mot de passe ne sert qu’à cet appairage ; il est chiffré sur le serveur Cockpit. Sur le réseau local, ws:// suffit ; ailleurs, utilisez wss://.</p><div class="agent-setup-status" data-settings-result role="status" hidden></div><div class="agent-config-actions"><button type="submit" class="btn primary" data-connection-save>Enregistrer et connecter</button></div></form>`;
+    const form = panel.querySelector('form'); form.elements.kind.value = selected?.kind || 'openclaw'; form.elements.authMode.value = selected?.authMode === 'token' ? 'token' : 'password';
+    const syncKind = () => { form.querySelector('[data-auth-mode]').hidden = !isOpenclaw(); }; syncKind();
     const saveButton = form.querySelector('[data-connection-save]'), statusBox = form.querySelector('[data-settings-result]');
     const setStatus = (tone, text) => { statusBox.hidden = !text; statusBox.className = 'agent-setup-status ' + (tone || ''); statusBox.textContent = text || ''; };
     if (notice) setStatus(notice.tone, notice.text);
-    form.elements.kind.addEventListener('change', () => { form.elements.model.value = form.elements.kind.value === 'hermes' ? 'hermes-agent' : 'default'; });
+    form.elements.kind.addEventListener('change', () => { form.elements.model.value = form.elements.kind.value === 'hermes' ? 'hermes-agent' : 'default'; syncKind(); });
     element('[data-close]').addEventListener('click', () => { panel.hidden = true; });
     // Un seul geste : enregistrer, puis essayer de se connecter. Le panneau
     // reste ouvert pendant l'essai et ne se ferme qu'en cas de succès, avec
@@ -413,7 +469,7 @@
     form.addEventListener('submit', async event => {
       event.preventDefault(); if (saveButton.disabled) return;
       const input = Object.fromEntries(new FormData(form)); if (current) input.id = current.id;
-      input[input.kind === 'openclaw' ? 'password' : 'token'] = input.credential; delete input.credential;
+      input[input.kind === 'openclaw' ? 'password' : 'token'] = input.credential; delete input.credential; if (input.kind !== 'openclaw') delete input.authMode;
       saveButton.disabled = true; saveButton.textContent = 'Connexion…';
       setStatus('busy', isOpenclaw() ? 'Enregistré. Connexion à la passerelle… (jusqu’à 30 secondes)' : 'Enregistré. Vérification du serveur…');
       try {
@@ -473,7 +529,7 @@
     finally {
       streams.delete(thread.id);
       try {
-        const persisted = await request(contactPath(thread));
+        const persisted = await loadThread(thread);
         if (state.thread?.id === thread.id) { state.thread = persisted; renderMessages(true); await acknowledge(persisted); }
         await refresh(); renderList();
       } catch (error) { status(error.message); }
@@ -484,7 +540,7 @@
     if (!loaded || !isOpen() || element('[data-setup]')?.hidden === false) return;
     renderList(); const thread = state.thread;
     if (thread && !streams.has(thread.id) && !loading) {
-      const updated = await request(contactPath(thread));
+      const updated = await loadThread(thread);
       if (state.thread?.id !== thread.id || streams.has(thread.id)) return;
       state.thread = updated; renderMessages(true); await acknowledge(updated);
     } else if (!thread && document.activeElement !== element('[data-search]')) render();
@@ -504,7 +560,7 @@
   document.addEventListener('visibilitychange', () => { if (isOpen()) syncVisible().catch(() => {}); });
   setInterval(() => { if (isOpen() && state.thread?.active && !streams.has(state.thread.id)) syncVisible().catch(() => {}); }, 4000);
   setInterval(() => { const clockNode = element('[data-elapsed]'); if (clockNode && isOpen()) clockNode.textContent = elapsed(Number(clockNode.dataset.elapsed)); }, 1000);
-  document.addEventListener('click', event => { if (!event.target.closest('[data-model-menu],[data-model-open]')) closeModelMenu(); });
+  document.addEventListener('click', event => { if (!event.target.closest('[data-model-menu],[data-model-open]')) closeModelMenu(); if (!event.target.closest('[data-session-menu],[data-session-open]')) closeSessionMenu(); });
   // Ctrl K (emitted by app.js) focuses the agent search while the list is shown.
   Bus.on('focus-search', () => { const input = element('[data-search]'); if (isOpen() && input && input.offsetParent) { input.focus(); input.select(); } });
   refresh().catch(() => {});

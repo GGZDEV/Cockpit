@@ -1352,5 +1352,18 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && isActive()) refresh(); });
 
-  return { html, enter: () => { refresh(); loadAgents(true); }, leave: () => clearTimeout(pollTimer) };
+  // CO-126 : liens profonds du module « À traiter » — une tâche précise, ou un projet avec son bloc Déploiement (journal).
+  // L'entrée sur la page lance déjà un chargement : on attend qu'il aboutisse au lieu d'en ignorer un second.
+  async function loaded() { await refresh(); while (st.loading) await new Promise(resolve => setTimeout(resolve, 80)); }
+  async function openTask(taskId) {
+    await loaded();
+    if (!st.tasks.some(t => t.id === taskId)) return toast('Cette tâche n’est plus au tableau.');
+    if (st.view === 'chat') { st.chat = taskId; st.drawer = false; renderChat(true); } else await openPanel(taskId); // comme un clic sur la carte
+  }
+  async function showProject(projectId) {
+    st.project = projectId; st.view = 'board'; write('mb.projects.filter', projectId); write('mb.projects.mode', 'board');
+    await loaded(); render();
+    document.querySelector('.pj-ctx-deploy')?.scrollIntoView({ block: 'nearest' });
+  }
+  return { html, enter: () => { refresh(); loadAgents(true); }, leave: () => clearTimeout(pollTimer), openTask, showProject };
 }

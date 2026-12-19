@@ -19,7 +19,7 @@ const ICONS = {
 };
 
 export function createStreamingUI({ tvUI }) {
-  let root = null, mode = read();
+  let root = null, mode = read(), target = ''; // target : titre à chercher dans Jellyfin à la prochaine ouverture (CO-126)
 
   // CO-88 : plus de bascule en haut de page. Un clic sur l’icône Streaming (rail, onglets) ouvre un petit menu
   // « Vidéo » ancré à côté du bouton : Films & séries (F) / Live TV (T).
@@ -82,7 +82,8 @@ export function createStreamingUI({ tvUI }) {
       body.innerHTML = '<div id="tv-root" class="tv-root"></div>';
       tvUI.enter();
     } else {
-      body.innerHTML = `<iframe class="stream-frame" src="${JELLYFIN_URL}" title="Jellyfin — films et séries" allow="fullscreen; autoplay; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+      const src = target ? JELLYFIN_URL + '#/search.html?query=' + encodeURIComponent(target) : JELLYFIN_URL; target = '';
+      body.innerHTML = `<iframe class="stream-frame" src="${src}" title="Jellyfin — films et séries" allow="fullscreen; autoplay; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
     }
   }
   function enter() {
@@ -101,5 +102,10 @@ export function createStreamingUI({ tvUI }) {
     root.innerHTML = ''; root = null;
     delete document.documentElement.dataset.streaming;
   }
-  return { enter, leave, mode: () => mode, html: () => '<div id="stream-root" class="stream-root" data-morph-keep></div>' };
+  // CO-126 : ouvrir « Films & séries » directement sur la recherche d'un titre (module « À traiter »).
+  function search(title) {
+    target = String(title || '').slice(0, 120); mode = 'films'; write(mode);
+    if (root) show('films');
+  }
+  return { enter, leave, search, mode: () => mode, html: () => '<div id="stream-root" class="stream-root" data-morph-keep></div>' };
 }

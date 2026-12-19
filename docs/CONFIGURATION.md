@@ -53,6 +53,17 @@ Les réglages de l’assistant (fournisseur, modèles, voix, clés) se font de p
 | `COCKPIT_OPENRADIO_HOST`, `COCKPIT_OPENRADIO_UPSTREAM` | Nom public et adresse interne d’OpenRadio (sinon renvoi vers openradio.space) |
 | `COCKPIT_EXCALIDRAW_HOST`, `COCKPIT_EXCALIDRAW_UPSTREAM` | Nom public et adresse interne d’Excalidraw (sinon message d’indisponibilité) |
 
+## Module « À traiter » (CO-126)
+
+File unique servie par `GET /api/inbox` (`inbox.cjs`, cache 60 s). Les tâches « À valider », les déploiements en échec et les alertes Home Assistant (session HA du serveur) fonctionnent sans réglage ; les autres sources restent « non configurées » tant que leurs variables manquent. Les clés sont des fichiers lus par le serveur, jamais envoyées au navigateur.
+
+| Variable | Rôle |
+| --- | --- |
+| `COCKPIT_CAL_API_URL`, `COCKPIT_CAL_API_KEY_FILE`, `COCKPIT_CAL_URL` | API v2 de Cal.com (ex. `http://192.168.1.236:3321`), fichier de la clé `cal_…`, adresse publique pour les liens `/booking/<uid>` |
+| `COCKPIT_PROXMOX_URL`, `COCKPIT_PROXMOX_TOKEN_FILE` | API Proxmox (ex. `https://192.168.1.253:8006`) et fichier du jeton `USER@REALM!ID=SECRET` (rôle PVEAuditor suffit) |
+| `COCKPIT_PROXMOX_INSECURE=1`, `COCKPIT_PROXMOX_IGNORE` | Accepter le certificat autosigné de Proxmox ; vmid ignorés (`101,102`) pour les invités arrêtés volontairement |
+| `COCKPIT_SEERR_URL`, `COCKPIT_SEERR_API_KEY_FILE`, `COCKPIT_SEERR_WEB_URL` | API Seerr (ex. `http://192.168.1.235:5055`), fichier de la clé API, adresse publique pour « Voir la demande » |
+
 ## Assistant écrit et vocal
 
 | Variable | Rôle |

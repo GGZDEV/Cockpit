@@ -264,7 +264,7 @@ export function nativeContent(c, fallback) {
     const haEmpty = !proxmoxModel(c.sources).nodes.length;
     if (pve.loading && haEmpty) return (home && !c.detail ? head(c.widget.title || title) : '') + '<div class="pvx"><div class="inbox-empty"><span class="inbox-spin"></span><span>Chargement…</span></div></div>';
     const html = withHaBadge(nativeContent({ ...c, pveFallback: true }, fallback), pve.reason);
-    return haEmpty && pve.reason ? html + `<p class="pvx-reason">${esc(pve.reason)}</p>` : html;
+    return haEmpty && pve.reason ? html + `<p class="pvx-reason">${esc(pve.reason)}</p><button type="button" class="inbox-all pvx-config" data-action="settings">Régler Proxmox dans les paramètres${icon('arrow')}</button>` : html;
   }
   const originalType={sensors:'sensor','ha-media':'media',cameras:'camera',server:'pve-node',guests:'pve-guests'}[type] || type;
   if ((home || c.room || ['temperature','ha-media'].includes(type)) && ['temperature','climate','lights','devices','scenes','sensors','energy','automations','ha-media','notes','calendar','cameras','server','guests','updates','transit'].includes(type)) {

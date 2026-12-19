@@ -1,8 +1,10 @@
 'use strict';
 // CO-128 : module « Serveur Proxmox » (tuile du bureau) — données directes de l'API Proxmox, en lecture seule.
-// Le navigateur ne voit jamais le jeton : le serveur Cockpit interroge l'API avec un jeton PVEAuditor lu dans un
-// fichier (mêmes variables que le module « À traiter ») et ne renvoie que des valeurs calculées (GET /api/proxmox).
+// Le navigateur ne voit jamais le jeton : le serveur Cockpit interroge l'API avec un jeton PVEAuditor et ne renvoie
+// que des valeurs calculées (GET /api/proxmox).
 //
+// Réglages : Paramètres › Serveur Proxmox (GET/PUT/DELETE /api/proxmox/settings), gardés dans <stateDir>/proxmox.json
+// (mode 600, secret jamais renvoyé). Sans réglages enregistrés, les variables d'environnement servent encore :
 //   COCKPIT_PROXMOX_URL         https://192.168.1.253:8006
 //   COCKPIT_PROXMOX_TOKEN_FILE  fichier contenant USER@REALM!ID=SECRET (rôle PVEAuditor suffit, lecture seule)
 //   COCKPIT_PROXMOX_INSECURE=1  certificat autosigné de Proxmox accepté, pour ce seul hôte
@@ -20,11 +22,33 @@ const STORAGE_TYPES = { dir: 'Répertoire', zfspool: 'ZFS', zfs: 'ZFS over iSCSI
 
 const line = (value, max = 120) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const origin = value => { try { const u = new URL(String(value || '').trim()); return /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.origin : ''; } catch { return ''; } };
+const path = require('node:path');
 const readSecret = file => { if (!file) return ''; try { return fs.readFileSync(file, 'utf8').trim(); } catch { return null; } };
 const n = value => { const v = Number(value); return Number.isFinite(v) ? v : null; };
 const pct = (used, total) => { const u = n(used), t = n(total); return u != null && t > 0 ? Math.round(u / t * 1000) / 10 : null; };
 const firstInt = raw => { const m = /\d[\d,.\s]*/.exec(String(raw ?? '')); if (!m) return null; const v = Number(m[0].replace(/[,.\s]/g, '')); return Number.isFinite(v) ? v : null; };
 class SourceError extends Error {}
+const TOKEN_ID = /^[^\s=!@]+@[^\s=!@]+![\w.-]+$/, SECRET = /^[\w-]{8,100}$/;
+const clampInt = (v, min, max, fallback) => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= min && x <= max ? x : fallback; };
+const vmids = v => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[\s,;]+/)).map(x => String(x).trim()).filter(x => /^\d{1,9}$/.test(x)))].slice(0, 200);
+
+// Réglages effectifs : fichier des Paramètres s'il existe, sinon variables d'environnement (utilisé aussi par « À traiter »).
+function settingsFile(stateDir) { return stateDir ? path.join(stateDir, 'proxmox.json') : ''; }
+function readSaved(stateDir) { const f = settingsFile(stateDir); if (!f) return null; try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); return j && typeof j === 'object' ? j : null; } catch { return null; } }
+function resolveProxmoxConfig({ stateDir = '', env = process.env } = {}) {
+  const saved = readSaved(stateDir);
+  const thresholds = { storageWarn: clampInt(saved?.storageWarn, 50, 99, STORAGE_WARN), backupDays: clampInt(saved?.backupDays, 1, 90, BACKUP_DAYS) };
+  thresholds.storageCrit = Math.max(thresholds.storageWarn, Math.min(99, STORAGE_CRIT));
+  if (saved?.url) {
+    const base = origin(saved.url), token = saved.tokenId && saved.secret ? saved.tokenId + '=' + saved.secret : '';
+    return { source: 'settings', base, token, tokenId: saved.tokenId || '', insecure: saved.insecure !== false, ignore: vmids(saved.ignore), ...thresholds };
+  }
+  const base = origin(env.COCKPIT_PROXMOX_URL);
+  if (!base || !env.COCKPIT_PROXMOX_TOKEN_FILE) return { source: 'none', base: '', token: '', tokenId: '', insecure: true, ignore: vmids(saved?.ignore), ...thresholds };
+  const token = readSecret(env.COCKPIT_PROXMOX_TOKEN_FILE) || '';
+  return { source: 'env', base, token, tokenId: token.split('=')[0] || '', insecure: env.COCKPIT_PROXMOX_INSECURE === '1', ignore: vmids(env.COCKPIT_PROXMOX_IGNORE), ...thresholds };
+}
+const tokenValid = token => /^[^\s=]+![^\s=]+=[\w-]+$/.test(token || '');
 
 // Requête GET vers l'API (pas de fetch : le certificat autosigné ne peut être accepté que pour cet hôte, via https.request).
 function pveRequester(base, token, insecure) {
@@ -41,7 +65,7 @@ function pveRequester(base, token, insecure) {
       });
     });
     req.on('timeout', () => req.destroy(new SourceError('ne répond pas à temps')));
-    req.on('error', error => reject(error instanceof SourceError ? error : new SourceError(/certificate|self.signed/i.test(error.message) ? 'certificat refusé (COCKPIT_PROXMOX_INSECURE=1 ?)' : 'injoignable')));
+    req.on('error', error => reject(error instanceof SourceError ? error : new SourceError(/certificate|self.signed/i.test(error.message) ? 'certificat refusé (activez « Certificat autosigné »)' : 'injoignable')));
     req.end();
   });
 }
@@ -68,20 +92,23 @@ function parseSmart(smart) {
   return out;
 }
 
-function createProxmox({ env = process.env, request = null, now = () => Date.now(), ttl = TTL, slowTtl = SLOW_TTL } = {}) {
+function createProxmox({ stateDir = '', env = process.env, request = null, now = () => Date.now(), ttl = TTL, slowTtl = SLOW_TTL, onChange = () => {} } = {}) {
   let cache = null, pending = null, lastForced = 0;
   const slow = new Map(); // route → { at, value } (SMART, apt, contenu des sauvegardes)
+  // request(route, cfg) remplace l'appel réseau dans les tests.
+  const requester = cfg => request ? route => request(route, cfg) : pveRequester(cfg.base, cfg.token, cfg.insecure);
 
   function config() {
-    const base = origin(env.COCKPIT_PROXMOX_URL);
-    if (!base || !env.COCKPIT_PROXMOX_TOKEN_FILE) return null;
-    const token = readSecret(env.COCKPIT_PROXMOX_TOKEN_FILE);
-    if (!token || !/^[^\s=]+![^\s=]+=[\w-]+$/.test(token)) return { base, error: 'jeton Proxmox illisible (format USER@REALM!ID=SECRET)' };
-    return { base, get: request || pveRequester(base, token, env.COCKPIT_PROXMOX_INSECURE === '1') };
+    const cfg = resolveProxmoxConfig({ stateDir, env });
+    if (cfg.source === 'none') return null;
+    if (!cfg.base) return { ...cfg, error: 'adresse Proxmox invalide' };
+    if (!tokenValid(cfg.token)) return { ...cfg, error: 'jeton Proxmox incomplet ou illisible (identifiant USER@REALM!ID et secret)' };
+    return { ...cfg, get: requester(cfg) };
   }
 
   async function collect() {
     const generatedAt = new Date(now()).toISOString(), cfg = config();
+    const STORAGE_WARN = cfg?.storageWarn ?? 85, STORAGE_CRIT = cfg?.storageCrit ?? 95, BACKUP_DAYS = cfg?.backupDays ?? 7;
     if (!cfg) return { configured: false, ok: false, generatedAt };
     if (cfg.error) return { configured: true, ok: false, error: cfg.error, generatedAt };
     const warnings = [], warn = (what, error) => { const text = what + ' : ' + (error instanceof SourceError ? error.message : 'erreur inattendue'); if (!warnings.includes(text)) warnings.push(text); };
@@ -182,7 +209,7 @@ function createProxmox({ env = process.env, request = null, now = () => Date.now
     }
 
     // ----- Invités : statut, RAM, disque, uptime, dernier démarrage, dernière sauvegarde -----------------------
-    const ignore = new Set(String(env.COCKPIT_PROXMOX_IGNORE || '').split(',').map(s => s.trim()).filter(Boolean));
+    const ignore = new Set(cfg.ignore);
     const guests = all.filter(r => (r.type === 'lxc' || r.type === 'qemu') && !r.template).map(r => {
       const vmid = String(r.vmid), running = r.status === 'running', up = running ? n(r.uptime) : null, last = latest.get(vmid);
       const lastFail = failed.get(vmid) || 0;
@@ -230,12 +257,69 @@ function createProxmox({ env = process.env, request = null, now = () => Date.now
     return pending;
   }
 
-  async function handle(req, res, url, json) {
-    if (req.method === 'GET') return json(res, 200, await snapshot({ force: url.searchParams.get('refresh') === '1' }));
-    return json(res, 405, { error: 'Lecture seule.' });
+  // ----- Réglages (Paramètres › Serveur Proxmox) -------------------------------------------------------------
+  function publicSettings() {
+    const cfg = resolveProxmoxConfig({ stateDir, env });
+    return { source: cfg.source, url: cfg.base, tokenId: cfg.tokenId, hasSecret: tokenValid(cfg.token), insecure: cfg.insecure, ignore: cfg.ignore,
+      storageWarn: cfg.storageWarn, backupDays: cfg.backupDays, canSave: !!stateDir, status: cache?.value ? { ok: !!cache.value.ok, configured: !!cache.value.configured, error: cache.value.error || '', at: cache.value.generatedAt } : null };
   }
-  return { handle, snapshot };
+  const reset = () => { cache = null; slow.clear(); onChange(); };
+  async function write(next) {
+    const file = settingsFile(stateDir); if (!file) throw Object.assign(new Error('Dossier d’état du serveur indisponible.'), { status: 503 });
+    await fs.promises.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    if (!next) await fs.promises.rm(file, { force: true });
+    else { await fs.promises.writeFile(file + '.tmp', JSON.stringify(next), { mode: 0o600 }); await fs.promises.rename(file + '.tmp', file); }
+    reset();
+  }
+  // Vérifie l'accès avant d'enregistrer : /version (tout jeton valide) puis /cluster/resources (droit d'audit).
+  async function probe(cfg) {
+    const get = requester(cfg);
+    const version = await get('/version');
+    const resources = await get('/cluster/resources');
+    const list = Array.isArray(resources) ? resources : [];
+    return { version: line(version?.version || '', 20), nodes: list.filter(r => r.type === 'node').length, guests: list.filter(r => (r.type === 'lxc' || r.type === 'qemu') && !r.template).length };
+  }
+  async function saveSettings(body = {}) {
+    const saved = readSaved(stateDir) || {}, current = resolveProxmoxConfig({ stateDir, env });
+    let tokenId = line(body.tokenId, 200), secret = line(body.secret, 200);
+    const both = /^([^\s=]+![^\s=]+)=([\w-]+)$/.exec(tokenId); // jeton complet collé dans le premier champ
+    if (both) { tokenId = both[1]; secret = secret || both[2]; }
+    const url = origin(body.url);
+    if (!url) throw Object.assign(new Error('Adresse invalide : par exemple https://192.168.1.253:8006'), { status: 400 });
+    if (!TOKEN_ID.test(tokenId)) throw Object.assign(new Error('Identifiant du jeton attendu sous la forme utilisateur@pve!nom (Datacenter › Permissions › API Tokens).'), { status: 400 });
+    if (!secret) secret = saved.tokenId === tokenId ? saved.secret || '' : current.tokenId === tokenId && tokenValid(current.token) ? current.token.slice(tokenId.length + 1) : '';
+    if (!SECRET.test(secret)) throw Object.assign(new Error('Secret du jeton manquant ou invalide (valeur affichée une seule fois à sa création).'), { status: 400 });
+    const next = { url, tokenId, secret, insecure: body.insecure !== false, ignore: vmids(body.ignore), storageWarn: clampInt(body.storageWarn, 50, 99, STORAGE_WARN), backupDays: clampInt(body.backupDays, 1, 90, BACKUP_DAYS) };
+    let test;
+    try { test = await probe({ base: url, token: tokenId + '=' + secret, insecure: next.insecure }); }
+    catch (error) { throw Object.assign(new Error('Proxmox : ' + (error instanceof SourceError ? error.message : 'erreur inattendue') + '. Rien n’a été enregistré.'), { status: 400 }); }
+    await write(next);
+    return { settings: { ...publicSettings(), status: { ok: true, configured: true, error: '', at: new Date(now()).toISOString() } }, test };
+  }
+  async function testSettings() {
+    const cfg = config();
+    if (!cfg) return { ok: false, error: 'Proxmox n’est pas encore configuré.' };
+    if (cfg.error) return { ok: false, error: cfg.error };
+    try { return { ok: true, ...(await probe(cfg)) }; } catch (error) { return { ok: false, error: error instanceof SourceError ? error.message : 'erreur inattendue' }; }
+  }
+
+  async function readBody(req) {
+    let raw = '';
+    for await (const chunk of req) { raw += chunk; if (raw.length > 16384) throw Object.assign(new Error('Requête trop volumineuse.'), { status: 413 }); }
+    try { const j = JSON.parse(raw || '{}'); return j && typeof j === 'object' ? j : {}; } catch { throw Object.assign(new Error('JSON invalide.'), { status: 400 }); }
+  }
+  async function handle(req, res, url, json) {
+    if (url.pathname === '/api/proxmox') return req.method === 'GET' ? json(res, 200, await snapshot({ force: url.searchParams.get('refresh') === '1' })) : json(res, 405, { error: 'Lecture seule.' });
+    try {
+      if (url.pathname === '/api/proxmox/settings' && req.method === 'GET') return json(res, 200, publicSettings());
+      if (url.pathname === '/api/proxmox/settings' && req.method === 'PUT') return json(res, 200, await saveSettings(await readBody(req)));
+      if (url.pathname === '/api/proxmox/settings' && req.method === 'DELETE') { await write(null); return json(res, 200, { settings: publicSettings() }); }
+      if (url.pathname === '/api/proxmox/settings/test' && req.method === 'POST') return json(res, 200, await testSettings());
+    } catch (error) { return json(res, error.status || 500, { error: error.status ? error.message : 'Réglages Proxmox indisponibles.' }); }
+    return json(res, 405, { error: 'Opération indisponible.' });
+  }
+  return { handle, snapshot, saveSettings, publicSettings, testSettings };
 }
 
-const handles = pathname => pathname === '/api/proxmox';
-module.exports = { createProxmox, handles, parseSmart, STORAGE_WARN, BACKUP_DAYS };
+const handles = pathname => pathname === '/api/proxmox' || pathname === '/api/proxmox/settings' || pathname === '/api/proxmox/settings/test';
+module.exports = { createProxmox, handles, parseSmart, resolveProxmoxConfig, STORAGE_WARN, BACKUP_DAYS };

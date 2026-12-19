@@ -23,6 +23,7 @@ import { createStreamingUI } from './streaming.js';
 import { attachAssistant } from './voice/chat.js';
 import { voiceSettingsCard, openVoiceSettings } from './voice/settings.js';
 import { agentsSettingsCard, bindAgentsSettings } from './agents-settings.js';
+import { proxmoxSettingsCard, bindProxmoxSettings } from './proxmox-settings.js';
 import { usesGrid, selectedTheme, themes, instrumentAccent, instrumentAccents, migrateTheme, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, setKnownPages, showTabEverywhere, forgetTab, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
 import { attachHomeEditor } from './home-editor.js';
 import { sanitizeDock, defaultDock, customPageId, dockPages, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref, iconStyles, validColor, lookClass, lookAttr } from './dock.js';
@@ -393,7 +394,7 @@ function settings() {
   const rssCard = `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('rss')}</span><div><h4>Flux RSS</h4><p>La veille, lue directement par Cockpit.</p></div>${tag(!!feeds && !feedError, feeds ? `${feeds.length} flux` : 'Hors ligne')}</div>${feeds?.length ? `<div class="settings-list settings-feeds">${feeds.map(f => `<div class="settings-row"><span><span>${esc(f.title || f.url)}</span><small>${esc(f.error ? 'Illisible : ' + f.error : [f.category, f.count == null ? '' : f.count + ' articles'].filter(Boolean).join(' · '))}</small></span><button type="button" class="icon-button" data-action="feed-remove" data-id="${esc(f.url)}" aria-label="Retirer ${esc(f.title || f.url)}">${icon('close')}</button></div>`).join('')}</div>` : ''}<form data-form="feed-add" class="settings-feed-form"><input name="url" type="url" required placeholder="https://exemple.fr/feed" aria-label="Adresse du flux"><input name="category" maxlength="40" placeholder="Catégorie" aria-label="Catégorie"><button class="button settings-pill">${icon('plus')} Ajouter</button></form><p class="form-status" role="status">${esc(feedError)}</p></section>`;
   // Mode serveur : l'appareil reste connecté au site (cookie de 400 jours) jusqu'à ce bouton.
   const account = serverMode ? `<section class="settings-card"><h3>Accès au site</h3><p class="settings-help">Cet appareil reste connecté à Cockpit, y compris après une mise à jour.</p><form method="post" action="/logout"><button class="button settings-pill">Se déconnecter</button></form></section>` : '';
-  showModal('Paramètres', 'Apparence, connexions et dispositions', `<div class="settings-grid"><div class="settings-col">${device}${looks}${desktop}${winApp}${account}</div><div class="settings-col">${agentsSettingsCard(sources)}${tabs}${rssCard}</div><div class="settings-col">${ha}${spotifySettingsCard(sources.cockpitSpotify)}${voiceSettingsCard()}${layout}</div></div>`, 'settings');
+  showModal('Paramètres', 'Apparence, connexions et dispositions', `<div class="settings-grid"><div class="settings-col">${device}${looks}${desktop}${winApp}${account}</div><div class="settings-col">${agentsSettingsCard(sources)}${tabs}${rssCard}</div><div class="settings-col">${ha}${proxmoxSettingsCard(settingsRerender)}${spotifySettingsCard(sources.cockpitSpotify)}${voiceSettingsCard()}${layout}</div></div>`, 'settings');
   modal.classList.add('settings-dialog');
 }
 function detail(widget) {
@@ -853,6 +854,9 @@ const advancedHA=haActions({sources,showModal,toast,opened:widget=>{detailId=wid
 // CO-102 : 10 clics rapprochés sur « Lecture aléatoire » ouvrent le blind test secret (chargé à la demande).
 const secretBlindTest = blindTestTrigger({ sources, toast: m => toast(m) });
 bindSpotifySettings(sources.cockpitSpotify, { toast: m => toast(m), rerender: () => { if (modal.open && dialogType === 'settings') settings(); } });
+// CO-128 : Paramètres › Serveur Proxmox ; un enregistrement relit aussitôt la tuile serveur.
+function settingsRerender() { if (modal.open && dialogType === 'settings') { const body = modal.querySelector('.dialog-body'), top = body?.scrollTop; settings(); const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top; } }
+bindProxmoxSettings({ toast: m => toast(m), rerender: settingsRerender, refreshTile: () => { delete sources.data.proxmox; loadProxmox(sources, true); } });
 bindAgentsSettings(sources, { toast: m => toast(m), rerender: () => { if (modal.open && dialogType === 'settings') { const body = modal.querySelector('.dialog-body'), top = body?.scrollTop; settings(); const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top; } }, openAgents: () => { if (modal.open) modal.close(); editing = false; page = 'agents'; query = ''; write('mb.page', page); render(true); persist(); projectsUI.leave(); } });
 spotifyReturn(sources.cockpitSpotify, m => toast(m));
 async function originalControl(element) {

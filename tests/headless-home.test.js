@@ -76,8 +76,9 @@ test('the clock module shows day, ISO week, time with seconds, date and the sun'
   assert.equal(c.isoWeek(now), 49); assert.equal(c.isoWeek(new Date(2027, 0, 1)), 53); assert.equal(c.isoWeek(new Date(2026, 0, 1)), 1);
   const html = c.clockModuleHTML(now, { attributes: { next_rising: new Date(2026, 11, 5, 8, 31).toISOString(), next_setting: new Date(2026, 11, 4, 16, 53).toISOString() } });
   assert.match(html, /data-cm-day>vendredi</); assert.match(html, /data-cm-week>S49</);
-  assert.match(html, /data-cm-hm>13<span class="clock-sep">:<\/span>11</); assert.match(html, /data-cm-sec>39</);
-  assert.match(html, /data-cm-date>4 décembre</); assert.match(html, /Lever 08:31 · Coucher 16:53/);
+  assert.match(html, /data-cm-hm><span class="cm-hh">13<\/span><span class="clock-sep">:<\/span><span class="cm-mm">11<\/span></); assert.match(html, /data-cm-sec>39</);
+  assert.match(html, /data-cm-date>4 décembre</); assert.match(html, /<span>Lever 08:31<\/span><span class="cm-sun-sep"> · <\/span><span>Coucher 16:53<\/span>/);
+  assert.match(html, /data-cm-bar style="width:66\.7%"/, 'barre des secondes (40 s sur 60)');
   assert.doesNotMatch(c.clockModuleHTML(now), /cm-sun/, 'sans Home Assistant, pas de ligne soleil');
   assert.match(read('modules.js'), /\n  clock: meta\('Heure et date'/);
   assert.match(read('native-renderers.js'), /if \(type === 'clock'\) return clockModuleHTML\(new Date\(\), c\.sources\.states\('sun'\)\[0\]\);/);

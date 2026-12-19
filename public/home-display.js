@@ -39,6 +39,7 @@ export const backgrounds = [['halo','Halos',haloCSS()],['chaud','Chaud','#3d3946
 // Heure « 08:55 » avec des séparateurs balisés (colorés par le thème Instrument).
 export const clockHTML = (now, seconds = false) => now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit',...(seconds ? {second:'2-digit'} : {})}).split(':').join('<span class="clock-sep">:</span>');
 // CO-59 : module « Heure et date », qui remplace l'heure et la date de l'en-tête retiré. Les champs marqués
+// CO-133 : en colonne étroite (1×3 et plus), heures et minutes s'empilent (instrument.css).
 // data-cm-* sont rafraîchis chaque seconde par app.js (clockModuleTick) sans redessiner la page.
 export const isoWeek = date => {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())), day = d.getUTCDay() || 7;
@@ -48,13 +49,14 @@ export const isoWeek = date => {
 const two = n => String(n).padStart(2, '0');
 export const clockModuleParts = now => ({
   day: now.toLocaleDateString('fr-FR', { weekday: 'long' }), week: 'S' + isoWeek(now),
-  hm: two(now.getHours()) + '<span class="clock-sep">:</span>' + two(now.getMinutes()), sec: two(now.getSeconds()),
+  hm: '<span class="cm-hh">' + two(now.getHours()) + '</span><span class="clock-sep">:</span><span class="cm-mm">' + two(now.getMinutes()) + '</span>', sec: two(now.getSeconds()),
+  bar: ((now.getSeconds() + 1) / 60 * 100).toFixed(1) + '%',
   date: now.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
 });
 const sunTime = value => { const d = new Date(value || ''); return Number.isNaN(d.valueOf()) ? '' : d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
 export function clockModuleHTML(now, sun) {
   const p = clockModuleParts(now), rise = sunTime(sun?.attributes?.next_rising), set = sunTime(sun?.attributes?.next_setting);
-  return `<div class="clock-mod"><div class="mod-head"><h2 data-cm-day>${esc(p.day)}</h2><span class="muted small" data-cm-week>${esc(p.week)}</span></div><div class="cm-main"><time class="cm-time"><span class="cm-hm" data-cm-hm>${p.hm}</span><span class="cm-sec" data-cm-sec>${p.sec}</span></time><p class="cm-date" data-cm-date>${esc(p.date)}</p></div>${rise || set ? `<p class="cm-sun">${rise ? 'Lever ' + esc(rise) : ''}${rise && set ? ' · ' : ''}${set ? 'Coucher ' + esc(set) : ''}</p>` : ''}</div>`;
+  return `<div class="clock-mod"><div class="mod-head"><h2 data-cm-day>${esc(p.day)}</h2><span class="muted small" data-cm-week>${esc(p.week)}</span></div><div class="cm-main"><time class="cm-time"><span class="cm-hm" data-cm-hm>${p.hm}</span><span class="cm-sec" data-cm-sec>${p.sec}</span></time><span class="cm-bar" aria-hidden="true"><i data-cm-bar style="width:${p.bar}"></i></span><p class="cm-date" data-cm-date>${esc(p.date)}</p></div>${rise || set ? `<p class="cm-sun">${rise ? '<span>Lever ' + esc(rise) + '</span>' : ''}${rise && set ? '<span class="cm-sun-sep"> · </span>' : ''}${set ? '<span>Coucher ' + esc(set) + '</span>' : ''}</p>` : ''}</div>`;
 }
 export function clockModuleTick(root, now = new Date()) {
   const p = clockModuleParts(now);
@@ -62,6 +64,7 @@ export function clockModuleTick(root, now = new Date()) {
     const field = el.querySelector('[data-cm-' + key + ']');
     if (!field) continue;
     if (key === 'hm') { if (field.innerHTML !== value) field.innerHTML = value; }
+    else if (key === 'bar') { if (field.style.width !== value) field.style.width = value; }
     else if (field.textContent !== value) field.textContent = value;
   }
 }

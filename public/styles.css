@@ -273,3 +273,35 @@ html.web-viewer-open,html.web-viewer-open body{overflow:hidden}
 .mod.w1 .inbox-acts .inbox-btn:not(:first-child),.mod.w2 .inbox-acts .inbox-btn:not(:first-child){display:none}
 .mod.w1 .inbox-row{grid-template-columns:8px auto minmax(0,1fr) auto;row-gap:4px}.mod.w1 .inbox-acts{grid-column:3 / -1}
 @media (max-width:600px){.inbox-row{grid-template-columns:8px auto minmax(0,1fr) auto}.inbox-src span{display:none}.inbox-acts{grid-column:3 / -1;justify-content:flex-start}}
+
+/* CO-127 : module « À venir » (upcoming.js) — prochaines sorties en lignes datées ; vue groupée dans le panneau de détail ou sur une tuile agrandie. Réutilise l’en-tête et les états vides de « À traiter ». */
+.upc-mod{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;min-width:0;color:var(--ui-text,var(--fg,inherit))}
+.upc-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.upc-mod:not(.is-full)>.upc-list{min-height:0;overflow:hidden}
+.upc-row{display:grid;grid-template-columns:82px 66px minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 4px;border-radius:10px;font-size:13px;min-width:0}
+.upc-row:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
+.upc-date{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;color:var(--accent,inherit)}
+.upc-row.is-late .upc-date{color:var(--warn,#f5a524)}
+.upc-kind{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--ui-muted,var(--fg-muted));white-space:nowrap}.upc-kind .icon{width:14px;height:14px;flex:none}
+.upc-copy{display:flex;flex-direction:column;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+span.upc-copy{cursor:default}
+.upc-line{display:flex;align-items:baseline;gap:6px;min-width:0}
+.upc-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;min-width:0}
+button.upc-copy:hover .upc-title{text-decoration:underline;text-underline-offset:2px}
+.upc-code{font-size:11px;font-variant-numeric:tabular-nums;color:var(--ui-muted,var(--fg-muted));white-space:nowrap}
+.upc-late{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;color:var(--warn,#f5a524);background:color-mix(in srgb,var(--warn,#f5a524) 15%,transparent)}
+.upc-copy small{font-size:11px;color:var(--ui-muted,var(--fg-muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.upc-links{display:flex;gap:4px;justify-content:flex-end}
+.upc-btn{font:inherit;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+.upc-btn:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.upc-mod:not(.is-full) .upc-links{display:none}
+.upc-groups{display:flex;flex-direction:column;gap:14px;margin-top:4px;min-height:0;overflow:auto}
+.upc-mod.is-detail .upc-groups{overflow:visible}
+.upc-group h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted,var(--fg-muted))}
+.upc-group h4 span{font-weight:600;letter-spacing:0;padding:0 6px;border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.upc-mod.is-detail .upc-row{padding:8px 6px;font-size:14px}
+/* Tuile étroite : le type se réduit à son pictogramme. */
+.mod.w1 .upc-kind span,.mod.w2 .upc-kind span,.mod.w3 .upc-kind span{display:none}
+.mod.w2 .upc-row,.mod.w3 .upc-row{grid-template-columns:74px 16px minmax(0,1fr)}
+.mod.w1 .upc-row{grid-template-columns:auto minmax(0,1fr)}.mod.w1 .upc-kind{display:none}
+@media (max-width:600px){.upc-kind span{display:none}.upc-row{grid-template-columns:74px 16px minmax(0,1fr)}.upc-links{grid-column:3 / -1;justify-content:flex-start}}

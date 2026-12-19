@@ -139,6 +139,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
   const spotify = require('./spotify.cjs').createSpotify({ stateDir }); // CO-102 : Spotify intégré à Cockpit
   const windowsApp = require('./windows-app.cjs').createWindowsApp({ stateDir }); // CO-114 : exe Windows
   const games = require('./games.cjs').createGames({ stateDir, ...gamesOptions }); // CO-115/116 : bibliothèque de jeux
+  let upcoming = null; // CO-127 : module « À venir » (Sonarr + Seerr), créé au premier besoin
   let inbox = null; // CO-126 : file « À traiter » (module du tableau de bord), créée au premier besoin
   // CO-120 : agents OpenClaw servis par Cockpit lui-même (mode serveur, ou COCKPIT_AGENTS=native en local),
   // au lieu de la passerelle FeedMe du PC. Créé au premier besoin, données dans <stateDir>/agents.
@@ -204,6 +205,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
         } catch { return json(res, 404, { error: 'Image introuvable.' }); }
       }
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);
+      if (require('./upcoming.cjs').handles(url.pathname)) return await (upcoming ||= require('./upcoming.cjs').createUpcoming()).handle(req, res, url, json);
       if (require('./inbox.cjs').handles(url.pathname)) return await (inbox ||= require('./inbox.cjs').createInbox({ projects: projects || projectsService(), haSessionFile })).handle(req, res, url, json);
       // CO-56 : assistant écrit et vocal (jeton éphémère Gemini, outils Projets).
       if (require('./voice.cjs').handles(url.pathname)) return await require('./voice.cjs').handle(req, res, url, json, { projects: projects || projectsService(), stateDir });

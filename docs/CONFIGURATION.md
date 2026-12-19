@@ -64,6 +64,19 @@ File unique servie par `GET /api/inbox` (`inbox.cjs`, cache 60 s). Les tâches �
 | `COCKPIT_PROXMOX_INSECURE=1`, `COCKPIT_PROXMOX_IGNORE` | Accepter le certificat autosigné de Proxmox ; vmid ignorés (`101,102`) pour les invités arrêtés volontairement |
 | `COCKPIT_SEERR_URL`, `COCKPIT_SEERR_API_KEY_FILE`, `COCKPIT_SEERR_WEB_URL` | API Seerr (ex. `http://192.168.1.235:5055`), fichier de la clé API, adresse publique pour « Voir la demande » |
 
+## Module « À venir » (CO-127)
+
+Prochains épisodes et sorties servis par `GET /api/upcoming` (`upcoming.cjs`, cache 20 min, `?refresh=1` au plus toutes les 30 s). Les clés restent dans des fichiers lus par le serveur ; le navigateur ne reçoit que titres, dates, statuts et liens.
+
+| Variable | Rôle |
+| --- | --- |
+| `COCKPIT_SONARR_URL`, `COCKPIT_SONARR_API_KEY_FILE`, `COCKPIT_SONARR_WEB_URL` | API Sonarr (ex. `http://192.168.1.235:8989`), fichier de la clé API (Sonarr › Settings › General), adresse publique pour les liens `/series/<slug>` (sinon l’adresse de l’API) |
+| `COCKPIT_SEERR_URL`, `COCKPIT_SEERR_API_KEY_FILE`, `COCKPIT_SEERR_WEB_URL` | Les mêmes que pour « À traiter » : API Seerr, fichier de la clé (Seerr › Paramètres › Général), adresse publique pour `/movie/<id>` et `/tv/<id>` |
+
+- **Sonarr** : `/api/v3/calendar?start&end&includeSeries=true` de J-30 à J+30, séries et épisodes suivis seulement. Un épisode diffusé sans fichier porte le badge « en retard » ; plusieurs épisodes d’une même saison publiés ensemble forment une ligne (`S01E01–E08`).
+- **Seerr** : demandes (`/api/v1/request?filter=all`, sauf refusées) et watchlist (`/api/v1/discover/watchlist`, celle du compte de la clé API, c’est-à-dire l’administrateur Seerr). Les dates viennent des fiches TMDB que Seerr sert lui-même (`/api/v1/movie/:id` : sortie ou sortie numérique/physique à venir ; `/api/v1/tv/:id` : `nextEpisodeToAir`) — aucune clé TMDB n’est nécessaire. Si la watchlist échoue, les demandes restent affichées avec une note dans « Sources ». Une série suivie dans Sonarr n’apparaît qu’une fois (Sonarr donne l’heure exacte).
+- Lien **Jellyfin** : ouvre la page Streaming de Cockpit sur la recherche du titre, seulement si la série ou le film y est déjà (au moins un épisode téléchargé, ou disponible selon Seerr).
+
 ## Assistant écrit et vocal
 
 | Variable | Rôle |

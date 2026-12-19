@@ -383,3 +383,7 @@ button.upc-copy:hover .upc-title{text-decoration:underline;text-underline-offset
   .pvx-tr>span[data-label]:not(:first-child)::before{content:attr(data-label);display:block;font-size:10px;color:var(--ui-muted,var(--fg-muted))}
   .pvx-cards{grid-template-columns:1fr}
 }
+.pvx-config{align-self:center;margin-top:6px}
+.pvx-set-help{margin:10px 2px 4px;font-size:12.5px;color:var(--ui-muted,var(--fg-muted))}.pvx-set-help summary{cursor:pointer;font-weight:600}
+.pvx-set-help ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:5px;line-height:1.45}.pvx-set-help code{font-size:11.5px;padding:1px 5px;border-radius:5px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.pvx-set-error{color:var(--warn,#f5a524)}

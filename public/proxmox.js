@@ -222,7 +222,7 @@ export function proxmoxApiView(c) {
   loadProxmox(c.sources);
   const data = c.sources.data.proxmox, error = c.sources.errors?.proxmox;
   if (!data) return { reason: error ? 'API Proxmox : ' + error : '', loading: !error };
-  if (!data.configured) return { reason: 'API Proxmox non configurée sur le serveur' };
+  if (!data.configured) return { reason: 'Proxmox non relié : Paramètres › Serveur Proxmox' };
   if (!data.ok) return { reason: 'API Proxmox : ' + (data.error || 'indisponible') };
   return { html: proxmoxView(c, data) };
 }

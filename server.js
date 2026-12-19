@@ -207,8 +207,8 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
       }
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);
       if (require('./upcoming.cjs').handles(url.pathname)) return await (upcoming ||= require('./upcoming.cjs').createUpcoming()).handle(req, res, url, json);
-      if (require('./proxmox.cjs').handles(url.pathname)) return await (proxmox ||= require('./proxmox.cjs').createProxmox()).handle(req, res, url, json);
-      if (require('./inbox.cjs').handles(url.pathname)) return await (inbox ||= require('./inbox.cjs').createInbox({ projects: projects || projectsService(), haSessionFile })).handle(req, res, url, json);
+      if (require('./proxmox.cjs').handles(url.pathname)) return await (proxmox ||= require('./proxmox.cjs').createProxmox({ stateDir, onChange: () => inbox?.invalidate?.() })).handle(req, res, url, json);
+      if (require('./inbox.cjs').handles(url.pathname)) return await (inbox ||= require('./inbox.cjs').createInbox({ projects: projects || projectsService(), stateDir, haSessionFile })).handle(req, res, url, json);
       // CO-56 : assistant écrit et vocal (jeton éphémère Gemini, outils Projets).
       if (require('./voice.cjs').handles(url.pathname)) return await require('./voice.cjs').handle(req, res, url, json, { projects: projects || projectsService(), stateDir });
       if (url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {

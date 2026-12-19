@@ -129,7 +129,7 @@ test('API injoignable, non configurée ou jeton illisible : repli signalé sans 
   assert.deepEqual([(await none.snapshot()).configured, (await none.snapshot()).ok], [false, false]);
 
   const { pve: bad } = setup(t, { token: 'pas-un-jeton' });
-  assert.equal((await bad.snapshot()).error, 'jeton Proxmox illisible (format USER@REALM!ID=SECRET)');
+  assert.match((await bad.snapshot()).error, /jeton Proxmox incomplet ou illisible/);
 });
 
 test('Cache 30 s, données lentes (SMART, apt, archives) 10 min, actualisation forcée limitée', async t => {
@@ -223,4 +223,62 @@ test('Branchements : route serveur, rendu de la tuile, bouton Actualiser, aucune
   assert.match(read('public/app.js'), /case 'proxmox-refresh'/);
   assert.match(read('public/modules.js'), /system: \['system', 'server', 'updates', 'sensors', 'guests'\]/, 'tuiles Système inchangées');
   assert.doesNotMatch(read('public/proxmox.js'), /PVEAPIToken|TOKEN_FILE/, 'le navigateur ne voit jamais le jeton');
+});
+
+test('Réglages depuis Cockpit : vérifiés avant enregistrement, fichier 600, secret jamais renvoyé, prioritaires sur l’environnement', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxmox-set-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const seen = [];
+  const routes = { ...fixture(), '/version': { version: '8.3.2' } };
+  const request = async (route, cfg) => {
+    seen.push({ route, cfg });
+    if (cfg.token !== TOKEN) throw new Error('401');
+    if (!(route in routes)) throw new Error('404'); return JSON.parse(JSON.stringify(routes[route]));
+  };
+  let changed = 0;
+  const pve = createProxmox({ stateDir: dir, env: {}, request, now: () => NOW, onChange: () => { changed++; } });
+  assert.equal(pve.publicSettings().source, 'none');
+  assert.equal((await pve.snapshot()).configured, false);
+
+  const call = async (method, pathname, body) => { let out; const req = (async function* () { if (body) yield JSON.stringify(body); })(); req.method = method; await pve.handle(req, {}, new URL('http://x' + pathname), (res, status, value) => { out = { status, body: value }; }); return out; };
+  const [id, secret] = TOKEN.split('=');
+  let r = await call('PUT', '/api/proxmox/settings', { url: 'pas une adresse', tokenId: id, secret });
+  assert.equal(r.status, 400); assert.match(r.body.error, /Adresse invalide/);
+  r = await call('PUT', '/api/proxmox/settings', { url: 'https://192.168.1.253:8006', tokenId: id, secret: 'mauvais-secret' });
+  assert.equal(r.status, 400); assert.match(r.body.error, /Rien n’a été enregistré/);
+  assert.equal(fs.existsSync(path.join(dir, 'proxmox.json')), false, 'accès refusé : rien n’est écrit');
+
+  r = await call('PUT', '/api/proxmox/settings', { url: 'https://192.168.1.253:8006/#v1', tokenId: TOKEN, insecure: true, ignore: '113, 104 abc', storageWarn: 80, backupDays: 3 });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.test, { version: '8.3.2', nodes: 2, guests: 3 });
+  assert.deepEqual({ ...r.body.settings, status: undefined }, { source: 'settings', url: 'https://192.168.1.253:8006', tokenId: id, hasSecret: true, insecure: true, ignore: ['113', '104'], storageWarn: 80, backupDays: 3, canSave: true, status: undefined });
+  assert.doesNotMatch(JSON.stringify(r.body), new RegExp(secret), 'secret jamais renvoyé');
+  const file = path.join(dir, 'proxmox.json');
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(changed, 1, 'cache vidé et « À traiter » prévenu');
+
+  // Secret laissé vide : on garde celui enregistré pour le même identifiant.
+  r = await call('PUT', '/api/proxmox/settings', { url: 'https://192.168.1.253:8006', tokenId: id, secret: '', storageWarn: 90, backupDays: 7, insecure: false });
+  assert.equal(r.status, 200); assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).secret, secret); assert.equal(r.body.settings.insecure, false);
+
+  const d = await pve.snapshot();
+  assert.equal(d.ok, true); assert.equal(d.thresholds.storageWarn, 90);
+  assert.ok(seen.at(-1).cfg.token === TOKEN);
+
+  assert.equal((await call('POST', '/api/proxmox/settings/test')).body.ok, true);
+  assert.equal((await call('GET', '/api/proxmox/settings')).body.source, 'settings');
+  r = await call('DELETE', '/api/proxmox/settings');
+  assert.equal(r.body.settings.source, 'none'); assert.equal(fs.existsSync(file), false);
+});
+
+test('Seuils et invités ignorés réglés dans Cockpit, appliqués aux alertes', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxmox-th-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const [tokenId, secret] = TOKEN.split('=');
+  fs.writeFileSync(path.join(dir, 'proxmox.json'), JSON.stringify({ url: 'https://pve.lan:8006', tokenId, secret, storageWarn: 95, backupDays: 10, ignore: ['113'] }));
+  const routes = fixture();
+  const pve = createProxmox({ stateDir: dir, env: { COCKPIT_PROXMOX_URL: 'https://autre:8006', COCKPIT_PROXMOX_TOKEN_FILE: '/nexiste/pas' }, request: async route => { if (!(route in routes)) throw new Error('404'); return JSON.parse(JSON.stringify(routes[route])); }, now: () => NOW });
+  const d = await pve.snapshot();
+  assert.equal(d.url, 'https://pve.lan:8006', 'réglages Cockpit prioritaires sur l’environnement');
+  assert.ok(!d.alerts.some(a => a.kind === 'storage'), 'local-zfs à 90 % sous le seuil de 95 %');
+  assert.ok(!d.alerts.some(a => /CT 104 .*sauvegarde de 9 j/.test(a.text)), '9 j < 10 j');
+  assert.ok(!d.alerts.some(a => /CT 113/.test(a.text)), 'invité ignoré');
 });

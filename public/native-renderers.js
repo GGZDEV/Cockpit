@@ -1,6 +1,6 @@
 // Markup and component renderers from the two original applications.
 // Their stylesheets are copied unchanged into public/design/.
-import { proxmoxModel } from './proxmox.js';
+import { proxmoxModel, proxmoxApiView, withHaBadge } from './proxmox.js';
 import { feedmeComponent } from './feedme-components.js';
 import { roomModel, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { esc, icon, num, safeUrl, spark } from './core.js';
@@ -256,6 +256,15 @@ export function nativeContent(c, fallback) {
   if (type === 'ha-todos') {
     const state=selected(c,c.sources.states('todo'))[0]; if (!state) return head('Courses')+`<div class="mod-empty"><p>Choisissez une liste Home Assistant.</p><button class="btn-glass" data-act="mod-config">Choisir une liste</button></div>`;
     const slot=c.sources.todoFor(state); return head(c.widget.title || 'Courses',esc(name(state)))+`<div class="native-todos"><div class="todo-list">${slot.items.map(it=>`<label class="todo-row ${it.status === 'completed' ? 'done' : ''}"><input type="checkbox" data-ha-todo="${esc(state.entity_id)}" data-item="${esc(it.uid)}" ${it.status === 'completed' ? 'checked' : ''}><span>${esc(it.summary)}</span></label>`).join('')}${slot.error ? `<p>${esc(slot.error)}</p>` : slot.loading ? '<p>Chargement…</p>' : !slot.items.length ? '<p>La liste est vide.</p>' : ''}</div>${clearDone(slot.items.filter(it=>it.status === 'completed').length,'ha-todo-clear',state.entity_id)}<form data-form="ha-todo" data-entity="${esc(state.entity_id)}" class="inline-add"><input name="title" required maxlength="300" placeholder="Ajouter un article…" aria-label="Nouvel article"><button class="button primary" aria-label="Ajouter à la liste Home Assistant">${icon('plus')}</button></form></div>`;
+  }
+  // CO-128 : tuile serveur alimentée par l'API Proxmox (serveur Cockpit) ; repli sur le rendu Home Assistant, badge « données HA ».
+  if (type === 'server' && !c.pveFallback) {
+    const pve = proxmoxApiView(c);
+    if (pve.html) return (home && !c.detail ? head(c.widget.title || title) : '') + pve.html;
+    const haEmpty = !proxmoxModel(c.sources).nodes.length;
+    if (pve.loading && haEmpty) return (home && !c.detail ? head(c.widget.title || title) : '') + '<div class="pvx"><div class="inbox-empty"><span class="inbox-spin"></span><span>Chargement…</span></div></div>';
+    const html = withHaBadge(nativeContent({ ...c, pveFallback: true }, fallback), pve.reason);
+    return haEmpty && pve.reason ? html + `<p class="pvx-reason">${esc(pve.reason)}</p>` : html;
   }
   const originalType={sensors:'sensor','ha-media':'media',cameras:'camera',server:'pve-node',guests:'pve-guests'}[type] || type;
   if ((home || c.room || ['temperature','ha-media'].includes(type)) && ['temperature','climate','lights','devices','scenes','sensors','energy','automations','ha-media','notes','calendar','cameras','server','guests','updates','transit'].includes(type)) {

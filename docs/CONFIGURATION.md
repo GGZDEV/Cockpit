@@ -64,6 +64,16 @@ File unique servie par `GET /api/inbox` (`inbox.cjs`, cache 60 s). Les tâches �
 | `COCKPIT_PROXMOX_INSECURE=1`, `COCKPIT_PROXMOX_IGNORE` | Accepter le certificat autosigné de Proxmox ; vmid ignorés (`101,102`) pour les invités arrêtés volontairement |
 | `COCKPIT_SEERR_URL`, `COCKPIT_SEERR_API_KEY_FILE`, `COCKPIT_SEERR_WEB_URL` | API Seerr (ex. `http://192.168.1.235:5055`), fichier de la clé API, adresse publique pour « Voir la demande » |
 
+## Tuile « Serveur Proxmox » (CO-128)
+
+`GET /api/proxmox` (`proxmox.cjs`) lit l’API Proxmox avec les **mêmes variables** que « À traiter » (`COCKPIT_PROXMOX_URL`, `COCKPIT_PROXMOX_TOKEN_FILE`, `COCKPIT_PROXMOX_INSECURE`, `COCKPIT_PROXMOX_IGNORE`) ; le jeton ne quitte jamais le serveur. Instantané gardé 30 s (`?refresh=1` au plus toutes les 10 s), SMART, mises à jour apt et contenu des stockages de sauvegarde gardés 10 min ; la tuile relit toutes les 45 s tant qu’elle est affichée.
+
+- Jeton : `pveum user token add <user>@pve cockpit --privsep 1` puis `pveum acl modify / --tokens '<user>@pve!cockpit' --roles PVEAuditor` (lecture seule : Sys.Audit pour SMART/ZFS/apt, Datastore.Audit pour les archives vzdump).
+- Routes lues : `/cluster/resources`, `/nodes/<n>/status`, `/nodes/<n>/disks/{zfs,list,smart}`, `/nodes/<n>/tasks?typefilter=vzdump`, `/nodes/<n>/apt/update`, `/nodes/<n>/storage/<s>/content?content=backup`. Une route refusée n’empêche pas l’affichage : elle est listée sous « Données partielles » dans le détail.
+- Alertes : nœud hors ligne, datastore > 85 % (> 95 % critique), pool ZFS ≠ ONLINE, disque SMART FAILED, sauvegarde absente, en échec ou ≥ 7 jours (sauf vmid de `COCKPIT_PROXMOX_IGNORE`).
+- Température du nœud : l’API Proxmox ne la fournit pas ; affichée si Home Assistant expose un capteur de température du nœud.
+- API absente ou injoignable : rendu Home Assistant d’origine avec le badge « données HA » (raison au survol).
+
 ## Module « À venir » (CO-127)
 
 Prochains épisodes et sorties servis par `GET /api/upcoming` (`upcoming.cjs`, cache 20 min, `?refresh=1` au plus toutes les 30 s). Les clés restent dans des fichiers lus par le serveur ; le navigateur ne reçoit que titres, dates, statuts et liens.

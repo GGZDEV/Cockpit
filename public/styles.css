@@ -172,3 +172,43 @@ body[data-design="home"]{--ui-text:var(--fg);--ui-muted:var(--fg-muted);--ui-bg:
 /* Module Image sans en-tête (CO-125) : ses réglages restent accessibles en surimpression au survol (CO-129). */
 .native-widget.type-image{position:relative}.native-widget.type-image .image-tools{position:absolute;right:10px;top:8px;z-index:2;display:flex;opacity:0;transition:opacity .15s;border-radius:10px;background:rgba(50,43,48,.8)}.native-widget.type-image:hover .image-tools,.native-widget.type-image:focus-within .image-tools{opacity:1}
 @media (hover:none){.native-widget.type-image .image-tools{opacity:1}}
+
+/* CO-126 : module « À traiter » (inbox.js) — file unique, compacte sur la tuile, complète dans le panneau de détail. */
+.inbox-mod{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;min-width:0;color:var(--ui-text,var(--fg,inherit))}
+.inbox-head{display:flex;align-items:baseline;gap:7px;font-size:12px;color:var(--ui-muted,var(--fg-muted));min-width:0;flex-wrap:wrap}
+.inbox-head strong{font-size:24px;font-weight:600;line-height:1;color:var(--ui-text,var(--fg,inherit))}
+.inbox-urgent,.inbox-warn{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.inbox-urgent{color:var(--danger,#ef4444);background:color-mix(in srgb,var(--danger,#ef4444) 14%,transparent)}
+.inbox-warn{color:var(--warn,#f5b83d);background:color-mix(in srgb,var(--warn,#f5b83d) 14%,transparent);cursor:help}
+.inbox-grow{flex:1}
+.inbox-refresh{align-self:center;display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer;opacity:.7}
+.inbox-refresh:hover{opacity:1;background:color-mix(in srgb,currentColor 10%,transparent)}.inbox-refresh .icon{width:15px;height:15px}.inbox-refresh:disabled .icon{animation:inbox-spin 1s linear infinite}
+.inbox-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto}
+.inbox-row{display:grid;grid-template-columns:8px auto minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:6px 4px;border-radius:10px;font-size:13px;min-width:0}
+.inbox-row:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
+.inbox-dot{width:8px;height:8px;border-radius:50%;background:var(--ui-muted,#888)}
+.sev-critical .inbox-dot{background:var(--danger,#ef4444);box-shadow:0 0 0 3px color-mix(in srgb,var(--danger,#ef4444) 25%,transparent)}
+.sev-high .inbox-dot{background:var(--warn,#f5a524)}.sev-action .inbox-dot{background:var(--accent,#3dd68c)}.sev-info .inbox-dot{background:color-mix(in srgb,currentColor 35%,transparent)}
+.inbox-src{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--ui-muted,var(--fg-muted));white-space:nowrap}.inbox-src .icon{width:14px;height:14px;flex:none}
+.inbox-copy{display:flex;flex-direction:column;min-width:0}
+.inbox-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.inbox-copy small{font-size:11px;color:var(--ui-muted,var(--fg-muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inbox-age{font-size:11px;color:var(--ui-muted,var(--fg-muted));white-space:nowrap;font-variant-numeric:tabular-nums}
+.inbox-acts{display:flex;gap:4px;justify-content:flex-end}
+.inbox-btn{font:inherit;font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+.inbox-btn.primary{border-color:transparent;background:var(--accent,#3dd68c);color:var(--ink,#0b0b0c)}
+.inbox-btn:hover{filter:brightness(1.08)}.inbox-btn:disabled{opacity:.5;cursor:progress}
+.inbox-all{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;margin-top:auto;padding:4px 2px;border:0;background:transparent;color:var(--accent,inherit);font:inherit;font-size:12px;font-weight:600;cursor:pointer}.inbox-all .icon{width:14px;height:14px}
+.inbox-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;flex:1;min-height:80px;text-align:center;font-size:12px;color:var(--ui-muted,var(--fg-muted))}
+.inbox-empty .icon{width:24px;height:24px}.inbox-empty strong{font-size:15px;font-weight:600;color:var(--ui-text,var(--fg,inherit))}
+.inbox-empty.is-clear .icon{color:var(--accent,#3dd68c)}
+.inbox-spin{width:18px;height:18px;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;animation:inbox-spin .9s linear infinite}
+@keyframes inbox-spin{to{transform:rotate(360deg)}}
+.inbox-sources{font-size:12px;color:var(--ui-muted,var(--fg-muted))}.inbox-sources summary{cursor:pointer}
+.inbox-sources ul{list-style:none;margin:6px 0;padding:0;display:grid;gap:3px}.inbox-sources li{display:flex;gap:8px}.inbox-sources li b{min-width:110px;font-weight:600;color:var(--ui-text,var(--fg,inherit))}.inbox-sources p{margin:4px 0 0}
+.inbox-mod.is-detail .inbox-row{padding:9px 6px;font-size:14px}.inbox-mod.is-detail .inbox-list{overflow:visible}
+/* Tuile étroite : la source se réduit à son pictogramme, une seule action. */
+.mod.w1 .inbox-src span,.mod.w2 .inbox-src span,.mod.w3 .inbox-src span{display:none}
+.mod.w1 .inbox-acts .inbox-btn:not(:first-child),.mod.w2 .inbox-acts .inbox-btn:not(:first-child){display:none}
+.mod.w1 .inbox-row{grid-template-columns:8px auto minmax(0,1fr) auto;row-gap:4px}.mod.w1 .inbox-acts{grid-column:3 / -1}
+@media (max-width:600px){.inbox-row{grid-template-columns:8px auto minmax(0,1fr) auto}.inbox-src span{display:none}.inbox-acts{grid-column:3 / -1;justify-content:flex-start}}

@@ -10,6 +10,7 @@ import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
 import { activeRoom, roomModel, roomLayoutKey, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { modules, presets, awakeFrames } from './modules.js';
+import { loadInbox } from './inbox.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
 import { windowsAppApi, windowsAppHTML, installedApp, installUpdate, startUpdateBanner } from './windows-app.js';
@@ -469,11 +470,51 @@ function exportLayout() {
   const blob = new Blob([JSON.stringify({ version: 1, theme: selectedTheme(), tabs: tabPreferences, dock, homeDisplay, feedmePreferences:feedmePreferences(), layouts, notes, todos, tasks }, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'metaboard-mon-espace.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+function goPage(id) { editing = false; page = id; query = ''; write('mb.page', page); render(true); persist(); if (id === 'projects') projectsUI.enter(); else projectsUI.leave(); }
+// CO-126 : destination d'une ligne « À traiter » (tâche, projet et son journal de déploiement, pièce, tuile serveur, Streaming, adresse).
+async function inboxOpen({ kind, id, url, query: title }) {
+  const external = () => { const href = safeUrl(url || ''); if (href && href !== '#') window.open(href, '_blank', 'noopener,noreferrer'); else toast('Aucun lien disponible pour cet élément.'); };
+  const leaveModal = () => { if (modal.open) modal.close(); };
+  if (kind === 'task' || kind === 'project') {
+    if (!pages.projects) return toast('La page Projets n’est pas dans votre dock.');
+    leaveModal(); goPage('projects');
+    return kind === 'task' ? projectsUI.openTask(id) : projectsUI.showProject(id);
+  }
+  if (kind === 'room') {
+    const room = roomModel(sources).rooms.find(r => (r.ids || []).includes(id));
+    if (!room || !pages.home) return external();
+    leaveModal(); selectedRoomId = room.id; write('mb.room', room.id); goPage('home'); return;
+  }
+  if (kind === 'widget') {
+    const tile = current().find(w => w.type === id) || current().find(w => w.type === 'guests');
+    if (!tile) return external();
+    return detail(tile);
+  }
+  if (kind === 'streaming') {
+    if (!pages.tv) return external();
+    leaveModal(); streamingUI.search(title || ''); goPage('tv'); return;
+  }
+  external();
+}
 async function action(button) {
   const id = button.dataset.id, widget = findWidget(id), act = button.dataset.action;
   switch (act) {
     case 'room': { if (!roomModel(sources).rooms.some(r=>r.id===id)) return; selectedRoomId=id; write('mb.room',id); page='home'; write('mb.page',page); render(true); break; }
-    case 'page': if (!pages[id]) return; if (dialogType === 'dock' && modal.open) modal.close(); editing = false; page = id; query = ''; write('mb.page', page); render(true); persist(); if (id === 'projects') projectsUI.enter(); else projectsUI.leave(); break;
+    case 'page': if (!pages[id]) return; if (dialogType === 'dock' && modal.open) modal.close(); goPage(id); break;
+    // CO-126 : module « À traiter » — lien profond vers l'endroit exact, action en un clic, actualisation.
+    case 'inbox-refresh': button.disabled = true; try { await loadInbox(sources, true); } finally { button.disabled = false; } break;
+    case 'inbox-open': await inboxOpen(button.dataset); break;
+    case 'inbox-run': {
+      const { url, method, confirm: question, label } = button.dataset;
+      if (!/^\/api\//.test(url || '') || (question && !confirm(question))) return;
+      button.disabled = true;
+      try {
+        const r = await fetch(url, { method: method === 'PUT' ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'Action impossible.');
+        toast(j.message || (j.warnings?.length ? 'Lancé. Attention : ' + j.warnings[0] : `Action lancée : ${label || ''}`.trim()));
+      } finally { button.disabled = false; }
+      await loadInbox(sources, true); break;
+    }
     case 'profile': profile = id; write('mb.profile', profile); query = ''; render(true); persist(); toast(`Disposition ${profiles[profile][0].toLowerCase()} · enregistrée séparément`); break;
     case 'room-temp': write('mb.rooms.outdoor', id !== 'off'); render(true); persist(); break;
     case 'edit': if (dialogType === 'settings' && modal.open) modal.close(); editing = !editing; render(true); break;

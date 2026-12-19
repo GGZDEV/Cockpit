@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-19
+
+- **CO-126** · Module « À traiter » (bibliothèque › Quotidien) : la file unique de ce qui attend une action — tâches à valider, déploiements échoués ou annulés, réservations Cal.com du jour et des 48 h, alertes Proxmox (CT/VM arrêté, disque > 85 %, sauvegarde > 7 jours), échecs Seerr et téléchargements bloqués, alertes Home Assistant — triée par gravité puis ancienneté. Chaque ligne ouvre l’endroit exact (tâche, journal de déploiement, pièce, tuile serveur, recherche Streaming) ou agit en un clic (Relancer) ; « Tout voir » ouvre la liste complète dans le panneau du module. Servi par `/api/inbox` (cache 60 s, aucune clé dans le navigateur).
+
 ## 2026-12-18
 
 - **CO-120** · Mode agents OpenClaw rendu au mode serveur : Cockpit parle lui-même à la passerelle OpenClaw (WebSocket, identité d’appareil chiffrée dans `<COCKPIT_STATE_DIR>/agents`), sans FeedMe ni PC. Nouvelle carte **Paramètres › Agents · OpenClaw** (adresse `ws://` en réseau local/Tailscale ou `wss://`, accès par mot de passe ou jeton, état, commande d’approbation de l’appareil). Page Agents : conversations en direct, boîte de réception, et **sessions par agent** (fil personnel fusionné, session principale, sessions Telegram et autres canaux, « Nouvelle session »). Backend FeedMe porté sans Express dans `agents/` ; la passerelle autonome `agents-hub.cjs` l’utilise aussi.

@@ -79,6 +79,7 @@ test('the clock module shows day, ISO week, time with seconds, date and the sun'
   assert.match(html, /data-cm-hm><span class="cm-hh">13<\/span><span class="clock-sep">:<\/span><span class="cm-mm">11<\/span></); assert.match(html, /data-cm-sec>39</);
   assert.match(html, /data-cm-date>4 décembre</); assert.match(html, /<span>Lever 08:31<\/span><span class="cm-sun-sep"> · <\/span><span>Coucher 16:53<\/span>/);
   assert.match(html, /data-cm-bar style="width:66\.7%"/, 'barre des secondes (40 s sur 60)');
+  assert.match(html, /<\/time><div class="cm-secs"><span class="cm-bar" aria-hidden="true"><i data-cm-bar[^>]*><\/i><\/span><span class="cm-sec" data-cm-sec>39<\/span><\/div><p class="cm-date"/, 'barre et secondes dans un seul conteneur, entre l’heure et la date');
   assert.doesNotMatch(c.clockModuleHTML(now), /cm-sun/, 'sans Home Assistant, pas de ligne soleil');
   assert.match(read('modules.js'), /\n  clock: meta\('Heure et date'/);
   assert.match(read('native-renderers.js'), /if \(type === 'clock'\) return clockModuleHTML\(new Date\(\), c\.sources\.states\('sun'\)\[0\]\);/);

@@ -17,5 +17,7 @@ contextBridge.exposeInMainWorld('metaDesktop',{
     watch:list=>ipcRenderer.invoke('meta:games','watch',list),
     onChange:callback=>ipcRenderer.on('meta:games',(_event,state)=>callback(state))
   },
+  // CO-124 : navigateur intégré de la Veille — autorise l'affichage de cette page dans le cadre de Cockpit.
+  allowFrame:url=>ipcRenderer.invoke('meta:frame',url),
   onSurface:callback=>ipcRenderer.on('meta:surface',(_event,surface)=>callback(surface))
 });

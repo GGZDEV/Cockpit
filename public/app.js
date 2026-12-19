@@ -13,6 +13,7 @@ import { modules, presets, awakeFrames } from './modules.js';
 import { loadInbox } from './inbox.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
+import { openWeb, closeWeb } from './web-viewer.js';
 import { windowsAppApi, windowsAppHTML, installedApp, installUpdate, startUpdateBanner } from './windows-app.js';
 import { createProjectsUI } from './projects.js';
 import { createTvUI } from './tv.js';
@@ -638,7 +639,10 @@ async function action(button) {
       }
       break;
     }
-    case 'reader-close': reader = null; render(true); refreshDetail(); break;
+    case 'reader-close': closeWeb(false); reader = null; render(true); refreshDetail(); break;
+    // CO-124 : la page d'origine dans le navigateur intégré (surcouche hors du rendu des modules).
+    case 'reader-web': { const a = reader?.data || reader?.article; if (a?.link) openWeb(a.link, { title: a.title, source: a.source }); break; }
+    case 'reader-close-web': closeWeb(); break;
     case 'board': { const b = sources.data.boards?.find(b => b.id === id); if (b) showModal(b.name, 'Votre collection Cockpit', `<div class="board-detail">${(b.items || []).map(a => `<article><h3>${esc(a.title)}</h3>${a.notes ? `<p>${esc(a.notes)}</p>` : ''}${a.link ? `<a class="text-button" href="${esc(safeUrl(a.link))}" target="_blank" rel="noopener noreferrer">Lire l’article ${icon('arrow')}</a>` : ''}</article>`).join('') || '<p>Cette collection est vide.</p>'}</div>`, 'board'); break; }
     case 'export': exportLayout(); break;
     case 'task-filter': { const w = findWidget(button.dataset.widgetId); if (w && taskFilters.includes(id)) { w.options = { ...(w.options || {}), filter: id }; persist(); render(true); refreshDetail(); } break; }

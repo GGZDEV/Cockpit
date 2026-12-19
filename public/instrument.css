@@ -477,5 +477,23 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 .clock-mod .cm-sec{font-size:clamp(16px,calc(var(--h,2) * 11px),28px);font-weight:700;color:var(--accent,#30d158)}
 .clock-mod .cm-date{margin:8px 0 0;font-size:clamp(15px,calc(var(--h,2) * 8px),20px);color:var(--text-soft,#c9c9ce)}
 .clock-mod .cm-sun{margin:0;font-size:12px;color:var(--text-dim,#8f8f97)}
+.clock-mod .cm-bar{display:none;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;align-self:center}
+.clock-mod .cm-bar>i{display:block;height:100%;border-radius:2px;background:var(--accent,#30d158)}
+/* CO-133 : format vertical (module bien plus haut que large, ex. 1×4) — heures sur minutes, barre des secondes, soleil en pied. */
+.mod.type-clock{container:clock-mod / size}
+.mod.type-clock.has-bg-image::before{background:linear-gradient(180deg,rgba(8,12,13,.55) 0%,rgba(8,12,13,.15) 35%,rgba(8,12,13,.25) 65%,rgba(8,12,13,.85) 100%)}
+@container clock-mod (max-aspect-ratio: 2/3) {
+  .clock-mod{padding:6px 6px 2px}
+  .clock-mod .mod-head :is(h2,span){font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--text-dim,#a9b2b0)}
+  .clock-mod .cm-main{display:grid;grid-template-columns:1fr auto;align-content:center;column-gap:12px}
+  .clock-mod :is(.cm-time,.cm-hm){display:contents}
+  .clock-mod :is(.cm-hh,.cm-mm){grid-column:1/-1;font-size:clamp(56px,50cqi,200px);line-height:.86;letter-spacing:-.03em;font-weight:700}
+  .clock-mod .cm-mm{color:var(--accent,#30d158)}
+  .clock-mod .cm-hm .clock-sep,.clock-mod .cm-sun-sep{display:none}
+  .clock-mod .cm-bar{display:block;grid-row:3;grid-column:1;margin-top:14px}
+  .clock-mod .cm-sec{grid-row:3;grid-column:2;margin-top:14px;min-width:26px;text-align:right;font-size:15px;font-weight:600;line-height:1;color:var(--text-soft,#c9d0ce)}
+  .clock-mod .cm-date{grid-column:1/-1;margin:14px 0 0;font-size:clamp(14px,11cqi,20px);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .clock-mod .cm-sun{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;font-size:clamp(11px,7.5cqi,13px);white-space:nowrap;color:var(--text-dim,#a9b2b0);border-top:1px solid rgba(255,255,255,.1);padding-top:14px}
+}
 body .mod.type-clock.card.mod{background:linear-gradient(160deg,color-mix(in srgb,var(--accent,#30d158) 9%,transparent),transparent 70%),var(--card,#131315)}
 body .mod.type-clock.card.mod{border-color:color-mix(in srgb,var(--accent,#30d158) 22%,var(--border,#232327))}

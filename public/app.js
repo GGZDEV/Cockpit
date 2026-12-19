@@ -1,6 +1,6 @@
 import { TASKS_KEY, cleanTasks, addTask, updateTask, removeTask, clearDoneTasks, taskFilters } from './todo.js';
 import { esc, icon, uid, read, write, safeUrl } from './core.js';
-import { proxmoxModel } from './proxmox.js';
+import { proxmoxModel, loadProxmox } from './proxmox.js';
 import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
 import { haActions } from './ha-actions.js';
 import { blindTestTrigger } from './easter-egg/blind-test/trigger.js';
@@ -406,7 +406,7 @@ function showModuleSettings(title, html, type) {
 function configure(widget) {
   const def = {...modules[widget.type]}, nativeDef=HD.Modules.types[{sensors:'sensor','ha-media':'media',cameras:'camera'}[widget.type] || widget.type], entities = nativeDef?.pick ? (sources.data.states || []).filter(nativeDef.pick) : (def.domains || []).flatMap(domain => sources.states(domain));
   if (widget.type === 'transit') def.directions=HD.Modules.transitDirections(entities,{states:roomModel(sources).states,index:roomModel(sources).index});
-  if (widget.type === 'server') def.nodes=proxmoxModel(sources).nodes;
+  if (widget.type === 'server') def.nodes=sources.data.proxmox?.ok ? sources.data.proxmox.nodes.map(n=>({id:'pve:'+n.name,name:n.name})) : proxmoxModel(sources).nodes; // CO-128 : nœuds de l'API Proxmox si elle répond
   showModuleSettings(widget.title || nativeTitle(widget.type), moduleSettingsHTML(widget,def,entities,usesGrid(profile),themeAccent(),currentRoom(),roomModel(sources).rooms,{ phone: profile === 'phone' }),'module-config');
 }
 function backgroundSettings() {
@@ -505,6 +505,7 @@ async function action(button) {
     case 'page': if (!pages[id]) return; if (dialogType === 'dock' && modal.open) modal.close(); goPage(id); break;
     // CO-126 : module « À traiter » — lien profond vers l'endroit exact, action en un clic, actualisation.
     case 'inbox-refresh': button.disabled = true; try { await loadInbox(sources, true); } finally { button.disabled = false; } break;
+    case 'proxmox-refresh': button.disabled = true; try { await loadProxmox(sources, true); } finally { button.disabled = false; } break; // CO-128
     case 'upcoming-refresh': button.disabled = true; try { await loadUpcoming(sources, true); } finally { button.disabled = false; } break; // CO-127
     case 'inbox-open': await inboxOpen(button.dataset); break;
     case 'inbox-run': {

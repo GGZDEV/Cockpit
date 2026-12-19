@@ -9,7 +9,7 @@
 //   cal       réservations Cal.com du jour et des 48 h         COCKPIT_CAL_API_URL, COCKPIT_CAL_API_KEY_FILE, COCKPIT_CAL_URL
 //   proxmox   CT/VM arrêtés, disques > 85 %, sauvegardes > 7 j COCKPIT_PROXMOX_URL, COCKPIT_PROXMOX_TOKEN_FILE (USER@REALM!ID=SECRET),
 //                                                              COCKPIT_PROXMOX_INSECURE=1 (certificat autosigné), COCKPIT_PROXMOX_IGNORE (vmid,…)
-//   media     demandes Seerr en échec, téléchargements bloqués COCKPIT_SEERR_URL, COCKPIT_SEERR_API_KEY_FILE, COCKPIT_SEERR_WEB_URL
+//   media     demandes Seerr en échec, téléchargements bloqués Paramètres › Médias (CO-127), sinon COCKPIT_SEERR_URL, COCKPIT_SEERR_API_KEY_FILE, COCKPIT_SEERR_WEB_URL
 //   ha        alertes Home Assistant (fuite, fumée, portes…)   session Home Assistant de Cockpit (<stateDir>/ha-session.json)
 const fs = require('node:fs');
 const https = require('node:https');
@@ -31,7 +31,7 @@ function sortItems(items) {
   return [...items].sort((a, b) => (LEVEL[b.severity] ?? 0) - (LEVEL[a.severity] ?? 0) || key(a) - key(b) || a.title.localeCompare(b.title));
 }
 
-function createInbox({ projects, stateDir = '', haSessionFile = stateDir ? require('node:path').join(stateDir, 'ha-session.json') : '', env = process.env, fetchImpl = fetch, now = () => Date.now(), ttl = TTL } = {}) {
+function createInbox({ projects, media = null, stateDir = '', haSessionFile = stateDir ? require('node:path').join(stateDir, 'ha-session.json') : '', env = process.env, fetchImpl = fetch, now = () => Date.now(), ttl = TTL } = {}) {
   let cache = null, pending = null, lastForced = 0;
 
   async function getJson(url, { headers = {}, method = 'GET', body } = {}) {
@@ -151,11 +151,13 @@ function createInbox({ projects, stateDir = '', haSessionFile = stateDir ? requi
   }
 
   // ----- Seerr : demandes en échec, téléchargements bloqués ----------------------------------------------------
+  // CO-127 : Paramètres › Médias s'ils existent, sinon web.env (lien « Voir la demande » : adresse publique si renseignée).
+  const seerrConfig = () => media ? media.resolve('seerr') : require('./media-settings.cjs').fromEnv(env, 'seerr');
   const BLOCKED = ['warning', 'failed', 'stalled', 'downloadclientunavailable'];
   async function fromSeerr() {
-    const base = origin(env.COCKPIT_SEERR_URL), key = readSecret(env.COCKPIT_SEERR_API_KEY_FILE), web = origin(env.COCKPIT_SEERR_WEB_URL);
-    if (!base || !env.COCKPIT_SEERR_API_KEY_FILE) return null;
-    if (!key) throw new SourceError('clé Seerr illisible');
+    const { url: base, key, web } = seerrConfig(); if (!base && !key) return null;
+    if (!base) throw new SourceError('adresse Seerr manquante (Paramètres › Médias)');
+    if (!key) throw new SourceError('clé Seerr manquante ou illisible');
     const headers = { 'X-Api-Key': key };
     const [failed, processing] = await Promise.all(['failed', 'processing'].map(filter => getJson(`${base}/api/v1/request?take=50&skip=0&sort=modified&filter=${filter}`, { headers })));
     const titles = new Map();
@@ -183,7 +185,7 @@ function createInbox({ projects, stateDir = '', haSessionFile = stateDir ? requi
     return items;
   }
   async function retrySeerr(id) {
-    const base = origin(env.COCKPIT_SEERR_URL), key = readSecret(env.COCKPIT_SEERR_API_KEY_FILE);
+    const { url: base, key } = seerrConfig();
     if (!base || !key) throw new SourceError('non configuré sur ce serveur.');
     await getJson(`${base}/api/v1/request/${Number(id)}/retry`, { method: 'POST', headers: { 'X-Api-Key': key }, body: {} });
   }

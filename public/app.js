@@ -11,6 +11,7 @@ import { restoreHA } from './ha-session.js';
 import { activeRoom, roomModel, roomLayoutKey, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { modules, presets, awakeFrames } from './modules.js';
 import { loadInbox } from './inbox.js';
+import { loadUpcoming } from './upcoming.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
 import { openWeb, closeWeb } from './web-viewer.js';
@@ -504,6 +505,7 @@ async function action(button) {
     case 'page': if (!pages[id]) return; if (dialogType === 'dock' && modal.open) modal.close(); goPage(id); break;
     // CO-126 : module « À traiter » — lien profond vers l'endroit exact, action en un clic, actualisation.
     case 'inbox-refresh': button.disabled = true; try { await loadInbox(sources, true); } finally { button.disabled = false; } break;
+    case 'upcoming-refresh': button.disabled = true; try { await loadUpcoming(sources, true); } finally { button.disabled = false; } break; // CO-127
     case 'inbox-open': await inboxOpen(button.dataset); break;
     case 'inbox-run': {
       const { url, method, confirm: question, label } = button.dataset;

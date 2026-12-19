@@ -3,6 +3,7 @@ import { esc, icon, num, safeUrl, spark } from './core.js';
 import { radioView } from './radio.js';
 import { tasksView } from './todo.js';
 import { inboxView } from './inbox.js';
+import { upcomingView } from './upcoming.js';
 const empty = (text, source = '') => `<div class="empty-state">${icon('link')}<strong>${esc(text)}</strong><span>${source ? esc(source) : 'Les données apparaîtront dès que la source sera disponible.'}</span><button class="text-button" data-action="settings">Configurer les connexions ${icon('arrow')}</button></div>`;
 const name = s => s.attributes.friendly_name || s.entity_id;
 const value = s => `${esc(s.state)} <small>${esc(s.attributes.unit_of_measurement || '')}</small>`;
@@ -76,6 +77,8 @@ export const modules = {
   todo: meta('To-do', 'Quotidien', 'local', 'check', 'Vos tâches : échéances, priorités et filtres À faire / Aujourd’hui / Terminées.', c => tasksView(c), { tone: 'sage' }),
   // CO-126 : file « À traiter » (tâches à valider, déploiements en échec, réservations, alertes serveur, média et maison), servie par /api/inbox ; rendu dans inbox.js.
   inbox: meta('À traiter', 'Quotidien', 'feedme', 'inbox', 'Tout ce qui attend une action : tâches à valider, déploiements échoués, réservations, alertes serveur, média et maison.', c => inboxView(c), { tone: 'peach', size: 'wide' }),
+  // CO-127 : prochains épisodes (Sonarr) et sorties attendues (watchlist et demandes Seerr), servis par /api/upcoming ; rendu dans upcoming.js.
+  upcoming: meta('À venir', 'Quotidien', 'feedme', 'calendar', 'Prochains épisodes et sorties : séries suivies dans Sonarr, films et séries attendus dans Seerr.', c => upcomingView(c), { tone: 'white', size: 'wide' }),
   // CO-59 : heure, date, semaine et soleil, rendus par native-renderers.js (clockModuleHTML).
   clock: meta('Heure et date', 'Quotidien', 'local', 'clock', 'L’heure, la date, la semaine et le soleil du jour.', () => ''),
   // CO-50 : lecteur radio adossé à l’OpenRadio auto-hébergé (CT113) ; jamais le site public.

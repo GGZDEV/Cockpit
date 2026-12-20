@@ -11,6 +11,7 @@ import { restoreHA } from './ha-session.js';
 import { activeRoom, roomModel, roomLayoutKey, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { modules, presets, awakeFrames } from './modules.js';
 import { loadInbox } from './inbox.js';
+import { refreshUnread, loadNotifications, notificationsView, setFilter, markRead, markAllRead, removeNotification, clearRead, notificationsSettingsCard, bindNotificationsSettings } from './notifications.js';
 import { loadUpcoming } from './upcoming.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
@@ -384,7 +385,7 @@ function settings() {
   const tag = (on, text) => `<span class="settings-status ${on ? 'is-on' : ''}">${text}</span>`;
   const device = `<section class="settings-card"><h3>Sur cet appareil</h3><div class="settings-list"><label class="settings-row"><span>Disposition</span><span class="settings-value settings-select"><select data-layout-profile aria-label="Disposition par écran">${Object.entries(profiles).map(([id,p]) => `<option value="${id}" ${profile === id ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${icon('down')}</span></label>${profile === 'phone' && !fullscreenSupported() ? '' : `<div class="settings-row"><span><span>Plein écran automatique</span><small>Le premier toucher passe en plein écran.</small></span><button class="settings-switch" role="switch" aria-checked="${autofs}" aria-label="Plein écran automatique" data-action="auto-fullscreen" ${fullscreenSupported() ? '' : 'disabled'}></button></div>`}${usesGrid(profile) && theme === 'home' ? `<button class="settings-row" data-action="background"><span>Fond d’écran</span><span class="settings-value">${esc(bgName)} ${icon('chevron')}</span></button><label class="settings-row"><span>Accent</span><span class="settings-value"><input id="home-accent" type="color" value="${esc(homeDisplay.accent)}" aria-label="Couleur d’accent par défaut"><span class="settings-dot" style="background:${esc(homeDisplay.accent)}"></span>${icon('chevron')}</span></label>` : ''}</div></section>`;
   const looks = `<section class="settings-card"><h3>Apparence</h3><p class="settings-help">Un seul look pour toute l’application. Seuls les couleurs, polices et fond changent.</p><div class="theme-options" role="group" aria-label="Thème de l’application">${[['instrument', 'Instrument', 'Noir mat · chiffres condensés'], ['feedme', 'Graphite', 'Cartes sombres · accent vert'], ['home', 'Verre', 'Fond à halos · réglable']].map(([id, title, description]) => `<button class="theme-option ${theme === id ? 'selected' : ''}" data-action="theme" data-id="${id}" aria-pressed="${theme === id}"><span class="theme-preview theme-preview-${id}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${title}</strong><span>${description}</span>${theme === id ? `<em class="theme-check">${icon('check')}</em>` : ''}</button>`).join('')}</div>${theme === 'instrument' ? `<div class="accent-picks" role="group" aria-label="Couleur d’accent">${instrumentAccents.map(([c, name]) => `<button class="accent-pick ${instrumentAccent() === c ? 'selected' : ''}" data-action="accent" data-id="${c}" aria-pressed="${instrumentAccent() === c}" title="${name}"><i style="background:${c}"></i>${name}</button>`).join('')}</div>` : ''}${theme === 'home' ? `<button class="button settings-pill" data-action="background">${icon('sun')} Couleurs et fond</button>` : ''}</section>`;
-  const desktop = window.metaDesktop ? `<section class="settings-card"><h3>Fenêtre Windows</h3><p class="settings-help">Fermer la fenêtre la range dans la zone de notification. Les notifications des agents sont désactivées par défaut.</p><div class="settings-pills">${[['window','Fenêtre libre'],['dock-left','Panneau gauche'],['dock-right','Panneau droit'],['reserve','Ancrer / détacher du bureau'],['autohide','Masquage automatique'],['pin','Toujours au premier plan'],['notifications','Notifications des agents'],['quit','Quitter Cockpit']].map(([cmd,label])=>`<button class="button settings-pill" data-action="desktop" data-id="${cmd}">${label}</button>`).join('')}</div></section>` : '';
+  const desktop = window.metaDesktop ? `<section class="settings-card"><h3>Fenêtre Windows</h3><p class="settings-help">Fermer la fenêtre la range dans la zone de notification. Les notifications système se règlent dans la carte Notifications.</p><div class="settings-pills">${[['window','Fenêtre libre'],['dock-left','Panneau gauche'],['dock-right','Panneau droit'],['reserve','Ancrer / détacher du bureau'],['autohide','Masquage automatique'],['pin','Toujours au premier plan'],['quit','Quitter Cockpit']].map(([cmd,label])=>`<button class="button settings-pill" data-action="desktop" data-id="${cmd}">${label}</button>`).join('')}</div></section>` : '';
   // CO-114 : télécharger l'application Windows, ou voir sa version et la mettre à jour depuis l'application.
   const winApp = serverMode || window.metaDesktop ? `<section class="settings-card"><h3>Application Windows</h3><p class="settings-help">${window.metaDesktop ? 'Version installée, mise à jour sans réinstaller.' : 'Cockpit dans sa propre fenêtre sur un PC Windows.'}</p><div class="settings-pills"><button class="button settings-pill" data-action="windows-app">${icon('download')} ${window.metaDesktop ? 'Version et mise à jour' : 'Télécharger l’application'}</button></div></section>` : '';
   const tabs = `<section class="settings-card"><h3>Onglets par écran</h3><p class="settings-help">Masquer un onglet conserve ses modules et ses données.</p><div class="tab-screen-settings"><table><thead><tr><th></th>${Object.values(profiles).map(p => `<th scope="col">${icon(p[1])}<span>${p[0]}</span></th>`).join('')}</tr></thead><tbody>${Object.keys(pages).map(id => `<tr><th scope="row">${esc(tabNames[id] || pages[id][0])}</th>${Object.entries(profiles).map(([screen,p]) => `<td><input type="checkbox" data-tab-screen="${screen}" data-tab-page="${id}" aria-label="${esc(tabNames[id] || pages[id][0])} · ${p[0]}" ${visibleTabs(screen).includes(id) ? 'checked' : ''} ${visibleTabs(screen).length === 1 && visibleTabs(screen).includes(id) ? 'disabled' : ''}></td>`).join('')}</tr>`).join('')}</tbody></table></div><button class="button settings-pill" data-action="edit">${icon('edit')} Personnaliser la disposition</button><button class="button settings-pill" data-action="dock-edit">${icon('panel')} Modifier le dock</button></section>`;
@@ -394,7 +395,7 @@ function settings() {
   const rssCard = `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('rss')}</span><div><h4>Flux RSS</h4><p>La veille, lue directement par Cockpit.</p></div>${tag(!!feeds && !feedError, feeds ? `${feeds.length} flux` : 'Hors ligne')}</div>${feeds?.length ? `<div class="settings-list settings-feeds">${feeds.map(f => `<div class="settings-row"><span><span>${esc(f.title || f.url)}</span><small>${esc(f.error ? 'Illisible : ' + f.error : [f.category, f.count == null ? '' : f.count + ' articles'].filter(Boolean).join(' · '))}</small></span><button type="button" class="icon-button" data-action="feed-remove" data-id="${esc(f.url)}" aria-label="Retirer ${esc(f.title || f.url)}">${icon('close')}</button></div>`).join('')}</div>` : ''}<form data-form="feed-add" class="settings-feed-form"><input name="url" type="url" required placeholder="https://exemple.fr/feed" aria-label="Adresse du flux"><input name="category" maxlength="40" placeholder="Catégorie" aria-label="Catégorie"><button class="button settings-pill">${icon('plus')} Ajouter</button></form><p class="form-status" role="status">${esc(feedError)}</p></section>`;
   // Mode serveur : l'appareil reste connecté au site (cookie de 400 jours) jusqu'à ce bouton.
   const account = serverMode ? `<section class="settings-card"><h3>Accès au site</h3><p class="settings-help">Cet appareil reste connecté à Cockpit, y compris après une mise à jour.</p><form method="post" action="/logout"><button class="button settings-pill">Se déconnecter</button></form></section>` : '';
-  showModal('Paramètres', 'Apparence, connexions et dispositions', `<div class="settings-grid"><div class="settings-col">${device}${looks}${desktop}${winApp}${account}</div><div class="settings-col">${agentsSettingsCard(sources)}${tabs}${rssCard}</div><div class="settings-col">${ha}${proxmoxSettingsCard(settingsRerender)}${spotifySettingsCard(sources.cockpitSpotify)}${voiceSettingsCard()}${layout}</div></div>`, 'settings');
+  showModal('Paramètres', 'Apparence, connexions et dispositions', `<div class="settings-grid"><div class="settings-col">${device}${looks}${desktop}${winApp}${account}</div><div class="settings-col">${agentsSettingsCard(sources)}${tabs}${rssCard}</div><div class="settings-col">${ha}${proxmoxSettingsCard(settingsRerender)}${spotifySettingsCard(sources.cockpitSpotify)}${voiceSettingsCard()}${notificationsSettingsCard(settingsRerender)}${layout}</div></div>`, 'settings');
   modal.classList.add('settings-dialog');
 }
 function detail(widget) {
@@ -474,6 +475,12 @@ function exportLayout() {
   const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'metaboard-mon-espace.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 function goPage(id) { editing = false; page = id; query = ''; write('mb.page', page); render(true); persist(); if (id === 'projects') projectsUI.enter(); else projectsUI.leave(); }
+async function openNotifications() {
+  await loadNotifications();
+  const body = modal.open && dialogType === 'notifications' ? modal.querySelector('.dialog-body') : null, top = body?.scrollTop;
+  showModal('Notifications', 'Ce qui vient de se passer · sans IA', notificationsView(), 'notifications', true);
+  const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top;
+}
 // CO-126 : destination d'une ligne « À traiter » (tâche, projet et son journal de déploiement, pièce, tuile serveur, Streaming, adresse).
 async function inboxOpen({ kind, id, url, query: title }) {
   const external = () => { const href = safeUrl(url || ''); if (href && href !== '#') window.open(href, '_blank', 'noopener,noreferrer'); else toast('Aucun lien disponible pour cet élément.'); };
@@ -509,6 +516,20 @@ async function action(button) {
     case 'proxmox-refresh': button.disabled = true; try { await loadProxmox(sources, true); } finally { button.disabled = false; } break; // CO-128
     case 'upcoming-refresh': button.disabled = true; try { await loadUpcoming(sources, true); } finally { button.disabled = false; } break; // CO-127
     case 'inbox-open': await inboxOpen(button.dataset); break;
+    // CO-135 : centre de notifications (cloche) — liste filtrable, lu / non lu, suppression, lien vers l'élément.
+    case 'notif-open': railMenu(false); await openNotifications(); break;
+    case 'notif-filter': setFilter(button.dataset.kind, id); await openNotifications(); break;
+    case 'notif-read': await markRead(id, button.dataset.read === '1'); await openNotifications(); render(); break;
+    case 'notif-read-all': button.disabled = true; await markAllRead(); await openNotifications(); render(); break;
+    case 'notif-delete': await removeNotification(id); await openNotifications(); render(); break;
+    case 'notif-clear-read': if (!confirm('Effacer de l’historique les notifications déjà lues ?')) return; await clearRead(); await openNotifications(); render(); break;
+    case 'notif-settings': settings(); requestAnimationFrame(() => modal.querySelector('[data-notif-card]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); break;
+    case 'notif-go': {
+      const { kind, target, url, query: q } = button.dataset;
+      markRead(id, true).then(() => render()).catch(() => {});
+      if (kind) await inboxOpen({ kind, id: target, url, query: q }); else await openNotifications();
+      break;
+    }
     case 'inbox-run': {
       const { url, method, confirm: question, label } = button.dataset;
       if (!/^\/api\//.test(url || '') || (question && !confirm(question))) return;
@@ -563,7 +584,7 @@ async function action(button) {
       for (const x of dock) if (x.removed) showTabEverywhere(x.id);
       dock = [...fresh.slice(0, at), ...created, ...fresh.slice(at)]; saveDock(); dockSettings('');
     } break;
-    case 'desktop': if (window.metaDesktop) { const state=await window.metaDesktop.command(id); toast('Fenêtre mise à jour · ancrage '+(state.reserved?'actif':'inactif')+' · notifications '+(state.notifications?'activées':'désactivées')); } break;
+    case 'desktop': if (window.metaDesktop) { const state=await window.metaDesktop.command(id); toast('Fenêtre mise à jour · ancrage '+(state.reserved?'actif':'inactif')); } break;
     case 'legacy-pages': {
       const keys=Object.keys(sources.originalLayout?.pages || {}).filter(key=>!key.startsWith('room:'));
       showModal('Reprendre une page Cockpit','Les pages originales restent conservées',`<form data-form="legacy-page" class="connection-form"><label>Page d’origine<select name="original">${keys.map(key=>`<option value="${esc(key)}">${esc(key)}</option>`).join('')}</select></label><label>Vue Cockpit à remplacer<select name="target">${Object.entries(pages).filter(([key])=>key!=='home').map(([key,value])=>`<option value="${key}">${esc(value[0])}</option>`).join('')}</select></label><p>Cette opération copie les modules et leurs réglages dans le profil ${profiles[profile][0]}.</p><button class="button primary" ${keys.length ? '' : 'disabled'}>Reprendre cette page</button></form>`,'legacy-pages'); break;
@@ -846,7 +867,11 @@ function restoreHomeAssistant() {
 }
 if (HD.Auth?.servedByHA() && read('mb.ha.autologin', true)) HD.Auth.init(true).then(provider => provider && sources.connectHA(provider.hassUrl, provider)).catch(e => toast(e.message));
 else if (!sources.demo && read('mb.ha.autologin', true)) restoreHomeAssistant();
-setInterval(() => { if (!document.hidden) sources.refresh(); }, 60000);
+// CO-135 : le compteur de la cloche suit le même rythme (et le panneau ouvert se met à jour).
+const syncNotifications = async () => { if (sources.demo) return; if (await refreshUnread()) { render(); if (modal.open && dialogType === 'notifications') openNotifications().catch(() => {}); } };
+setInterval(() => { if (!document.hidden) { sources.refresh(); syncNotifications(); } }, 60000);
+syncNotifications();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNotifications(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !sources.demo) { if (haRetry && !sources.ha) restoreHomeAssistant(); sources.ha?.retryNow(); sources.refresh(); } });
 
 $app.addEventListener('dblclick', event => { const head = event.target.closest('.widget-head'); if (head && !event.target.closest('button')) { const w = current().find(w => w.id === head.closest('[data-widget]').dataset.widget); if (w) { w.collapsed = !w.collapsed; persist(); render(true); } } });
@@ -856,6 +881,7 @@ const secretBlindTest = blindTestTrigger({ sources, toast: m => toast(m) });
 bindSpotifySettings(sources.cockpitSpotify, { toast: m => toast(m), rerender: () => { if (modal.open && dialogType === 'settings') settings(); } });
 // CO-128 : Paramètres › Serveur Proxmox ; un enregistrement relit aussitôt la tuile serveur.
 function settingsRerender() { if (modal.open && dialogType === 'settings') { const body = modal.querySelector('.dialog-body'), top = body?.scrollTop; settings(); const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top; } }
+bindNotificationsSettings({ toast: m => toast(m), rerender: settingsRerender }); // CO-135 : Paramètres › Notifications
 bindProxmoxSettings({ toast: m => toast(m), rerender: settingsRerender, refreshTile: () => { delete sources.data.proxmox; loadProxmox(sources, true); } });
 bindAgentsSettings(sources, { toast: m => toast(m), rerender: () => { if (modal.open && dialogType === 'settings') { const body = modal.querySelector('.dialog-body'), top = body?.scrollTop; settings(); const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top; } }, openAgents: () => { if (modal.open) modal.close(); editing = false; page = 'agents'; query = ''; write('mb.page', page); render(true); persist(); projectsUI.leave(); } });
 spotifyReturn(sources.cockpitSpotify, m => toast(m));
@@ -946,6 +972,6 @@ document.addEventListener('keydown',event=>{ if (['Enter',' '].includes(event.ke
 window.addEventListener('storage',event=>{ if (event.key && (/^mb\.feedme\.widget:/.test(event.key) || ['fm-read','fm-favorites','fm-hidden-sources'].includes(event.key))) {syncAccount();render();} });
 
 startUpdateBanner({ toast }); // CO-114 : bandeau « mise à jour de l’application Windows disponible »
-window.metaDesktop?.onSurface(surface=>{ if (surface==='agents') {page='agents';if (!visibleTabs(profile).includes('agents')) setTabs(profile,[...visibleTabs(profile),'agents']);} else if (profiles[surface]) {profile=surface;write('mb.profile',profile);}render(true); });
+window.metaDesktop?.onSurface(surface=>{ if (surface==='notifications') { openNotifications().catch(e=>toast(e.message)); return; } if (surface==='agents') {page='agents';if (!visibleTabs(profile).includes('agents')) setTabs(profile,[...visibleTabs(profile),'agents']);} else if (profiles[surface]) {profile=surface;write('mb.profile',profile);}render(true); });
 
 window.addEventListener('mb:display-saved',()=>syncAccount());

@@ -4,6 +4,7 @@ import { defaultDock, dockIcon, lookAttr, lookClass, visibleDock } from './dock.
 import { homeHeader, fullscreenSupported } from './home-display.js';
 import { nativeTitle } from './native-renderers.js';
 import { usesGrid, visibleTabs } from './preferences.js';
+import { bellButton } from './notifications.js';
 
 export function shell({ serverMode = false, profile, page, pages, profiles, dock = defaultDock(Object.keys(pages), serverMode), sources, unreadCount, editing, room, rooms, list, widgetHTML, pageHTML = '' }) {
   const now = new Date(), home = usesGrid(profile);
@@ -63,15 +64,17 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
     + menuItem('data-action="settings"', dockIcon('x:cog'), esc(settingsItem.label || 'Réglages'), ',');
   const panel = usePanel ? `<div class="rail-menu" id="rail-menu" role="menu" aria-label="Réglages et outils" hidden>${panelEntries.map(panelEntry).join('')}${panelEntries.length ? '<hr class="rail-menu-sep">' : ''}${panelTools}</div>` : '';
   const menuBtn = `<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn ${lookClass(settingsItem)}"${lookAttr(settingsItem)} data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu" aria-label="Réglages et outils" title="Réglages et outils">${icon('menu')}</button>`; // CO-81 : toujours l’icône menu, quelle que soit celle de l’entrée Paramètres
-  const railTools = usePanel ? voice + menuBtn
-    : phoneTools ? railBtn('edit', editing ? 'check' : 'edit', editing ? 'Terminer la personnalisation' : 'Personnaliser cette page', editing ? ' is-on' : '')
+  // CO-135 : cloche du centre de notifications, avec la pastille du nombre non lu (hors personnalisation).
+  const bell = editing ? '' : bellButton();
+  const railTools = usePanel ? bell + voice + menuBtn
+    : phoneTools ? bell + railBtn('edit', editing ? 'check' : 'edit', editing ? 'Terminer la personnalisation' : 'Personnaliser cette page', editing ? ' is-on' : '')
     : headless && editing ? voice + railBtn('background', 'sun', 'Fond') + railBtn('library', 'plus', 'Ajouter un module') + railBtn('edit', 'check', 'Terminer la personnalisation', ' is-on')
-    : wideRail && editing ? voice : '';
+    : wideRail && editing ? voice : home ? bell : '';
   // Les outils se posent avant le groupe Paramètres (ou en fin de rail quand il part dans le panneau) ;
   // .rail-push les repousse en bas du rail pleine hauteur.
   const railItems = railList.map(dockEntry);
   const at = usePanel ? railItems.length : settingsAt < 0 ? railItems.length : settingsAt > 0 && shown[settingsAt - 1].kind === 'sep' ? settingsAt - 1 : settingsAt;
-  if (wideRail || phoneTools) railItems.splice(at, 0, '<span class="rail-push" aria-hidden="true"></span>' + railTools);
+  if (wideRail || phoneTools || (home && railTools)) railItems.splice(at, 0, '<span class="rail-push" aria-hidden="true"></span>' + railTools);
   const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${wideRail ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span></nav>${panel}`;
   if (page === 'projects' && home) return `${rail()}<main class="panel native-home-panel projects-panel">${pageHTML}</main>`;
   if (page === 'tv' && home) return `${rail()}<main class="panel native-home-panel tv-panel">${pageHTML}</main>`;
@@ -89,5 +92,5 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
     return `${rail()}<main class="panel native-home-panel ${editing ? 'is-editing' : ''}${headless ? ' is-headless' : ''}">${header}${roomTabs}${hint}<div class="dashboard mods" data-scroll="page:${page}" aria-label="Modules de ${esc(label[page])}">${cards}${add}</div></main>`;
   }
   const articleCount = sources.data.articles?.length;
-  return `<main class="native-feed-panel"><header class="feed-header"><div class="top-row"><div class="header-id"><h1 class="brand">${cockpitWordmark}</h1><div class="status mono"><span class="status-new">● ${articleCount == null ? 'Cockpit' : unreadCount + ' non lu' + (unreadCount > 1 ? 's' : '')}</span><span> · <span data-clock>${clock}</span></span></div></div><div class="header-actions">${globeLink}<button class="icon-btn" data-action="refresh" aria-label="Actualiser" title="Actualiser">${icon('refresh')}</button><button class="icon-btn" data-action="library" aria-label="Ajouter un module" title="Ajouter un module">${icon('grid')}</button><button class="icon-btn" data-action="settings" aria-label="Paramètres" title="Paramètres">${icon('settings')}</button></div></div></header><nav class="workspace-tabs" aria-label="Espaces" style="grid-template-columns:repeat(${visibleTabs(profile).length},minmax(0,1fr))">${visibleTabs(profile).map(id => `<button class="${page === id ? 'active' : ''}" data-action="page" data-id="${id}" ${page === id ? 'aria-current="page"' : ''}>${id === 'agents' ? icon('sparkle') : ''}${esc(label[id])}</button>`).join('')}</nav>${roomTabs}${editing ? `<div class="native-feed-toolbar"><button class="button" data-action="edit">${icon('check')} Terminé</button></div>` : ''}${page === 'projects' ? `<div class="dashboard projects-panel">${pageHTML}</div>` : page === 'tv' ? `<div class="dashboard tv-panel">${pageHTML}</div>` : page === 'games' ? `<div class="dashboard games-panel">${pageHTML}</div>` : `<div class="dashboard" aria-label="Modules de ${esc(label[page])}">${cards}</div>`}</main>`;
+  return `<main class="native-feed-panel"><header class="feed-header"><div class="top-row"><div class="header-id"><h1 class="brand">${cockpitWordmark}</h1><div class="status mono"><span class="status-new">● ${articleCount == null ? 'Cockpit' : unreadCount + ' non lu' + (unreadCount > 1 ? 's' : '')}</span><span> · <span data-clock>${clock}</span></span></div></div><div class="header-actions">${globeLink}${bellButton('icon-btn notif-head-bell')}<button class="icon-btn" data-action="refresh" aria-label="Actualiser" title="Actualiser">${icon('refresh')}</button><button class="icon-btn" data-action="library" aria-label="Ajouter un module" title="Ajouter un module">${icon('grid')}</button><button class="icon-btn" data-action="settings" aria-label="Paramètres" title="Paramètres">${icon('settings')}</button></div></div></header><nav class="workspace-tabs" aria-label="Espaces" style="grid-template-columns:repeat(${visibleTabs(profile).length},minmax(0,1fr))">${visibleTabs(profile).map(id => `<button class="${page === id ? 'active' : ''}" data-action="page" data-id="${id}" ${page === id ? 'aria-current="page"' : ''}>${id === 'agents' ? icon('sparkle') : ''}${esc(label[id])}</button>`).join('')}</nav>${roomTabs}${editing ? `<div class="native-feed-toolbar"><button class="button" data-action="edit">${icon('check')} Terminé</button></div>` : ''}${page === 'projects' ? `<div class="dashboard projects-panel">${pageHTML}</div>` : page === 'tv' ? `<div class="dashboard tv-panel">${pageHTML}</div>` : page === 'games' ? `<div class="dashboard games-panel">${pageHTML}</div>` : `<div class="dashboard" aria-label="Modules de ${esc(label[page])}">${cards}</div>`}</main>`;
 }

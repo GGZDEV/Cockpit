@@ -31,7 +31,7 @@ function sortItems(items) {
   return [...items].sort((a, b) => (LEVEL[b.severity] ?? 0) - (LEVEL[a.severity] ?? 0) || key(a) - key(b) || a.title.localeCompare(b.title));
 }
 
-function createInbox({ projects, stateDir = '', haSessionFile = stateDir ? require('node:path').join(stateDir, 'ha-session.json') : '', env = process.env, fetchImpl = fetch, now = () => Date.now(), ttl = TTL } = {}) {
+function createInbox({ projects, stateDir = '', haSessionFile = stateDir ? require('node:path').join(stateDir, 'ha-session.json') : '', env = process.env, fetchImpl = fetch, now = () => Date.now(), ttl = TTL, onCollect = null } = {}) {
   let cache = null, pending = null, lastForced = 0;
 
   async function getJson(url, { headers = {}, method = 'GET', body } = {}) {
@@ -234,7 +234,7 @@ function createInbox({ projects, stateDir = '', haSessionFile = stateDir ? requi
     const t = now();
     if (force && t - lastForced >= FORCE_GAP) { lastForced = t; cache = null; }
     if (cache && t - cache.at < ttl) return cache.value;
-    if (!pending) pending = collect().then(value => { cache = { at: now(), value }; return value; }).finally(() => { pending = null; });
+    if (!pending) pending = collect().then(value => { cache = { at: now(), value }; try { onCollect?.(value); } catch {} return value; }).finally(() => { pending = null; });
     return pending;
   }
   const invalidate = () => { cache = null; };

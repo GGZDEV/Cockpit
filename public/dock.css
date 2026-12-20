@@ -89,3 +89,34 @@ body.has-assistant-unread .rail-voice-dot,body.has-assistant-unread .voice-fab-d
 .rail-menu-item>span:not(:first-child){flex:1}
 .rail-menu-item kbd{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;box-sizing:border-box;border:1px solid var(--border-strong,#34343a);border-radius:7px;color:var(--text-dim,#9a9aa3);font:500 13px/1 var(--num,ui-monospace,monospace)}
 .rail-menu-sep{height:0;margin:6px 4px;border:0;border-top:1px solid var(--border,#2a2a2f)}
+
+/* CO-135 : cloche du centre de notifications (rail, dock du téléphone, en-tête de la veille) et son panneau. */
+.rail-bell,.notif-head-bell{position:relative}
+[data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-bell{flex:none;width:48px;height:48px;border-radius:14px!important}
+.rail-bell.has-unread,.notif-head-bell.has-unread{color:var(--accent,#3dd68c)!important}
+.notif-count{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:var(--danger,#ef4444);color:#fff;font:700 11px/18px Inter,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--card,#151517);pointer-events:none}
+.notif-center{display:flex;flex-direction:column;gap:10px;min-width:0}
+.notif-filters{display:flex;flex-wrap:wrap;gap:6px}
+.notif-chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 11px;border:1px solid var(--ui-line,rgba(255,255,255,.12));border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.notif-chip.is-on{border-color:var(--accent,#3dd68c);background:color-mix(in srgb,var(--accent,#3dd68c) 16%,transparent)}
+.notif-chip b{font-size:11px;padding:0 6px;border-radius:999px;background:var(--danger,#ef4444);color:#fff}
+.notif-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--ui-muted,#999)}
+.notif-tools b{color:var(--text-strong,#fff)}.notif-grow{flex:1}
+.notif-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.notif-row{display:flex;align-items:flex-start;gap:6px;border-radius:12px;min-width:0}
+.notif-row:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
+.notif-main{flex:1;min-width:0;display:grid;grid-template-columns:10px 22px minmax(0,1fr);align-items:start;gap:10px;padding:10px 8px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.notif-dot{width:9px;height:9px;margin-top:5px;border-radius:50%;background:color-mix(in srgb,currentColor 35%,transparent)}
+.sev-critical .notif-dot{background:var(--danger,#ef4444)}.sev-warning .notif-dot{background:var(--warn,#f5a524)}.sev-success .notif-dot{background:var(--ok,#3dd68c)}.sev-info .notif-dot{background:var(--accent,#0a84ff)}
+.notif-src .icon{width:18px;height:18px;opacity:.75}
+.notif-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.notif-title{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.notif-copy small{font-size:12.5px;color:var(--ui-muted,#999);overflow-wrap:anywhere}
+.notif-meta{opacity:.8}
+.notif-row.is-read .notif-title{font-weight:500;opacity:.7}.notif-row.is-read .notif-dot{opacity:.35}
+.notif-acts{display:flex;gap:2px;padding-top:6px;flex:none}
+.notif-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:36px 12px;text-align:center;color:var(--ui-muted,#999)}
+.notif-empty strong{color:var(--text-strong,#fff)}
+.notif-checks{display:flex;flex-wrap:wrap;gap:14px;margin:4px 0 12px}
+.notif-check{display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.notif-check input{accent-color:var(--accent,#3dd68c);width:16px;height:16px}

@@ -6,11 +6,13 @@ const { secretStorage } = require('./secret-storage.cjs');
 const { createAgentRouter } = require('./service.cjs');
 const { createUsageRouter } = require('./usage.cjs');
 
-function createAgentsService({ dataDir, WebSocketImpl, fetchImpl } = {}) {
+// `cockpit` (CO-134) : { projects, stateDir } pour activer l'agent local « Cockpit » (cockpit-agent.cjs).
+function createAgentsService({ dataDir, WebSocketImpl, fetchImpl, cockpit } = {}) {
   if (!dataDir) throw new Error('Dossier de données des agents requis.');
   const dir = path.resolve(dataDir);
   const codec = secretStorage(dir);
-  const agents = createAgentRouter({ dataDir: dir, secretStorage: codec, ...(WebSocketImpl ? { WebSocketImpl } : {}), ...(fetchImpl ? { fetchImpl } : {}) });
+  const local = cockpit ? require('../cockpit-agent.cjs').createCockpitAgent({ dataDir: dir, ...cockpit }) : null;
+  const agents = createAgentRouter({ dataDir: dir, secretStorage: codec, cockpit: local, ...(WebSocketImpl ? { WebSocketImpl } : {}), ...(fetchImpl ? { fetchImpl } : {}) });
   const usage = createUsageRouter({ dataDir: dir, readUsage: id => agents.readUsage(id), connections: () => agents.usageConnections() });
   // `route` : chemin de l'API d'origine, par exemple /api/agents/conversations/<id>.
   const split = route => {

@@ -2132,9 +2132,34 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       return json(res, error.status || 500, { error: known ? error.message : 'Une erreur est survenue.', ...(known && error.code ? { code: error.code } : {}) });
     }
   }
+  // CO-134 · Contexte lu par la proposition de découpage de l'agent Cockpit : projet, CLAUDE.md, README et fichiers suivis
+  // de la copie locale (lecture seule, tailles bornées), plus les tâches ouvertes pour ne pas proposer un doublon.
+  async function proposalContext(ref) {
+    const project = agentProject(ref);
+    if (project.archived) throw new HttpError(409, 'Ce projet est archivé : restaurez-le avant d’y ajouter des tâches.');
+    const c = project.context || {}, dir = project.workspace?.status === 'ready' ? project.workspace.path : '';
+    const readText = (name, max) => { try { return fs.readFileSync(path.join(dir, name), 'utf8').slice(0, max); } catch { return ''; } };
+    const parts = ['Projet : ' + project.key + ' · ' + project.name];
+    if (project.description) parts.push('Description : ' + text(project.description, 1000));
+    if (c.objective) parts.push('Objectif : ' + text(c.objective, 1000));
+    if (c.instructions) parts.push('Instructions générales :\n' + text(c.instructions, 3000));
+    if (c.repository) parts.push('Dépôt : ' + c.repository);
+    if (dir) {
+      const claude = readText('CLAUDE.md', 8000), readme = readText('README.md', 4000);
+      if (claude) parts.push('## CLAUDE.md\n' + claude);
+      if (readme) parts.push('## README.md\n' + readme);
+      let list = '';
+      if (workspaces.git) list = String(await workspaces.git(['-C', dir, 'ls-files']).catch(() => ''));
+      const filesList = list.split('\n').filter(Boolean);
+      if (filesList.length) parts.push('## Fichiers suivis (' + filesList.length + ')\n' + filesList.slice(0, 400).join('\n'));
+    }
+    const open = store.tasks.filter(t => t.projectId === project.id && !t.hidden && !['done', 'deployed'].includes(t.status));
+    if (open.length) parts.push('## Tâches déjà ouvertes (ne pas les reproposer)\n' + open.slice(0, 40).map(t => '- ' + t.code + ' · ' + t.title).join('\n'));
+    return { project: { key: project.key, name: project.name, engine: engineOf({ runs: [] }, project), queues: checkGate && engineOf({ runs: [] }, project) !== 'openclaw', sensitive: harness.directSettings(project.direct).sensitive, deployUrl: deploy.settingsOf(project).url || '' }, context: parts.join('\n\n') };
+  }
   // CO-56 : l'assistant vocal réutilise l'API agents (lecture, création) et, après confirmation orale, les gestes de l'interface.
-  const voice = { call: (method, parts, query = {}, body = {}) => agentCall(method, parts, new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== '')), body, 'Assistant vocal'),
-    taskId: ref => agentTask(ref).id, launch, accept, deleteTask, deployTask };
+  const voice = { call: (method, parts, query = {}, body = {}, client = 'Assistant vocal') => agentCall(method, parts, new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== '')), body, client),
+    taskId: ref => agentTask(ref).id, launch, accept, deleteTask, deployTask, proposalContext };
   return { handle, agentHandle, allowedRoute, voice, close, reconcile, checkAgentRequests, deployTick, scheduleTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
 }
 

@@ -173,6 +173,11 @@ Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer u
 question de l’assistant, l’utilisateur dit un « oui » explicite (transcription de sa voix, sans négation) ou touche
 « Confirmer ». Le serveur refuse un outil sensible qui n’a pas suivi ce chemin.
 
+## Agent Cockpit (CO-134)
+La page Agents propose aussi l’agent **Cockpit**, qui utilise le même fournisseur de conversation écrite (réglé ici) pour
+transformer une demande en tâches de projet, créées et lancées après un « ok ». Voir [AGENT-COCKPIT.md](AGENT-COCKPIT.md).
+La proposition de découpage est aussi servie par `POST /api/voice/split-proposal`.
+
 ## Limites connues
 - Micro : HTTPS obligatoire ; refus ou absence de micro → message clair et mode écrit.
 - Domotique, météo, trains et courses viennent de Home Assistant connecté sur l’appareil.

@@ -31,7 +31,7 @@ function sortItems(items) {
   return [...items].sort((a, b) => (LEVEL[b.severity] ?? 0) - (LEVEL[a.severity] ?? 0) || key(a) - key(b) || a.title.localeCompare(b.title));
 }
 
-function createInbox({ projects, media = null, stateDir = '', haSessionFile = stateDir ? require('node:path').join(stateDir, 'ha-session.json') : '', env = process.env, fetchImpl = fetch, now = () => Date.now(), ttl = TTL } = {}) {
+function createInbox({ projects, media = null, stateDir = '', haSessionFile = stateDir ? require('node:path').join(stateDir, 'ha-session.json') : '', env = process.env, fetchImpl = fetch, now = () => Date.now(), ttl = TTL, onCollect = null } = {}) {
   let cache = null, pending = null, lastForced = 0;
 
   async function getJson(url, { headers = {}, method = 'GET', body } = {}) {
@@ -113,10 +113,13 @@ function createInbox({ projects, media = null, stateDir = '', haSessionFile = st
     });
   }
   async function fromProxmox() {
-    const base = origin(env.COCKPIT_PROXMOX_URL), token = readSecret(env.COCKPIT_PROXMOX_TOKEN_FILE);
-    if (!base || !env.COCKPIT_PROXMOX_TOKEN_FILE) return null;
+    // CO-128 : mêmes réglages que la tuile serveur (Paramètres › Serveur Proxmox, sinon variables d'environnement).
+    const cfg = require('./proxmox.cjs').resolveProxmoxConfig({ stateDir, env });
+    if (cfg.source === 'none') return null;
+    const base = cfg.base, token = cfg.token;
+    if (!base) throw new SourceError('adresse Proxmox invalide');
     if (!token || !/^[^\s=]+![^\s=]+=[\w-]+$/.test(token)) throw new SourceError('jeton Proxmox illisible (format USER@REALM!ID=SECRET)');
-    const insecure = env.COCKPIT_PROXMOX_INSECURE === '1', ignore = new Set(String(env.COCKPIT_PROXMOX_IGNORE || '').split(',').map(s => s.trim()).filter(Boolean));
+    const insecure = cfg.insecure, ignore = new Set(cfg.ignore), warnAt = cfg.storageWarn / 100, critAt = cfg.storageCrit / 100, backupDays = cfg.backupDays;
     const resources = await pve(base, token, insecure, '/cluster/resources');
     const all = Array.isArray(resources) ? resources : [];
     const guests = all.filter(r => ['lxc', 'qemu'].includes(r.type) && !r.template && !ignore.has(String(r.vmid)));
@@ -125,14 +128,14 @@ function createInbox({ projects, media = null, stateDir = '', haSessionFile = st
     const open = id => [{ kind: 'open', label: 'Voir le serveur', target: link(id) }];
     const items = [];
     for (const g of guests) if (g.status === 'stopped') items.push({ id: 'pve:stopped:' + g.id, source: 'proxmox', severity: 'high', title: label(g) + ' · arrêté', detail: 'Nœud ' + line(g.node, 40), since: '', actions: open(g.id) });
-    const full = r => Number(r.maxdisk) > 0 && Number(r.disk) / Number(r.maxdisk) > 0.85;
+    const full = r => Number(r.maxdisk) > 0 && Number(r.disk) / Number(r.maxdisk) > warnAt;
     const pct = r => Math.round(Number(r.disk) / Number(r.maxdisk) * 100) + ' %';
     const seen = new Set();
     for (const s of all.filter(r => r.type === 'storage' && r.status === 'available' && full(r))) {
       if (s.shared && seen.has(s.storage)) continue; seen.add(s.storage);
-      items.push({ id: 'pve:disk:' + s.id, source: 'proxmox', severity: Number(s.disk) / Number(s.maxdisk) > 0.95 ? 'critical' : 'high', title: 'Stockage ' + line(s.storage, 60) + ' · ' + pct(s), detail: 'Nœud ' + line(s.node, 40), since: '', actions: open(s.id) });
+      items.push({ id: 'pve:disk:' + s.id, source: 'proxmox', severity: Number(s.disk) / Number(s.maxdisk) > critAt ? 'critical' : 'high', title: 'Stockage ' + line(s.storage, 60) + ' · ' + pct(s), detail: 'Nœud ' + line(s.node, 40), since: '', actions: open(s.id) });
     }
-    for (const g of guests.filter(g => g.type === 'lxc' && full(g))) items.push({ id: 'pve:disk:' + g.id, source: 'proxmox', severity: Number(g.disk) / Number(g.maxdisk) > 0.95 ? 'critical' : 'high', title: label(g) + ' · disque ' + pct(g), detail: 'Nœud ' + line(g.node, 40), since: '', actions: open(g.id) });
+    for (const g of guests.filter(g => g.type === 'lxc' && full(g))) items.push({ id: 'pve:disk:' + g.id, source: 'proxmox', severity: Number(g.disk) / Number(g.maxdisk) > critAt ? 'critical' : 'high', title: label(g) + ' · disque ' + pct(g), detail: 'Nœud ' + line(g.node, 40), since: '', actions: open(g.id) });
     // Sauvegardes : dernière archive vzdump de chaque invité, sur tous les stockages qui en contiennent.
     const stores = all.filter(r => r.type === 'storage' && r.status === 'available' && String(r.content || '').split(',').includes('backup'));
     if (stores.length) {
@@ -144,7 +147,7 @@ function createInbox({ projects, media = null, stateDir = '', haSessionFile = st
       }
       for (const g of guests) {
         const last = latest.get(String(g.vmid)) || 0;
-        if (now() - last > 7 * DAY) items.push({ id: 'pve:backup:' + g.id, source: 'proxmox', severity: 'high', title: label(g) + ' · sauvegarde ' + (last ? '> 7 jours' : 'absente'), detail: last ? 'Dernière : ' + new Date(last).toLocaleDateString('fr-FR') : 'Aucune archive trouvée', since: last ? new Date(last).toISOString() : '', actions: open(g.id) });
+        if (now() - last > backupDays * DAY) items.push({ id: 'pve:backup:' + g.id, source: 'proxmox', severity: 'high', title: label(g) + ' · sauvegarde ' + (last ? '> ' + backupDays + ' jours' : 'absente'), detail: last ? 'Dernière : ' + new Date(last).toLocaleDateString('fr-FR') : 'Aucune archive trouvée', since: last ? new Date(last).toISOString() : '', actions: open(g.id) });
       }
     }
     return items;
@@ -233,7 +236,7 @@ function createInbox({ projects, media = null, stateDir = '', haSessionFile = st
     const t = now();
     if (force && t - lastForced >= FORCE_GAP) { lastForced = t; cache = null; }
     if (cache && t - cache.at < ttl) return cache.value;
-    if (!pending) pending = collect().then(value => { cache = { at: now(), value }; return value; }).finally(() => { pending = null; });
+    if (!pending) pending = collect().then(value => { cache = { at: now(), value }; try { onCollect?.(value); } catch {} return value; }).finally(() => { pending = null; });
     return pending;
   }
   const invalidate = () => { cache = null; };

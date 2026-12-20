@@ -148,7 +148,7 @@ else {
         return { version: latest.version };
       } catch (e) { updating = false; throw e; }
     });
-    require('./desktop-features.cjs')({app,win,page,origin:remote||''});
+    require('./desktop-features.cjs')({app,win,page,origin:remote||'',getOrigin:()=>origin||''});
     // CO-115 : bibliothèque de jeux — détection, lancement et temps de jeu sur ce PC (page Jeux du Cockpit connecté).
     require('./desktop-games.cjs')({ app, win, page, isAllowedSender: fromPage });
     // CO-124 : navigateur intégré de la Veille (pages d'articles affichées dans Cockpit).

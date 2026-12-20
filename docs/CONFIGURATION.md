@@ -64,6 +64,16 @@ File unique servie par `GET /api/inbox` (`inbox.cjs`, cache 60 s). Les tâches �
 | `COCKPIT_PROXMOX_INSECURE=1`, `COCKPIT_PROXMOX_IGNORE` | Accepter le certificat autosigné de Proxmox ; vmid ignorés (`101,102`) pour les invités arrêtés volontairement |
 | `COCKPIT_SEERR_URL`, `COCKPIT_SEERR_API_KEY_FILE`, `COCKPIT_SEERR_WEB_URL` | API Seerr (ex. `http://192.168.1.235:5055`), fichier de la clé API, adresse publique pour « Voir la demande » |
 
+## Tuile « Serveur Proxmox » (CO-128)
+
+Tout se règle dans **Paramètres › Serveur Proxmox** : adresse, identifiant et secret du jeton, certificat autosigné, seuil d’alerte stockage, ancienneté maximale des sauvegardes, VM/CT sans alerte de sauvegarde. Cockpit vérifie l’accès (`/version` puis `/cluster/resources`) avant d’enregistrer dans `<COCKPIT_STATE_DIR>/proxmox.json` (mode 600) ; le secret n’est jamais renvoyé au navigateur (champ vide = secret conservé). Ces réglages servent aussi au module « À traiter » et passent avant les variables d’environnement (`COCKPIT_PROXMOX_URL`, `COCKPIT_PROXMOX_TOKEN_FILE`, `COCKPIT_PROXMOX_INSECURE`, `COCKPIT_PROXMOX_IGNORE`), qui ne servent plus que de repli. Routes : `GET /api/proxmox` (données de la tuile), `GET|PUT|DELETE /api/proxmox/settings`, `POST /api/proxmox/settings/test`. Instantané gardé 30 s (`?refresh=1` au plus toutes les 10 s), SMART, mises à jour apt et contenu des stockages de sauvegarde gardés 10 min ; la tuile relit toutes les 45 s tant qu’elle est affichée.
+
+- Jeton, depuis l’interface Proxmox : Datacenter › Permissions › API Tokens › Add (Token ID `cockpit`, « Privilege Separation » cochée), puis Datacenter › Permissions › Add › API Token Permission : chemin `/`, rôle **PVEAuditor** (lecture seule : Sys.Audit pour SMART/ZFS/apt, Datastore.Audit pour les archives vzdump). La même aide est dépliable dans la carte des Paramètres.
+- Routes lues : `/cluster/resources`, `/nodes/<n>/status`, `/nodes/<n>/disks/{zfs,list,smart}`, `/nodes/<n>/tasks?typefilter=vzdump`, `/nodes/<n>/apt/update`, `/nodes/<n>/storage/<s>/content?content=backup`. Une route refusée n’empêche pas l’affichage : elle est listée sous « Données partielles » dans le détail.
+- Alertes : nœud hors ligne, datastore au-delà du seuil réglé (85 % par défaut ; > 95 % critique), pool ZFS ≠ ONLINE, disque SMART FAILED, sauvegarde absente, en échec ou plus ancienne que le nombre de jours réglé (7 par défaut), sauf VM/CT ignorés.
+- Température du nœud : l’API Proxmox ne la fournit pas ; affichée si Home Assistant expose un capteur de température du nœud.
+- API absente ou injoignable : rendu Home Assistant d’origine avec le badge « données HA » (raison au survol).
+
 ## Module « À venir » (CO-127)
 
 Prochains épisodes et sorties servis par `GET /api/upcoming` (`upcoming.cjs`, cache 20 min, `?refresh=1` au plus toutes les 30 s). Le navigateur ne reçoit que titres, dates, statuts et liens.

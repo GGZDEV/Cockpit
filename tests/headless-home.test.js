@@ -7,7 +7,7 @@ const read = file => fs.readFileSync(path.join(pub, file), 'utf8');
 const source = file => read(file).replace(/^import .*;\r?\n/gm, '').replace(/\bexport /g, '');
 
 function load(fullscreen = true, desktop = false) {
-  const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, window: desktop ? { metaDesktop: {} } : {},
+  const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, bellButton: (cls = 'rail-btn rail-bell') => c.bell ? `<button class="${cls}" data-action="notif-open"></button>` : '', window: desktop ? { metaDesktop: {} } : {},
     document: { documentElement: {}, fullscreenEnabled: fullscreen }, cockpitSymbol: '<svg></svg>', cockpitWordmark: '', nativeTitle: t => t,
     defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, lookClass: i => `dock-look${i?.style ? ' ds-' + i.style : ''}`, lookAttr: () => '', usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
   c.visibleDock = dock => dock;
@@ -79,6 +79,7 @@ test('the clock module shows day, ISO week, time with seconds, date and the sun'
   assert.match(html, /data-cm-hm><span class="cm-hh">13<\/span><span class="clock-sep">:<\/span><span class="cm-mm">11<\/span></); assert.match(html, /data-cm-sec>39</);
   assert.match(html, /data-cm-date>4 décembre</); assert.match(html, /<span>Lever 08:31<\/span><span class="cm-sun-sep"> · <\/span><span>Coucher 16:53<\/span>/);
   assert.match(html, /data-cm-bar style="width:66\.7%"/, 'barre des secondes (40 s sur 60)');
+  assert.match(html, /<\/time><div class="cm-secs"><span class="cm-bar" aria-hidden="true"><i data-cm-bar[^>]*><\/i><\/span><span class="cm-sec" data-cm-sec>39<\/span><\/div><p class="cm-date"/, 'barre et secondes dans un seul conteneur, entre l’heure et la date');
   assert.doesNotMatch(c.clockModuleHTML(now), /cm-sun/, 'sans Home Assistant, pas de ligne soleil');
   assert.match(read('modules.js'), /\n  clock: meta\('Heure et date'/);
   assert.match(read('native-renderers.js'), /if \(type === 'clock'\) return clockModuleHTML\(new Date\(\), c\.sources\.states\('sun'\)\[0\]\);/);
@@ -96,4 +97,13 @@ test('the green connection LED is gone from the rail; the voice assistant button
   assert.doesNotMatch(render(c, { profile: 'phone' }), /rail-voice/, 'téléphone : le bouton flottant reste');
   assert.match(read('app.js'), /case 'voice': document\.querySelector\('\.voice-fab'\)\?\.click\(\); break;/);
   assert.match(read('voice.css'), /body:not\(\[data-profile="phone"\]\):has\(\.rail-voice\) \.voice-fab\{display:none\}/);
+});
+
+// CO-135 : la cloche du centre de notifications se pose juste avant l'assistant, et disparaît en personnalisation.
+test('the notification bell sits right before the assistant tile, not while customising', () => {
+  const c = load(); c.bell = true;
+  const html = render(c);
+  assert.match(html, /<button class="rail-btn rail-bell" data-action="notif-open"><\/button><button class="rail-btn rail-voice/);
+  assert.doesNotMatch(render(c, { editing: true }), /notif-open/);
+  assert.match(render(c, { profile: 'phone' }), /notif-open/);
 });

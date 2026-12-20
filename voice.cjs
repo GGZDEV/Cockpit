@@ -13,6 +13,7 @@ const path = require('node:path');
 const web = require('./assistant-web.cjs');
 const { PROVIDERS, catalog, chatCompletion, GEMINI_OPENAI } = require('./voice-providers.cjs');
 const { createVoiceSettings, LANGUAGES, KEY_SLOTS } = require('./voice-settings.cjs');
+const kit = require('./task-kit.cjs');
 
 const PREFIX = '/api/voice/';
 const handles = pathname => pathname.startsWith(PREFIX);
@@ -105,6 +106,32 @@ async function runServerTool(projects, name, args = {}, ctx = {}) {
     case 'projets_supprimer_tache': { const id = v.taskId(taskRef(args.tache)); v.deleteTask(id); return { supprimee: true }; }
     default: throw new Error('Outil inconnu : ' + name);
   }
+}
+
+// Moteur de la conversation écrite réglé dans Paramètres › Assistant : Gemini (adresse compatible OpenAI) ou le « modèle texte ».
+// Partagé avec l'agent Cockpit (CO-134) ; `model` remplace le modèle réglé (choix fait dans Paramètres › Agents).
+function textEngine(cfg, settings, model = '') {
+  if (cfg.text.engine === 'gemini') {
+    const key = settings.key('gemini').value;
+    if (!key) throw Object.assign(new Error('Clé Gemini manquante : renseignez-la dans Paramètres › Assistant, ou choisissez un autre moteur de conversation.'), { status: 503, code: 'missing_key' });
+    return { baseUrl: GEMINI_OPENAI, model: model || cfg.text.model, key, label: 'Gemini' };
+  }
+  return { baseUrl: cfg.chat.baseUrl, model: model || cfg.chat.model, key: settings.key('chat').value, label: 'Le modèle texte' };
+}
+
+// CO-134 · Proposition de découpage d'une demande libre (avant toute tâche) : consigne de « Découper » (splitPrompt/parseSplit)
+// et contexte du projet. Ne crée ni ne lance rien ; 2 à 6 propositions au plus.
+async function proposeSplit({ projects, request, projet, engine, fetch: fetchImpl = fetch, signal }) {
+  const v = projects?.voice;
+  if (!v?.proposalContext) throw Object.assign(new Error('Projets indisponible sur ce serveur.'), { status: 503 });
+  const demand = String(request || '').trim();
+  if (!demand) throw Object.assign(new Error('Décrivez d’abord ce que vous voulez obtenir.'), { status: 400 });
+  const { project, context } = await v.proposalContext(String(projet || ''));
+  const out = await chatCompletion({ ...engine, system: 'Tu prépares des tâches de développement pour un agent de code. Tu ne crées rien : tu proposes. Réponds uniquement par le bloc JSON demandé.',
+    messages: [{ role: 'user', content: kit.proposalPrompt({ request: demand, project, context }) }], tools: [], fetch: fetchImpl, signal });
+  const items = kit.parseSplit(out.content).slice(0, 6);
+  if (!items.length) throw Object.assign(new Error('Aucune proposition exploitable : reformulez la demande en une ou deux phrases.'), { status: 502 });
+  return { project, items };
 }
 
 // ----- Routes ---------------------------------------------------------------------------------
@@ -206,12 +233,7 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
     if (route === 'POST chat') {
       // mode text : conversation écrite (moteur « text ») ; mode voice : mode vocal par la chaîne texte.
       const body = await readJson(req, 1024 * 1024), mode = body.mode === 'voice' ? 'voice' : 'text';
-      let engine;
-      if (mode === 'text' && cfg.text.engine === 'gemini') {
-        const key = settings.key('gemini').value;
-        if (!key) throw Object.assign(new Error('Clé Gemini manquante : renseignez-la dans Paramètres › Assistant, ou choisissez un autre moteur de conversation.'), { status: 503, code: 'missing_key' });
-        engine = { baseUrl: GEMINI_OPENAI, model: cfg.text.model, key, label: 'Gemini' };
-      } else engine = { baseUrl: cfg.chat.baseUrl, model: cfg.chat.model, key: settings.key('chat').value, label: 'Le modèle texte' };
+      const engine = mode === 'text' ? textEngine(cfg, settings) : { baseUrl: cfg.chat.baseUrl, model: cfg.chat.model, key: settings.key('chat').value, label: 'Le modèle texte' };
       // final : dernière étape d'un tour, sans outils, pour obtenir une réponse avec ce qui a été trouvé.
       // CO-103 : écran que l'utilisateur a sous les yeux derrière le panneau (« Projets › Cockpit »), simple indication.
       const where = typeof body.context === 'string' ? body.context.replace(/[\u0000-\u001f\s]+/g, ' ').trim().slice(0, 160) : '';
@@ -224,6 +246,11 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
       try { const out = await chatCompletion({ ...request, signal: abort.signal, onDelta: v => line({ t: 'd', v }) }); line({ t: 'end', ...out }); }
       catch (error) { line({ t: 'err', v: error.status ? error.message : 'Une erreur est survenue.' }); }
       return res.end();
+    }
+    if (route === 'POST split-proposal') {
+      const body = await readJson(req);
+      const out = await proposeSplit({ projects, request: body.demande ?? body.request, projet: body.projet ?? body.project, engine: textEngine(cfg, settings), fetch: fetchImpl });
+      return json(res, 200, { projet: { code: out.project.key, nom: out.project.name }, propositions: out.items });
     }
     if (route === 'GET conversations') return json(res, 200, { conversations: chats.list(), readAt: chats.readAt() });
     if (route === 'POST read') return json(res, 200, { readAt: chats.markRead() });
@@ -260,4 +287,4 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
   }
 }
 
-module.exports = { handles, handle, TOOLS, instructions, runServerTool, taskRef, PROVIDERS, cleanMessages, conversations };
+module.exports = { handles, handle, TOOLS, instructions, runServerTool, taskRef, PROVIDERS, cleanMessages, conversations, textEngine, proposeSplit };

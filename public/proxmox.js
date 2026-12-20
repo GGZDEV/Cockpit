@@ -1,3 +1,4 @@
+import { esc, icon } from './core.js';
 import { roomModel } from './rooms.js';
   const PVE_RE = /proxmox|(^|[._ ])pve([._ ]|$)/i;
   function fmtDur(sec) {
@@ -41,6 +42,7 @@ export function proxmoxModel(sources) {
       const memUsed = num(memUsedS), memTotal = num(memTotS);
       if (mem == null && memUsed != null && memTotal) mem = (memUsed / memTotal) * 100;
       const disk = num(find(/disk|rootfs|storage|stockage|used/, (s) => pct(s) && !/swap|mem|ram|cpu/.test(hayOf(s))));
+      const temp = num(find(/temp/, (s) => s.attributes.device_class === 'temperature' || /°C|°F/.test(s.attributes.unit_of_measurement || ''))); // CO-128 : l'API Proxmox n'expose pas la température du nœud
       const upS = find(/uptime|durée|en ligne depuis/);
       let uptime = '';
       if (upS && M.isAvail(upS)) {
@@ -69,7 +71,7 @@ export function proxmoxModel(sources) {
         else if (/(^|[._ ])start|démarr/.test(h)) buttons.start = s.entity_id;
       }
       const memUnit = (memTotS && memTotS.attributes.unit_of_measurement) || (memUsedS && memUsedS.attributes.unit_of_measurement) || '';
-      const item = { id: g.id, name, kind, vmid: vm ? vm[1] : '', cpu, mem, memUsed, memTotal, memUnit, disk, uptime, netIn, netOut, running, online: statusS ? running : true, buttons };
+      const item = { id: g.id, name, kind, vmid: vm ? vm[1] : '', cpu, mem, memUsed, memTotal, memUnit, disk, temp, uptime, netIn, netOut, running, online: statusS ? running : true, buttons };
       if (kind === 'storage') {
         const p = disk != null ? disk : num(find(/./, pct));
         out.storage.push({ name, pct: p, sub: memUsed != null && memTotal ? '' : '' });
@@ -78,3 +80,159 @@ export function proxmoxModel(sources) {
     }
     return out;
   }
+
+// ===== CO-128 : données directes de l'API Proxmox (GET /api/proxmox, proxmox.cjs) ==================================
+// Le serveur garde l'instantané 30 s ; la tuile le relit toutes les 45 s tant qu'elle est affichée (onglet visible).
+// Si l'API n'est pas configurée ou ne répond pas, la tuile reprend le rendu Home Assistant avec le badge « données HA ».
+const REFRESH = 45000;
+const api = { at: 0, loading: false, seen: 0, timer: 0, promise: null };
+
+export function loadProxmox(sources, force = false) {
+  api.seen = Date.now();
+  if (api.loading || (!force && Date.now() - api.at < REFRESH)) return api.promise;
+  api.loading = true; api.at = Date.now();
+  api.promise = fetch('/api/proxmox' + (force ? '?refresh=1' : ''), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined })
+    .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'API Proxmox indisponible.'); return j; })
+    .then(data => { sources.data.proxmox = data; delete sources.errors.proxmox; })
+    .catch(error => { sources.errors.proxmox = error.message || 'API Proxmox indisponible.'; })
+    .finally(() => {
+      api.loading = false; sources.emit();
+      // Relecture périodique, seulement si la tuile a été affichée récemment et que l'onglet est visible.
+      clearTimeout(api.timer);
+      api.timer = setTimeout(() => { if (Date.now() - api.seen < 2 * REFRESH && !(typeof document !== 'undefined' && document.hidden)) loadProxmox(sources); }, REFRESH);
+    });
+  return api.promise;
+}
+
+const GB = 1024 ** 3;
+export function fmtBytes(b) {
+  if (b == null || !isFinite(b)) return '–';
+  if (b >= 1024 ** 4) return (b / 1024 ** 4).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' To';
+  if (b >= GB) return (b / GB).toLocaleString('fr-FR', { maximumFractionDigits: b >= 100 * GB ? 0 : 1 }) + ' Go';
+  return Math.round(b / 1024 ** 2).toLocaleString('fr-FR') + ' Mo';
+}
+export const fmtPct = v => v == null || !isFinite(v) ? '–' : Math.round(v) + ' %';
+export const fmtUptime = s => fmtDur(s) || '–';
+export function fmtAge(iso, now = Date.now()) {
+  const t = Date.parse(iso); if (!isFinite(t)) return '';
+  const h = (now - t) / 3600000;
+  if (h < 1) return 'il y a ' + Math.max(1, Math.round(h * 60)) + ' min';
+  if (h < 24) return 'il y a ' + Math.round(h) + ' h';
+  return 'il y a ' + Math.floor(h / 24) + ' j';
+}
+const fmtDate = iso => { const d = new Date(iso); return isFinite(d) ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '–'; };
+const level = (v, warn = 75, crit = 90) => v == null ? '' : v > crit ? ' is-crit' : v > warn ? ' is-warn' : '';
+const guestLabel = g => `${g.type === 'lxc' ? 'CT' : 'VM'} ${g.vmid}${g.name ? ' · ' + g.name : ''}`;
+
+// Résumé de la tuile, calculé une fois (testé dans tests/proxmox-view.test.js).
+export function proxmoxSummary(data, { device = '' } = {}) {
+  const all = data.nodes || [], picked = all.filter(x => 'pve:' + x.name === device || x.name === device);
+  const nodes = device && picked.length ? picked : all; // nœud choisi dans les réglages (un ancien choix HA ne filtre rien)
+  const alerts = data.alerts || [];
+  const storage = (data.storage || []).filter(s => s.pct != null).sort((a, b) => b.pct - a.pct)[0] || null;
+  const pool = (data.pools || []).find(p => p.health !== 'ONLINE') || null;
+  const withBackup = (data.guests || []).filter(g => !g.ignored);
+  const oldest = withBackup.slice().sort((a, b) => (a.lastBackup ? Date.parse(a.lastBackup) : 0) - (b.lastBackup ? Date.parse(b.lastBackup) : 0))[0] || null;
+  const days = data.thresholds?.backupDays || 7;
+  return {
+    nodes, online: (data.nodes || []).filter(x => x.online).length, total: (data.nodes || []).length,
+    critical: alerts.filter(a => a.level === 'critical').length, warning: alerts.filter(a => a.level !== 'critical').length, alerts,
+    storage, pool, oldest: data.backups?.known ? oldest : null, backupLate: !!(oldest && data.backups?.known && (oldest.backupAgeDays == null || oldest.backupAgeDays >= days)),
+    updates: (data.updates || []).reduce((sum, u) => sum + (u.count || 0), 0),
+  };
+}
+
+const bar = (label, v, sub = '', lv = level(v)) => `<div class="pvx-bar${lv}"><span class="pvx-bar-top"><span>${esc(label)}</span><b>${fmtPct(v)}</b></span><span class="pvx-track"><i style="width:${Math.max(0, Math.min(100, v || 0))}%"></i></span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+const refreshBtn = `<button type="button" class="inbox-refresh" data-action="proxmox-refresh" aria-label="Actualiser le serveur Proxmox" title="Actualiser">${icon('refresh')}</button>`;
+function statusLine(sum, data) {
+  const allOn = sum.online === sum.total;
+  return `<div class="pvx-status"><span class="pvx-pill ${allOn ? 'is-ok' : 'is-crit'}"><i></i>${sum.online}/${sum.total} nœud${sum.total > 1 ? 's' : ''} en ligne</span>`
+    + (sum.critical ? `<span class="pvx-pill is-crit">${sum.critical} critique${sum.critical > 1 ? 's' : ''}</span>` : '')
+    + (sum.warning ? `<span class="pvx-pill is-warn">${sum.warning} alerte${sum.warning > 1 ? 's' : ''}</span>` : '')
+    + (!sum.critical && !sum.warning ? '<span class="pvx-pill is-ok">Aucune alerte</span>' : '')
+    + `<span class="inbox-grow"></span><span class="pvx-src" title="Données de l’API Proxmox, ${esc(fmtDate(data.generatedAt))}">API</span>${refreshBtn}</div>`;
+}
+
+function compact(c, data, sum, now = Date.now()) {
+  const w = Number(c.widget.width) || (c.widget.size === 'wide' ? 2 : c.widget.size === 'full' ? 4 : 1), h = Number(c.widget.height) || 2;
+  const nodes = sum.nodes.map(x => `<div class="pvx-node${x.online ? '' : ' is-off'}"><span class="pvx-name"><i class="pve-dot${x.online ? '' : ' is-off'}"></i>${esc(x.name)}${x.online ? '' : '<em>hors ligne</em>'}</span>`
+    + (x.online ? `<div class="pvx-bars">${bar('CPU', x.cpu)}${bar('RAM', x.mem, w > 1 && h > 1 ? fmtBytes(x.memUsed) + ' / ' + fmtBytes(x.memTotal) : '')}</div>` : '') + '</div>').join('');
+  const s = sum.storage, o = sum.oldest;
+  const facts = [
+    s ? `<div class="pvx-fact${level(s.pct, data.thresholds?.storageWarn ?? 85, data.thresholds?.storageCrit ?? 95)}"><span>Stockage le plus plein</span><b>${esc(s.name)} · ${fmtPct(s.pct)}</b></div>` : '',
+    sum.pool ? `<div class="pvx-fact is-crit"><span>Pool ZFS</span><b>${esc(sum.pool.name)} · ${esc(sum.pool.health)}</b></div>` : '',
+    o ? `<div class="pvx-fact${sum.backupLate ? ' is-warn' : ''}"><span>Sauvegarde la plus ancienne</span><b>${esc(guestLabel(o))} · ${o.lastBackup ? esc(fmtAge(o.lastBackup, now)) : 'aucune'}</b></div>` : '',
+  ].filter(Boolean).join('');
+  const room = h >= 3 ? 4 : h >= 2 ? 2 : 1;
+  const alerts = sum.alerts.length ? `<ul class="pvx-alerts">${sum.alerts.slice(0, room).map(a => `<li class="is-${a.level === 'critical' ? 'crit' : 'warn'}">${esc(a.text)}</li>`).join('')}${sum.alerts.length > room ? `<li class="is-more">+ ${sum.alerts.length - room}</li>` : ''}</ul>` : '';
+  return `<div class="pvx is-compact pvx-w${Math.min(w, 4)} pvx-h${Math.min(h, 4)}">${statusLine(sum, data)}<div class="pvx-nodes">${nodes}</div>${facts ? `<div class="pvx-facts">${facts}</div>` : ''}${alerts}`
+    + `<button type="button" class="inbox-all" data-action="detail" data-id="${esc(c.widget.id)}">Détails${icon('arrow')}</button></div>`;
+}
+
+function table(cls, head, rows, empty) {
+  if (!rows.length) return `<p class="pvx-none">${esc(empty)}</p>`;
+  return `<div class="pvx-table ${cls}" role="table"><div class="pvx-tr pvx-th" role="row">${head.map(x => `<span role="columnheader">${esc(x)}</span>`).join('')}</div>${rows.join('')}</div>`;
+}
+const cell = (label, html) => `<span role="cell" data-label="${esc(label)}">${html}</span>`;
+
+function detailView(c, data, sum, now = Date.now()) {
+  const days = data.thresholds?.backupDays || 7, ha = c.sources.data.states ? proxmoxModel(c.sources).nodes : [];
+  const tempOf = x => { const m = ha.find(h => h.name.toLowerCase() === x.name.toLowerCase()) || (ha.length === 1 && data.nodes.length === 1 ? ha[0] : null); return m && m.temp != null ? Math.round(m.temp) + ' °C' : '–'; };
+  const nodeCards = (data.nodes || []).map(x => `<article class="pvx-card${x.online ? '' : ' is-off'}"><h4><i class="pve-dot${x.online ? '' : ' is-off'}"></i>${esc(x.name)}${x.online ? '' : '<em>hors ligne</em>'}<small>${esc(x.version)}</small></h4>`
+    + (x.online ? `<div class="pvx-bars">${bar('CPU' + (x.cpus ? ' · ' + x.cpus + ' cœurs' : ''), x.cpu)}${bar('RAM', x.mem, fmtBytes(x.memUsed) + ' / ' + fmtBytes(x.memTotal))}${bar('Swap', x.swap, x.swapTotal ? fmtBytes(x.swapUsed) + ' / ' + fmtBytes(x.swapTotal) : 'aucun')}${x.root != null ? bar('Disque système', x.root, fmtBytes(x.rootUsed) + ' / ' + fmtBytes(x.rootTotal)) : ''}</div>`
+      + `<dl class="pvx-dl"><div><dt>Charge</dt><dd>${x.load.length ? esc(x.load.map(v => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })).join(' · ')) : '–'}</dd></div><div><dt>Allumé depuis</dt><dd>${esc(fmtUptime(x.uptime))}</dd></div><div><dt>Température</dt><dd title="L’API Proxmox ne donne pas la température du processeur : valeur Home Assistant si disponible">${esc(tempOf(x))}</dd></div></dl>` : '') + '</article>').join('');
+
+  const guests = table('pvx-guests', ['Invité', 'Statut', 'RAM', 'Disque', 'Allumé depuis', 'Démarré le', 'Sauvegarde'], (data.guests || []).map(g => {
+    const late = data.backups?.known && !g.ignored && (g.backupAgeDays == null || g.backupAgeDays >= days || g.backupFailed);
+    const backup = g.backupFailed ? `<b class="pvx-tag is-warn">échec ${esc(fmtAge(g.backupFailed, now))}</b>` : g.lastBackup ? `${esc(fmtDate(g.lastBackup))} <small class="${late ? 'pvx-tag is-warn' : ''}">${esc(fmtAge(g.lastBackup, now))}</small>` : data.backups?.known ? '<b class="pvx-tag is-warn">aucune</b>' : '–';
+    return `<div class="pvx-tr${g.running ? '' : ' is-stopped'}${late ? ' is-late' : ''}" role="row">${cell('Invité', `<b>${esc(guestLabel(g))}</b><small>${esc(g.node)}</small>`)}${cell('Statut', `<span class="pvx-tag ${g.running ? 'is-ok' : ''}">${g.running ? 'en marche' : esc(g.status === 'stopped' ? 'arrêté' : g.status)}</span>`)}`
+      + cell('RAM', g.running ? `${fmtBytes(g.memUsed)} / ${fmtBytes(g.memTotal)} <small>${fmtPct(g.mem)}</small>` : fmtBytes(g.memTotal))
+      + cell('Disque', g.diskUsed != null ? `<span class="${level(g.disk, 85, 95).trim()}">${fmtBytes(g.diskUsed)} / ${fmtBytes(g.diskTotal)} <small>${fmtPct(g.disk)}</small></span>` : fmtBytes(g.diskTotal))
+      + cell('Allumé depuis', g.running ? esc(fmtUptime(g.uptime)) : '–') + cell('Démarré le', g.startedAt ? esc(fmtDate(g.startedAt)) : '–') + cell('Sauvegarde', backup) + '</div>';
+  }), 'Aucune VM ni conteneur.');
+
+  const sw = data.thresholds?.storageWarn ?? 85, sc = data.thresholds?.storageCrit ?? 95;
+  const storage = table('pvx-storage', ['Datastore', 'Type', 'Utilisé', 'Occupation'], (data.storage || []).map(s => `<div class="pvx-tr${level(s.pct, sw, sc)}${s.available ? '' : ' is-stopped'}" role="row">${cell('Datastore', `<b>${esc(s.name)}</b><small>${esc(s.shared ? 'partagé' : s.node)}${s.available ? '' : ' · indisponible'}</small>`)}${cell('Type', esc(s.typeLabel))}${cell('Utilisé', `${fmtBytes(s.used)} / ${fmtBytes(s.total)}`)}${cell('Occupation', `<span class="pvx-bar${level(s.pct, sw, sc)}"><span class="pvx-track"><i style="width:${Math.max(0, Math.min(100, s.pct || 0))}%"></i></span><b>${fmtPct(s.pct)}</b></span>`)}</div>`), 'Aucun stockage visible.');
+  const pools = (data.pools || []).length ? table('pvx-pools', ['Pool ZFS', 'État', 'Alloué', 'Fragmentation'], data.pools.map(p => `<div class="pvx-tr${p.health === 'ONLINE' ? '' : ' is-crit'}" role="row">${cell('Pool ZFS', `<b>${esc(p.name)}</b><small>${esc(p.node)}</small>`)}${cell('État', `<span class="pvx-tag ${p.health === 'ONLINE' ? 'is-ok' : 'is-crit'}">${esc(p.health)}</span>`)}${cell('Alloué', `${fmtBytes(p.alloc)} / ${fmtBytes(p.size)} <small>${fmtPct(p.pct)}</small>`)}${cell('Fragmentation', p.frag != null ? p.frag + ' %' : '–')}</div>`), '') : '<p class="pvx-none">Aucun pool ZFS.</p>';
+
+  const disks = table('pvx-disks', ['Disque', 'SMART', 'Température', 'Heures', 'Secteurs réalloués'], (data.disks || []).map(d => `<div class="pvx-tr${d.health === 'FAILED' ? ' is-crit' : ''}" role="row">${cell('Disque', `<b>${esc(d.dev)}</b><small>${esc([d.model, fmtBytes(d.size), d.kind, d.wearout != null ? 'usure ' + (100 - d.wearout) + ' %' : ''].filter(x => x && x !== '–').join(' · '))}</small>`)}`
+    + cell('SMART', `<span class="pvx-tag ${d.health === 'PASSED' || d.health === 'OK' ? 'is-ok' : d.health === 'FAILED' ? 'is-crit' : ''}">${esc(d.health)}</span>`)
+    + cell('Température', d.temp != null ? `<span class="${level(d.temp, 50, 60).trim()}">${d.temp} °C</span>` : '–') + cell('Heures', d.hours != null ? d.hours.toLocaleString('fr-FR') + ' h' : '–')
+    + cell('Secteurs réalloués', d.realloc != null ? `<span class="${d.realloc > 0 ? 'is-warn' : ''}">${d.realloc}</span>` : '–') + '</div>'), 'Aucun disque visible (droit Sys.Audit ?).');
+
+  const jobs = (data.backups?.failedJobs || []).map(j => `<li class="is-warn">Tâche vzdump en échec sur ${esc(j.node)} · ${esc(fmtDate(new Date(j.at).toISOString()))} · ${esc(j.status)}</li>`).join('');
+  const updates = (data.updates || []).map(u => u.count ? `<details class="pvx-upd"><summary><b>${esc(u.node)}</b> · ${u.count} paquet${u.count > 1 ? 's' : ''} à mettre à jour</summary><ul>${u.packages.map(p => `<li><b>${esc(p.name)}</b> <small>${esc(p.from)} → ${esc(p.to)}</small></li>`).join('')}${u.count > u.packages.length ? `<li><small>… et ${u.count - u.packages.length} autres</small></li>` : ''}</ul></details>` : `<p class="pvx-none">${esc(u.node)} : à jour.</p>`).join('') || '<p class="pvx-none">Mises à jour non disponibles via l’API.</p>';
+  const alerts = sum.alerts.length ? `<ul class="pvx-alerts is-full">${sum.alerts.map(a => `<li class="is-${a.level === 'critical' ? 'crit' : 'warn'}">${esc(a.text)}</li>`).join('')}</ul>` : '';
+  const notes = (data.warnings || []).length ? `<details class="inbox-sources"><summary>Données partielles (${data.warnings.length})</summary><ul>${data.warnings.map(w => `<li><span>${esc(w)}</span></li>`).join('')}</ul></details>` : '';
+  const open = data.url ? `<button type="button" class="upc-btn" data-action="inbox-open" data-kind="url" data-url="${esc(data.url)}">Ouvrir Proxmox</button>` : '';
+  const section = (title, body, extra = '') => `<section class="pvx-sec"><h4>${esc(title)}${extra}</h4>${body}</section>`;
+  return `<div class="pvx is-detail">${statusLine(sum, data)}${alerts}`
+    + section('Nœuds', `<div class="pvx-cards">${nodeCards}</div>`)
+    + section('VM et conteneurs', guests, `<span>${(data.guests || []).filter(g => g.running).length}/${(data.guests || []).length} en marche</span>`)
+    + section('Stockage', storage + pools)
+    + section('Disques physiques (SMART)', disks)
+    + section('Sauvegardes', jobs ? `<ul class="pvx-alerts is-full">${jobs}</ul>` : `<p class="pvx-none">${data.backups?.known ? `Dernière sauvegarde réussie par invité dans le tableau ci-dessus ; alerte au-delà de ${days} jours.` : 'Aucune information de sauvegarde (aucun stockage de sauvegarde visible).'}</p>`)
+    + section('Mises à jour', updates)
+    + `<footer class="pvx-foot"><small>API Proxmox · ${esc(fmtDate(data.generatedAt))}</small>${open}</footer>${notes}</div>`;
+}
+
+// Rendu « API » de la tuile : { html } si l'API a répondu, sinon { reason } pour le repli Home Assistant.
+export function proxmoxApiView(c) {
+  if (c.sources.demo) return { reason: 'Démonstration' };
+  loadProxmox(c.sources);
+  const data = c.sources.data.proxmox, error = c.sources.errors?.proxmox;
+  if (!data) return { reason: error ? 'API Proxmox : ' + error : '', loading: !error };
+  if (!data.configured) return { reason: 'Proxmox non relié : Paramètres › Serveur Proxmox' };
+  if (!data.ok) return { reason: 'API Proxmox : ' + (data.error || 'indisponible') };
+  return { html: proxmoxView(c, data) };
+}
+export function proxmoxView(c, data, now = Date.now()) {
+  const sum = proxmoxSummary(data, { device: c.widget.options?.device || '' });
+  return c.detail ? detailView(c, data, sum, now) : compact(c, data, sum, now);
+}
+
+// Repli Home Assistant : badge « données HA » à côté du titre (ou en tête si le rendu n'a pas de titre).
+export function withHaBadge(html, reason) {
+  const badge = `<span class="pvx-ha" title="${esc(reason || 'Données Home Assistant')}">données HA</span>`;
+  return /<\/h2>/.test(html) ? html.replace('</h2>', '</h2>' + badge) : `<div class="pvx-ha-row">${badge}</div>` + html;
+}

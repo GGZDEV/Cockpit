@@ -82,20 +82,38 @@ ${capture ? 'Ajoute des captures : `node "$COCKPIT_VISUAL_CHECK" … ` si le dé
 Ne modifie et ne committe aucun fichier. Termine par : lancé, observé, non vérifié, puis une ligne seule « VÉRIFIÉ: OUI » ou « VÉRIFIÉ: NON ».`;
 const verifyVerdict = text => [...String(text || '').matchAll(/V[ÉE]RIFI[ÉE]\s*:\s*(OUI|NON)/gi)].at(-1)?.[1]?.toUpperCase() || '';
 
-const splitPrompt = task => `Découpe cette tâche en sous-tâches indépendantes, chacune livrable et vérifiable seule (2 à 6). Lis seulement le code utile. Ne modifie rien.
+// `full` (agent Cockpit, CO-134) : chaque proposition porte aussi son résultat attendu et sa priorité.
+const splitPrompt = (task, { full = false } = {}) => `Découpe cette tâche en sous-tâches indépendantes, chacune livrable et vérifiable seule (2 à 6). Lis seulement le code utile. Ne modifie rien.
 
 Tâche « ${clip(task.title, 200)} »
-${clip(task.instructions, 8000)}${task.expected ? '\n\nRésultat attendu :\n' + clip(task.expected, 2000) : ''}${task.criteria ? '\n\nCritères :\n' + clip(task.criteria, 2000) : ''}
+${clip(task.instructions, full ? 40000 : 8000)}${task.expected ? '\n\nRésultat attendu :\n' + clip(task.expected, 2000) : ''}${task.criteria ? '\n\nCritères :\n' + clip(task.criteria, 2000) : ''}
 
-Réponds uniquement par un bloc JSON : [{"title": "…", "instructions": "…"}], consignes précises (fichiers concernés, comportement attendu, comment vérifier).`;
+${full
+    ? 'Réponds uniquement par un bloc JSON : [{"title": "…", "instructions": "…", "expected": "…", "priority": "basse|moyenne|haute"}]. Consignes autoportantes en français simple : sources et fichiers concernés, contraintes, comportement attendu, comment vérifier. « expected » : ce que l’utilisateur pourra constater lui-même (bouton, page, adresse). N’ajoute aucun besoin que la demande n’exprime pas.'
+    : 'Réponds uniquement par un bloc JSON : [{"title": "…", "instructions": "…"}], consignes précises (fichiers concernés, comportement attendu, comment vérifier).'}`;
+const PRIORITIES = ['basse', 'moyenne', 'haute', 'urgent'];
 function parseSplit(text) {
   const raw = String(text || ''), start = raw.indexOf('['), end = raw.lastIndexOf(']');
   if (start < 0 || end <= start) return [];
   try {
     const list = JSON.parse(raw.slice(start, end + 1));
     return (Array.isArray(list) ? list : []).filter(x => x && typeof x.title === 'string' && x.title.trim())
-      .slice(0, 8).map(x => ({ title: clip(x.title.trim(), 200), instructions: clip(String(x.instructions || '').trim(), 8000) }));
+      .slice(0, 8).map(x => {
+        const item = { title: clip(x.title.trim(), 200), instructions: clip(String(x.instructions || '').trim(), 8000) };
+        if (typeof x.expected === 'string' && x.expected.trim()) item.expected = clip(x.expected.trim(), 2000);
+        const priority = String(x.priority || '').trim().toLowerCase();
+        if (PRIORITIES.includes(priority)) item.priority = priority;
+        return item;
+      });
   } catch { return []; }
 }
+// CO-134 · Proposition de découpage à partir d'une demande libre, avant toute tâche : même consigne que « Découper »,
+// avec le contexte du projet (CLAUDE.md, README, fichiers suivis) à la place de la lecture du dépôt.
+function proposalPrompt({ request, project = {}, context = '' }) {
+  const demand = String(request || '').trim();
+  const title = clip(demand.split('\n')[0], 120) || 'Demande';
+  return splitPrompt({ title, instructions: 'Demande de l’utilisateur pour le projet ' + clip(project.name || project.key || '', 120) + ' :\n' + clip(demand, 8000)
+    + (context ? '\n\n## Contexte du projet (lecture seule)\n' + clip(context, 30000) : '') }, { full: true });
+}
 
-module.exports = { KIT, RETRO, fixedFiles, writeFixed, workflow, reviewPrompt, parseReview, fixFromReview, verifyPrompt, verifyVerdict, splitPrompt, parseSplit };
+module.exports = { KIT, RETRO, fixedFiles, writeFixed, workflow, reviewPrompt, parseReview, fixFromReview, verifyPrompt, verifyVerdict, splitPrompt, parseSplit, proposalPrompt };

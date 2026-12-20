@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-20
+
+- **CO-134** · Agent **Cockpit** dans la page Agents : un agent intégré, sans passerelle ni commande, à qui l’on décrit une demande en français. Il la reformule, propose 2 à 6 tâches (titre + une ligne de consignes) d’après le CLAUDE.md et les fichiers du projet, puis, seulement après un « ok » écrit (« ok sauf la 2 » pour en retirer), les crée dans À faire et les lance une à la fois par projet ; il répond ensuite simplement avec les codes, ce qu’on pourra tester et où voir le détail. L’accord est vérifié par le serveur, aussi sur un projet sensible. Fil gardé par le serveur, commun aux appareils. Réglages dans **Paramètres › Agents · Cockpit** (activation, projet par défaut, modèle) et **Paramètres › Assistant** (fournisseur et clé) ; sans clé, l’agent renvoie vers Paramètres › Assistant. Nouvelle route de proposition `POST /api/voice/split-proposal` (réutilise la consigne de « Découper »). Voir [docs/AGENT-COCKPIT.md](docs/AGENT-COCKPIT.md).
+
 ## 2026-12-19
 
 - **CO-128** · Tuile « Serveur Proxmox » v2 (bureau) : données directes de l’API Proxmox via `/api/proxmox` (lecture seule, jeton PVEAuditor côté serveur, cache 30 s, SMART/apt/archives 10 min, relecture 45 s). Compact : nœuds en ligne, compteurs d’alertes, CPU/RAM par nœud, stockage le plus plein, sauvegarde la plus ancienne, alertes (nœud hors ligne, datastore > 85 %, pool ZFS dégradé, SMART en échec, sauvegarde > 7 j ou en échec). Détail (panneau du module) : nœuds (CPU, RAM, swap, charge, uptime, température HA si disponible), CT/VM (statut, RAM, disque, uptime, démarrage, dernière sauvegarde), datastores et pools ZFS, disques SMART, sauvegardes vzdump, mises à jour apt. Repli sur le rendu Home Assistant avec badge « données HA » si l’API est absente ou injoignable. Aucune nouvelle page. Tout se règle dans **Paramètres › Serveur Proxmox** (adresse, jeton vérifié avant enregistrement, certificat autosigné, seuils, VM/CT ignorés), aussi utilisé par « À traiter » ; plus besoin de fichier ni de variable d’environnement.

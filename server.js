@@ -12,8 +12,8 @@ const ROOT = path.join(__dirname, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.excalidraw': 'application/json', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.webp':'image/webp', '.gif':'image/gif', '.woff2':'font/woff2' };
 const READS = new Set(['/api/articles', '/api/feeds', '/api/categories', '/api/boards', '/api/todos', '/api/calendar', '/api/system/metrics', '/api/spotify/now-playing', '/api/spotify/status', '/api/agents/', '/api/ai-usage']);
 const ROUTES = {
- GET:[/^\/api\/articles\/[a-f0-9]{20}\/content$/,/^\/api\/(feed-suggestions|feedly\/status|spotify\/(status|now-playing|devices|saved|history|lyrics)|weather(?:\/search)?|ai\/(status|clusters)|ai-usage(?:\/config)?|agents\/(?:events|inbox|connections\/[^/]+\/(?:agents|contacts\/[^/]+)|conversations\/[^/]+(?:\/models)?))$/],
- POST:[/^\/api\/(?:feeds(?:\/opml)?|feedly\/(?:connect|sync)|articles\/refresh|categories|boards(?:\/[^/]+\/items)?|todos|calendar\/(?:events|subscriptions)|spotify\/(?:authorize|seek|volume|transfer|saved|command\/(?:play|pause|next|previous))|ai\/(?:config|compat\/probe|cache\/clear|summaries)|ai-usage\/(?:config|discover)|agents\/(?:connections|connections\/[^/]+\/(?:test|contacts\/[^/]+\/(?:profile|read))|conversations|conversations\/[^/]+\/(?:messages|read)|threads\/open|inbox\/(?:sync|read-all|[^/]+\/read)))$/],
+ GET:[/^\/api\/articles\/[a-f0-9]{20}\/content$/,/^\/api\/(feed-suggestions|feedly\/status|spotify\/(status|now-playing|devices|saved|history|lyrics)|weather(?:\/search)?|ai\/(status|clusters)|ai-usage(?:\/config)?|agents\/(?:events|inbox|cockpit|connections\/[^/]+\/(?:agents|contacts\/[^/]+)|conversations\/[^/]+(?:\/models)?))$/],
+ POST:[/^\/api\/(?:feeds(?:\/opml)?|feedly\/(?:connect|sync)|articles\/refresh|categories|boards(?:\/[^/]+\/items)?|todos|calendar\/(?:events|subscriptions)|spotify\/(?:authorize|seek|volume|transfer|saved|command\/(?:play|pause|next|previous))|ai\/(?:config|compat\/probe|cache\/clear|summaries)|ai-usage\/(?:config|discover)|agents\/(?:cockpit|connections|connections\/[^/]+\/(?:test|contacts\/[^/]+\/(?:profile|read))|conversations|conversations\/[^/]+\/(?:messages|read)|threads\/open|inbox\/(?:sync|read-all|[^/]+\/read)))$/],
  PATCH:[/^\/api\/(?:feeds|categories\/[^/]+|todos\/[^/]+|boards\/[^/]+\/items\/[^/]+)$/],
  DELETE:[/^\/api\/(?:feeds|feedly|spotify|ai|categories\/[^/]+|boards\/[^/]+(?:\/items\/[^/]+)?|todos(?:\/[^/]+)?|calendar\/(?:events|subscriptions)\/[^/]+|agents\/(?:connections|conversations)\/[^/]+)$/]
 };
@@ -146,7 +146,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
   // au lieu de la passerelle FeedMe du PC. Créé au premier besoin, données dans <stateDir>/agents.
   const nativeAgents = agents !== undefined ? !!agents : serverMode || process.env.COCKPIT_AGENTS === 'native';
   let agentsInstance = agents || null;
-  const agentsService = () => nativeAgents ? agentsInstance ||= require('./agents/index.cjs').createAgentsService({ dataDir: path.join(stateDir, 'agents') }) : null;
+  const agentsService = () => nativeAgents ? agentsInstance ||= require('./agents/index.cjs').createAgentsService({ dataDir: path.join(stateDir, 'agents'), cockpit: { stateDir, projects: () => projects || projectsService() } }) : null;
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');

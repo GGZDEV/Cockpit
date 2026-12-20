@@ -124,6 +124,7 @@ Sommaire complet : **[docs/README.md](docs/README.md)**.
 | Moteurs Claude Code et Codex | [docs/DIRECT-ENGINES.md](docs/DIRECT-ENGINES.md) |
 | Hébergement des applications (CT113) | [docs/APPLICATIONS.md](docs/APPLICATIONS.md) |
 | Assistant écrit et vocal | [docs/ASSISTANT-VOCAL.md](docs/ASSISTANT-VOCAL.md) |
+| Agent Cockpit (tâches en langage naturel) | [docs/AGENT-COCKPIT.md](docs/AGENT-COCKPIT.md) |
 | TV en direct et application Windows | [docs/TV-ET-WINDOWS.md](docs/TV-ET-WINDOWS.md) |
 | God’s Eye et applications intégrées | [docs/godseye.md](docs/godseye.md) |
 | Passerelle agents autonome | [docs/agents-server.md](docs/agents-server.md) |

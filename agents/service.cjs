@@ -48,7 +48,8 @@ async function* readEvents(body) {
   if (data) yield data;
 }
 
-function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, WebSocketImpl = WebSocket, notify = () => {} }) {
+// `cockpit` (CO-134) : agent local « Cockpit » (cockpit-agent.cjs), sans passerelle ; absent, rien ne change.
+function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, WebSocketImpl = WebSocket, notify = () => {}, cockpit = null }) {
   const router = createRouter({ limits: [[/\/messages$/, 40 * 1024 * 1024]] });
   const file = path.join(dataDir, 'agents-store.json');
   const temporarySecrets = new Map();
@@ -81,6 +82,13 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
     if (connection.model === 'openclaw') { connection.model = 'default'; migrated = true; }
   }
   if (migrated) save();
+  // CO-134 : l'agent Cockpit est une connexion locale fixe, créée une fois ; masquée quand il est désactivé.
+  const COCKPIT = 'cockpit';
+  const cockpitOn = () => !!cockpit && cockpit.enabled();
+  if (cockpit && !store.connections.some(c => c.id === COCKPIT)) {
+    store.connections.push({ id: COCKPIT, name: 'Cockpit', kind: 'cockpit', endpoint: '', model: 'cockpit' }); save();
+  }
+  const listed = () => store.connections.filter(c => c.kind !== 'cockpit' || cockpitOn());
   // A crash cannot turn an unfinished answer into a successful response.
   for (const conversation of store.conversations) {
     for (const message of conversation.messages) if (message.status === 'streaming') message.status = 'interrupted';
@@ -102,6 +110,7 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
   const publicConnection = ({ secret, ...connection }) => ({
     ...connection, hasToken: !!secret || temporarySecrets.has(connection.id),
     tokenStorage: secret ? 'encrypted' : temporarySecrets.has(connection.id) ? 'session' : 'none',
+    ...(connection.kind === 'cockpit' ? { local: true } : {}),
     ...(connection.kind === 'openclaw' ? {
       gateway: clients.get(connection.id)?.info() || { state: 'disconnected', ...vault.info(connection.endpoint) },
       ...(clients.get(connection.id)?.catalog ? { catalog: clients.get(connection.id).catalog } : {}),
@@ -160,7 +169,8 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
   // Hôte, origine et session sont vérifiés par server.js avant d'arriver ici.
   router.get('/', (_req, res) => {
     adoptSessions();
-    const connections = store.connections.map(publicConnection), conversations = store.conversations.map(conversationSummary);
+    const shown = listed(), ids = new Set(shown.map(c => c.id));
+    const connections = shown.map(publicConnection), conversations = store.conversations.filter(c => ids.has(c.connectionId)).map(conversationSummary);
     res.json({ connections, conversations, contacts: contactsFor(connections, conversations, profiles) });
   });
   const contactConnection = req => {
@@ -270,6 +280,7 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
     if (!name || !model) throw new Error('Nom et agent / modèle requis.');
     const endpoint = input.kind === 'openclaw' ? normalizeGatewayEndpoint(input.endpoint) : normalizeEndpoint(input.endpoint);
     const existing = input.id ? findConnection(input.id) : null;
+    if (existing?.kind === 'cockpit') throw new Error('L’agent Cockpit se règle dans Paramètres › Agents.');
     if (existing && store.conversations.some(c => c.connectionId === existing.id && active.has(c.id))) throw new Error('Attendez la fin de la réponse avant de modifier cette connexion.');
     const connection = { id: existing?.id || randomUUID(), name, kind: input.kind, endpoint, model, secret: existing?.secret };
     if (connection.kind === 'openclaw') { connection.transport = 'gateway-ws'; connection.authMode = input.authMode === 'token' ? 'token' : input.authMode === 'password' ? 'password' : existing?.authMode || 'password'; }
@@ -295,7 +306,7 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
     res.json(publicConnection(connection));
   }));
   router.delete('/connections/:id', route((req, res) => {
-    findConnection(req.params.id);
+    if (findConnection(req.params.id).kind === 'cockpit') throw new Error('L’agent Cockpit ne se supprime pas : désactivez-le dans Paramètres › Agents.');
     const threads = store.conversations.filter(c => c.connectionId === req.params.id);
     if (threads.some(c => active.has(c.id))) throw new Error('Une réponse est encore en cours.');
     store.connections = store.connections.filter(c => c.id !== req.params.id);
@@ -307,6 +318,10 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
   }));
   router.post('/connections/:id/test', route(async (req, res) => {
     const connection = findConnection(req.params.id);
+    if (connection.kind === 'cockpit') {
+      const state = await cockpit.status();
+      return res.json({ ok: state.provider.configured, ...(state.provider.configured ? {} : { message: 'Renseignez le fournisseur de conversation dans Paramètres › Assistant.' }) });
+    }
     if (connection.kind === 'openclaw') {
       const client = clientFor(connection);
       try { await client.connect(); }
@@ -390,6 +405,10 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
     const files = normalizeAttachments(req.body?.attachments);
     if ((!text && !files.length) || text.length > 32000) throw new Error('Le message doit contenir entre 1 et 32 000 caractères, ou une pièce jointe.');
     const connection = findConnection(conversation.connectionId);
+    if (connection.kind === 'cockpit') {
+      if (!cockpitOn()) throw new Error('L’agent Cockpit est désactivé : activez-le dans Paramètres › Agents.');
+      if (files.length) throw new Error('L’agent Cockpit ne lit pas encore les pièces jointes : décrivez votre demande par écrit.');
+    }
     // Each service gets attachments in its own format, checked before anything is recorded.
     let gatewayFiles = [], lastContent = text;
     if (connection.kind === 'openclaw') {
@@ -431,6 +450,15 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
           answer.content = content; emit('replace', { text: content });
         }, controller.signal, gatewayFiles);
         answer.status = 'complete'; save(); emit('done', { status: 'complete' });
+        return;
+      }
+      if (connection.kind === 'cockpit') {
+        await cockpit.reply(conversation, { signal: controller.signal, persist: save, onDelta: content => {
+          if (typeof content !== 'string' || !content) return;
+          answer.content += content; emit('delta', { text: content });
+        } });
+        if (!answer.content) throw new Error('L’agent Cockpit n’a renvoyé aucun texte.');
+        answer.status = 'complete'; save(); emit('done', { status: answer.status });
         return;
       }
       // Earlier attachments are not resent: only the new message carries its files.
@@ -480,6 +508,17 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
       clearTimeout(timer); clearInterval(heartbeat); active.delete(conversation.id);
       res.off('close', onClose); res.end();
     }
+  }));
+  // CO-134 : réglages de l'agent Cockpit (Paramètres › Agents) ; la clé et le fournisseur restent dans Paramètres › Assistant.
+  router.get('/cockpit', route(async (_req, res) => {
+    if (!cockpit) return res.status(404).json({ error: 'Agent Cockpit indisponible sur ce service.' });
+    res.json(await cockpit.status());
+  }));
+  router.post('/cockpit', route(async (req, res) => {
+    if (!cockpit) return res.status(404).json({ error: 'Agent Cockpit indisponible sur ce service.' });
+    if (req.body?.enabled === false && store.conversations.some(c => c.connectionId === COCKPIT && active.has(c.id))) throw new Error('Attendez la fin de la réponse de l’agent Cockpit.');
+    cockpit.updateSettings(req.body || {});
+    res.json(await cockpit.status());
   }));
   // Only already approved devices reconnect automatically at launch.
   router.usageConnections = () => store.connections.filter(c => c.kind === 'openclaw').map(c => ({ id: c.id, name: c.name, connected: clients.get(c.id)?.info().state === 'connected' }));

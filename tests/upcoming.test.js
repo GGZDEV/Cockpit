@@ -180,14 +180,15 @@ test('Tuile : lignes datées en compact, vue groupée en détail ou agrandie', a
   assert.deepEqual([...detail.matchAll(/<h4>([^<]+)<span>(\d+)/g)].map(m => [m[1], Number(m[2])]), [['En retard', 2], ['Aujourd’hui', 1], ['Cette semaine', 2], ['Plus tard', 1]]);
   assert.equal((detail.match(/class="upc-row/g) || []).length, 6);
   assert.doesNotMatch(detail, /Tout voir/);
-  assert.match(detail, /non configurée sur le serveur/);
+  assert.match(detail, /<b>Seerr<\/b><span>non configurée<\/span>/);
+  assert.match(detail, /data-action="media-settings"/);
   assert.match(detail, /Pilote · HBO/);
   const big = upcomingView({ widget: { id: 'w1', size: 'wide', height: 5 }, sources: sources(items) }, now);
   assert.match(big, /upc-mod is-full"/); assert.doesNotMatch(big, /Sources/);
 
   assert.match(upcomingView({ widget: { id: 'w1' }, sources: sources([]) }, now), /Rien de prévu/);
   const unconfigured = { demo: true, errors: {}, data: { upcoming: { items: [], sources: [{ id: 'sonarr', configured: false }, { id: 'seerr', configured: false }] } } };
-  assert.match(upcomingView({ widget: { id: 'w1' }, sources: unconfigured }, now), /Sonarr et Seerr non configurés/);
+  assert.match(upcomingView({ widget: { id: 'w1' }, sources: unconfigured }, now), /Sonarr et Seerr non configurés.*data-action="media-settings">Configurer Sonarr et Seerr/s);
 });
 
 test('Le module est dans la bibliothèque et la page Streaming n’est pas touchée', async () => {

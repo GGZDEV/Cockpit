@@ -76,11 +76,15 @@ Tout se règle dans **Paramètres › Serveur Proxmox** : adresse, identifiant e
 
 ## Module « À venir » (CO-127)
 
-Prochains épisodes et sorties servis par `GET /api/upcoming` (`upcoming.cjs`, cache 20 min, `?refresh=1` au plus toutes les 30 s). Les clés restent dans des fichiers lus par le serveur ; le navigateur ne reçoit que titres, dates, statuts et liens.
+Prochains épisodes et sorties servis par `GET /api/upcoming` (`upcoming.cjs`, cache 20 min, `?refresh=1` au plus toutes les 30 s). Le navigateur ne reçoit que titres, dates, statuts et liens.
+
+**Réglage sans ligne de commande : Paramètres › Médias.** Pour Sonarr et Seerr : adresse de l’API (proposée : `http://192.168.1.235:8989` et `:5055`), adresse publique facultative pour les liens, clé API (collée une fois, en écriture seule : le formulaire ne la renvoie jamais), bouton **Tester** (version de Sonarr, compte Seerr de la clé). Enregistré sur le serveur dans `<COCKPIT_STATE_DIR>/media-settings.json` (0600, hors du clone), commun à tous les appareils, pris en compte immédiatement (caches de « À venir » et « À traiter » vidés). Routes : `GET|PUT /api/media-settings`, `POST /api/media-settings/test`. Ces réglages sont aussi ceux de la source « Streaming » du module « À traiter ».
+
+Repli facultatif dans `web.env` (utilisé seulement pour ce qui n’est pas réglé dans les Paramètres) :
 
 | Variable | Rôle |
 | --- | --- |
-| `COCKPIT_SONARR_URL`, `COCKPIT_SONARR_API_KEY_FILE`, `COCKPIT_SONARR_WEB_URL` | API Sonarr (ex. `http://192.168.1.235:8989`), fichier de la clé API (Sonarr › Settings › General), adresse publique pour les liens `/series/<slug>` (sinon l’adresse de l’API) |
+| `COCKPIT_SONARR_URL`, `COCKPIT_SONARR_API_KEY_FILE` (ou `COCKPIT_SONARR_API_KEY`), `COCKPIT_SONARR_WEB_URL` | API Sonarr (ex. `http://192.168.1.235:8989`), fichier de la clé API (Sonarr › Settings › General), adresse publique pour les liens `/series/<slug>` (sinon l’adresse de l’API) |
 | `COCKPIT_SEERR_URL`, `COCKPIT_SEERR_API_KEY_FILE`, `COCKPIT_SEERR_WEB_URL` | Les mêmes que pour « À traiter » : API Seerr, fichier de la clé (Seerr › Paramètres › Général), adresse publique pour `/movie/<id>` et `/tv/<id>` |
 
 - **Sonarr** : `/api/v3/calendar?start&end&includeSeries=true` de J-30 à J+30, séries et épisodes suivis seulement. Un épisode diffusé sans fichier porte le badge « en retard » ; plusieurs épisodes d’une même saison publiés ensemble forment une ligne (`S01E01–E08`).

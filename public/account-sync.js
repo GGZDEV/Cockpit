@@ -32,7 +32,7 @@ const newest=stamps=>Math.max(0,...Object.values(stamps).map(Number).filter(Numb
 // Separate HA user-data key: never writes maison_dashboard or its original notes.
 export function accountSync(sources, snapshot, apply, report) {
   const key='metaboard_dashboard_v1';
-  let connection, timer, queued=false, pulling=false;
+  let connection, timer=null, queued=false, pulling=false, pushing=false;
   const scope=()=>encodeURIComponent(sources.ha?.baseUrl || read('mb.ha.url',''));
   const stampKey=()=> 'mb.sync.updated:'+scope(); // dernière modification locale
   const stateKey=()=> 'mb.sync.sections:'+scope(); // { stamps, hashes } par jeu de données
@@ -55,10 +55,13 @@ export function accountSync(sources, snapshot, apply, report) {
     write(stampKey(),Math.max(read(stampKey(),0),...result.taken.map(name=>result.stamps[name])));
   }
   const busy=()=>!!document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-  function schedule(delay) { queued=true; clearTimeout(timer); timer=setTimeout(push,delay); }
+  function schedule(delay) { queued=true; clearTimeout(timer); timer=setTimeout(()=>{ timer=null; return push(); },delay); }
+  // CO-139 : une modification en attente (hors ligne, erreur réseau) est renvoyée d'elle-même dès que possible.
+  const retry=()=>{ if (queued && timer === null && !pushing && !pulling) schedule(50); };
   async function push() {
-    if (pulling || !sources.ha || sources.status.ha !== 'connected') return;
+    if (pulling || pushing || !sources.ha || sources.status.ha !== 'connected') return; // un envoi en cours se relance s'il y a du nouveau
     const conn=sources.ha, revision=read(stampKey(),0);
+    pushing=true;
     try {
       sources.syncStatus='saving';
       const stamps=mark(), remote=await conn.getUserData(key);
@@ -73,6 +76,7 @@ export function accountSync(sources, snapshot, apply, report) {
         if (result.taken.length && !busy()) { adopt(result); sources.emit?.(); }
       } else schedule(50);
     } catch(e) { sources.syncStatus='error'; report('La sauvegarde locale est conservée. Synchronisation HA : '+e.message); }
+    finally { pushing=false; }
   }
   function save() {
     if (pulling) return;
@@ -81,7 +85,7 @@ export function accountSync(sources, snapshot, apply, report) {
   sources.addEventListener('change',()=>{
     const conn=sources.ha;
     if (!conn || sources.status.ha !== 'connected' || !sources.registries) return;
-    if (connection === conn) return;
+    if (connection === conn) return retry(); // reconnexion de la même connexion : renvoyer ce qui attend
     connection=conn;
     const remote=sources.remoteMeta, result=mergeSync(snapshot(),mark(),remote);
     if (result.taken.length) adopt(result);
@@ -89,7 +93,9 @@ export function accountSync(sources, snapshot, apply, report) {
     else sources.syncStatus='synced';
   });
   setInterval(async()=>{
-    const conn=sources.ha; if (!conn || sources.status.ha !== 'connected' || queued || pulling || busy()) return;
+    const conn=sources.ha; if (!conn || sources.status.ha !== 'connected' || pulling) return;
+    if (queued) return retry();
+    if (busy()) return;
     try {
       const remote=await conn.getUserData(key); if (sources.ha !== conn || queued || pulling || busy()) return;
       const result=mergeSync(snapshot(),mark(),remote);

@@ -136,3 +136,16 @@ test('Icône et boîte : seuls les bords du contenu comptent (poignée d’en-t�
   const box = item('.box', rect(302, 200, 52, 52));
   assert.deepEqual(analyze([head, grip, mid, box]).filter(i => i.selA === '.mid svg' || i.selB === '.mid svg'), []);
 });
+
+test('Règle : l’aimant cale le bord le plus proche d’une ligne (6 px au plus), sinon la grille de 8 px', async () => {
+  const { snapAxis } = await import('../public/align-tool.js');
+  const lines = [{ v: 100, from: 0, to: 10 }, { v: 205, from: 0, to: 10 }];
+  // Bords gauche, centre, droit d'un élément de 0 à 60 décalé : 97 / 127 / 157 → le gauche se cale sur 100 (+3).
+  assert.equal(snapAxis([97, 127, 157], lines).d, 3);
+  assert.equal(snapAxis([97, 127, 157], lines).line.v, 100);
+  // Le plus proche l'emporte : le droit à 203 (+2) bat le gauche à 97 (+3).
+  assert.deepEqual([snapAxis([97, 150, 203], lines).d, snapAxis([97, 150, 203], lines).edge], [2, 2]);
+  // Trop loin : pas d'aimant ; avec la grille, le bord le plus proche d'un multiple de 8 (à 3 px au plus).
+  assert.equal(snapAxis([300, 330, 360], lines).d, 0);
+  assert.equal(snapAxis([302, 331, 361], lines, { origin: 0 }).d, -1); // 361 → 360
+});

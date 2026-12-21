@@ -18,7 +18,9 @@ const KEYWORDS = {
   'justify-content': ['flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly', 'start', 'end', 'stretch'],
   'justify-self': ['auto', 'start', 'center', 'end', 'stretch'],
   'text-align': ['left', 'center', 'right', 'start', 'end', 'justify'],
-  'vertical-align': ['baseline', 'middle', 'top', 'bottom', 'text-top', 'text-bottom']
+  'vertical-align': ['baseline', 'middle', 'top', 'bottom', 'text-top', 'text-bottom'],
+  // Un élément « en ligne » (span, lien) ne se déplace ni ne se redimensionne : la Règle le passe en bloc en ligne.
+  display: ['inline-block', 'block', 'inline-flex', 'flex']
 };
 // Propriétés réglables et leur validation.
 const PROPS = {

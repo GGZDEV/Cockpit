@@ -253,11 +253,13 @@ const MISSING = { gemini: 'Clé Gemini manquante', openai: 'Clé OpenAI manquant
 // Données propres au fournisseur sur un appel d'outil (ex. thought_signature de Gemini), renvoyées telles quelles.
 const extra = c => c.extra_content && typeof c.extra_content === 'object' && JSON.stringify(c.extra_content).length <= 16384 ? { extra_content: c.extra_content } : {};
 // Historique envoyé par la page pour la chaîne texte : rôles et tailles bornés.
+// CO-136 : borne large (MESSAGE_MAX) pour qu'une longue réponse de l'assistant ne soit plus coupée à l'enregistrement de la conversation.
+const MESSAGE_MAX = 200000;
 function cleanMessages(list) {
   if (!Array.isArray(list)) return [];
   return list.slice(-40).map(m => {
     if (!m || typeof m !== 'object') return null;
-    const content = typeof m.content === 'string' ? m.content.slice(0, 8000) : '';
+    const content = typeof m.content === 'string' ? m.content.slice(0, MESSAGE_MAX) : '';
     if (m.role === 'user') return { role: 'user', content };
     if (m.role === 'tool') return { role: 'tool', tool_call_id: String(m.tool_call_id || '').slice(0, 100), ...(toolByName.has(m.name) ? { name: m.name } : {}), content };
     if (m.role === 'assistant') {
@@ -340,7 +342,7 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
     }
     if (route === 'POST chat') {
       // mode text : conversation écrite (moteur « text ») ; mode voice : mode vocal par la chaîne texte.
-      const body = await readJson(req, 1024 * 1024), mode = body.mode === 'voice' ? 'voice' : 'text';
+      const body = await readJson(req, 16 * 1024 * 1024), mode = body.mode === 'voice' ? 'voice' : 'text';
       const engine = mode === 'text' ? textEngine(cfg, settings) : { baseUrl: cfg.chat.baseUrl, model: cfg.chat.model, key: settings.key('chat').value, label: 'Le modèle texte' };
       // final : dernière étape d'un tour, sans outils, pour obtenir une réponse avec ce qui a été trouvé.
       // CO-103 : écran que l'utilisateur a sous les yeux derrière le panneau (« Projets › Cockpit »), simple indication.
@@ -366,7 +368,7 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
       if (m) {
         if (m[1] === 'GET') return json(res, 200, chats.get(m[2]));
         if (m[1] === 'DELETE') { chats.remove(m[2]); return json(res, 200, { ok: true }); }
-        return json(res, 200, chats.save(m[2], await readJson(req, 4 * 1024 * 1024)));
+        return json(res, 200, chats.save(m[2], await readJson(req, 32 * 1024 * 1024)));
       } }
     if (route === 'POST transcribe') {
       const audio = await readBody(req, 8 * 1024 * 1024);

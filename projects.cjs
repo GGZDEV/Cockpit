@@ -40,6 +40,8 @@ const CAPABILITIES = { interrupt: false, interruptReason: 'La connexion OpenClaw
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
 const text = (value, max) => String(value ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
+// CO-136 : taille maximale d'une réponse d'agent conservée (texte en direct, plan, résultat) : large, pour ne plus couper les longues réponses.
+const REPLY_MAX = 200000;
 const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value);
 class HttpError extends Error { constructor(status, message, code) { super(message); this.status = status; if (code) this.code = code; } }
 
@@ -1046,7 +1048,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       }
       else if (ev.kind === 'interaction_cancel') { run.interactions = (run.interactions || []).filter(x => x.requestId !== ev.requestId); save(); }
       else if (ev.kind === 'tool') { event(run, 'tool', ev.text); saveSoon(); }
-      else if (ev.kind === 'text') { run.liveText = harness.redact(collector.state.text).slice(0, 20000); saveSoon(); }
+      else if (ev.kind === 'text') { run.liveText = harness.redact(collector.state.text).slice(0, REPLY_MAX); saveSoon(); }
     } });
     delete run.interactions;
     if (visualDir) attachCaptures(task, run, visualDir);
@@ -1076,7 +1078,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     run.summary = await engine.summary({ cwd: d.cwd, baseSha: d.baseSha }).catch(() => null);
     const { status, body } = run.engine === 'claude' ? { status: '', body: reply } : harness.verdict(reply);
     if (run.mode === 'plan' && !status) {
-      const plan = text(harness.redact(result.collector.state.plan) || body, 20000);
+      const plan = text(harness.redact(result.collector.state.plan) || body, REPLY_MAX);
       Object.assign(run, { status: 'succeeded', outcome: 'plan', result: plan, endedAt: now() }); run.startedAt ||= run.endedAt; delete run.liveText; delete run.tracking;
       d.planPending = true; event(run, 'plan', 'Plan prêt · relisez-le, précisez si besoin, puis « Exécuter le plan »');
       task.status = 'review'; task.updatedAt = now(); return save();
@@ -1190,7 +1192,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
           engine.respond(run.id, ev.requestId, allow ? { behavior: 'allow', updatedInput: ev.request.input || {} } : { behavior: 'deny', message: 'Personne ne peut répondre pendant cette exécution : continue au mieux sans, et signale-le.' });
         }
         else if (ev.kind === 'tool') { event(run, 'tool', ev.text); saveSoon(); }
-        else if (ev.kind === 'text') { run.liveText = harness.redact(collector.state.text).slice(0, 20000); saveSoon(); }
+        else if (ev.kind === 'text') { run.liveText = harness.redact(collector.state.text).slice(0, REPLY_MAX); saveSoon(); }
       } });
       if (visualDir) attachCaptures(task, run, visualDir);
       run.metrics = result.collector.metrics({}); run.durationMs = result.durationMs;
@@ -1199,7 +1201,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       if (closing || run.stopRequested) { Object.assign(run, { status: 'interrupted', error: closing ? 'Cockpit s’est arrêté pendant l’exécution.' : 'Arrêtée à votre demande.' }); save(); return null; }
       if (result.spawnError || result.timedOut || !out.ok) { Object.assign(run, { status: 'failed', error: harness.redact(text(result.spawnError || (result.timedOut ? 'Délai dépassé.' : out.error), 2000)) }); event(run, 'failed', 'Échec'); save(); return null; }
       const reply = harness.redact(out.text || result.collector.state.plan || '');
-      Object.assign(run, { status: 'succeeded', outcome: 'result', result: text(reply, 20000) }); task.updatedAt = now(); save();
+      Object.assign(run, { status: 'succeeded', outcome: 'result', result: text(reply, REPLY_MAX) }); task.updatedAt = now(); save();
       return reply;
     })().catch(error => { Object.assign(run, { status: 'failed', error: 'Erreur interne de Cockpit : ' + text(error.message, 300), endedAt: now() }); delete run.tracking; save(); return null; })
       .finally(() => setImmediate(() => drainQueue(project.id)));

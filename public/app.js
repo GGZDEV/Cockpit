@@ -106,6 +106,8 @@ const syncAccount=accountSync(sources,()=>({layouts,notes,todos,tasks,homeDispla
   if (Array.isArray(data.tasks)) tasks=cleanTasks(data.tasks);
   write('mb.layouts.native.v1',layouts); write('mb.notes.v1',notes); write('mb.todos.v1',todos); write(TASKS_KEY,tasks);
 },message=>toast(message));
+// CO-134 : l'assistant écrit dans la To-do et les Courses du tableau de bord comme l'interface (enregistrement, synchronisation, rendu).
+sources.lists = { tasks: () => tasks, setTasks: next => saveTasks(next), todos: () => todos, setTodos: next => { todos = next; write('mb.todos.v1', todos); syncAccount(); render(true); } };
 function cleanLayouts(data) {
   const result = {};
   if (!data || typeof data !== 'object') return result;

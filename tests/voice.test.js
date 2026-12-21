@@ -70,7 +70,7 @@ test('task codes dictated aloud are normalised', () => {
 
 test('every sensitive action is flagged and the instructions demand an oral confirmation', () => {
   const sensitive = voice.TOOLS.filter(t => t.sensitive).map(t => t.name).sort();
-  assert.deepEqual(sensitive, ['courses_retirer', 'maison_commande', 'projets_deployer_tache', 'projets_lancer_tache', 'projets_supprimer_tache', 'projets_valider_tache']);
+  assert.deepEqual(sensitive, ['courses_retirer', 'maison_commande', 'projets_creer_et_lancer', 'projets_deployer_tache', 'projets_lancer_tache', 'projets_supprimer_tache', 'projets_valider_tache']);
   assert.match(voice.instructions(), /confirmer_action seulement si l’utilisateur répond explicitement oui/);
 });
 
@@ -249,7 +249,7 @@ test('written chat uses Gemini by default, with the text-mode instructions and t
   const r = await call('POST', '/api/voice/chat', { stateDir, env: { GEMINI_API_KEY: KEY }, fetch, body: { messages: [{ role: 'user', content: 'Salut' }] } });
   assert.equal(r.value.content, 'Bonjour');
   assert.equal(sent.url, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'); assert.equal(sent.body.model, 'gemini-3.5-flash-lite');
-  assert.match(sent.body.messages[0].content, /markdown léger/); assert.match(sent.body.messages[0].content, /propose plutôt de créer une tâche/);
+  assert.match(sent.body.messages[0].content, /markdown léger/); assert.match(sent.body.messages[0].content, /Ne crée jamais une tâche pour répondre à une question/); // CO-134 : répondre d’abord, proposer des tâches seulement pour un changement
   assert.ok(sent.body.tools.some(t => t.function.name === 'web_rechercher'));
   await call('POST', '/api/voice/chat', { stateDir, env: { GEMINI_API_KEY: KEY }, fetch, body: { final: true, messages: [{ role: 'user', content: 'Salut' }] } });
   assert.equal(sent.body.tools, undefined, 'dernière étape : réponse sans outil');

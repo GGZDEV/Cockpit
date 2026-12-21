@@ -21,8 +21,7 @@ test('server mode serves agents, sessions and quotas natively with encrypted sec
   const status = await (await fetch(origin + '/api/status', { headers })).json();
   assert.equal(status.agents, true); assert.equal(status.feedme, false);
   const empty = await (await fetch(origin + '/api/feedme/agents/', { headers })).json();
-  // CO-134 : seul l'agent local « Cockpit » est proposé d'emblée, sans adresse ni secret de passerelle.
-  assert.deepEqual([empty.connections.map(c => [c.id, c.kind, c.endpoint, c.hasToken]), empty.conversations, empty.contacts.map(c => c.connectionId)], [[['cockpit', 'cockpit', '', false]], [], ['cockpit']]);
+  assert.deepEqual([empty.connections, empty.conversations, empty.contacts], [[], [], []]);
   const saved = await fetch(origin + '/api/feedme/agents/connections', { method: 'POST', headers, body: JSON.stringify({ kind: 'openclaw', name: 'Maison', model: 'default', endpoint: 'http://192.168.1.50:18789', password: 'mot-de-passe-prive', authMode: 'token' }) });
   assert.equal(saved.status, 200);
   const connection = await saved.json();
@@ -40,7 +39,7 @@ test('server mode serves agents, sessions and quotas natively with encrypted sec
   assert.equal((await fetch(origin + '/api/feedme/agents/exec', { method: 'POST', headers, body: '{}' })).status, 405);
   const removed = await fetch(origin + '/api/feedme/agents/connections/' + connection.id, { method: 'DELETE', headers });
   assert.equal(removed.status, 200);
-  assert.deepEqual((await (await fetch(origin + '/api/feedme/agents/', { headers })).json()).connections.map(c => c.id), ['cockpit']);
+  assert.deepEqual((await (await fetch(origin + '/api/feedme/agents/', { headers })).json()).connections, []);
 });
 
 test('local mode keeps the PC FeedMe gateway unless native agents are requested', async t => {

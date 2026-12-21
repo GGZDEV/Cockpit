@@ -23,9 +23,13 @@ const TOOL_LABEL = { web_rechercher: a => 'Recherche web : ' + (a.requete || '')
   projets_point: () => 'Point sur les projets', projets_lister: () => 'Liste des projets', projets_tache: a => 'Tâche ' + (a.tache || ''), projets_creer_tache: a => 'Création de tâche : ' + (a.titre || ''),
   maison_rechercher: a => 'Maison : ' + (a.texte || a.domaine || 'appareils'), maison_commande: () => 'Commande maison', meteo: () => 'Météo', transports: () => 'Prochains départs',
   courses_lire: () => 'Liste de courses', courses_ajouter: a => 'Courses : + ' + (a.article || ''), courses_retirer: a => 'Courses : − ' + (a.article || ''), radio_jouer: a => 'Radio ' + (a.recherche || ''), radio_arreter: () => 'Radio arrêtée',
+  projets_proposer_taches: () => 'Propositions de tâches', projets_creer_et_lancer: a => 'Création et lancement : ' + [].concat(a.taches || []).length + ' tâche(s)',
+  cockpit_chercher: a => 'Cockpit : ' + (a.texte || ''), cockpit_lire: a => 'Lecture : ' + String(a.fichier || '').split('/').pop(), cockpit_a_traiter: () => 'À traiter', cockpit_a_venir: () => 'À venir', serveur_etat: () => 'Serveur',
+  musique_etat: () => 'Spotify', musique_jouer: a => 'Spotify : ' + (a.recherche || 'lecture'), musique_commande: a => 'Spotify : ' + (a.action || ''),
+  todo_lire: () => 'To-do', todo_ajouter: a => 'To-do : + ' + (a.titre || ''), todo_terminer: a => 'To-do : ✓ ' + (a.titre || ''),
   confirmer_action: () => 'Confirmation', annuler_action: () => 'Annulation' };
 // CO-83 : suggestions en liste sous la saisie, chacune avec son icône.
-const SUGGESTIONS = [['sun', 'Quel temps fera-t-il demain ?'], ['list', 'Fais le point sur mes projets'], ['globe', 'Quoi de neuf dans l’actualité aujourd’hui ?'], ['radio', 'Mets France Inter'], ['cart', 'Qu’y a-t-il sur ma liste de courses ?']];
+const SUGGESTIONS = [['sun', 'Quel temps fera-t-il demain ?'], ['list', 'Fais le point sur mes projets'], ['globe', 'Comment garder ma config Cockpit d’un PC à l’autre ?'], ['radio', 'Mets France Inter'], ['cart', 'Qu’y a-t-il sur ma liste de courses ?']];
 const greeting = (h = new Date().getHours()) => (h >= 5 && h < 18 ? 'Bonjour' : 'Bonsoir') + ', que puis-je faire pour vous\u00a0?';
 const uid = () => (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '');
 

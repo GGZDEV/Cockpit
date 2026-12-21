@@ -32,6 +32,19 @@ const TOOLS = [
   { name: 'projets_valider_tache', where: 'server', sensitive: true, description: 'Valide le résultat d’une tâche (et le publie si le projet le prévoit). Action sensible.', parameters: obj({ tache: TASK }, ['tache']) },
   { name: 'projets_deployer_tache', where: 'server', sensitive: true, description: 'Déploie une tâche validée. Action sensible.', parameters: obj({ tache: TASK }, ['tache']) },
   { name: 'projets_supprimer_tache', where: 'server', sensitive: true, description: 'Supprime définitivement une tâche. Action sensible.', parameters: obj({ tache: TASK }, ['tache']) },
+  // CO-134 : d'une demande libre à des tâches lancées (propositions d'abord, création et lancement après accord).
+  { name: 'projets_proposer_taches', where: 'server', description: 'Découpe une demande de changement ou de nouvelle fonction en 2 à 6 tâches (titre, consignes, attendu, priorité) d’après le CLAUDE.md et les fichiers du projet. Ne crée et ne lance rien.', parameters: obj({ projet: str('Nom ou code du projet (facultatif : projet par défaut).'), demande: str('La demande complète de l’utilisateur, avec tous ses détails.') }, ['demande']) },
+  { name: 'projets_creer_et_lancer', where: 'server', sensitive: true, description: 'Crée dans « À faire » les tâches retenues par l’utilisateur, puis les lance une seule à la fois par projet. Action sensible : seulement après avoir montré les propositions.', parameters: obj({ projet: str('Nom ou code du projet.'), taches: { type: 'array', description: 'Tâches retenues, telles que montrées à l’utilisateur.', items: obj({ titre: str('Titre court.'), consignes: str('Consignes autoportantes.'), attendu: str('Ce que l’utilisateur pourra constater (bouton, page, adresse).'), priorite: str('basse, moyenne, haute ou urgent.') }, ['titre', 'consignes']) } }, ['projet', 'taches']) },
+  // Cockpit lui-même (serveur) : documentation et code de l'instance, données des modules.
+  { name: 'cockpit_chercher', where: 'server', description: 'Cherche dans la documentation et le code de Cockpit (architecture, réglages, fonctionnement, où se trouve une option). À utiliser pour toute question sur Cockpit avant de répondre.', parameters: obj({ texte: str('Mots-clés (ex. « synchronisation préférences appareils », « Spotify réglages »).') }, ['texte']) },
+  { name: 'cockpit_lire', where: 'server', description: 'Lit un passage d’un fichier de documentation ou de code de Cockpit trouvé avec cockpit_chercher.', parameters: obj({ fichier: str('Chemin ou nom du fichier (ex. docs/ASSISTANT-VOCAL.md, public/account-sync.js).'), depuis_ligne: { type: 'integer', description: 'Première ligne à lire (1 par défaut).' } }, ['fichier']) },
+  { name: 'cockpit_a_traiter', where: 'server', description: 'File « À traiter » de Cockpit : ce qui attend une action (tâches à valider, déploiements échoués, réservations, alertes serveur, maison, téléchargements).', parameters: obj() },
+  { name: 'cockpit_a_venir', where: 'server', description: 'Prochaines sorties suivies (épisodes Sonarr, films et demandes Seerr).', parameters: obj() },
+  { name: 'serveur_etat', where: 'server', description: 'État du serveur Proxmox : nœuds, conteneurs et VM, stockage, sauvegardes, alertes.', parameters: obj() },
+  // Musique (serveur : Spotify relié à Cockpit)
+  { name: 'musique_etat', where: 'server', description: 'Ce que joue Spotify en ce moment et sur quel appareil.', parameters: obj() },
+  { name: 'musique_jouer', where: 'server', description: 'Lance de la musique sur Spotify : titre, artiste, album ou playlist cherché. Sans recherche : reprend la lecture.', parameters: obj({ recherche: str('Ce qu’il faut jouer (ex. « Daft Punk », « playlist jazz du dimanche »).'), type: { type: 'string', enum: ['titre', 'artiste', 'album', 'playlist'], description: 'Type voulu, si l’utilisateur le précise.' } }) },
+  { name: 'musique_commande', where: 'server', description: 'Commande la lecture Spotify en cours.', parameters: obj({ action: { type: 'string', enum: ['pause', 'reprendre', 'suivant', 'precedent', 'volume'], description: 'Geste demandé.' }, valeur: { type: 'number', description: 'Pour « volume » : pourcentage 0 à 100.' } }, ['action']) },
   // Web (serveur)
   { name: 'web_rechercher', where: 'server', description: 'Recherche sur le web (actualité, faits récents, horaires, prix, toute information que tu ne connais pas avec certitude). Renvoie titres, adresses et extraits.', parameters: obj({ requete: str('Requête de recherche, précise, dans la langue la plus utile.') }, ['requete']) },
   { name: 'web_lire', where: 'server', description: 'Lit le texte d’une page web publique (adresse trouvée par web_rechercher ou donnée par l’utilisateur).', parameters: obj({ url: str('Adresse http(s) de la page.') }, ['url']) },
@@ -40,9 +53,13 @@ const TOOLS = [
   { name: 'maison_commande', where: 'client', sensitive: true, description: 'Pilote un ou plusieurs appareils Home Assistant. Action sensible : toujours confirmée.', parameters: obj({ entites: { type: 'array', items: { type: 'string' }, description: 'Identifiants trouvés avec maison_rechercher (ex. light.salon).' }, action: { type: 'string', enum: ['allumer', 'eteindre', 'basculer', 'ouvrir', 'fermer', 'arreter', 'activer', 'regler'], description: 'Geste demandé. « activer » lance une scène ou un script.' }, valeur: { type: 'number', description: 'Pour « regler » : luminosité en % (lumière), température en °C (chauffage) ou position en % (volet).' } }, ['entites', 'action']) },
   { name: 'meteo', where: 'client', description: 'Météo actuelle et prévisions des prochains jours (Home Assistant).', parameters: obj() },
   { name: 'transports', where: 'client', description: 'Prochains départs de train, RER ou bus suivis dans Home Assistant.', parameters: obj() },
-  { name: 'courses_lire', where: 'client', description: 'Lit les listes de courses ou de tâches Home Assistant (Bring, liste de courses…).', parameters: obj({ liste: str('Nom de la liste (facultatif).') }) },
-  { name: 'courses_ajouter', where: 'client', description: 'Ajoute un article à une liste de courses.', parameters: obj({ article: str('Article à ajouter.'), liste: str('Nom de la liste (facultatif).') }, ['article']) },
+  { name: 'courses_lire', where: 'client', description: 'Lit les listes de courses : module « Courses » du tableau de bord Cockpit et listes Home Assistant (Bring, liste de courses…).', parameters: obj({ liste: str('Nom de la liste (facultatif ; « Cockpit » pour le module Courses).') }) },
+  { name: 'courses_ajouter', where: 'client', description: 'Ajoute un ou plusieurs articles à une liste de courses (une liste Home Assistant si elle existe, sinon le module Courses de Cockpit).', parameters: obj({ article: str('Article à ajouter (ou plusieurs, séparés par des virgules).'), liste: str('Nom de la liste (facultatif ; « Cockpit » pour le module Courses).') }, ['article']) },
   { name: 'courses_retirer', where: 'client', sensitive: true, description: 'Retire un article d’une liste de courses. Action sensible.', parameters: obj({ article: str('Article à retirer.'), liste: str('Nom de la liste (facultatif).') }, ['article']) },
+  // To-do de Cockpit (client : module « To-do » du tableau de bord, synchronisé entre appareils par le compte Home Assistant)
+  { name: 'todo_lire', where: 'client', description: 'Lit la To-do de Cockpit (tâches personnelles avec échéance et importance).', parameters: obj({ filtre: { type: 'string', enum: ['a_faire', 'aujourd_hui', 'terminees'], description: 'Filtre (à faire par défaut).' } }) },
+  { name: 'todo_ajouter', where: 'client', description: 'Ajoute une tâche à la To-do de Cockpit.', parameters: obj({ titre: str('Ce qu’il faut faire.'), echeance: str('Date AAAA-MM-JJ (facultatif).'), important: { type: 'boolean', description: 'Tâche importante.' } }, ['titre']) },
+  { name: 'todo_terminer', where: 'client', description: 'Coche (termine) une tâche de la To-do de Cockpit.', parameters: obj({ titre: str('Titre ou partie du titre de la tâche.') }, ['titre']) },
   { name: 'radio_jouer', where: 'client', description: 'Lance une radio dans Cockpit (OpenRadio). Sans recherche : reprend la dernière station.', parameters: obj({ recherche: str('Nom ou style de station (ex. « France Inter », « jazz »).') }) },
   { name: 'radio_arreter', where: 'client', description: 'Arrête la radio de Cockpit.', parameters: obj() },
   // Confirmation orale (client)
@@ -51,22 +68,31 @@ const TOOLS = [
 ];
 const toolByName = new Map(TOOLS.map(t => [t.name, t]));
 
-function instructions(now = new Date(), { language = 'fr-FR', extra = '', mode = 'voice' } = {}) {
+// Consignes de l'assistant : l'assistant complet de Cockpit (CO-56, étendu par CO-134). `docs` : sommaire de la documentation.
+function instructions(now = new Date(), { language = 'fr-FR', extra = '', mode = 'voice', docs = '', defaultProject = '' } = {}) {
   const date = now.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full', timeStyle: 'short' });
   const tongue = LANGUAGES[language] || 'français';
   return [
-    'Tu es l’assistant généraliste de Cockpit, le tableau de bord personnel de l’utilisateur. Nous sommes le ' + date + ' (heure de Paris).',
-    'Tu réponds à toutes ses questions du quotidien (culture, actualité, conseils, calculs, explications…) et à ses questions sur Cockpit, et tu agis sur Cockpit avec tes outils.',
-    'Cockpit regroupe : le tableau de bord et ses modules, la maison (Home Assistant : pièces, éclairage, chauffage, volets, scènes, météo, transports, listes de courses), la radio, la veille (flux RSS), les agents et l’espace Projets (projets et tâches confiés à des agents de développement).',
-    'Le développement et le travail technique sur un projet ne se font pas ici : ils ont lieu dans la conversation de la tâche concernée. Si l’utilisateur en demande, propose plutôt de créer une tâche dans le bon projet (projets_creer_tache) avec des consignes claires ; tu peux faire le point sur les projets.',
+    'Tu es l’assistant de Cockpit, le tableau de bord personnel de l’utilisateur, et tu connais toute l’application et ses données. Nous sommes le ' + date + ' (heure de Paris).',
+    'Cockpit regroupe : le tableau de bord et ses modules (To-do, Courses, notes, météo, agenda, Spotify, À traiter, À venir, serveur Proxmox…), la maison (Home Assistant : pièces, éclairage, chauffage, volets, scènes, météo, transports, listes), la musique (Spotify, radio), la veille (flux RSS), le streaming, les jeux, les agents OpenClaw et l’espace Projets (projets et tâches confiés à des agents de développement).',
+    'Tu réponds aussi à toutes les questions du quotidien (culture, actualité, conseils, calculs, explications…).',
     mode === 'text'
       ? 'Réponds en ' + tongue + ', de façon claire et directe. Tu peux utiliser du markdown léger (paragraphes, listes, gras, blocs de code). Ne montre pas d’identifiants techniques sauf demande.'
       : 'Réponds toujours en ' + tongue + ', à l’oral : phrases courtes, naturelles, sans liste à puces, sans markdown, sans lire d’identifiants techniques (dis « la lumière du salon », pas « light.salon ») ni d’adresses web.',
-    'Utilise les outils pour toute information sur les projets, la maison, la météo, les transports, les courses ou la radio : n’invente jamais un état ou un résultat.',
-    'Pour l’actualité, les faits récents ou tout ce dont tu n’es pas sûr, cherche avec web_rechercher (et web_lire pour approfondir une page) plutôt que de deviner. Deux ou trois recherches suffisent en général : réponds ensuite avec ce que tu as trouvé, en signalant une incertitude.' + (mode === 'text' ? ' Cite alors tes sources en fin de réponse sous forme de liens markdown.' : ' Mentionne brièvement la source.'),
+    'Questions sur Cockpit (comment faire quelque chose, où est un réglage, comment c’est construit, est-ce possible) : cherche d’abord avec cockpit_chercher, lis le passage utile avec cockpit_lire, puis réponds toi-même, directement. Ne crée jamais une tâche pour répondre à une question ni pour rédiger une explication. Pour une question de faisabilité, dis clairement : ce qui est possible aujourd’hui et comment (le chemin dans l’interface, ex. Paramètres › Assistant) ; sinon ce qui manque et comment on pourrait le faire. Ensuite seulement, si un changement de Cockpit serait utile, propose en une phrase d’en faire des tâches — sans les créer.',
+    'Demandes de changement d’un projet (nouvelle fonction, correction) : le développement ne se fait pas ici, il est confié à des tâches.',
+    '1. Reformule la demande en une ou deux phrases simples ; si le projet ou le besoin est vraiment ambigu, pose une seule question.',
+    '2. Appelle projets_proposer_taches avec la demande complète. Montre les propositions numérotées, une ligne chacune (titre — consignes en une ligne), et demande si l’on crée et lance.',
+    '3. Après l’accord de l’utilisateur (il peut en retirer ou en modifier), appelle projets_creer_et_lancer avec les tâches retenues, sans inventer de besoin ni de tâche non montrée ; l’action passe par la confirmation habituelle.',
+    '4. Ensuite, réponds en quelques lignes sans jargon (pas de log, de commande, de chemin de fichier ni de branche) : les codes créés et ce qui est lancé ou attend son tour, ce que l’utilisateur pourra tester lui-même (bouton, page, adresse), les réglages utiles, et que le détail technique est dans la tâche (Projets).',
+    'Consignes d’une tâche : livrable et vérifiable seule, autoportante (sources, contraintes, vérification attendue), en français simple ; n’ajoute jamais un besoin que l’utilisateur n’a pas exprimé.',
+    'Utilise les outils pour toute information sur les projets, la maison, la météo, les transports, les listes (To-do, Courses), la musique, la radio, la file À traiter, les sorties à venir ou le serveur : n’invente jamais un état ou un résultat.',
+    'Pour l’actualité, les faits récents ou tout ce dont tu n’es pas sûr hors de Cockpit, cherche avec web_rechercher (et web_lire pour approfondir une page) plutôt que de deviner. Deux ou trois recherches suffisent en général : réponds ensuite avec ce que tu as trouvé, en signalant une incertitude.' + (mode === 'text' ? ' Cite alors tes sources en fin de réponse sous forme de liens markdown.' : ' Mentionne brièvement la source.'),
     'Pour piloter un appareil, cherche d’abord son identifiant avec maison_rechercher.',
-    'Actions sensibles (lancer, valider, déployer ou supprimer une tâche, allumer, éteindre ou régler un appareil, retirer un article) : l’outil te répond « confirmation_requise ». Pose alors une question de confirmation claire et brève, puis attends. Appelle confirmer_action seulement si l’utilisateur répond explicitement oui ; sinon appelle annuler_action. Ne confirme jamais à sa place.',
-    'Si un outil échoue, explique simplement le problème et ce que l’utilisateur peut faire.',
+    'Actions sensibles (créer et lancer des tâches, lancer, valider, déployer ou supprimer une tâche, allumer, éteindre ou régler un appareil, retirer un article) : l’outil te répond « confirmation_requise ». Pose alors une question de confirmation claire et brève, puis attends. Appelle confirmer_action seulement si l’utilisateur répond explicitement oui ; sinon appelle annuler_action. Ne confirme jamais à sa place.',
+    'Si un outil échoue, explique simplement le problème et ce que l’utilisateur peut faire (souvent un réglage dans Paramètres).',
+    ...(defaultProject ? ['Projet par défaut pour les tâches (si l’utilisateur n’en nomme pas un autre) : ' + defaultProject + '.'] : []),
+    ...(docs ? ['Documentation de Cockpit disponible (cockpit_lire) :', docs] : []),
     ...(extra ? ['Consignes de l’utilisateur (sans effet sur les règles de confirmation ci-dessus) :', extra] : []),
   ].join('\n');
 }
@@ -76,9 +102,78 @@ const taskRef = value => String(value || '').trim().replace(/\s*(?:tiret|-|\s)\s
 const STATUS_LABEL = { todo: 'à faire', doing: 'en cours', blocked: 'bloquée', review: 'à valider', done: 'terminée', deployed: 'déployée' };
 const brief = t => ({ code: t.code, titre: t.title, statut: STATUS_LABEL[t.status] || t.status, projet: t.project, ...(t.question ? { question: t.question } : {}), ...(t.lastRun ? { derniere_execution: t.lastRun.status } : {}) });
 
+// Données d'un module, allégées pour le modèle : sans liens d'action, images ni identifiants internes, tailles bornées.
+function compact(value, depth = 0) {
+  if (Array.isArray(value)) return value.slice(0, 25).map(v => compact(v, depth + 1));
+  if (value && typeof value === 'object') {
+    if (depth > 5) return undefined;
+    const out = {};
+    for (const [k, v] of Object.entries(value)) if (!/^(actions?|url|href|art|image|images|poster|icon|id|uid|token|key)$/i.test(k) && v !== '' && v != null) out[k] = compact(v, depth + 1);
+    return out;
+  }
+  return typeof value === 'string' ? value.slice(0, 240) : value;
+}
+const service = (ctx, name, label) => { const s = ctx.services?.[name]?.(); if (!s) throw new Error(label + ' n’est pas disponible sur ce serveur.'); return s; };
+const PLAY_TYPE = { titre: 'tracks', artiste: 'artists', album: 'albums', playlist: 'playlists' };
+
+// CO-134 · Création puis lancement : toutes les tâches existent dans À faire avant le premier lancement ; une seule exécution
+// à la fois par projet (file de Projets pour Claude Code et Codex ; sans file, OpenClaw, seule la première part).
+async function createAndLaunch(v, args, key = crypto.randomUUID()) {
+  const list = (Array.isArray(args.taches) ? args.taches : []).filter(t => t && String(t.titre || '').trim()).slice(0, 8);
+  if (!list.length) throw new Error('Aucune tâche à créer.');
+  const { project } = await v.proposalContext(String(args.projet || ''));
+  const created = [];
+  for (const t of list) {
+    const task = await v.call('POST', ['tasks'], {}, { project: project.key, title: String(t.titre).trim().slice(0, 200), instructions: String(t.consignes || t.titre).trim().slice(0, 8000), ...(t.attendu ? { expected: String(t.attendu).slice(0, 2000) } : {}), ...(/^(basse|moyenne|haute|urgent)$/i.test(t.priorite || '') ? { priority: t.priorite.toLowerCase() } : {}), status: 'todo' }, 'Assistant');
+    created.push({ code: task.code, titre: task.title, attendu: t.attendu || '' });
+  }
+  let started = false;
+  for (const c of created) {
+    if (started && !project.queues) { c.etat = 'dans À faire : à lancer quand la précédente sera finie'; continue; }
+    try {
+      const r = await v.launch(v.taskId(c.code), { launchKey: 'assistant-' + key + '-' + c.code });
+      c.etat = r?.queued ? 'en attente de son tour (une tâche à la fois par projet)' : 'lancée'; started = true;
+    } catch (error) { c.etat = 'dans À faire, pas lancée : ' + String(error.message).slice(0, 200); }
+  }
+  return { projet: { code: project.key, nom: project.name, sensible: !!project.sensitive }, creees: created, adresse_a_tester: project.deployUrl || '', detail: 'Chaque tâche, dans Projets › ' + project.name + ', garde le détail technique.' };
+}
+
 async function runServerTool(projects, name, args = {}, ctx = {}) {
   if (name === 'web_rechercher') return web.search({ query: args.requete, ...ctx });
   if (name === 'web_lire') return web.read({ url: args.url, fetch: ctx.fetch, ...(ctx.lookup ? { lookup: ctx.lookup } : {}) });
+  const know = () => ctx.knowledge || (ctx.knowledge = require('./cockpit-knowledge.cjs').createKnowledge());
+  switch (name) {
+    case 'cockpit_chercher': return { resultats: know().search(args.texte) };
+    case 'cockpit_lire': return know().read(args.fichier, args.depuis_ligne);
+    case 'cockpit_a_traiter': { const snap = await service(ctx, 'inbox', 'La file À traiter').snapshot(); return compact(snap); }
+    case 'cockpit_a_venir': return compact(await service(ctx, 'upcoming', 'Le module À venir').snapshot());
+    case 'serveur_etat': return compact(await service(ctx, 'proxmox', 'Le module Serveur Proxmox').snapshot());
+    case 'musique_etat': {
+      const sp = service(ctx, 'spotify', 'Spotify').assistant, p = await sp.player();
+      return p.track ? { en_lecture: p.playing, titre: p.track.title, artiste: p.track.artist, album: p.track.album, appareil: p.device?.name || '' } : { en_lecture: false, info: 'Rien en lecture sur Spotify.' };
+    }
+    case 'musique_jouer': {
+      const sp = service(ctx, 'spotify', 'Spotify').assistant;
+      // Sans appareil actif, Spotify refuse la lecture : on vise le premier appareil Spotify Connect disponible.
+      const devices = await sp.devices(), device = devices.find(d => d.active) || devices[0];
+      if (!device) throw new Error('Aucun appareil Spotify disponible : ouvrez Spotify sur un appareil (ordinateur, téléphone, enceinte), puis réessayez.');
+      const q = String(args.recherche || '').trim();
+      if (!q) { await sp.command('play', { deviceId: device.id }); return { reprise: true, appareil: device.name }; }
+      const found = await sp.find(q), order = args.type ? [PLAY_TYPE[args.type]] : ['tracks', 'artists', 'albums', 'playlists'];
+      // Sans type précisé : un titre qui ressemble à la recherche, sinon artiste, album, playlist.
+      const kind = order.find(k => found[k]?.length);
+      if (!kind) throw new Error('Rien trouvé sur Spotify pour « ' + q.slice(0, 80) + ' ».');
+      const hit = found[kind][0];
+      await sp.command('play', { deviceId: device.id, ...(kind === 'tracks' ? { uris: [hit.uri] } : { contextUri: hit.uri }) });
+      return { joue: hit.title + (hit.artist ? ' — ' + hit.artist : ''), type: { tracks: 'titre', artists: 'artiste', albums: 'album', playlists: 'playlist' }[kind], appareil: device.name };
+    }
+    case 'musique_commande': {
+      const sp = service(ctx, 'spotify', 'Spotify').assistant, cmd = { pause: 'pause', reprendre: 'play', suivant: 'next', precedent: 'previous', volume: 'volume' }[args.action];
+      if (!cmd) throw new Error('Commande inconnue.');
+      await sp.command(cmd, cmd === 'volume' ? { percent: Number(args.valeur) } : {});
+      return { fait: args.action };
+    }
+  }
   const v = projects?.voice;
   if (!v) throw new Error('Projets indisponible sur ce serveur.');
   switch (name) {
@@ -104,6 +199,13 @@ async function runServerTool(projects, name, args = {}, ctx = {}) {
     case 'projets_valider_tache': { const id = v.taskId(taskRef(args.tache)); await v.accept(id, {}); return { validee: true }; }
     case 'projets_deployer_tache': { const id = v.taskId(taskRef(args.tache)); await v.deployTask(id); return { deploiement_demande: true }; }
     case 'projets_supprimer_tache': { const id = v.taskId(taskRef(args.tache)); v.deleteTask(id); return { supprimee: true }; }
+    case 'projets_proposer_taches': {
+      const projet = String(args.projet || '').trim() || ctx.defaultProject;
+      if (!projet) throw new Error('Précisez le projet (aucun projet par défaut n’est réglé dans Paramètres › Assistant).');
+      const out = await proposeSplit({ projects, request: args.demande, projet, engine: ctx.engine(), fetch: ctx.fetch });
+      return { projet: { code: out.project.key, nom: out.project.name, sensible: !!out.project.sensitive }, propositions: out.items.map((x, i) => ({ numero: i + 1, titre: x.title, consignes: x.instructions, attendu: x.expected || '', priorite: x.priority || '' })), rappel: 'Rien n’est créé : montre-les et attends l’accord de l’utilisateur.' };
+    }
+    case 'projets_creer_et_lancer': return createAndLaunch(v, args);
     default: throw new Error('Outil inconnu : ' + name);
   }
 }
@@ -198,18 +300,24 @@ function conversations(stateDir) {
   };
 }
 
-async function handle(req, res, url, json, { projects, env = process.env, stateDir, settings, fetch: fetchImpl = fetch } = {}) {
+// `services` (CO-134) : accès paresseux aux modules du serveur ({ spotify, inbox, upcoming, proxmox } → fonctions).
+async function handle(req, res, url, json, { projects, env = process.env, stateDir, settings, fetch: fetchImpl = fetch, services = {}, knowledge } = {}) {
   const route = req.method + ' ' + url.pathname.slice(PREFIX.length);
   settings ||= createVoiceSettings({ stateDir, env });
   const cfg = settings.get(), provider = PROVIDERS[cfg.provider] || PROVIDERS.gemini;
-  const text = (mode = 'voice') => instructions(new Date(), { language: cfg.language, extra: cfg.instructions, mode });
-  const toolCtx = () => ({ settings: cfg, keys: { search: settings.key('search').value, gemini: settings.key('gemini').value }, language: cfg.language, fetch: fetchImpl });
+  knowledge ||= require('./cockpit-knowledge.cjs').createKnowledge();
+  const text = (mode = 'voice') => instructions(new Date(), { language: cfg.language, extra: cfg.instructions, mode, docs: knowledge.docIndex(), defaultProject: cfg.defaultProject });
+  const toolCtx = () => ({ settings: cfg, keys: { search: settings.key('search').value, gemini: settings.key('gemini').value }, language: cfg.language, fetch: fetchImpl,
+    engine: () => textEngine(cfg, settings), defaultProject: cfg.defaultProject, knowledge, services });
   const chats = conversations(stateDir);
   const need = (p = provider) => { const k = settings.key(p.keySlot).value; if (!k && !p.keyOptional) throw Object.assign(new Error((MISSING[p.id] || 'Clé manquante') + ' : renseignez-la dans Paramètres › Assistant (ou ' + KEY_SLOTS[p.keySlot].env + ' dans web.env).'), { status: 503, code: 'missing_key' }); return k; };
   try {
     if (route === 'GET status') return json(res, 200, { provider: provider.id, configured: provider.keyOptional || !!settings.key(provider.keySlot).value });
     if (route === 'GET tools') return json(res, 200, { tools: publicTools() });
-    if (route === 'GET settings') return json(res, 200, { settings: cfg, keys: settings.keyStatus(), providers: catalog(), languages: LANGUAGES });
+    if (route === 'GET settings') {
+      let list = []; try { list = (await projects?.voice?.call('GET', ['state'])).projects.map(p => ({ key: p.key, name: p.name })); } catch { /* Projets indisponible : liste vide */ }
+      return json(res, 200, { settings: cfg, keys: settings.keyStatus(), providers: catalog(), languages: LANGUAGES, projects: list });
+    }
     if (route === 'PUT settings') { const saved = settings.update(await readJson(req)); return json(res, 200, { settings: saved, keys: settings.keyStatus() }); }
     if (route === 'GET models') {
       // Modèles de la conversation écrite avec Gemini : ceux qui savent générer du texte.
@@ -287,4 +395,4 @@ async function handle(req, res, url, json, { projects, env = process.env, stateD
   }
 }
 
-module.exports = { handles, handle, TOOLS, instructions, runServerTool, taskRef, PROVIDERS, cleanMessages, conversations, textEngine, proposeSplit };
+module.exports = { handles, handle, TOOLS, instructions, runServerTool, taskRef, PROVIDERS, cleanMessages, conversations, textEngine, proposeSplit, createAndLaunch, compact };

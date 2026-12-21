@@ -10,11 +10,18 @@ const GEMINI_VOICES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Or
 const OPENAI_VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const reason = data => Array.isArray(data) ? reason(data[0]) : data?.error?.message ? ' (' + String(data.error.message).slice(0, 200) + ')' : typeof data?.error === 'string' ? ' (' + data.error.slice(0, 200) + ')' : '';
+// options.idle : délai de silence (ms) au lieu d'un délai global, pour un flux long qui peut durer plusieurs minutes ;
+// la réponse porte alors touch() (à appeler à chaque morceau reçu) et done() (fin de lecture).
 async function call(fetchImpl, url, options, label) {
-  let response;
-  const timeout = AbortSignal.timeout(options.timeout || 20000), signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
-  try { response = await fetchImpl(url, { ...options, signal }); }
-  catch (error) { if (options.signal?.aborted) throw fail(499, 'Demande annulée.'); throw fail(502, label + ' ne répond pas à ' + new URL(url).host + (error.name === 'TimeoutError' ? ' (délai dépassé).' : '.')); }
+  let response, timer;
+  const idle = options.idle ? new AbortController() : null;
+  const touch = () => { if (!idle) return; clearTimeout(timer); timer = setTimeout(() => idle.abort(new DOMException('Délai dépassé', 'TimeoutError')), options.idle); timer.unref?.(); };
+  const timeout = idle ? idle.signal : AbortSignal.timeout(options.timeout || 20000), signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
+  const { idle: _i, timeout: _t, ...init } = options;
+  touch();
+  try { response = await fetchImpl(url, { ...init, signal }); }
+  catch (error) { clearTimeout(timer); if (options.signal?.aborted) throw fail(499, 'Demande annulée.'); throw fail(502, label + ' ne répond pas à ' + new URL(url).host + (error.name === 'TimeoutError' || idle?.signal.aborted ? ' (délai dépassé).' : '.')); }
+  if (idle) Object.assign(response, { touch, done: () => clearTimeout(timer) });
   return response;
 }
 async function jsonOf(response, label) {
@@ -25,24 +32,45 @@ async function jsonOf(response, label) {
 
 // Appel /chat/completions compatible OpenAI, avec ou sans flux (onDelta reçoit le texte au fil de l'eau).
 // Les appels d'outils sont reconstitués morceau par morceau ; extra_content (ex. thought_signature de Gemini) est conservé.
+// CO-136 : une réponse arrêtée par la limite de longueur du serveur (finish_reason « length ») n'est plus rendue coupée :
+// Cockpit demande la suite (jusqu'à CONTINUATIONS fois) et la colle au texte déjà reçu, au fil du même flux.
+const CONTINUATIONS = 6;
+const CONTINUE_PROMPT = 'Ta réponse précédente a été coupée par la limite de longueur. Continue exactement là où tu t’es arrêté, sans rien répéter ni ajouter d’introduction.';
 async function chatCompletion({ baseUrl, model, key, system, messages, tools, onDelta, signal, label = 'Le modèle texte', fetch: fetchImpl = fetch }) {
   if (!baseUrl) throw fail(400, 'Indiquez l’adresse du serveur de modèle texte dans Paramètres › Assistant.');
   if (!model) throw fail(400, 'Choisissez un modèle dans Paramètres › Assistant.');
+  let out = await completionOnce({ baseUrl, model, key, system, messages, tools, onDelta, signal, label, fetchImpl });
+  for (let round = 0; out.finish === 'length' && out.content && !out.tool_calls.length && round < CONTINUATIONS; round++) {
+    const next = await completionOnce({ baseUrl, model, key, system, messages: [...messages, { role: 'assistant', content: out.content }, { role: 'user', content: CONTINUE_PROMPT }], tools: [], onDelta, signal, label, fetchImpl });
+    out = { ...next, content: out.content + next.content };
+    if (!next.content) break;
+  }
+  return { content: out.content, tool_calls: out.tool_calls, ...(out.finish === 'length' ? { truncated: true } : {}) };
+}
+async function completionOnce({ baseUrl, model, key, system, messages, tools, onDelta, signal, label, fetchImpl }) {
   const body = { model, messages: [{ role: 'system', content: system }, ...messages], ...(tools.length ? { tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: 'auto' } : {}), stream: !!onDelta };
-  const response = await call(fetchImpl, baseUrl.replace(/\/+$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify(body), timeout: 180000, signal }, label);
+  // 3 min pour la première réponse du serveur, puis 3 min de silence au plus entre deux morceaux : un long flux n'est plus coupé à 3 min.
+  const response = await call(fetchImpl, baseUrl.replace(/\/+$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify(body), idle: 180000, signal }, label);
+  const interrupted = error => {
+    if (error.status) return error;
+    if (signal?.aborted) return fail(499, 'Demande annulée.');
+    return fail(504, label + ' s’est interrompu en cours de réponse' + (error.name === 'TimeoutError' || error.name === 'AbortError' ? ' (aucune donnée pendant 3 min).' : '.'));
+  };
   if (!response.ok || !onDelta || !/event-stream/.test(response.headers.get('content-type') || '')) {
-    const data = await jsonOf(response, label), message = data.choices?.[0]?.message;
+    let data; try { data = await jsonOf(response, label); } catch (error) { throw interrupted(error); } finally { response.done?.(); }
+    const choice = data.choices?.[0], message = choice?.message;
     if (!message) throw fail(502, label + ' n’a rien répondu.');
     const content = typeof message.content === 'string' ? message.content : '';
     if (content && onDelta) onDelta(content);
-    return { content, tool_calls: Array.isArray(message.tool_calls) ? message.tool_calls : [] };
+    return { content, tool_calls: Array.isArray(message.tool_calls) ? message.tool_calls : [], finish: choice.finish_reason || '' };
   }
-  const decoder = new TextDecoder(), calls = []; let content = '', buffer = '';
+  const decoder = new TextDecoder(), calls = []; let content = '', buffer = '', finish = '';
   const take = line => {
     if (!line.startsWith('data:')) return;
     const payload = line.slice(5).trim(); if (!payload || payload === '[DONE]') return;
     let chunk; try { chunk = JSON.parse(payload); } catch { return; }
     if (chunk.error) throw fail(502, label + ' : ' + String(chunk.error.message || chunk.error).slice(0, 200));
+    if (chunk.choices?.[0]?.finish_reason) finish = chunk.choices[0].finish_reason;
     const delta = chunk.choices?.[0]?.delta || {};
     if (typeof delta.content === 'string' && delta.content) { content += delta.content; onDelta(delta.content); }
     (delta.tool_calls || []).forEach(tc => {
@@ -55,12 +83,15 @@ async function chatCompletion({ baseUrl, model, key, system, messages, tools, on
       if (tc.extra_content) slot.extra_content = tc.extra_content;
     });
   };
-  for await (const part of response.body) {
-    buffer += decoder.decode(part, { stream: true });
-    let at; while ((at = buffer.indexOf('\n')) >= 0) { take(buffer.slice(0, at).trim()); buffer = buffer.slice(at + 1); }
-  }
-  take(buffer.trim());
-  return { content, tool_calls: calls.filter(c => c && c.function.name).map((c, i) => ({ ...c, id: c.id || 'appel-' + i, function: { ...c.function, arguments: c.function.arguments || '{}' } })) };
+  try {
+    for await (const part of response.body) {
+      response.touch?.();
+      buffer += decoder.decode(part, { stream: true });
+      let at; while ((at = buffer.indexOf('\n')) >= 0) { take(buffer.slice(0, at).trim()); buffer = buffer.slice(at + 1); }
+    }
+    take((buffer + decoder.decode()).trim());
+  } catch (error) { throw interrupted(error); } finally { response.done?.(); }
+  return { content, finish, tool_calls: calls.filter(c => c && c.function.name).map((c, i) => ({ ...c, id: c.id || 'appel-' + i, function: { ...c.function, arguments: c.function.arguments || '{}' } })) };
 }
 
 const geminiType = schema => {

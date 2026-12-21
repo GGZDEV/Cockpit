@@ -300,3 +300,43 @@ test('assistant panel: conversation times read as a clock today, « hier », the
   assert.match(whenLabel(new Date(2025, 11, 9).toISOString(), now), /2025/);
   assert.equal(whenLabel('', now), '');
 });
+
+test('CO-136: a reply cut by the length limit is continued, not returned truncated', async () => {
+  const { chatCompletion } = require('../voice-providers.cjs');
+  const sse = chunks => (async function* () { for (const c of chunks) yield Buffer.from('data: ' + JSON.stringify(c) + '\n\n'); yield Buffer.from('data: [DONE]\n\n'); })();
+  const bodies = [
+    sse([{ choices: [{ delta: { content: 'Début de la ' } }] }, { choices: [{ delta: {}, finish_reason: 'length' }] }]),
+    sse([{ choices: [{ delta: { content: 'réponse, ' } }] }, { choices: [{ delta: {}, finish_reason: 'length' }] }]),
+    sse([{ choices: [{ delta: { content: 'fin.' } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }] }]),
+  ];
+  const sent = [], deltas = [];
+  const out = await chatCompletion({ baseUrl: 'https://x/v1', model: 'm', system: 's', messages: [{ role: 'user', content: 'Raconte' }], tools: [{ name: 'meteo', description: '', parameters: {} }], onDelta: d => deltas.push(d),
+    fetch: async (url, o) => { sent.push(JSON.parse(o.body)); return { ok: true, status: 200, headers: new Map([['content-type', 'text/event-stream']]), body: bodies.shift() }; } });
+  assert.equal(out.content, 'Début de la réponse, fin.');
+  assert.equal(out.truncated, undefined);
+  assert.deepEqual(deltas, ['Début de la ', 'réponse, ', 'fin.']);
+  assert.equal(sent.length, 3);
+  assert.ok(sent[0].tools && !sent[1].tools, 'la suite est demandée sans outils');
+  assert.deepEqual(sent[2].messages.slice(-2).map(m => m.role), ['assistant', 'user']);
+  assert.equal(sent[2].messages.at(-2).content, 'Début de la réponse, ');
+
+  // Sans flux : même reprise.
+  const replies = [{ choices: [{ message: { content: 'A' }, finish_reason: 'length' }] }, { choices: [{ message: { content: 'B' }, finish_reason: 'stop' }] }];
+  const plain = await chatCompletion({ baseUrl: 'https://x/v1', model: 'm', system: 's', messages: [], tools: [], fetch: async () => Response.json(replies.shift()) });
+  assert.equal(plain.content, 'AB');
+});
+
+test('CO-136: an interrupted stream reports an error instead of a silent cut', async () => {
+  const { chatCompletion } = require('../voice-providers.cjs');
+  const body = (async function* () { yield Buffer.from('data: {"choices":[{"delta":{"content":"Début"}}]}\n\n'); throw Object.assign(new Error('terminated'), { name: 'TypeError' }); })();
+  await assert.rejects(chatCompletion({ baseUrl: 'https://x/v1', model: 'm', system: 's', messages: [], tools: [], onDelta: () => {},
+    fetch: async () => ({ ok: true, status: 200, headers: new Map([['content-type', 'text/event-stream']]), body }) }), err => err.status === 504 && /interrompu/.test(err.message));
+});
+
+test('CO-136: long assistant replies are kept whole in saved conversations', async () => {
+  const long = 'x'.repeat(50000);
+  assert.equal(voice.cleanMessages([{ role: 'assistant', content: long }])[0].content.length, 50000);
+  const stateDir = tmpState(), id = 'co136-long';
+  await call('PUT', '/api/voice/conversations/' + id, { stateDir, body: { messages: [{ role: 'user', content: 'Long ?' }, { role: 'assistant', content: long }] } });
+  assert.equal((await call('GET', '/api/voice/conversations/' + id, { stateDir })).value.messages[1].content.length, 50000);
+});

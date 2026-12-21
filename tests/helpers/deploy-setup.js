@@ -48,7 +48,8 @@ async function setup(t, { deployer: deployerOptions, client = {}, github: github
   const deployer = createDeployerClient({ baseUrl: service.url, token: TOKEN, ...client });
   const make = () => createProjects({ dataDir: path.join(dir, 'data'), discover: async () => null, reconcileEvery: 3600000, directEnabled: false, workspaces, deployer, github, log: m => { logs.push(m); log(m); }, ...projectOptions });
   let projects = make();
-  t.after(() => { projects.close(); service.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  // maxRetries : le service Projets peut encore finir une écriture pendant la suppression (ENOTEMPTY).
+  t.after(() => { projects.close(); service.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); });
   // Même chemin que l'interface web : projects.handle avec une requête simulée.
   const ui = async (route, method = 'GET', body) => {
     const res = { status: 0, headers: {}, chunks: [], writeHead(s, h) { this.status = s; this.headers = h || {}; }, end(v) { if (v) this.chunks.push(Buffer.from(v)); this.done?.(); }, on() { return this; }, once() { return this; } };

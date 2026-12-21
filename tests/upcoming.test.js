@@ -188,7 +188,7 @@ test('Tuile : lignes datées en compact, vue groupée en détail ou agrandie', a
 
   assert.match(upcomingView({ widget: { id: 'w1' }, sources: sources([]) }, now), /Rien de prévu/);
   const unconfigured = { demo: true, errors: {}, data: { upcoming: { items: [], sources: [{ id: 'sonarr', configured: false }, { id: 'seerr', configured: false }] } } };
-  assert.match(upcomingView({ widget: { id: 'w1' }, sources: unconfigured }, now), /Sonarr et Seerr non configurés.*data-action="media-settings">Configurer Sonarr et Seerr/s);
+  assert.match(upcomingView({ widget: { id: 'w1' }, sources: unconfigured }, now), /Seerr non configuré.*data-action="media-settings">Configurer Seerr/s);
 });
 
 test('Le module est dans la bibliothèque et la page Streaming n’est pas touchée', async () => {

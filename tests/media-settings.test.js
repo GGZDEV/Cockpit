@@ -55,6 +55,7 @@ test('Routes /api/media-settings : lecture sans clé, enregistrement, essai de c
     if (options.headers['X-Api-Key'] !== KEY) return reply({}, 401);
     if (String(url).endsWith('/api/v3/system/status')) return reply({ version: '4.0.11' });
     if (String(url).endsWith('/api/v1/auth/me')) return reply({ displayName: 'Ggz' });
+    if (String(url).endsWith('/api/v1/settings/sonarr')) return reply([{ id: 1, name: 'Sonarr', hostname: 'localhost', port: 8989, apiKey: KEY2, useSsl: false, baseUrl: '' }, { id: 2, name: 'Sonarr 4K', hostname: 'sonarr4k', port: 8990, apiKey: KEY2, is4k: true }]);
     return reply({}, 404);
   };
   const media = createMediaSettings({ stateDir: dir(t), env: {}, fetchImpl });
@@ -72,7 +73,11 @@ test('Routes /api/media-settings : lecture sans clé, enregistrement, essai de c
   assert.equal(r.status, 502); assert.match(r.body.error, /Seerr refuse la clé API/);
   await call(media, 'PUT', '/api/media-settings', { seerr: { key: KEY } });
   r = await call(media, 'POST', '/api/media-settings/test', { service: 'seerr' });
-  assert.equal(r.body.message, 'Seerr joignable, clé acceptée (compte Ggz).');
+  assert.equal(r.body.message, 'Seerr joignable, clé acceptée (compte Ggz). 2 Sonarr détectés : Sonarr, Sonarr 4K.');
+  assert.deepEqual(r.body.detected, [{ name: 'Sonarr', url: 'http://seerr.lan:8989', is4k: false }, { name: 'Sonarr 4K', url: 'http://seerr.lan:8990', is4k: true }]);
+  r = await call(media, 'GET', '/api/media-settings');
+  assert.deepEqual(r.body.services.sonarr.detected.map(d => d.name), ['Sonarr', 'Sonarr 4K']);
+  assert.doesNotMatch(JSON.stringify(r.body), new RegExp(KEY2), 'clés des Sonarr détectés jamais renvoyées');
   assert.equal((await call(media, 'PUT', '/api/media-settings', '{pas du json')).status, 400);
   assert.equal((await call(media, 'POST', '/api/media-settings/test', { service: 'radarr' })).status, 400);
   assert.equal((await call(media, 'DELETE', '/api/media-settings')).status, 405);
@@ -95,16 +100,72 @@ test('« À venir » lit les réglages des Paramètres ; clé absente signalée 
   assert.equal(fromEnv({}, 'inconnu').url, '');
 });
 
-test('Formulaire des Paramètres : adresses proposées, état de la clé, jamais de valeur de clé', async () => {
-  const { mediaSettingsForm, mediaSettingsCard } = await import('../public/media-settings.js');
+test('Formulaire des Paramètres : Seerr seul nécessaire, Sonarr détectés affichés, Sonarr manuel facultatif, jamais de clé', async () => {
+  const { mediaSettingsForm, mediaSettingsCard, detectedHTML } = await import('../public/media-settings.js');
   const html = mediaSettingsForm({
-    sonarr: { label: 'Sonarr', url: '', webUrl: '', suggested: 'http://192.168.1.235:8989', keyHelp: 'Sonarr › Settings › General › API Key', keySet: false, keySource: '', configured: false },
-    seerr: { label: 'Seerr', url: 'http://192.168.1.235:5055', webUrl: 'https://seerr.example', suggested: 'http://192.168.1.235:5055', keyHelp: 'Seerr › Paramètres', keySet: true, keySource: 'Paramètres', configured: true },
+    sonarr: { label: 'Sonarr', url: '', webUrl: '', suggested: 'http://192.168.1.235:8989', keyHelp: 'Sonarr › Settings › General › API Key', keySet: false, keySource: '', configured: false,
+      detected: [{ name: 'Sonarr', url: 'http://192.168.1.235:8989', is4k: false }, { name: 'Sonarr 4K', url: 'http://192.168.1.235:8990', is4k: true }], notes: [] },
+    seerr: { label: 'Seerr', url: '', webUrl: '', suggested: 'http://192.168.1.235:5055', keyHelp: 'Seerr › Paramètres', keySet: true, keySource: 'Paramètres', configured: false },
   });
-  assert.match(html, /name="sonarr\.url" type="url" value="http:\/\/192\.168\.1\.235:8989"/);
-  assert.match(html, /name="sonarr\.key" type="password"[^>]*placeholder="Aucune clé · coller pour remplacer"/);
+  assert.ok(html.indexOf('data-media="seerr"') < html.indexOf('data-media="sonarr"'), 'Seerr en premier');
+  assert.match(html, /name="seerr\.url" type="url" value="http:\/\/192\.168\.1\.235:5055"/);
+  assert.match(html, /name="sonarr\.url" type="url" value=""/, 'Sonarr manuel non pré-rempli');
+  assert.match(html, /<details class="settings-card media-extra" data-media="sonarr">/, 'Sonarr manuel replié');
+  assert.match(html, /<b>Sonarr 4K<\/b><span>http:\/\/192\.168\.1\.235:8990<\/span><small>4K<\/small>/);
   assert.match(html, /name="seerr\.key" type="password"[^>]*placeholder="Clé enregistrée ici · coller pour remplacer"/);
   assert.match(html, /name="seerr\.clear"/); assert.doesNotMatch(html, /name="sonarr\.clear"/);
-  assert.match(html, /data-media-test="sonarr"/); assert.match(html, /À configurer/); assert.match(html, /Configuré/);
+  assert.match(html, /data-media-test="seerr"/); assert.match(html, /Facultatif/);
+  assert.match(detectedHTML({ detected: [], notes: ['Sonarr introuvables dans Seerr (la clé Seerr n’a pas les droits d’administration)'] }), /droits d’administration/);
+  assert.match(detectedHTML({}), /Enregistrez Seerr/);
   assert.match(mediaSettingsCard(), /data-action="media-settings"/);
+});
+
+test('Sonarr détectés dans Seerr : adresse vue depuis Cockpit, chemin de base, adresse publique, entrées invalides écartées', () => {
+  const { sonarrFromSeerr } = require('../media-settings.cjs');
+  const list = sonarrFromSeerr([
+    { id: 1, name: 'Sonarr', hostname: '127.0.0.1', port: 8989, apiKey: 'k1', externalUrl: 'https://sonarr.example/' },
+    { id: 2, name: 'Sonarr 4K', hostname: 'sonarr-4k', port: 8990, apiKey: 'k2', baseUrl: 'sonarr4k', is4k: true },
+    { id: 3, name: 'Distant', hostname: '192.168.1.50', port: 443, useSsl: true, apiKey: 'k3', baseUrl: '/tv/' },
+    { id: 4, name: 'Sans clé', hostname: '192.168.1.51', port: 8989 },
+    { id: 5, name: 'Chemin douteux', hostname: '192.168.1.52', port: 8989, apiKey: 'k5', baseUrl: '/a?b=1' },
+    { id: 6, name: 'Port faux', hostname: '192.168.1.53', port: 'x', apiKey: 'k6' },
+  ], 'http://192.168.1.235:5055');
+  assert.deepEqual(list.map(s => [s.name, s.url, s.web, s.key, s.from]), [
+    ['Sonarr', 'http://192.168.1.235:8989', 'https://sonarr.example', 'k1', 'Seerr'],
+    ['Sonarr 4K', 'http://192.168.1.235:8990/sonarr4k', 'http://192.168.1.235:8990/sonarr4k', 'k2', 'Seerr'],
+    ['Distant', 'https://192.168.1.50/tv', 'https://192.168.1.50/tv', 'k3', 'Seerr'],
+  ]);
+});
+
+test('« À venir » avec seulement Seerr : les deux Sonarr détectés sont lus, doublons HD/4K fusionnés, panne partielle signalée', async t => {
+  const NOW = Date.parse('2026-12-21T10:00:00Z'), at = h => new Date(NOW + h * 3600000).toISOString();
+  const show = { id: 7, title: 'The Show', titleSlug: 'the-show', tvdbId: 42, monitored: true, statistics: { episodeFileCount: 2 } };
+  const other = { id: 3, title: 'Autre', titleSlug: 'autre', tvdbId: 43, monitored: true, statistics: { episodeFileCount: 0 } };
+  const ep = (id, s, n, h, extra = {}) => ({ id, seriesId: s.id, seasonNumber: 1, episodeNumber: n, title: 'É' + n, airDateUtc: at(h), hasFile: false, monitored: true, series: s, ...extra });
+  let failK4 = false; const calls = [];
+  const fetchImpl = async url => {
+    url = String(url); calls.push(url);
+    if (url.endsWith('/api/v1/settings/sonarr')) return reply([{ id: 1, name: 'Sonarr', hostname: 'localhost', port: 8989, apiKey: 'hd-key-0123456789abcdef' }, { id: 2, name: 'Sonarr 4K', hostname: 'localhost', port: 8990, apiKey: '4k-key-0123456789abcdef', externalUrl: 'https://4k.example' }]);
+    if (url.startsWith('http://seerr.lan:8989/api/v3/calendar')) return reply([ep(1, show, 3, 5), ep(2, show, 2, -30, { hasFile: false })]);
+    if (url.startsWith('http://seerr.lan:8990/api/v3/calendar')) return failK4 ? reply({}, 500) : reply([{ ...ep(9, { ...show, id: 99 }, 3, 5) }, ep(10, { ...show, id: 99 }, 2, -30, { hasFile: true }), ep(11, other, 1, 48)]);
+    if (url.includes('/api/v1/request')) return reply({ results: [] });
+    if (url.includes('/api/v1/discover/watchlist')) return reply({ results: [] });
+    return reply({}, 404);
+  };
+  const media = createMediaSettings({ stateDir: dir(t), env: {}, fetchImpl });
+  media.update({ seerr: { url: 'http://seerr.lan:5055', key: KEY } });
+  const upcoming = createUpcoming({ media, env: {}, fetchImpl, now: () => NOW });
+  let data = await upcoming.snapshot();
+  const sonarr = data.items.filter(i => i.source === 'sonarr');
+  // S01E02 : manquant en HD mais présent en 4K → pas en retard ; S01E03 suivi des deux côtés → une seule ligne.
+  assert.deepEqual(sonarr.map(i => [i.title, i.code, i.late]), [['The Show', 'S01E03', false], ['Autre', 'S01E01', false]]);
+  assert.deepEqual(sonarr[0].links.map(l => [l.label, l.target.url || l.target.query]), [['Sonarr', 'http://seerr.lan:8989/series/the-show'], ['Sonarr 4K', 'https://4k.example/series/the-show'], ['Jellyfin', 'The Show']]);
+  assert.deepEqual(sonarr[1].links.map(l => l.label), ['Sonarr 4K']);
+  const src = data.sources.find(s => s.id === 'sonarr');
+  assert.equal(src.ok, true); assert.equal(src.note, '2 serveurs : Sonarr (via Seerr), Sonarr 4K (via Seerr)');
+  failK4 = true; upcoming.invalidate(); data = await upcoming.snapshot();
+  const after = data.sources.find(s => s.id === 'sonarr');
+  assert.equal(after.ok, true); assert.match(after.note, /Sonarr 4K en panne \(erreur 500\)/);
+  assert.deepEqual(data.items.filter(i => i.source === 'sonarr').map(i => [i.code, i.late]), [['S01E02', true], ['S01E03', false]]);
+  assert.equal(calls.filter(u => u.endsWith('/api/v1/settings/sonarr')).length, 1, 'liste des Sonarr gardée 5 minutes');
 });

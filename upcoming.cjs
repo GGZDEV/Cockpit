@@ -4,7 +4,7 @@
 // (Paramètres › Médias, media-settings.cjs ; sinon les variables de web.env ci-dessous), et le résultat est gardé 20 minutes.
 //
 // Sources :
-//   sonarr  /api/v3/calendar (30 jours passés → 30 jours à venir, séries suivies)       COCKPIT_SONARR_URL, COCKPIT_SONARR_API_KEY_FILE, COCKPIT_SONARR_WEB_URL
+//   sonarr  /api/v3/calendar de chaque Sonarr (détectés via Seerr, ou renseigné à la main), ±30 jours       COCKPIT_SONARR_URL, COCKPIT_SONARR_API_KEY_FILE, COCKPIT_SONARR_WEB_URL
 //           épisodes à venir, et épisodes déjà diffusés mais absents (« en retard »)
 //   seerr   watchlist (/api/v1/discover/watchlist) + demandes (/api/v1/request)      COCKPIT_SEERR_URL, COCKPIT_SEERR_API_KEY_FILE, COCKPIT_SEERR_WEB_URL
 //           dont la sortie (film) ou le prochain épisode (série) est à venir. Les dates viennent des fiches
@@ -62,32 +62,49 @@ function createUpcoming({ env = process.env, media = null, fetchImpl = fetch, no
     try { return await response.json(); } catch { throw new SourceError('réponse illisible'); }
   }
 
-  // ----- Sonarr : épisodes des séries suivies ------------------------------------------------------------------
+  // ----- Sonarr : épisodes des séries suivies, sur tous les serveurs (détectés via Seerr ou renseignés) ----------------
+  async function sonarrServers() {
+    if (media?.sonarrServers) return media.sonarrServers();
+    const c = config('sonarr');
+    return { servers: c ? [{ id: 'env', name: 'Sonarr', url: c.url, web: c.web, key: c.key }] : [], notes: [] };
+  }
   async function fromSonarr() {
-    const c = config('sonarr'); if (!c) return null;
-    const { url: base, key, web } = c;
+    const { servers, notes } = await sonarrServers();
+    if (!servers.length) { if (notes.length) throw new SourceError(notes[0]); return null; }
     const t = now(), start = new Date(t - WINDOW * DAY), end = new Date(t + WINDOW * DAY);
     const query = new URLSearchParams({ start: start.toISOString(), end: end.toISOString(), includeSeries: 'true', unmonitored: 'false' });
-    const list = await getJson(`${base}/api/v3/calendar?${query}`, { 'X-Api-Key': key });
+    const results = await Promise.all(servers.map(server => getJson(`${server.url}/api/v3/calendar?${query}`, { 'X-Api-Key': server.key })
+      .then(list => ({ server, list: Array.isArray(list) ? list : [] }), error => ({ server, error: error instanceof SourceError ? error.message : 'erreur inattendue' }))));
+    const ok = results.filter(r => !r.error), failed = results.filter(r => r.error);
+    const named = r => servers.length > 1 ? r.server.name + ' : ' + r.error : r.error;
+    if (!ok.length) throw new SourceError(failed.map(named).join(' · '));
+    // Un même épisode peut être suivi par deux serveurs (HD et 4K) : une seule ligne, « téléchargé » s'il l'est quelque part.
+    const episodes = new Map();
+    for (const { server, list } of ok) for (const e of list) {
+      const series = e.series || {}, seriesKey = series.tvdbId ? 'tvdb' + series.tvdbId : server.id + ':' + e.seriesId;
+      const k = `${seriesKey}|${e.seasonNumber}|${e.episodeNumber}`, seen = episodes.get(k);
+      if (seen) { seen.hasFile = seen.hasFile || !!e.hasFile; if (!seen.servers.includes(server)) seen.servers.push(server); continue; }
+      episodes.set(k, { ...e, seriesKey, hasFile: !!e.hasFile, servers: [server] });
+    }
     const groups = new Map();
-    for (const e of Array.isArray(list) ? list : []) {
+    for (const e of episodes.values()) {
       const when = Date.parse(e.airDateUtc || '');
       if (!Number.isFinite(when) || e.monitored === false || e.series?.monitored === false) continue;
       const aired = when <= t, late = aired && !e.hasFile;
       if (aired && !late) continue; // déjà diffusé et téléchargé : plus « à venir »
       if (Number(e.seasonNumber) === 0 && aired) continue; // épisodes spéciaux manquants : bruit
-      const series = e.series || {}, k = `${e.seriesId}|${e.seasonNumber}|${e.airDateUtc}|${late}`;
-      const g = groups.get(k) || groups.set(k, { series, late, when, season: Number(e.seasonNumber), episodes: [] }).get(k);
+      const k = `${e.seriesKey}|${e.seasonNumber}|${e.airDateUtc}|${late}`;
+      const g = groups.get(k) || groups.set(k, { series: e.series || {}, late, when, season: Number(e.seasonNumber), episodes: [] }).get(k);
       g.episodes.push(e);
     }
-    return [...groups.values()].map(g => {
+    const items = [...groups.values()].map(g => {
       const eps = g.episodes.sort((a, b) => a.episodeNumber - b.episodeNumber), first = eps[0], last = eps[eps.length - 1], s = g.series;
       const title = line(s.title || first.seriesTitle || 'Série', 120);
-      const links = [];
-      if (web && s.titleSlug) links.push({ label: 'Sonarr', target: { type: 'url', url: `${web}/series/${encodeURIComponent(s.titleSlug)}` } });
+      const on = [...new Set(eps.flatMap(e => e.servers))];
+      const links = on.filter(server => server.web && s.titleSlug).map(server => ({ label: servers.length > 1 ? server.name : 'Sonarr', target: { type: 'url', url: `${server.web}/series/${encodeURIComponent(s.titleSlug)}` } }));
       if (s.statistics?.episodeFileCount > 0 || s.statistics?.sizeOnDisk > 0 || eps.some(e => e.hasFile)) links.push({ label: 'Jellyfin', target: { type: 'streaming', query: title } });
       return {
-        id: `sonarr:${first.seriesId}:${first.id}`, source: 'sonarr', kind: 'episode', title,
+        id: `sonarr:${first.seriesKey}:${g.season}:${first.episodeNumber}`, source: 'sonarr', kind: 'episode', title,
         code: episodeCode(g.season, Number(first.episodeNumber), Number(last.episodeNumber)),
         subtitle: eps.length > 1 ? `${eps.length} épisodes` : line(first.title, 120),
         date: new Date(g.when).toISOString(), allDay: false, late: g.late,
@@ -95,6 +112,9 @@ function createUpcoming({ env = process.env, media = null, fetchImpl = fetch, no
         tvdbId: Number(s.tvdbId) || 0, tmdbId: Number(s.tmdbId) || 0, links,
       };
     });
+    const where = servers.length > 1 || servers[0].from === 'Seerr' ? `${servers.length} serveur${servers.length > 1 ? 's' : ''} : ${servers.map(x => x.name + (x.from === 'Seerr' ? ' (via Seerr)' : '')).join(', ')}` : '';
+    const note = [where, ...failed.map(r => r.server.name + ' en panne (' + r.error + ')'), ...notes].filter(Boolean).join(' · ');
+    return { items, note };
   }
 
   // ----- Seerr : watchlist et demandes dont la sortie est à venir ----------------------------------------------

@@ -1,8 +1,10 @@
 // CO-141 · La Règle : outil d'alignement intégré à Cockpit, pour tout régler soi-même au pixel près.
 //   - Défauts : l'audit de align-audit.js (bords presque alignés, centres décalés, espacements irréguliers, débordements),
 //     dessinés sur la page ; un clic sélectionne l'élément fautif.
-//   - Inspecter : survol = boîte, marges, remplissage, taille et repères prolongés sur tout l'écran ; clic = sélection ;
-//     avec un élément sélectionné, le survol d'un autre montre les distances entre les deux.
+//   - Déplacer (actif à l'ouverture) : on attrape un élément dans la page et on le pose où on veut ; il s'aimante aux bords
+//     et aux axes de ses voisins et de son conteneur (guides roses), à la grille de 8 px si elle est affichée ; Alt = sans
+//     aimant. Poignées aux coins et aux côtés pour la taille. Double-clic : descendre dans l'élément. Ctrl+Z / Ctrl+Maj+Z.
+//     Au survol : boîte, marges, remplissage, taille, repères prolongés, distances à l'élément sélectionné.
 //   - Élément : marges, remplissage, taille, espace, texte, arrondi, alignements, décalage (flèches du clavier, Maj = 8 px),
 //     pour cet élément, ses semblables ou partout, sur ce thème et cet écran ou partout. Aperçu immédiat, enregistré dans Cockpit.
 //   - Réglages : la liste de tout ce qui a été changé, à retirer ou à copier en CSS.
@@ -45,12 +47,13 @@ export function toggleAlignTool() { return state ? closeAlignTool() : openAlignT
 export async function openAlignTool() {
   if (state) return;
   const engine = await auditEngine();
-  state = { engine, tab: 'issues', issues: [], selected: null, hover: null, inspect: false, grid: false, outlines: false, marks: true, scopeTheme: true, scopeProfile: true, target: 'similar', timers: [], off: [] };
+  state = { engine, tab: 'issues', issues: [], selected: null, hover: null, inspect: true, grid: false, outlines: false, marks: true, scopeTheme: true, scopeProfile: true, target: 'one', timers: [], off: [], undo: [], redo: [], drag: null };
   const style = document.createElement('style'); style.setAttribute('data-align-tool', ''); style.setAttribute('data-align-ignore', ''); style.textContent = STYLES;
   const layer = document.createElement('div'); layer.className = 'rg-layer'; layer.setAttribute('data-align-tool', ''); layer.setAttribute('data-align-ignore', ''); layer.setAttribute('aria-hidden', 'true');
   const panel = document.createElement('aside'); panel.className = 'rg'; panel.setAttribute('data-align-tool', ''); panel.setAttribute('data-align-ignore', ''); panel.setAttribute('aria-label', 'Règle d’alignement');
   document.head.append(style); document.body.append(layer, panel);
   Object.assign(state, { style, layer, panel });
+  document.documentElement.classList.add('rg-inspecting');
   renderPanel();
   bind();
   runAudit();
@@ -59,6 +62,7 @@ export function closeAlignTool() {
   if (!state) return;
   for (const off of state.off) off();
   for (const t of state.timers) clearInterval(t);
+  mark(null);
   state.style.remove(); state.layer.remove(); state.panel.remove();
   document.documentElement.classList.remove('rg-outlines', 'rg-inspecting');
   state = null;
@@ -90,7 +94,7 @@ const at = r => `left:${r.left}px;top:${r.top}px;width:${Math.max(0, r.width)}px
 function draw() {
   if (!state) return;
   const layer = state.layer, parts = [];
-  if (state.marks) for (const [n, issue] of state.issues.entries()) {
+  if (state.marks && !state.drag?.live) for (const [n, issue] of state.issues.entries()) {
     const a = liveRect(issue.elA, issue.offA), b = liveRect(issue.elB, issue.offB), color = RULE_COLORS[issue.rule] || '#ff2d55';
     const hot = state.hot === n;
     if (!a) continue;
@@ -105,8 +109,9 @@ function draw() {
     parts.push(div('rg-tag', `left:${Math.max(0, Math.min(innerWidth - 72, a.left))}px;top:${Math.max(0, a.top - 16)}px;background:${color}`, `${n + 1} · ${issue.delta} px`));
   }
   const sel = state.selected?.isConnected ? state.selected : null;
-  if (sel) parts.push(...boxModel(sel, 'rg-sel'), ...guides(sel.getBoundingClientRect(), 'rg-guide-sel'));
-  const hov = state.inspect && state.hover?.isConnected && state.hover !== sel ? state.hover : null;
+  if (sel) parts.push(...boxModel(sel, 'rg-sel'), ...(state.drag ? [] : guides(sel.getBoundingClientRect(), 'rg-guide-sel')), ...(state.inspect ? handles(sel.getBoundingClientRect()) : []));
+  if (state.drag) parts.push(...dragMarks());
+  const hov = state.inspect && !state.drag && state.hover?.isConnected && state.hover !== sel ? state.hover : null;
   if (hov) { parts.push(...boxModel(hov, 'rg-hov'), ...guides(hov.getBoundingClientRect(), 'rg-guide')); if (sel) parts.push(...distances(sel.getBoundingClientRect(), hov.getBoundingClientRect())); }
   layer.replaceChildren(...parts);
   if (state.grid) layer.prepend(div('rg-grid'));
@@ -175,6 +180,7 @@ function translateParts(props) { const [x = '0px', y = '0px'] = String(props.tra
 let saveTimer = 0;
 function setProps(change) {
   const s = currentScope(); if (!s.selector) return;
+  remember();
   const list = overrides(), i = list.findIndex(r => sameRule(r, s));
   const props = { ...(i >= 0 ? list[i].props : {}) };
   for (const [k, v] of Object.entries(change)) {
@@ -204,7 +210,7 @@ function normalize(prop, raw) {
 // ----- Panneau --------------------------------------------------------------------------------------------
 function renderPanel() {
   state.panel.innerHTML = `<header class="rg-head" data-drag><span class="rg-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2m1-5 2 2m1-5 2 2"/></svg>Règle</span><span class="rg-count" title="Défauts relevés">0</span><span class="rg-spacer"></span><button class="rg-icon" data-rg="min" title="Réduire" aria-label="Réduire">–</button><button class="rg-icon" data-rg="close" title="Fermer (Alt+Maj+R)" aria-label="Fermer la Règle">×</button></header>
-  <div class="rg-tools" role="group" aria-label="Affichage">${[['inspect', 'Inspecter'], ['marks', 'Repères'], ['grid', 'Grille 8'], ['outlines', 'Contours']].map(([id, label]) => `<button class="rg-toggle" data-rg="${id}" aria-pressed="${!!state[id]}">${label}</button>`).join('')}</div>
+  <div class="rg-tools" role="group" aria-label="Affichage">${[['inspect', 'Déplacer'], ['marks', 'Repères'], ['grid', 'Grille 8'], ['outlines', 'Contours']].map(([id, label]) => `<button class="rg-toggle" data-rg="${id}" aria-pressed="${!!state[id]}">${label}</button>`).join('')}</div>
   <nav class="rg-tabs" role="tablist">${[['issues', 'Défauts'], ['element', 'Élément'], ['rules', 'Réglages']].map(([id, label]) => `<button role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${label}</button>`).join('')}</nav>
   <div class="rg-body"></div><footer class="rg-status">${savedRemotely() === false ? 'Serveur injoignable : réglages gardés sur cet appareil.' : 'Les réglages s’appliquent dès la saisie.'}</footer>`;
   renderBody();
@@ -224,7 +230,7 @@ function issuesHTML() {
 }
 function elementHTML() {
   const el = state.selected?.isConnected ? state.selected : null;
-  if (!el) return '<p class="rg-empty">Activez <b>Inspecter</b> puis touchez un élément, ou choisissez un défaut.</p>';
+  if (!el) return '<p class="rg-empty">Attrapez un élément dans la page et posez-le où vous voulez : il s’aimante aux bords et aux axes de ses voisins. Les poignées changent sa taille ; double-clic pour descendre dans l’élément.</p>';
   const t = targets(el), props = ruleProps(), tr = translateParts(props), cs = getComputedStyle(el);
   const camel = p => p.replace(/-(\w)/g, (_, c) => c.toUpperCase());
   const field = (prop, label) => {
@@ -240,7 +246,7 @@ function elementHTML() {
   ${NUMERIC.map(([group, list]) => `<fieldset class="rg-group"><legend>${group}</legend><div class="rg-fields rg-n${list.length}">${list.map(([p, l]) => field(p, l)).join('')}</div></fieldset>`).join('')}
   <fieldset class="rg-group"><legend>Alignement</legend><div class="rg-fields rg-n2">${CHOICES.map(([p, label, values]) => `<label class="rg-field${props[p] ? ' rg-set' : ''}"><span>${label}</span><select data-prop="${p}">${values.map(v => `<option value="${v}" ${(props[p] || '') === v ? 'selected' : ''}>${CHOICE_LABELS[v] || v}${!v ? ' (' + (CHOICE_LABELS[cs[camel(p)]] || cs[camel(p)]) + ')' : ''}</option>`).join('')}</select></label>`).join('')}</div></fieldset>
   <div class="rg-row-end"><button class="rg-btn" data-rg="reset-rule">Annuler mes réglages ici</button></div>
-  <p class="rg-hint">Flèches : décaler de 1 px (Maj : 8 px) · dans un champ, ↑ ↓ changent la valeur · Échap : désélectionner.</p>`;
+  <p class="rg-hint">Glisser : déplacer (Alt : sans aimant) · poignées : taille · flèches : 1 px (Maj : 8 px) · Ctrl+Z : annuler · double-clic : élément intérieur · Échap : désélectionner.</p>`;
 }
 function rulesHTML() {
   const list = overrides();
@@ -255,10 +261,185 @@ function refreshMeasures() {
   if (p) cells.push(['← parent', r.left - p.left], ['parent →', p.right - r.right], ['↑ parent', r.top - p.top], ['parent ↓', p.bottom - r.bottom]);
   box.innerHTML = cells.map(([k, v]) => `<span><small>${k}</small>${px(v)}</span>`).join('');
 }
+// Au doigt, seul l'élément sélectionné se laisse glisser (ailleurs, le doigt fait défiler la page).
+function mark(el) { state.selected?.removeAttribute?.('data-rg-selected'); state.selected = el; el?.setAttribute?.('data-rg-selected', ''); }
 function select(el) {
   if (!el || own(el)) return;
-  state.selected = el; state.tab = 'element';
+  mark(el); state.tab = 'element';
   renderBody(); draw();
+}
+
+// ----- Glisser-déposer, aimants, poignées --------------------------------------------------------------------
+// L'élément « attrapé » : le premier ancêtre qui se voit comme un objet (bouton, lien, champ, image, boîte visible), pas
+// le texte ou l'icône au fond. Un clic sur un élément déjà sélectionné (ou sur son contenu) le reprend tel quel.
+const GRAB = 'button,a[href],input,select,textarea,label,img,video,canvas,iframe,[role="button"],[role="img"],[data-action]';
+function visibleBox(el) {
+  const cs = getComputedStyle(el), clear = c => !c || c === 'transparent' || /rgba?\([^)]*,\s*0(\.0+)?\s*\)$/.test(c);
+  return !clear(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || ['Top', 'Right', 'Bottom', 'Left'].some(k => parseFloat(cs['border' + k + 'Width']) > 0 && !clear(cs['border' + k + 'Color']));
+}
+function grabTarget(deep) {
+  for (let e = deep; e && e !== document.body && e !== document.documentElement; e = e.parentElement) if (e.matches(GRAB) || visibleBox(e)) return e;
+  return deep;
+}
+function hoverTarget(deep) { const sel = state.selected; return sel?.isConnected && sel.contains(deep) ? sel : grabTarget(deep); }
+// Double-clic : l'objet suivant à l'intérieur de la sélection, en direction de l'élément touché.
+function drillTarget(deep) {
+  const sel = state.selected;
+  if (!sel?.contains(deep) || sel === deep) return grabTarget(deep);
+  let next = deep;
+  for (let e = deep; e && e !== sel; e = e.parentElement) if (e.matches(GRAB) || visibleBox(e)) next = e;
+  return next;
+}
+// Les éléments que le geste modifie : la cible choisie (cet élément, ses semblables, partout), au moins l'élément lui-même.
+function movingElements(el) {
+  const s = currentScope(); let list = [];
+  try { list = s.selector ? [...document.querySelectorAll(s.selector)] : []; } catch { list = []; }
+  return list.includes(el) ? list : [el];
+}
+// Lignes d'aimant : bords et axes des éléments visibles proches, et bords intérieurs des conteneurs de l'élément.
+function snapLines(el, moving) {
+  const xs = [], ys = [], W = innerWidth, H = innerHeight;
+  const skip = e => moving.some(m => m === e || m.contains(e));
+  const add = (r, inner) => {
+    if (r.width < 2 || r.height < 2 || r.right < 0 || r.left > W || r.bottom < 0 || r.top > H) return;
+    for (const v of [r.left, r.right, (r.left + r.right) / 2]) xs.push({ v, from: r.top, to: r.bottom, inner });
+    for (const v of [r.top, r.bottom, (r.top + r.bottom) / 2]) ys.push({ v, from: r.left, to: r.right, inner });
+  };
+  // Conteneurs : leur zone de contenu (après le remplissage), là où un enfant se cale naturellement.
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const r = p.getBoundingClientRect(), cs = getComputedStyle(p), n = k => parseFloat(cs[k]) || 0;
+    add({ left: r.left + n('borderLeftWidth') + n('paddingLeft'), right: r.right - n('borderRightWidth') - n('paddingRight'), top: r.top + n('borderTopWidth') + n('paddingTop'), bottom: r.bottom - n('borderBottomWidth') - n('paddingBottom'), get width() { return this.right - this.left; }, get height() { return this.bottom - this.top; } }, true);
+    if (visibleBox(p)) add(r, true);
+  }
+  // Voisins : tout ce qui se voit à l'écran, sauf ce qui bouge avec l'élément.
+  for (const it of state.engine.collect(document.body, { maxItems: 2500 })) {
+    if (skip(it.el) || moving.some(m => it.el.contains(m))) continue;
+    add({ left: it.rect.left - scrollX, right: it.rect.right - scrollX, top: it.rect.top - scrollY, bottom: it.rect.bottom - scrollY, width: it.rect.width, height: it.rect.height }, false);
+  }
+  return { xs, ys };
+}
+const SNAP = 6;
+// Ajuste une position pour qu'un de ses bords tombe sur une ligne : renvoie le décalage et la ligne retenue.
+export function snapAxis(edges, lines, grid) {
+  let best = null;
+  for (const [k, e] of edges.entries()) for (const l of lines) { const d = l.v - e; if (Math.abs(d) <= SNAP && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, line: l, edge: k }; }
+  if (!best && grid) for (const [k, e] of edges.entries()) { const g = Math.round((e + (grid.origin || 0)) / 8) * 8 - (grid.origin || 0), d = g - e; if (Math.abs(d) <= SNAP / 2 && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, line: null, edge: k }; }
+  return best || { d: 0, line: null };
+}
+function remember() {
+  const now = Date.now(), snap = JSON.stringify(overrides());
+  if (state.undo.at(-1)?.snap === snap) return;
+  if (state.lastRemember && now - state.lastRemember < 800 && !state.drag) return; // une saisie au clavier = une seule étape
+  state.lastRemember = now; state.undo.push({ snap }); if (state.undo.length > 100) state.undo.shift(); state.redo = [];
+}
+function history(way) {
+  const from = way === 'undo' ? state.undo : state.redo, to = way === 'undo' ? state.redo : state.undo;
+  const entry = from.pop(); if (!entry) { status(way === 'undo' ? 'Rien à annuler.' : 'Rien à rétablir.'); return; }
+  to.push({ snap: JSON.stringify(overrides()) });
+  const list = JSON.parse(entry.snap);
+  state.lastRemember = 0;
+  saveOverrides(list).then(e => status(e ? 'Sur cet appareil seulement (' + e + ').' : way === 'undo' ? 'Annulé.' : 'Rétabli.'));
+  if (state.tab !== 'issues') renderBody();
+  requestAnimationFrame(() => { draw(); refreshMeasures(); setTimeout(runAudit, 50); });
+}
+// Poignées : coins et milieux des côtés de la sélection.
+const HANDLES = { nw: [0, 0], n: [.5, 0], ne: [1, 0], e: [1, .5], se: [1, 1], s: [.5, 1], sw: [0, 1], w: [0, .5] };
+function handles(r) {
+  return Object.entries(HANDLES).map(([h, [fx, fy]]) => { const d = div('rg-handle rg-h-' + h, `left:${r.left + r.width * fx - 4}px;top:${r.top + r.height * fy - 4}px`); d.dataset.handle = h; return d; });
+}
+// Pendant un geste : guides d'aimant et étiquette de position ou de taille.
+function dragMarks() {
+  const d = state.drag, out = [];
+  if (!d?.live) return out;
+  const r = d.el.getBoundingClientRect();
+  for (const g of d.guides) out.push(g.axis === 'x' ? div('rg-snap', `left:${g.v}px;top:${g.from}px;width:1px;height:${g.to - g.from}px`) : div('rg-snap', `top:${g.v}px;left:${g.from}px;height:1px;width:${g.to - g.from}px`));
+  const text = d.kind === 'move' ? `${d.dx >= 0 ? '+' : ''}${px(d.dx)} , ${d.dy >= 0 ? '+' : ''}${px(d.dy)}` : `${px(r.width)} × ${px(r.height)}`;
+  out.push(div('rg-drag-tag', `left:${r.left}px;top:${Math.max(0, r.top - 22)}px`, text));
+  return out;
+}
+function startGesture(event, el, kind, handle) {
+  const moving = movingElements(el), cs = getComputedStyle(el), tr = translateParts(ruleProps());
+  state.drag = {
+    kind, handle, el, moving, x0: event.clientX, y0: event.clientY, live: false, dx: 0, dy: 0, guides: [],
+    rect0: el.getBoundingClientRect(), tx0: tr['translate-x'], ty0: tr['translate-y'],
+    w0: parseFloat(cs.width) || el.getBoundingClientRect().width, h0: parseFloat(cs.height) || el.getBoundingClientRect().height,
+    inline: cs.display === 'inline', lines: null, keepDisplay: moving.map(m => m.style.getPropertyValue('display'))
+  };
+  const move = e => gesture(e), up = e => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); endGesture(e); };
+  addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+}
+function beginMove(event, deep) {
+  const el = hoverTarget(deep);
+  if (el !== state.selected) select(el);
+  startGesture(event, el, 'move');
+}
+function beginResize(event, handle) { if (state.selected?.isConnected) startGesture(event, state.selected, 'resize', handle); }
+function applyLive(d, { tx, ty, w, h }) {
+  for (const m of d.moving) {
+    if (d.inline) m.style.setProperty('display', 'inline-block', 'important');
+    m.style.setProperty('translate', `${tx}px ${ty}px`, 'important');
+    if (w != null) m.style.setProperty('width', `${Math.max(1, w)}px`, 'important');
+    if (h != null) m.style.setProperty('height', `${Math.max(1, h)}px`, 'important');
+  }
+}
+function clearLive(d) { for (const [n, m] of d.moving.entries()) { m.style.removeProperty('translate'); m.style.removeProperty('width'); m.style.removeProperty('height'); if (d.inline) { m.style.removeProperty('display'); if (d.keepDisplay[n]) m.style.setProperty('display', d.keepDisplay[n]); } } }
+function gesture(e) {
+  const d = state.drag; if (!d) return;
+  e.preventDefault?.(); e.stopPropagation?.();
+  const rx = e.clientX - d.x0, ry = e.clientY - d.y0;
+  if (!d.live) { if (Math.hypot(rx, ry) < 3) return; d.live = true; d.lines = snapLines(d.el, d.moving); state.panel.classList.add('rg-dragging'); }
+  const free = e.altKey, grid = state.grid ? { origin: 0 } : null, R = d.rect0;
+  d.guides = [];
+  const keep = (axis, hit, span) => { if (hit.line) d.guides.push({ axis, v: hit.line.v, from: Math.min(hit.line.from, span[0]), to: Math.max(hit.line.to, span[1]) }); };
+  if (d.kind === 'move') {
+    let dx = rx, dy = ry;
+    if (!free) {
+      const hx = snapAxis([R.left + dx, R.left + R.width / 2 + dx, R.right + dx], d.lines.xs, grid); dx += hx.d;
+      const hy = snapAxis([R.top + dy, R.top + R.height / 2 + dy, R.bottom + dy], d.lines.ys, grid); dy += hy.d;
+      keep('x', hx, [R.top + dy, R.bottom + dy]); keep('y', hy, [R.left + dx, R.right + dx]);
+    } else if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+    d.dx = dx; d.dy = dy;
+    applyLive(d, { tx: px(d.tx0 + dx), ty: px(d.ty0 + dy) });
+  } else {
+    // Taille : le côté attrapé suit le pointeur (et s'aimante), le côté opposé ne bouge pas.
+    const h = d.handle, want = { left: R.left, right: R.right, top: R.top, bottom: R.bottom };
+    if (h.includes('e')) want.right = R.right + rx; if (h.includes('w')) want.left = R.left + rx;
+    if (h.includes('s')) want.bottom = R.bottom + ry; if (h.includes('n')) want.top = R.top + ry;
+    if (!free) {
+      for (const [side, axis, lines] of [['right', 'x', d.lines.xs], ['left', 'x', d.lines.xs], ['bottom', 'y', d.lines.ys], ['top', 'y', d.lines.ys]]) {
+        if (!h.includes({ right: 'e', left: 'w', bottom: 's', top: 'n' }[side])) continue;
+        const hit = snapAxis([want[side]], lines, grid); want[side] += hit.d;
+        keep(axis, hit, axis === 'x' ? [want.top, want.bottom] : [want.left, want.right]);
+      }
+    }
+    if (want.right - want.left < 4) { if (h.includes('w')) want.left = want.right - 4; else want.right = want.left + 4; }
+    if (want.bottom - want.top < 4) { if (h.includes('n')) want.top = want.bottom - 4; else want.bottom = want.top + 4; }
+    const w = h.includes('e') || h.includes('w') ? d.w0 + (want.right - want.left) - R.width : null;
+    const hh = h.includes('n') || h.includes('s') ? d.h0 + (want.bottom - want.top) - R.height : null;
+    d.w = w == null ? null : px(w); d.h = hh == null ? null : px(hh);
+    applyLive(d, { tx: d.tx0, ty: d.ty0, w: d.w, h: d.h });
+    // Le reflux (contenu centré, aligné à droite) peut déplacer le bord fixe : on le remet en place par le décalage.
+    const now = d.el.getBoundingClientRect();
+    d.dx = h.includes('w') ? want.left - now.left : h.includes('e') ? want.left - now.left : 0;
+    d.dy = h.includes('n') ? want.top - now.top : h.includes('s') ? want.top - now.top : 0;
+    if (d.dx || d.dy) applyLive(d, { tx: px(d.tx0 + d.dx), ty: px(d.ty0 + d.dy), w: d.w, h: d.h });
+  }
+  draw(); refreshMeasures();
+}
+function endGesture() {
+  const d = state.drag; if (!d) return;
+  state.panel.classList.remove('rg-dragging');
+  if (!d.live) { state.drag = null; draw(); return; } // simple clic : sélection seulement
+  clearLive(d);
+  state.drag = null;
+  remember();
+  const change = { 'translate-x': String(px(d.tx0 + d.dx)), 'translate-y': String(px(d.ty0 + d.dy)) };
+  if (d.kind === 'resize') { if (d.w != null) change.width = px(d.w) + 'px'; if (d.h != null) change.height = px(d.h) + 'px'; }
+  if (d.inline) change.display = 'inline-block';
+  setProps(change);
+  if (state.tab === 'element') renderBody();
+  status('Posé. Ctrl+Z pour annuler.');
+  setTimeout(runAudit, 120);
 }
 
 // ----- Évènements -------------------------------------------------------------------------------------------
@@ -331,19 +512,26 @@ function bind() {
   });
   // Inspection : survol et sélection, sans déclencher les actions de Cockpit.
   const pick = event => { const el = document.elementFromPoint(event.clientX, event.clientY); return el && !own(el) && el !== document.documentElement && el !== document.body ? el : null; };
-  on(document, 'pointermove', event => { if (!state.inspect) return; const el = pick(event); if (el !== state.hover) { state.hover = el; draw(); } }, { capture: true, passive: true });
-  for (const type of ['click', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'contextmenu']) on(document, type, event => {
+  on(document, 'pointermove', event => { if (!state.inspect || state.drag) return; const deep = pick(event), el = deep && hoverTarget(deep); if (el !== state.hover) { state.hover = el; draw(); } }, { capture: true, passive: true });
+  // Déplacer : on attrape, on pose. Les gestes ne déclenchent jamais les actions de Cockpit pendant ce temps.
+  for (const type of ['click', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'contextmenu', 'touchstart', 'dragstart']) on(document, type, event => {
     if (!state.inspect || own(event.target)) return;
+    if (type === 'touchstart') { event.stopPropagation(); return; } // pas de preventDefault : le défilement au doigt reste possible hors sélection
     event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
-    if (type === 'click') { const el = pick(event); if (el) select(el); }
-  }, { capture: true });
+    const deep = pick(event); if (!deep) return;
+    if (type === 'pointerdown' && event.button === 0) beginMove(event, deep);
+    else if (type === 'dblclick') { const inner = drillTarget(deep); if (inner) select(inner); }
+  }, { capture: true, passive: false });
+  on(state.layer, 'pointerdown', event => { const h = event.target.closest?.('[data-handle]'); if (!h) return; event.preventDefault(); event.stopPropagation(); beginResize(event, h.dataset.handle); });
   on(document, 'keydown', event => {
     if (event.target.closest?.('input,textarea,select,[contenteditable="true"]') && !own(event.target)) return;
     if (event.key === 'Escape') {
-      if (state.selected) { state.selected = null; state.tab = 'issues'; renderBody(); draw(); }
+      if (state.selected) { mark(null); state.tab = 'issues'; renderBody(); draw(); }
       else if (state.inspect) { state.inspect = false; document.documentElement.classList.remove('rg-inspecting'); renderBody(); draw(); }
       event.preventDefault(); event.stopPropagation(); return;
     }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.target.closest?.('.rg input')) { event.preventDefault(); event.stopPropagation(); history(event.shiftKey ? 'redo' : 'undo'); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y' && !event.target.closest?.('.rg input')) { event.preventDefault(); event.stopPropagation(); history('redo'); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (arrows && state.selected?.isConnected && !own(event.target)) {
       event.preventDefault(); event.stopPropagation();
@@ -359,7 +547,7 @@ function bind() {
   on(window, 'resize', redraw, { passive: true });
   let auditTimer = 0;
   const observer = new MutationObserver(records => {
-    if (records.every(r => own(r.target) || r.target.id === 'ui-overrides')) return;
+    if (state?.drag || records.every(r => own(r.target) || r.target.id === 'ui-overrides')) return;
     clearTimeout(auditTimer); auditTimer = setTimeout(runAudit, 700);
   });
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
@@ -432,6 +620,12 @@ const STYLES = `
 .rg-line{opacity:.9}
 .rg-tag{height:16px;padding:0 4px;border-radius:3px;color:#fff;font:600 10px/16px ui-monospace,monospace;white-space:nowrap}
 .rg-sel{outline:2px solid #2f6feb;outline-offset:-1px}
+.rg-layer>.rg-handle{width:9px;height:9px;border:1.5px solid #2f6feb;border-radius:2px;background:#fff;pointer-events:auto;touch-action:none}
+.rg-h-nw,.rg-h-se{cursor:nwse-resize}.rg-h-ne,.rg-h-sw{cursor:nesw-resize}.rg-h-n,.rg-h-s{cursor:ns-resize}.rg-h-e,.rg-h-w{cursor:ew-resize}
+.rg-snap{background:#ff2d95}
+.rg-inspecting [data-rg-selected],.rg-inspecting [data-rg-selected] *{touch-action:none!important;cursor:move!important}
+.rg-drag-tag{height:18px;padding:0 6px;border-radius:4px;background:#ff2d95;color:#fff;font:600 11px/18px ui-monospace,monospace;white-space:nowrap}
+.rg-dragging{opacity:.25;pointer-events:none;transition:opacity .15s}
 .rg-hov{outline:1px solid #64d2ff;outline-offset:-1px}
 .rg-margin{border-style:solid;border-color:rgba(255,159,10,.28)}
 .rg-padding{border-style:solid;border-color:rgba(48,209,88,.28)}
@@ -442,6 +636,6 @@ const STYLES = `
 .rg-dist-tag{height:16px;padding:0 4px;border-radius:3px;background:#ff375f;color:#fff;font:600 10px/16px ui-monospace,monospace;transform:translate(-50%,-50%);white-space:nowrap}
 .rg-grid{inset:0;background-image:linear-gradient(rgba(100,210,255,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(100,210,255,.10) 1px,transparent 1px),linear-gradient(rgba(100,210,255,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(100,210,255,.22) 1px,transparent 1px);background-size:8px 8px,8px 8px,32px 32px,32px 32px}
 .rg-outlines body *:not([data-align-tool]):not([data-align-tool] *){outline:1px solid rgba(100,210,255,.35)!important;outline-offset:-1px!important}
-.rg-inspecting body *:not([data-align-tool]):not([data-align-tool] *){cursor:crosshair!important}
+.rg-inspecting body *:not([data-align-tool]):not([data-align-tool] *){cursor:default!important;user-select:none!important;-webkit-user-select:none!important}
 @media (max-width:600px){.rg{top:auto;left:8px!important;right:8px!important;bottom:8px;width:auto;max-height:58vh}}
 `;

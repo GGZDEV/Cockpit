@@ -24,10 +24,17 @@ Les deux utilisent le même moteur, `public/align-audit.js`.
 
 Ouverture : **Paramètres › Apparence › Règle d’alignement**, le raccourci **Alt+Maj+R**, ou `?regle` dans l’adresse.
 
+- **Déplacer** (actif dès l’ouverture) : on **attrape un élément dans la page et on le pose** où on veut, sans rien calculer.
+  - Il **s’aimante** (à 6 px près) aux bords et aux axes de ses voisins visibles et aux bords intérieurs de ses conteneurs : des guides roses montrent sur quoi il s’est calé, une étiquette donne le décalage. **Alt** : sans aimant (Alt+Maj : seulement à l’horizontale ou à la verticale). Grille 8 affichée : il s’aimante aussi à la grille.
+  - Les **poignées** (coins et côtés) changent la taille, avec le même aimant ; le côté opposé reste en place.
+  - Le premier clic attrape l’objet entier (bouton, carte, image) ; **double-clic** pour descendre dans ce qu’il contient. Au doigt : toucher pour sélectionner, puis glisser l’élément sélectionné (ailleurs, le doigt fait défiler la page).
+  - **Ctrl+Z** annule, **Ctrl+Maj+Z** (ou Ctrl+Y) rétablit. Les flèches décalent encore de 1 px (Maj : 8 px).
+  - Par défaut, le geste ne vaut que pour **cet élément**, sur ce thème et cet écran ; le panneau Élément permet de l’étendre à ses semblables ou partout.
+  - Pendant le geste, les actions de Cockpit sont suspendues (un clic ne lance rien) ; fermez la Règle pour utiliser la page normalement.
 - **Défauts** : la liste des défauts de la vue affichée, avec leur écart en pixels, dessinés sur la page. Un clic sur un défaut le montre et sélectionne l’élément en cause. La liste se met à jour quand la page change.
-- **Inspecter** : au survol, la boîte de l’élément (marges en orange, remplissage en vert, dimensions) et ses quatre bords prolongés sur tout l’écran. Un clic sélectionne l’élément, sans déclencher l’action de Cockpit. Une fois un élément sélectionné, le survol d’un autre affiche les distances entre les deux.
+- **Survol** (en mode Déplacer) : la boîte de l’élément (marges en orange, remplissage en vert, dimensions) et ses quatre bords prolongés sur tout l’écran. Un clic sélectionne l’élément, sans déclencher l’action de Cockpit. Une fois un élément sélectionné, le survol d’un autre affiche les distances entre les deux.
 - **Repères**, **Grille 8** (grille de 8 px, plus marquée tous les 32 px), **Contours** (le contour de chaque élément) : affichages d’aide.
-- **Élément** : mesures (position, taille, distance aux bords du parent) et réglages :
+- **Élément** : mesures (position, taille, distance aux bords du parent) et réglages au chiffre près, pour ce que le glisser ne fait pas :
   - décalage X / Y : les **flèches du clavier** déplacent l’élément de 1 px, de 8 px avec **Maj** ;
   - marges, remplissage, largeur, hauteur, espace entre enfants, arrondi, taille et interligne du texte ;
   - alignement des enfants, répartition, alignement de l’élément lui-même, alignement du texte.

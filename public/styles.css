@@ -402,3 +402,25 @@ button.inbox-warn{border:0;font:inherit;font-size:11px;font-weight:600;cursor:po
 .media-extra>summary{cursor:pointer;list-style:none}.media-extra>summary::-webkit-details-marker{display:none}
 .media-extra>summary h3{display:inline-flex;align-items:center;gap:8px;margin:0}.media-extra>summary h3::before{content:'▸';font-size:11px;opacity:.6}.media-extra[open]>summary h3::before{content:'▾'}
 .media-extra[open]>summary{margin-bottom:8px}.media-state.is-off{color:var(--ui-muted,var(--fg-muted));background:color-mix(in srgb,currentColor 10%,transparent)}
+
+/* CO-141 : dans la grille de la tablette, l’état vide occupe toute la largeur (il était coincé dans une colonne et débordait). */
+.mods>.dashboard-empty{grid-column:1/-1;grid-row:span 3;padding:24px;box-sizing:border-box}
+/* CO-141 : colonnes d'icônes — sur grand écran, les outils de la veille ont la largeur des boutons d'en-tête (28 px) :
+   la dernière icône tombe pile sous le bouton de repli. */
+@media(min-width:900px){.native-feed-panel .rss-tools .widget-btn{width:28px}}
+/* CO-141 : le contenu des articles part du même bord que les filtres (12 px, comme le corps du module). */
+.native-feed-panel .articles-grid .article{padding-left:12px;padding-right:12px}
+/* CO-141 : lecteur Spotify — progression et volume sur les mêmes colonnes (28 px | barre | 28 px, espaces de 8 px). */
+.widget-body .sp .sp-progress{gap:8px}
+.widget-body .sp .sp-progress>span{flex:none;min-width:28px}
+.widget-body .sp .sp-progress>span:last-child{text-align:right}
+.widget-body .sp .sp-row>.sp-vol-icon,.widget-body .sp .sp-row>:first-child:not(input){flex:none;width:28px}
+/* CO-141 : icône et texte de la pastille de température sur le même axe, quel que soit le thème. */
+.temp-pill{display:inline-flex;align-items:center}
+/* CO-141 : un badge à côté d'un titre de module (« données HA ») se centre sur le titre, pas sur sa ligne de base. */
+.mod-head:has(>.pvx-ha){align-items:center}
+/* CO-141 : « Régler Proxmox dans les paramètres → » sur deux lignes : la flèche suit le texte au lieu de partir au bord. */
+.pvx-config{display:block;text-align:center}
+.pvx-config .icon{display:inline-block;vertical-align:-2px;margin-left:4px}
+/* CO-141 : un mot sans espace (adresse, référence) se coupe au lieu d'être tronqué net au bord de la carte. */
+.native-feed-panel .article-title,.native-feed-panel .article-desc{overflow-wrap:anywhere}

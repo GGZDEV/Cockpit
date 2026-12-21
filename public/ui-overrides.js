@@ -1,0 +1,71 @@
+// CO-141 · Réglages d'interface de la Règle : chargés au démarrage et appliqués partout par une feuille de style dédiée.
+// Enregistrés par Cockpit (/api/ui-overrides, communs à tous les appareils) ; copie locale si le serveur ne répond pas
+// (tablette servie par Home Assistant, hors connexion). Même CSS que toCss() de ui-overrides.cjs.
+import { read, write } from './core.js';
+
+const KEY = 'mb.ui.overrides';
+const ROUTE = 'api/ui-overrides';
+let rules = cleanList(read(KEY, []));
+let remote = null; // true : enregistré sur le serveur ; false : seulement sur cet appareil
+const listeners = new Set();
+
+// Même refus que le serveur : rien qui puisse sortir de la règle CSS.
+export const safeSelector = value => { const s = typeof value === 'string' ? value.trim() : ''; return s && s.length <= 300 && !/[{}<;@\\]|\/\*|\*\/|url\s*\(|expression/i.test(s) ? s : ''; };
+const THEMES = ['instrument', 'feedme', 'home'], PROFILES = ['desktop', 'tablet', 'phone', 'compact'];
+function cleanList(list) {
+  return (Array.isArray(list) ? list : []).filter(r => r && safeSelector(r.selector) && r.props && typeof r.props === 'object' && Object.keys(r.props).length)
+    .map(({ theme, profile, ...r }) => ({ ...r, ...(THEMES.includes(theme) ? { theme } : {}), ...(PROFILES.includes(profile) ? { profile } : {}) }));
+}
+export const scopeOf = r => `body${r.theme ? `[data-theme="${r.theme}"]` : ''}${r.profile ? `[data-profile="${r.profile}"]` : ''}`;
+const cssValue = v => String(v).replace(/[;{}<>\\]/g, '');
+export function toCss(list = rules) {
+  return cleanList(list).map(r => {
+    const scope = scopeOf(r), selector = r.selector.split(',').map(s => `${scope} ${s.trim()}`).join(', ');
+    return `${selector} { ${Object.entries(r.props).map(([k, v]) => `${k.replace(/[^a-z-]/g, '')}: ${cssValue(v)} !important;`).join(' ')} }`;
+  }).join('\n');
+}
+function apply() {
+  if (typeof document === 'undefined') return;
+  let style = document.getElementById('ui-overrides');
+  if (!style) { style = document.createElement('style'); style.id = 'ui-overrides'; style.setAttribute('data-align-ignore', ''); document.head.append(style); }
+  // Une règle au sélecteur invalide pour ce navigateur ne doit pas annuler les autres : une feuille par règle valide.
+  style.textContent = cleanList(rules).filter(r => { try { document.querySelector(scopeOf(r) + ' ' + r.selector); return true; } catch { return false; } }).map(r => toCss([r])).join('\n');
+}
+export const overrides = () => rules.map(r => ({ ...r, props: { ...r.props } }));
+export const savedRemotely = () => remote;
+export const onOverrides = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+const notify = () => { for (const fn of listeners) try { fn(overrides()); } catch { /* écouteur fautif */ } };
+
+export async function loadOverrides(fetchImpl = globalThis.fetch) {
+  apply();
+  try {
+    const r = await fetchImpl(new URL(ROUTE, location.href), { cache: 'no-store' });
+    if (!r.ok) throw new Error(String(r.status));
+    const data = await r.json();
+    rules = cleanList(data.rules); remote = true; write(KEY, rules); apply(); notify();
+  } catch { remote = false; }
+  return overrides();
+}
+// Aperçu immédiat (pendant un réglage), sans enregistrer.
+export function previewOverrides(list) { rules = cleanList(list); apply(); }
+let saving = null, pending = null;
+export function saveOverrides(list, fetchImpl = globalThis.fetch) {
+  rules = cleanList(list); write(KEY, rules); apply(); notify();
+  pending = rules;
+  // Un seul envoi à la fois ; le dernier état gagne.
+  saving ||= (async () => {
+    let error = '';
+    while (pending) {
+      const body = JSON.stringify({ rules: pending }); pending = null;
+      try {
+        const r = await fetchImpl(new URL(ROUTE, location.href), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || 'erreur ' + r.status);
+        remote = true; error = '';
+      } catch (e) { remote = false; error = e.message || 'serveur injoignable'; }
+    }
+    saving = null;
+    return error;
+  })();
+  return saving;
+}

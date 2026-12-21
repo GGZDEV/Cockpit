@@ -393,3 +393,12 @@ button.inbox-warn{border:0;font:inherit;font-size:11px;font-weight:600;cursor:po
 .pvx-set-help{margin:10px 2px 4px;font-size:12.5px;color:var(--ui-muted,var(--fg-muted))}.pvx-set-help summary{cursor:pointer;font-weight:600}
 .pvx-set-help ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:5px;line-height:1.45}.pvx-set-help code{font-size:11.5px;padding:1px 5px;border-radius:5px;background:color-mix(in srgb,currentColor 12%,transparent)}
 .pvx-set-error{color:var(--warn,#f5a524)}
+/* CO-127 : Sonarr détectés dans Seerr ; Sonarr manuel replié (facultatif). */
+.media-sub{margin:14px 0 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted,var(--fg-muted))}
+.media-detected{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.media-detected li{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}.media-detected .icon{width:15px;height:15px;color:var(--accent,#3dd68c);flex:none}
+.media-detected span{color:var(--ui-muted,var(--fg-muted));font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.media-detected small{font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;border:1px solid color-mix(in srgb,currentColor 30%,transparent)}
+.media-extra>summary{cursor:pointer;list-style:none}.media-extra>summary::-webkit-details-marker{display:none}
+.media-extra>summary h3{display:inline-flex;align-items:center;gap:8px;margin:0}.media-extra>summary h3::before{content:'▸';font-size:11px;opacity:.6}.media-extra[open]>summary h3::before{content:'▾'}
+.media-extra[open]>summary{margin-bottom:8px}.media-state.is-off{color:var(--ui-muted,var(--fg-muted));background:color-mix(in srgb,currentColor 10%,transparent)}

@@ -53,7 +53,8 @@ body[data-profile="phone"] .room-tabs::-webkit-scrollbar{display:none}
    (champ d'ajout, bouton Connexions). Les conversations, qui défilent à l'intérieur, la gardent tant qu'elles ont du contenu ;
    le flux garde sa recherche et ses filtres, et sa liste d'articles défile sur la hauteur choisie.
    La liste des pièces s'allonge pour toutes les montrer. */
-body[data-profile="phone"] .mods{display:flex;flex-direction:column;gap:12px;height:auto;overflow:visible;padding:0}
+/* CO-141 : margin 0 — sans le retrait de 2 px de la grille (fait pour son padding, retiré ici), les modules dépassaient l'en-tête de 2 px. */
+body[data-profile="phone"] .mods{display:flex;flex-direction:column;gap:12px;height:auto;overflow:visible;padding:0;margin:0}
 body[data-profile="phone"] .mods>.mod{flex:none;width:auto;min-width:0;box-sizing:border-box;min-height:calc(var(--h,2)*88px);height:auto;padding:16px!important;border-radius:22px}
 body[data-profile="phone"] .mods>.mod.type-agents:not(:has(.mod-empty)){height:calc(var(--h,2)*88px)}
 /* CO-111 : au moins la moitié de l'écran (sur une petite hauteur, on n'y voyait qu'un article). */

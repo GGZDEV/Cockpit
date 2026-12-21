@@ -207,4 +207,4 @@ if (require.main === module) {
   main(process.argv.slice(2), { track }).then(result => { process.stdout.write(JSON.stringify(result, null, 2) + '\n'); process.exitCode = result.ok ? 0 : 1; },
     error => { process.stdout.write(JSON.stringify({ ok: false, files: [], errors: [error.message] }) + '\n'); process.exitCode = 2; });
 }
-module.exports = { main, parse, memAvailableMb, VIEWPORTS };
+module.exports = { main, parse, memAvailableMb, VIEWPORTS, devtools, launch, stopTree, freePort, respond };

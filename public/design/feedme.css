@@ -74,6 +74,8 @@ body {
 
 /* Brave owns the outer window and the divider; the dashboard fills its panel. */
 body.browser-panel { border: 0; height: 100dvh; }
+/* CO-141 : le panneau tient dans le cadre de 1 px (sinon son dernier pixel est rogné en bas). */
+body:not(.browser-panel) .native-feed-panel { height: calc(100dvh - 2px); }
 
 /* Chiffres : police à chasse fixe pour les heures, compteurs et pourcentages. */
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
@@ -546,7 +548,8 @@ body.dragging-widget { cursor: grabbing; user-select: none; -webkit-user-select:
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 6px 0 8px;
+  /* CO-141 : même retrait que le corps (12 px) — la poignée et le bouton de repli tombent sur les bords du contenu. */
+  padding: 0 12px;
   /* Ancre la zone centrée de l'en-tête. */
   position: relative;
   border-bottom: 1px solid var(--divider);
@@ -1506,6 +1509,9 @@ body.dragging-widget { cursor: grabbing; user-select: none; -webkit-user-select:
   color: var(--primary-ink);
 }
 .player-btn.play .ic { width: 14px; height: 14px; stroke-width: 3; }
+/* CO-141 : dans un module, les boutons du lecteur ont la largeur des boutons d'en-tête (28 px) — la dernière icône de chaque
+   rangée tombe pile sous le bouton de repli. */
+.widget-body .sp .player-btn:not(.play) { width: 28px; }
 .player-btn.play:hover { background: #fff; color: var(--primary-ink); }
 .player-btn.play:active { transform: scale(0.94); }
 .player-btn.open:hover { color: var(--spotify); }
@@ -2436,7 +2442,8 @@ body.dragging-widget { cursor: grabbing; user-select: none; -webkit-user-select:
    ════════════════════════════════════════ */
 @media (min-width: 580px) {
   header { padding: 14px 20px; }
-  .dashboard { padding: 0 18px 20px; }
+  /* CO-141 : 16 px comme l'en-tête et la barre d'onglets — les modules s'alignent sur leurs bords. */
+  .dashboard { padding: 0 16px 20px; }
   /* Mode tablette : la colonne s'élargit, les articles passent en deux colonnes. */
   .articles-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
   .sheet { max-width: 640px; left: 50%; right: auto; transform: translate(-50%, 100%); border: 1px solid var(--border-strong); border-bottom: none; }

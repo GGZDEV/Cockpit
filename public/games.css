@@ -1,7 +1,8 @@
 /* CO-115 : page « Jeux » — lanceur façon Steam : bibliothèque à gauche, jaquettes en grille, fiche avec bannière.
    Neutres de la page TV ; l'accent suit celui du thème Cockpit. */
 .games-panel{display:flex;min-height:0;overflow:hidden}
-.native-feed-panel .dashboard.games-panel{display:flex;padding:0;min-height:0;flex:1}
+/* CO-141 : comme les modules, la page s'aligne sur la barre d'onglets (16 px de chaque côté) et garde 16 px en bas. */
+.native-feed-panel .dashboard.games-panel{display:flex;padding:0 16px 16px;min-height:0;flex:1}
 .gm-root{--gm-bg:var(--bg,#0c0c0d);--gm-card:var(--ui-bg,#141415);--gm-line:var(--ui-line,#1f1f21);--gm-track:var(--border-strong,#2a2a2d);--gm-chip:var(--ui-field,#101011);--gm-block:var(--surface-1,#151516);--gm-hover:var(--ui-hover,#1a1a1c);--gm-modal:var(--ui-modal,#151516);--gm-fg:var(--ui-text,#ededed);--gm-fg2:var(--ui-text,#ededed);--gm-sub:var(--text-label,var(--ui-muted,#a3a3a8));--gm-dim:var(--ui-muted,#9a9a9f);
   --gm-acc:var(--accent,#2FD38A);--gm-on-acc:#fff;--gm-acc-ink:color-mix(in srgb,var(--gm-acc) 18%,#000);--gm-acc-12:color-mix(in srgb,var(--gm-acc) 14%,transparent);
   display:grid;grid-template-columns:320px minmax(0,1fr);gap:12px;flex:1;min-width:0;min-height:0;height:100%;font-family:Inter,system-ui,sans-serif;color:var(--gm-fg)}
@@ -10,7 +11,7 @@
 .gm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .gm-loading{color:var(--gm-dim);padding:24px;margin:0}
 .gm-muted{color:var(--gm-dim);margin:0 0 10px;line-height:1.5}
-.gm-none{color:var(--gm-dim);font-size:13px;padding:8px 10px;list-style:none}
+.gm-none{color:var(--gm-dim);font-size:13px;padding:8px;list-style:none} /* CO-141 : 8 px = la marge négative de .gm-list — texte calé sur les onglets */
 .gm-mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;word-break:break-all}
 .gm-ic{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gm-sub)!important}
 .gm-ic:hover,.gm-ic:focus-visible{background:rgba(255,255,255,.08)!important;color:var(--gm-fg)!important}
@@ -18,7 +19,8 @@
 
 /* Barre latérale (CO-121 : recherche + bouton Filtres, onglets, pastilles des filtres actifs, panneau Filtres) */
 .gm-side{position:relative;background:var(--gm-card);border:1px solid var(--gm-line);border-radius:16px;display:flex;flex-direction:column;gap:14px;padding:18px 14px 0;min-height:0}
-.gm-side-head{display:flex;align-items:center;gap:2px}
+.gm-side-head{display:flex;align-items:center;gap:2px;padding:0} /* CO-141 : pas le retrait des <header> génériques — titre et boutons calés sur la recherche */
+.gm-side-head .gm-ic{width:42px} /* CO-141 : largeur du bouton Filtres — les icônes tombent sur le même axe */
 .gm-home{flex:1;display:flex;align-items:baseline;gap:10px;min-width:0;text-align:left}
 .gm-home h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em;color:var(--gm-fg)}
 .gm-home small{color:var(--gm-dim);font-size:13.5px;font-weight:500}

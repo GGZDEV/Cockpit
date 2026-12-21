@@ -141,6 +141,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
   const games = require('./games.cjs').createGames({ stateDir, ...gamesOptions }); // CO-115/116 : bibliothèque de jeux
   let upcoming = null; // CO-127 : module « À venir » (Sonarr + Seerr), créé au premier besoin
   let proxmox = null; // CO-128 : tuile « Serveur Proxmox » (API Proxmox en lecture seule), créée au premier besoin
+  let uiOverrides = null; // CO-141 : réglages d’interface de la Règle
   // CO-127 : Paramètres › Médias (adresses et clés Sonarr / Seerr, dans le dossier d'état), partagés par « À venir » et « À traiter ».
   const media = require('./media-settings.cjs').createMediaSettings({ stateDir, onChange: () => { upcoming?.invalidate(); inbox?.invalidate(); } });
   let inbox = null; // CO-126 : file « À traiter » (module du tableau de bord), créée au premier besoin
@@ -220,6 +221,8 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
       }
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);
       if (require('./media-settings.cjs').handles(url.pathname)) return await media.handle(req, res, url, json);
+      // CO-141 : réglages d'interface de la Règle (marges, tailles, décalages), communs à tous les appareils.
+      if (require('./ui-overrides.cjs').handles(url.pathname)) return await (uiOverrides ||= require('./ui-overrides.cjs').createUiOverrides({ stateDir })).handle(req, res, url, json);
       if (require('./upcoming.cjs').handles(url.pathname)) return await (upcoming ||= require('./upcoming.cjs').createUpcoming({ media })).handle(req, res, url, json);
       if (require('./proxmox.cjs').handles(url.pathname)) return await (proxmox ||= require('./proxmox.cjs').createProxmox({ stateDir, onChange: () => inbox?.invalidate?.() })).handle(req, res, url, json);
       if (require('./inbox.cjs').handles(url.pathname)) return await inboxService().handle(req, res, url, json);

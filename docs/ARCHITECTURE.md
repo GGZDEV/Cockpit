@@ -78,7 +78,7 @@ flowchart LR
 | `modules.js`, `native-renderers.js`, `feedme-components.js` | Catalogue des modules et leurs rendus |
 | `data.js`, `ha-actions.js`, `ha-session.js`, `rooms.js`, `proxmox.js` | Sources de données, commandes et pièces Home Assistant |
 | `home-grid.js`, `home-editor.js`, `home-display.js` | Grille tablette, mode édition, en-tête/fond |
-| `preferences.js`, `account-sync.js` | Préférences par profil, synchronisation dans le compte HA (horodatage par jeu de données : la version la plus récente l’emporte en cas de conflit) |
+| `preferences.js`, `account-sync.js` | Préférences par profil, synchronisation dans le compte HA (horodatage par jeu de données : la version la plus récente l’emporte en cas de conflit ; une modification en attente après une coupure ou une erreur est renvoyée d’elle-même) |
 | `projects.js`, `task-chat.js`, `todo.js` | Page Projets, conversation d’une tâche, module To-do |
 | `voice/` | Assistant écrit et vocal (`chat.js`, `voice.js`, `providers.js`, `tools.js`, `settings.js`, audio) |
 | `tv.js`, `radio.js` | Pages TV et lecteur radio |

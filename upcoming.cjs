@@ -1,7 +1,7 @@
 'use strict';
 // CO-127 : module « À venir » — prochains épisodes et sorties, rassemblés par le serveur Cockpit (/api/upcoming).
 // Le navigateur ne voit jamais une clé : Sonarr et Seerr sont interrogés ici, avec les secrets du serveur
-// (fichiers désignés par des variables d'environnement), et le résultat est gardé 20 minutes.
+// (Paramètres › Médias, media-settings.cjs ; sinon les variables de web.env ci-dessous), et le résultat est gardé 20 minutes.
 //
 // Sources :
 //   sonarr  /api/v3/calendar (30 jours passés → 30 jours à venir, séries suivies)       COCKPIT_SONARR_URL, COCKPIT_SONARR_API_KEY_FILE, COCKPIT_SONARR_WEB_URL
@@ -10,7 +10,7 @@
 //           dont la sortie (film) ou le prochain épisode (série) est à venir. Les dates viennent des fiches
 //           TMDB que Seerr sert lui-même (/api/v1/movie/:id, /api/v1/tv/:id) : aucune clé TMDB n'est nécessaire.
 // Les liens « Jellyfin » passent par la recherche de la page Streaming de Cockpit (même mécanisme que « À traiter »).
-const fs = require('node:fs');
+const { fromEnv } = require('./media-settings.cjs');
 
 const TTL = 20 * 60000, FORCE_GAP = 30000, TIMEOUT = 10000, DAY = 86400000;
 const WINDOW = 30, HORIZON = 365, MAX_TITLES = 60, PARALLEL = 6;
@@ -19,8 +19,6 @@ const REQUEST_STATUS = { 1: 'Demande en attente', 2: 'Demande approuvée', 3: 'D
 const MEDIA_STATUS = { 3: 'En cours de traitement', 4: 'Partiellement disponible', 5: 'Disponible' };
 
 const line = (value, max = 200) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-const origin = value => { try { const u = new URL(String(value || '').trim()); return /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.origin : ''; } catch { return ''; } };
-const readSecret = file => { if (!file) return ''; try { return fs.readFileSync(file, 'utf8').trim(); } catch { return null; } };
 const pad = n => String(n).padStart(2, '0');
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }; // date locale du serveur
 const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
@@ -44,7 +42,15 @@ async function pool(list, size, worker) {
   return out;
 }
 
-function createUpcoming({ env = process.env, fetchImpl = fetch, now = () => Date.now(), ttl = TTL } = {}) {
+function createUpcoming({ env = process.env, media = null, fetchImpl = fetch, now = () => Date.now(), ttl = TTL } = {}) {
+  // Réglages d'un service : Paramètres › Médias s'ils existent, sinon web.env. null = non configuré.
+  const config = service => {
+    const c = media ? media.resolve(service) : fromEnv(env, service);
+    if (!c.url && !c.key) return null;
+    if (!c.url) throw new SourceError('adresse manquante (Paramètres › Médias)');
+    if (!c.key) throw new SourceError(c.keySource === 'fichier illisible' ? 'clé illisible' : 'clé manquante (Paramètres › Médias)');
+    return c;
+  };
   let cache = null, pending = null, lastForced = 0;
 
   async function getJson(url, headers) {
@@ -58,9 +64,8 @@ function createUpcoming({ env = process.env, fetchImpl = fetch, now = () => Date
 
   // ----- Sonarr : épisodes des séries suivies ------------------------------------------------------------------
   async function fromSonarr() {
-    const base = origin(env.COCKPIT_SONARR_URL), key = readSecret(env.COCKPIT_SONARR_API_KEY_FILE), web = origin(env.COCKPIT_SONARR_WEB_URL) || base;
-    if (!base || !env.COCKPIT_SONARR_API_KEY_FILE) return null;
-    if (!key) throw new SourceError('clé Sonarr illisible');
+    const c = config('sonarr'); if (!c) return null;
+    const { url: base, key, web } = c;
     const t = now(), start = new Date(t - WINDOW * DAY), end = new Date(t + WINDOW * DAY);
     const query = new URLSearchParams({ start: start.toISOString(), end: end.toISOString(), includeSeries: 'true', unmonitored: 'false' });
     const list = await getJson(`${base}/api/v3/calendar?${query}`, { 'X-Api-Key': key });
@@ -108,9 +113,8 @@ function createUpcoming({ env = process.env, fetchImpl = fetch, now = () => Date
     return null;
   }
   async function fromSeerr() {
-    const base = origin(env.COCKPIT_SEERR_URL), key = readSecret(env.COCKPIT_SEERR_API_KEY_FILE), web = origin(env.COCKPIT_SEERR_WEB_URL) || base;
-    if (!base || !env.COCKPIT_SEERR_API_KEY_FILE) return null;
-    if (!key) throw new SourceError('clé Seerr illisible');
+    const c = config('seerr'); if (!c) return null;
+    const { url: base, key, web } = c;
     const headers = { 'X-Api-Key': key }, wanted = new Map(), notes = [];
     const add = (mediaType, tmdbId, info) => {
       if (!['movie', 'tv'].includes(mediaType) || !Number.isInteger(tmdbId) || tmdbId <= 0) return;
@@ -182,7 +186,8 @@ function createUpcoming({ env = process.env, fetchImpl = fetch, now = () => Date
     if (url.pathname === '/api/upcoming' && req.method === 'GET') return json(res, 200, await snapshot({ force: url.searchParams.get('refresh') === '1' }));
     return json(res, 405, { error: 'Opération indisponible.' });
   }
-  return { handle, snapshot };
+  const invalidate = () => { cache = null; };
+  return { handle, snapshot, invalidate };
 }
 
 const handles = pathname => pathname === '/api/upcoming';

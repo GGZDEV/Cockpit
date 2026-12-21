@@ -98,7 +98,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const temp = file + '.' + process.pid + '.tmp';
     fs.writeFileSync(temp, JSON.stringify(store));
     fs.renameSync(temp, file);
+    for (const fn of watchers) { try { fn(); } catch {} } // CO-135 : centre de notifications (relit l'état, sans IA)
   }
+  const watchers = new Set();
   const saveSoon = () => { saveTimer ||= setTimeout(save, 1500); };
   const findProject = pid => store.projects.find(p => p.id === pid) || (() => { throw new HttpError(404, 'Projet introuvable.'); })();
   const findTask = tid => store.tasks.find(t => t.id === tid) || (() => { throw new HttpError(404, 'Tâche introuvable.'); })();
@@ -2160,7 +2162,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   // CO-56 : l'assistant vocal réutilise l'API agents (lecture, création) et, après confirmation orale, les gestes de l'interface.
   const voice = { call: (method, parts, query = {}, body = {}, client = 'Assistant vocal') => agentCall(method, parts, new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== '')), body, client),
     taskId: ref => agentTask(ref).id, launch, accept, deleteTask, deployTask, proposalContext };
-  return { handle, agentHandle, allowedRoute, voice, close, reconcile, checkAgentRequests, deployTick, scheduleTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
+  return { handle, agentHandle, allowedRoute, voice, close, reconcile, subscribe: fn => { watchers.add(fn); return () => watchers.delete(fn); }, checkAgentRequests, deployTick, scheduleTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
 }
 
 module.exports = { createProjects, projectKey, CAPABILITIES };

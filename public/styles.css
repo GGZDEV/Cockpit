@@ -305,6 +305,12 @@ button.upc-copy:hover .upc-title{text-decoration:underline;text-underline-offset
 .mod.w2 .upc-row,.mod.w3 .upc-row{grid-template-columns:74px 16px minmax(0,1fr)}
 .mod.w1 .upc-row{grid-template-columns:auto minmax(0,1fr)}.mod.w1 .upc-kind{display:none}
 @media (max-width:600px){.upc-kind span{display:none}.upc-row{grid-template-columns:74px 16px minmax(0,1fr)}.upc-links{grid-column:3 / -1;justify-content:flex-start}}
+/* CO-127 : Paramètres › Médias (media-settings.js) ; pastille « en panne » cliquable du module « À venir ». */
+.media-settings{display:grid;gap:12px}.media-settings h3{display:flex;align-items:center;gap:8px}
+.media-state{text-transform:none;letter-spacing:0;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;color:var(--warn,#f5a524);background:color-mix(in srgb,var(--warn,#f5a524) 14%,transparent)}
+.media-state.is-ok{color:var(--accent,#3dd68c);background:color-mix(in srgb,var(--accent,#3dd68c) 14%,transparent)}
+button.inbox-warn{border:0;font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+
 /* CO-128 : tuile « Serveur Proxmox » alimentée par l'API Proxmox (public/proxmox.js) */
 .pvx{--pvx-ok:var(--ok,#3dd68c);--pvx-warn:var(--warn,#f5a524);--pvx-crit:var(--danger,#ef4444);display:flex;flex-direction:column;gap:9px;flex:1;min-height:0;min-width:0;color:var(--ui-text,var(--fg,inherit));font-size:12.5px}
 .pvx.is-compact{overflow:hidden}

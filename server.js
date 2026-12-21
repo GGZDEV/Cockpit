@@ -141,7 +141,13 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
   const games = require('./games.cjs').createGames({ stateDir, ...gamesOptions }); // CO-115/116 : bibliothèque de jeux
   let upcoming = null; // CO-127 : module « À venir » (Sonarr + Seerr), créé au premier besoin
   let proxmox = null; // CO-128 : tuile « Serveur Proxmox » (API Proxmox en lecture seule), créée au premier besoin
+  // CO-127 : Paramètres › Médias (adresses et clés Sonarr / Seerr, dans le dossier d'état), partagés par « À venir » et « À traiter ».
+  const media = require('./media-settings.cjs').createMediaSettings({ stateDir, onChange: () => { upcoming?.invalidate(); inbox?.invalidate(); } });
   let inbox = null; // CO-126 : file « À traiter » (module du tableau de bord), créée au premier besoin
+  const inboxService = () => inbox ||= require('./inbox.cjs').createInbox({ projects: projects || projectsService(), media, stateDir, haSessionFile, onCollect: data => notifications?.observeInbox(data) });
+  // CO-135 : centre de notifications (journal persistant, sans IA) ; observation continue lancée par startNotifications().
+  let notifications = null;
+  const notificationsService = () => notifications ||= require('./notifications.cjs').createNotifications({ stateDir, projects: () => projects || sharedProjects || null, inbox: inboxService, log: message => console.error(message) });
   // CO-120 : agents OpenClaw servis par Cockpit lui-même (mode serveur, ou COCKPIT_AGENTS=native en local),
   // au lieu de la passerelle FeedMe du PC. Créé au premier besoin, données dans <stateDir>/agents.
   const nativeAgents = agents !== undefined ? !!agents : serverMode || process.env.COCKPIT_AGENTS === 'native';
@@ -213,9 +219,11 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
         } catch { return json(res, 404, { error: 'Image introuvable.' }); }
       }
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);
-      if (require('./upcoming.cjs').handles(url.pathname)) return await (upcoming ||= require('./upcoming.cjs').createUpcoming()).handle(req, res, url, json);
+      if (require('./media-settings.cjs').handles(url.pathname)) return await media.handle(req, res, url, json);
+      if (require('./upcoming.cjs').handles(url.pathname)) return await (upcoming ||= require('./upcoming.cjs').createUpcoming({ media })).handle(req, res, url, json);
       if (require('./proxmox.cjs').handles(url.pathname)) return await (proxmox ||= require('./proxmox.cjs').createProxmox({ stateDir, onChange: () => inbox?.invalidate?.() })).handle(req, res, url, json);
-      if (require('./inbox.cjs').handles(url.pathname)) return await (inbox ||= require('./inbox.cjs').createInbox({ projects: projects || projectsService(), stateDir, haSessionFile })).handle(req, res, url, json);
+      if (require('./inbox.cjs').handles(url.pathname)) return await inboxService().handle(req, res, url, json);
+      if (require('./notifications.cjs').handles(url.pathname)) return await notificationsService().handle(req, res, url, json);
       // CO-56 : assistant écrit et vocal (jeton éphémère Gemini, outils Projets).
       if (require('./voice.cjs').handles(url.pathname)) return await require('./voice.cjs').handle(req, res, url, json, { projects: projects || projectsService(), stateDir, services: assistantServices });
       if (url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) {
@@ -272,12 +280,14 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
     } catch { if (!res.headersSent) json(res, 500, { error: 'Une erreur est survenue.' }); else res.end(); }
   });
   server.startAgents = agentsService;
-  server.on('close', () => agentsInstance?.close());
+  server.startNotifications = () => { const service = notificationsService(); service.start(); return service; };
+  server.on('close', () => { agentsInstance?.close(); notifications?.close(); });
   return server;
 }
 if (require.main === module) {
   const server = createServer();
   projectsService(); // relit l'état des exécutions dès le démarrage
+  try { server.startNotifications(); } catch (error) { console.error('Notifications : ' + error.message); }
   // Reconnexion des passerelles OpenClaw déjà approuvées et synchronisation de la boîte de réception.
   try { server.startAgents(); } catch (error) { console.error('Agents : ' + error.message); }
   const port = Number(process.env.PORT || 3888), host = process.env.HOST || (SERVER_MODE ? '0.0.0.0' : '127.0.0.1');

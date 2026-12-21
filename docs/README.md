@@ -17,6 +17,7 @@ Point de départ : le [README du dépôt](../README.md) (présentation, démarra
 ## Exploiter
 
 - [Exploitation et dépannage](EXPLOITATION.md) — modes de fonctionnement, commandes du service, sauvegarde, clients (tablette, iPhone, Brave, Windows), problèmes courants.
+- [Centre de notifications](NOTIFICATIONS.md) — cloche, journal sans IA, filtres, Paramètres › Notifications, routes `/api/notifications`.
 - [Applications : développer, installer et publier](APPLICATIONS.md) — hébergement CT113, recettes Compose, `applicationctl`.
 - [Projets : création et déploiement](PROJETS-DEPLOIEMENT.md) — dépôt GitHub, Deployer, boutons Déployer / Clore / Annuler, API `/api/projects/…`.
 

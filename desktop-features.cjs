@@ -1,6 +1,6 @@
 'use strict';
 const path=require('node:path'),fs=require('node:fs');
-module.exports=function desktopFeatures({app,win,page=page,origin}) {
+module.exports=function desktopFeatures({app,win,page=page,origin:initial,getOrigin=()=>initial}) {
   const {screen,ipcMain,Tray,Menu,nativeImage,Notification}=require('electron');
   const file=path.join(app.getPath('userData'),'desktop-settings.json');
   let preferences={notifications:false}; try {preferences={...preferences,...JSON.parse(fs.readFileSync(file,'utf8'))};} catch {}
@@ -59,15 +59,24 @@ module.exports=function desktopFeatures({app,win,page=page,origin}) {
   const tray=new Tray(image);tray.setToolTip('Cockpit');tray.on('click',()=>{reveal();win.show();win.focus();});
   tray.setContextMenu(Menu.buildFromTemplate([{label:'Ouvrir Cockpit',click:()=>{reveal();win.show();win.focus();}},{label:'Panneau à gauche',click:()=>command('dock-left')},{label:'Panneau à droite',click:()=>command('dock-right')},{label:'Quitter Cockpit',click:()=>command('quit')}]));
   win.on('close',event=>{if (!quitting) {event.preventDefault();win.hide();}});
-  let seen=null;
+  // CO-135 : notifications système réglées dans Cockpit (Paramètres › Notifications) ; le réglage local de la fenêtre ne sert
+  // plus que si le serveur ne connaît pas encore ce réglage. Requêtes avec la session de la page (cookie de connexion).
+  let seen=null,seenCenter=null;
+  const get=async route=>{const response=await win.webContents.session.fetch(getOrigin()+route,{cache:'no-store',signal:AbortSignal.timeout(5000)});if (!response.ok) throw Error(String(response.status));return response.json();};
+  const show=(title,body,surface)=>{const notice=new Notification({title,body:String(body || '').slice(0,200)});notice.on('click',()=>{reveal();win.show();win.focus();page.send('meta:surface',surface);});notice.show();};
   const inbox=setInterval(async()=>{
-    if (!preferences.notifications) return;
+    if (!getOrigin()) return;
+    let enabled=!!preferences.notifications;
     try {
-      const response=await fetch(origin+'/api/feedme/agents/inbox',{signal:AbortSignal.timeout(3000)});if (!response.ok) return;const data=await response.json(),next=new Set(data.items.map(it=>it.id));
-      if (seen && Notification.isSupported() && !(win.isVisible() && win.isFocused())) for (const item of data.items) if (!item.read && !seen.has(item.id)) {
-        const notice=new Notification({title:'Cockpit · '+(item.displayName || item.agentId || 'Agent'),body:String(item.content || '').slice(0,200)});
-        notice.on('click',()=>{reveal();win.show();win.focus();page.send('meta:surface','agents');});notice.show();
-      }
+      const center=await get('/api/notifications/desktop');enabled=!!center.enabled;
+      const ids=new Set((center.items || []).map(it=>it.id));
+      if (enabled && seenCenter && Notification.isSupported() && !(win.isVisible() && win.isFocused())) for (const item of center.items) if (!seenCenter.has(item.id)) show('Cockpit · '+item.title,item.detail,'notifications');
+      seenCenter=enabled?ids:null;
+    } catch {}
+    if (!enabled) {seen=null;return;}
+    try {
+      const data=await get('/api/feedme/agents/inbox'),next=new Set(data.items.map(it=>it.id));
+      if (seen && Notification.isSupported() && !(win.isVisible() && win.isFocused())) for (const item of data.items) if (!item.read && !seen.has(item.id)) show('Cockpit · '+(item.displayName || item.agentId || 'Agent'),item.content,'agents');
       seen=next;
     } catch {}
   },15000);

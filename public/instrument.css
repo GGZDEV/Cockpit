@@ -420,6 +420,10 @@ body[data-theme="instrument"] .media-play{width:64px!important;height:44px!impor
 body[data-theme="instrument"] .mp-bar{height:3px;border-radius:0;background:var(--border)}
 body[data-theme="instrument"] .mp-bar i,body[data-theme="instrument"] .mp-bar span{border-radius:0;background:var(--accent)}
 body[data-theme="instrument"] .mp-time{font-family:var(--num);font-weight:600;font-size:14px;color:var(--text-dim)}
+/* Petit lecteur (CO-140) : ses commandes suivent la taille de la tuile. */
+body[data-theme="instrument"] .ml-deck .media-play{width:calc(var(--b) * 1.4)!important;height:var(--b)!important}
+body[data-theme="instrument"] .media-layout.ml-deck .media-ctrls .media-btn{border-radius:8px;box-shadow:none}
+body[data-theme="instrument"] .media-layout.ml-deck .media-ctrls .media-play{border-radius:8px}
 /* Projets : petites retouches */
 body[data-theme="instrument"] .pj-chip-menu span{font:500 14px var(--font)}
 body[data-theme="instrument"] .pj-ctx-head .pj-status{margin:0;align-self:center;line-height:1;height:auto}

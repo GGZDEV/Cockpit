@@ -900,24 +900,21 @@ window.HD = window.HD || {};
     const what = off ? 'Indisponible' : active ? (a.media_title || 'Lecture en cours')
       : srcs.length && !a.source ? 'Choisissez un appareil' : 'Rien en lecture';
     const who = active ? [a.media_artist, a.media_album_name].filter(Boolean).join(' · ') : (spotify ? 'Lancez une playlist ou reprenez la lecture' : M.shortName(st, c.roomName));
-    // Layouts of the design « Lecture en cours », by size:
-    // 1×1 cover + play · x×1 cover beside everything · 2×2 compact · wide (3+ cols) cover on the left · else big cover on top.
+    // Layouts of the design « Lecture en cours », by size (m.w / m.h are cells of the old 4 × 4 grid, rounded down:
+    // the tile itself can be almost twice as big, so the small layout sizes itself with container queries).
+    // wide (3+ cols) cover on the left · tall (2+ rows) big cover on top · anything smaller: the compact deck
+    // (cover, title and like · progress · every control · volume), like Spotify's own mini player.
     const w = m.w, h = m.h;
-    const tiny = w === 1 && h === 1;
-    const strip = h === 1 && w >= 2;
-    const compact = w === 2 && h === 2;
     const horizontal = h >= 2 && w >= 3 && h <= w - 1;
-    const vertical = !tiny && !strip && !compact && !horizontal;
-    // Like Spotify's own mini player: shuffle / repeat and the volume stay reachable as soon as there is room for them.
-    const extras = horizontal || vertical || compact;
+    const vertical = !horizontal && h >= 2 && !(w === 2 && h === 2);
     const trackId = spotifyTrackId(a); // the content id itself proves it is a Spotify track
     const liked = trackId && c.spotifySaved ? c.spotifySaved(trackId) : undefined;
     const like = trackId ? `<button class="media-ic media-like${liked ? ' is-on' : ''}" data-act="media-like" data-arg="${esc(trackId)}" data-key="${k('like')}" aria-pressed="${liked ? 'true' : 'false'}" aria-label="${liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés'}" title="${liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés'}" ${off ? 'disabled' : ''}>${icon(liked ? IC.check : IC.plus, 18, 2.2)}</button>` : '';
     const play = (size) => `<button class="media-play" data-act="media-cmd" data-arg="play_pause" data-key="${k('play_pause')}" aria-label="${playing ? 'Pause' : 'Lecture'}" title="${playing ? 'Pause' : 'Lecture'}" ${off ? 'disabled' : ''} style="--s: ${size}px">${icon(playing ? IC.pause : IC.play, Math.round(size * 0.4), 2.2)}</button>`;
     const ctrls = (size) => `<div class="media-ctrls">
-        ${extras ? btn('shuffle', IC.shuffle, a.shuffle ? 'Lecture aléatoire activée' : 'Lecture aléatoire', a.shuffle ? ' is-on' : '') : ''}
+        ${btn('shuffle', IC.shuffle, a.shuffle ? 'Lecture aléatoire activée' : 'Lecture aléatoire', a.shuffle ? ' is-on' : '')}
         ${btn('prev', IC.prev, 'Morceau précédent')}${play(size)}${btn('next', IC.next, 'Morceau suivant')}
-        ${extras ? btn('repeat', IC.repeat, repeat === 'one' ? 'Répéter le titre' : repeat === 'all' ? 'Répéter tout' : 'Répéter', repeat !== 'off' ? ' is-on' + (repeat === 'one' ? ' is-one' : '') : '') : ''}
+        ${btn('repeat', IC.repeat, repeat === 'one' ? 'Répéter le titre' : repeat === 'all' ? 'Répéter tout' : 'Répéter', repeat !== 'off' ? ' is-on' + (repeat === 'one' ? ' is-one' : '') : '')}
       </div>`;
     const vol = a.volume_level != null ? Math.round(Number(a.volume_level) * 100) : null;
     const img = art ? `<img src="${esc(art)}" alt="" loading="lazy">` : '';
@@ -932,7 +929,6 @@ window.HD = window.HD || {};
     const bar = `<span class="mp-bar${seekable ? ' is-seekable' : ''}"><i style="width: ${pct}%"></i>${seek}</span>`;
     const progress = `<div class="media-progress${dur ? '' : ' is-empty'}" ${posAttrs}>${bar}
       <span class="mp-times"><span data-cur>${dur ? mmss(pos) : '0:00'}</span><span>${dur ? mmss(dur) : '0:00'}</span></span></div>`;
-    const progressInline = `<div class="media-progress is-inline${dur ? '' : ' is-empty'}" ${posAttrs}><span class="mp-time" data-cur>${dur ? mmss(pos) : '0:00'}</span>${bar}<span class="mp-time">${dur ? mmss(dur) : '0:00'}</span></div>`;
     // Speaker picker: the device name (or an icon), with the (invisible) list of Spotify Connect devices on top of it.
     const devName = a.source || (spotify ? 'Choisir un appareil' : M.shortName(st, c.roomName));
     const picker = (inner, cls) => srcs.length
@@ -951,18 +947,10 @@ window.HD = window.HD || {};
     const headHtml = `<div class="mod-head"><h2>${esc(m.title || 'Lecture en cours')}</h2>${device}</div>`;
     const cls = `media-layout${spotify ? ' is-spotify' : ''}`;
 
-    if (tiny) {
-      return `<div class="${cls} ml-tiny"><div class="ml-row">${cover('', 22)}${play(48)}</div>${text()}
-        <div class="media-progress is-bare" ${posAttrs}>${bar}</div></div>`;
-    }
-    if (strip) {
-      return `<div class="${cls} ml-strip">${cover('', 40)}<div class="ml-col">
-        <div class="ml-top">${text()}${device}</div>${progressInline}
-        <div class="ml-ctrl-row">${ctrls(48)}${w >= 3 && vol != null ? volRow(false) : ''}</div></div></div>`;
-    }
-    if (compact) {
-      return `<div class="${cls} ml-compact">${headHtml}<div class="ml-now">${cover('', 32)}${text()}</div>${progress}
-        <div class="ml-ctrl-row is-spread">${deviceIc}${ctrls(52)}${browse}</div>${volRow(false)}</div>`;
+    if (!horizontal && !vertical) {
+      return `<div class="${cls} ml-deck"><div class="ml-deck-in">
+        <div class="ml-deck-top">${cover('', 26)}${textOnly()}${like}</div>${progress}${ctrls(52)}
+        <div class="ml-deck-vol">${deviceIc}${volRow(true)}</div></div></div>`;
     }
     if (horizontal) {
       return `<div class="${cls} ml-horiz">${headHtml}<div class="ml-body">${cover('', 48)}<div class="ml-col">

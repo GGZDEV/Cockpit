@@ -1201,25 +1201,64 @@ body[data-profile="phone"] .trn.is-compact:nth-child(n+4) { display: none; }
 .ml-ctrl-row .media-ctrls { gap: 8px; }
 .ml-ctrl-row .media-vol { width: 180px; }
 .ml-ctrl-row.is-spread .media-ctrls { gap: 14px; }
-/* 1×1 */
-.ml-tiny { gap: 10px; }
-.ml-tiny .ml-row { display: flex; align-items: center; justify-content: space-between; }
-.ml-tiny .media-art { width: 60px; height: 60px; border-radius: 12px; }
-.ml-tiny .media-title { font-size: 15px; }
-.ml-tiny .media-who { font-size: 13px; }
-.ml-tiny .media-progress { margin-top: auto; }
-/* x×1 */
-.ml-strip { flex-direction: row; align-items: stretch; gap: 20px; }
-.ml-strip .media-art { width: auto; height: 100%; aspect-ratio: 1; max-height: 156px; align-self: center; }
-.ml-col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
-.ml-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
-.ml-strip .media-text { flex: 1; }
-.ml-strip .media-dev { flex: none; max-width: 45%; }
-/* 2×2 */
-.ml-compact { gap: 16px; }
-.ml-now { flex: 1; min-height: 0; display: flex; align-items: center; gap: 16px; }
-.ml-compact .media-art { width: auto; height: 100%; max-height: 112px; aspect-ratio: 1; }
-.ml-compact .media-title { font-size: 20px; }
+/* Small tiles (CO-140): the compact deck — cover, title and like · progress · every control · volume.
+   The tile can be bigger than its old-grid class says, so it sizes itself from its real box (container queries).
+   On the tablet grid the tile has a fixed height (size container); elsewhere (phone, narrow screens) it keeps its natural height. */
+.ml-deck { container-type: inline-size; justify-content: center; }
+@media (min-width: 861px) and (min-height: 621px) {
+  body:not([data-profile="phone"]) .ml-deck { container-type: size; }
+  /* Everything follows the tile's real height (and the buttons its width too). */
+  body:not([data-profile="phone"]) .ml-deck-in {
+    --art: clamp(40px, 30cqh, 150px); --t: clamp(14px, 8cqh, 36px); --s: clamp(12px, 5cqh, 21px); --like: clamp(26px, 14cqh, 60px);
+    --b: clamp(28px, min(16cqh, 13cqw), 68px); --ic: clamp(26px, 11cqh, 40px); --g: clamp(5px, 5cqh, 26px);
+  }
+}
+.ml-deck-in {
+  --art: 96px; --t: 28px; --s: 18px; --like: 48px; --b: 52px; --ic: 40px; --g: 18px;
+  flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--g);
+}
+.ml-deck-top { flex: none; display: flex; align-items: center; gap: calc(var(--g) + 6px); min-width: 0; }
+.ml-deck .media-art { width: var(--art); height: var(--art); border-radius: calc(var(--art) / 7); }
+.ml-deck .media-text { flex: 1; }
+.ml-deck .ml-deck-top .media-title { font-size: var(--t); font-weight: 700; line-height: 1.15; }
+.ml-deck .ml-deck-top .media-who { font-size: var(--s); }
+.ml-deck .media-ic.media-like { width: var(--like); height: var(--like); box-shadow: inset 0 0 0 2px currentColor; }
+.ml-deck .media-ic.media-like.is-on { box-shadow: none; }
+.ml-deck .media-progress { gap: 10px; }
+.ml-deck .mp-times { font-size: calc(var(--s) - 2px); }
+.media-layout.ml-deck .media-ctrls { flex: none; gap: calc(var(--g) * 0.7); }
+.media-layout.ml-deck .media-ctrls .media-btn { flex: 0 1 var(--b); width: var(--b); height: var(--b); min-width: 24px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); }
+.media-layout.ml-deck .media-ctrls .media-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.media-layout.ml-deck .media-ctrls .media-play { flex: 0 1 calc(var(--b) * 1.4); width: calc(var(--b) * 1.4); height: var(--b); min-width: 32px; border-radius: 12px; }
+.ml-deck-vol { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ml-deck-vol .media-vol { flex: 1; min-width: 0; width: auto; }
+.ml-deck-vol .media-ic, .ml-deck-vol .media-vol .media-ic.media-mute { width: var(--ic); height: var(--ic); border-radius: 10px; }
+/* One row high: cover on the left, title / controls (and volume when it is wide) / progress on its right. */
+@container (max-height: 130px) {
+  body .ml-deck .ml-deck-in {
+    --t: 14px; --s: 12px; --like: 26px; --b: 28px; --ic: 26px; --g: 4px;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto;
+    grid-template-areas: "art text like" "art ctrl ctrl" "art prog prog"; column-gap: 12px; row-gap: 4px; align-content: center;
+  }
+  .ml-deck-top { display: contents; }
+  .ml-deck .media-art { grid-area: art; align-self: center; width: min(100cqh, 28cqw); height: min(100cqh, 28cqw); }
+  .ml-deck .media-text { grid-area: text; align-self: end; gap: 1px; }
+  .ml-deck .media-like { grid-area: like; align-self: end; }
+  .media-layout.ml-deck .media-ctrls { grid-area: ctrl; justify-content: flex-start; }
+  .ml-deck .media-progress { grid-area: prog; }
+  .ml-deck .mp-times, .ml-deck .mp-bar i::after { display: none; }
+  .ml-deck-vol { grid-area: vol; display: none; }
+}
+@container (max-height: 130px) and (min-width: 520px) {
+  body .ml-deck .ml-deck-in { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "art text text like" "art ctrl vol vol" "art prog prog prog"; }
+  .ml-deck-vol { display: flex; }
+}
+@container (max-height: 84px) { .ml-deck .ml-deck-top .media-who { display: none; } }
+/* Too narrow for five buttons: shuffle and repeat go first, the volume row keeps its slider. */
+@container (max-width: 250px) {
+  .ml-deck .media-ctrls [data-arg="shuffle"], .ml-deck .media-ctrls [data-arg="repeat"] { display: none; }
+  body .ml-deck .ml-deck-in { --art: 44px; }
+}
 /* big cover on top */
 .ml-body { flex: 1; min-height: 0; display: flex; }
 .ml-vert .ml-body { flex-direction: column; align-items: center; justify-content: center; gap: 16px; }

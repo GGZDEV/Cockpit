@@ -52,3 +52,13 @@ test('Seek, mute and like reach HA and the Cockpit Spotify account',async()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(calls.map(x=>[x[1],x[3]]))),[['media_seek',{seek_position:42}],['volume_set',{volume_level:0}],['volume_set',{volume_level:.4}]]);
  assert.deepEqual(posts,[['spotify/saved',{id:'6rqhFgbbKwnb9MLmUQDhG6',saved:true}]]);assert.equal(sources.spotifySaved['6rqhFgbbKwnb9MLmUQDhG6'],true);
 });
+test('CO-140 : un petit lecteur garde toutes ses commandes (aléatoire, précédent, lecture, suivant, répéter, volume, appareil, playlists)',()=>{
+ const {c,sources,widget}=setup();
+ sources.data.states[1].attributes.media_content_id='spotify:track:0123456789abcdefghijkl';
+ for(const [width,height] of [[1,1],[2,1],[3,1],[4,1],[2,2],[3,2],[1,2]]){
+  const html=c.nativeContent({widget:{...widget,width,height},sources,home:true},()=>{throw Error('fallback');});
+  for(const arg of ['shuffle','prev','play_pause','next','repeat'])assert.match(html,new RegExp(`data-arg="${arg}"`),`${width}×${height} : ${arg}`);
+  for(const act of ['media-vol','media-source','media-browse','media-like'])assert.match(html,new RegExp(`data-act="${act}"`),`${width}×${height} : ${act}`);
+  if(height===1 || (width===2 && height===2))assert.match(html,/ml-deck/,`${width}×${height} : disposition compacte`);
+ }
+});

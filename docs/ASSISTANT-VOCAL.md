@@ -2,9 +2,11 @@
 
 Bouton en bas à droite (au-dessus de la barre d’onglets sur téléphone) → **conversation écrite** plein écran, façon
 ChatGPT : liste des conversations (gardées par le serveur, communes aux appareils), réponses en flux, markdown léger,
-pastilles des outils utilisés, sources en liens. Pour tout ce qui n’est pas le travail d’une tâche de projet :
-questions du quotidien, actualité (recherche web), questions sur Cockpit et actions (maison, radio, courses, point sur
-les projets, création de tâche). Une demande de développement est redirigée vers une tâche du bon projet.
+pastilles des outils utilisés, sources en liens. C’est l’assistant complet de Cockpit (CO-134) : questions du
+quotidien, actualité (recherche web), **questions sur Cockpit lui-même** (architecture, mode d’emploi, faisabilité, à
+partir de sa documentation et de son code), actions (maison, radio, Spotify, To-do, Courses, projets) et données des
+modules (À traiter, À venir, serveur). Une demande de changement devient des tâches de projet, proposées puis créées et
+lancées après accord. La page Agents reste dédiée aux agents OpenClaw.
 
 Le bouton micro du champ de saisie ouvre le **mode vocal** dans la même conversation : il reçoit le contexte écrit et,
 au retour, sa transcription s’ajoute au fil (marquée 🎙).
@@ -46,7 +48,7 @@ les outils. Le navigateur ouvre la WebSocket Live avec ce jeton ; la clé ne qui
 
 ## Architecture
 - `voice-settings.cjs` : réglages et clés. `voice-providers.cjs` : fournisseurs (`gemini`, `openai`, `chat`).
-- `assistant-web.cjs` : recherche et lecture de pages. `public/voice/chat.js` : conversation écrite.
+- `assistant-web.cjs` : recherche et lecture de pages. `cockpit-knowledge.cjs` : recherche et lecture de la documentation et du code de Cockpit (CO-134). `public/voice/chat.js` : conversation écrite.
 - `voice.cjs` : routes (dont conversations et flux `/api/voice/chat`), consignes écrit/oral, déclaration
   unique des outils en JSON Schema neutre, exécution des outils Projets via `projects.voice` (API agents et gestes
   existants : `launch`, `accept`, `deployTask`, `deleteTask`).
@@ -173,10 +175,49 @@ Lancer, valider, déployer, supprimer une tâche, piloter un appareil, retirer u
 question de l’assistant, l’utilisateur dit un « oui » explicite (transcription de sa voix, sans négation) ou touche
 « Confirmer ». Le serveur refuse un outil sensible qui n’a pas suivi ce chemin.
 
-## Agent Cockpit (CO-134)
-La page Agents propose aussi l’agent **Cockpit**, qui utilise le même fournisseur de conversation écrite (réglé ici) pour
-transformer une demande en tâches de projet, créées et lancées après un « ok ». Voir [AGENT-COCKPIT.md](AGENT-COCKPIT.md).
-La proposition de découpage est aussi servie par `POST /api/voice/split-proposal`.
+## Assistant complet de Cockpit (CO-134)
+
+### Questions sur Cockpit
+`cockpit_chercher` (recherche plein texte, accents et casse ignorés, documentation d’abord) et `cockpit_lire` (passage
+de 300 lignes au plus) lisent la documentation et le code **de l’instance qui tourne** (`cockpit-knowledge.cjs`). Le
+sommaire de `docs/` est donné dans les consignes. Liste blanche en lecture seule : jamais `web.env`, les fichiers
+`.env`, `data/`, `.git`, les dépendances embarquées, les jeux ni les tests.
+
+L’assistant répond lui-même : « comment garder ma config d’un PC à l’autre ? » donne la réponse (les préférences sont
+synchronisées par le compte Home Assistant) au lieu d’une tâche de documentation. Pour une question de faisabilité :
+ce qui est possible aujourd’hui et comment (chemin dans l’interface), sinon ce qui manque et comment le faire ; il
+propose seulement ensuite d’en faire des tâches, sans les créer.
+
+### Listes du tableau de bord
+- **To-do** (`todo_lire`, `todo_ajouter`, `todo_terminer`) : le module To-do (échéance, importance).
+- **Courses** (`courses_lire`, `courses_ajouter`, `courses_retirer`) : le module Courses de Cockpit et les listes Home
+  Assistant (Bring…). `courses_ajouter` accepte plusieurs articles séparés par des virgules ; il écrit dans la liste
+  Home Assistant de courses quand elle existe (comme avant), sinon — ou si l’on dit « Cockpit » — dans le module Courses.
+Ces outils s’exécutent dans la page (`sources.lists`, fourni par `app.js`) : même enregistrement, même
+synchronisation entre appareils et même rendu que l’interface.
+
+### Musique et données
+- **Spotify** (`musique_etat`, `musique_jouer`, `musique_commande`) : par le Spotify relié à Cockpit
+  (Paramètres › Spotify). `musique_jouer` cherche titre, artiste, album ou playlist et joue sur l’appareil actif, ou
+  sinon le premier appareil Spotify Connect disponible.
+- **À traiter**, **À venir**, **serveur Proxmox** (`cockpit_a_traiter`, `cockpit_a_venir`, `serveur_etat`) : mêmes
+  données que les modules (cache des modules), allégées pour le modèle (sans liens d’action ni images).
+
+### D’une demande à des tâches lancées
+1. L’assistant reformule la demande, puis `projets_proposer_taches` propose 2 à 6 tâches (titre, consignes, attendu,
+   priorité). Il réutilise la consigne du bouton « Découper » (`task-kit.cjs` : `splitPrompt`/`parseSplit`) avec le
+   contexte du projet (`projects.voice.proposalContext` : description, CLAUDE.md, README, fichiers suivis, tâches déjà
+   ouvertes). **Rien n’est créé.** Même proposition par `POST /api/voice/split-proposal` (`{ projet, demande }`).
+2. L’utilisateur retient ou modifie les propositions ; `projets_creer_et_lancer` est une **action sensible** : carte
+   Confirmer/Annuler, ou « oui » explicite après la question, exactement comme pour lancer ou déployer une tâche, y
+   compris sur un projet sensible. Le serveur la refuse sans cette confirmation.
+3. Les tâches sont toutes créées dans **À faire**, puis lancées **une seule à la fois par projet** : la file de Projets
+   fait attendre les suivantes (Claude Code, Codex) ; sans file (OpenClaw), seule la première part — et si son
+   lancement échoue, la suivante est essayée.
+4. Réponse courte, sans jargon : codes créés, ce qu’on pourra tester (bouton, page, adresse), réglages utiles, détail
+   dans la tâche.
+
+Le **projet par défaut** des tâches se choisit dans Paramètres › Assistant (sinon l’assistant demande le projet).
 
 ## Limites connues
 - Micro : HTTPS obligatoire ; refus ou absence de micro → message clair et mode écrit.

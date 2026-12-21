@@ -1,6 +1,8 @@
 // CO-56 : exécution des appels de fonctions de l’assistant.
 // Outils « serveur » → /api/voice/tool (fonctions de Projets) ; outils « client » → connexion Home Assistant
 // et lecteur radio déjà présents dans la page. Les actions sensibles passent par une confirmation explicite.
+// CO-134 : To-do et Courses du tableau de bord via `sources.lists` (fourni par app.js, synchronisé comme le reste du compte).
+import { addTask, updateTask, filterTasks, sortTasks } from '../todo.js';
 
 const fold = value => String(value ?? '').replace(/[’‘]/g, "'").normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // « oui » explicite, sans négation dans la même réponse.
@@ -45,6 +47,12 @@ export function createToolRunner({ sources, radio, tools, fetchImpl = fetch }) {
   const stateOf = id => (sources?.data?.states || []).find(s => s.entity_id === id);
   const roomOf = id => (sources?.data?.rooms || []).find(r => r.ids?.includes(id))?.name || '';
   const lists = () => ha().states('todo');
+  const haLists = () => sources?.ha && sources.status?.ha === 'connected' ? sources.states('todo') : [];
+  const board = () => { if (!sources?.lists) throw new Error('Les listes du tableau de bord ne sont pas disponibles sur cet écran.'); return sources.lists; };
+  const newId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+  // Module « Courses » de Cockpit : demandé par son nom, ou seule liste quand Home Assistant n'en a pas.
+  const cockpitCourses = wanted => /cockpit|module|tableau|bureau/.test(fold(wanted)) || !haLists().length;
+  const findTask = (list, wanted) => { const w = fold(wanted).trim(); return list.find(t => fold(t.title) === w) || list.find(t => fold(t.title).includes(w)); };
   function pickList(wanted) {
     const all = lists(); if (!all.length) throw new Error('Aucune liste de courses dans Home Assistant.');
     if (wanted) { const hit = all.find(s => fold(name(s)).includes(fold(wanted)) || fold(s.entity_id).includes(fold(wanted))); if (hit) return hit; }
@@ -93,18 +101,49 @@ export function createToolRunner({ sources, radio, tools, fetchImpl = fetch }) {
       return { departs: list.slice(0, 10).map(s => ({ nom: name(s), valeur: s.state, unite: s.attributes?.unit_of_measurement || '' })) };
     },
     async courses_lire({ liste }) {
-      const all = liste ? [pickList(liste)] : lists();
-      if (!all.length) throw new Error('Aucune liste de courses dans Home Assistant.');
       const out = [];
-      for (const st of all.slice(0, 4)) { const items = await ha().ha.listTodo(st.entity_id); out.push({ liste: name(st), a_acheter: items.filter(i => i.status !== 'completed').map(i => i.summary) }); }
+      if (sources?.lists && (!liste || cockpitCourses(liste))) out.push({ liste: 'Courses (Cockpit)', a_acheter: board().todos().filter(t => !t.done).map(t => t.title) });
+      if (!liste || !cockpitCourses(liste)) for (const st of (liste ? [pickList(liste)] : haLists()).slice(0, 4)) { const items = await ha().ha.listTodo(st.entity_id); out.push({ liste: name(st), a_acheter: items.filter(i => i.status !== 'completed').map(i => i.summary) }); }
+      if (!out.length) throw new Error('Aucune liste de courses : ajoutez le module Courses au tableau de bord ou connectez Home Assistant.');
       return { listes: out };
     },
-    async courses_ajouter({ article, liste }) { const st = pickList(liste); await ha().action('todo', 'add_item', st.entity_id, { item: String(article).slice(0, 200) }); return { ajoute: article, liste: name(st) }; },
+    async courses_ajouter({ article, liste }) {
+      const items = String(article || '').split(/\s*[,;\n]\s*/).map(a => a.trim().slice(0, 200)).filter(Boolean).slice(0, 30);
+      if (!items.length) throw new Error('Aucun article indiqué.');
+      if (cockpitCourses(liste)) {
+        const l = board(), current = l.todos();
+        l.setTodos([...current, ...items.map(title => ({ id: newId(), title, done: false }))]);
+        return { ajoute: items, liste: 'Courses (Cockpit)' };
+      }
+      const st = pickList(liste);
+      for (const item of items) await ha().action('todo', 'add_item', st.entity_id, { item });
+      return { ajoute: items, liste: name(st) };
+    },
     async courses_retirer({ article, liste }) {
+      if (cockpitCourses(liste)) {
+        const l = board(), hit = findTask(l.todos(), article);
+        if (!hit) throw new Error('« ' + article + ' » n’est pas dans la liste Courses de Cockpit.');
+        l.setTodos(l.todos().filter(t => t.id !== hit.id)); return { retire: hit.title, liste: 'Courses (Cockpit)' };
+      }
       const st = pickList(liste), items = await ha().ha.listTodo(st.entity_id);
       const hit = items.find(i => fold(i.summary) === fold(article)) || items.find(i => fold(i.summary).includes(fold(article)));
       if (!hit) throw new Error('« ' + article + ' » n’est pas dans la liste ' + name(st) + '.');
       await ha().action('todo', 'remove_item', st.entity_id, { item: hit.uid || hit.summary }); return { retire: hit.summary, liste: name(st) };
+    },
+    todo_lire({ filtre = 'a_faire' }) {
+      const f = { a_faire: 'active', aujourd_hui: 'today', terminees: 'done' }[filtre] || 'active';
+      const list = sortTasks(filterTasks(board().tasks(), f));
+      return { taches: list.slice(0, 40).map(t => ({ titre: t.title, ...(t.due ? { echeance: t.due } : {}), ...(t.important ? { importante: true } : {}), ...(t.done ? { faite: true } : {}) })), total: list.length };
+    },
+    todo_ajouter({ titre, echeance = '', important = false }) {
+      const l = board(), before = l.tasks(), next = addTask(before, { title: titre, due: echeance, important }, newId());
+      if (next === before) throw new Error('Tâche vide ou To-do pleine.');
+      l.setTasks(next); return { ajoutee: String(titre).trim().slice(0, 200), ...(next.at(-1).due ? { echeance: next.at(-1).due } : {}) };
+    },
+    todo_terminer({ titre }) {
+      const l = board(), hit = findTask(l.tasks().filter(t => !t.done), titre);
+      if (!hit) throw new Error('Aucune tâche à faire ne correspond à « ' + titre + ' ».');
+      l.setTasks(updateTask(l.tasks(), hit.id, { done: true })); return { terminee: hit.title };
     },
     radio_jouer: ({ recherche = '' }) => radio.play(recherche),
     radio_arreter: () => radio.stop(),
@@ -113,6 +152,7 @@ export function createToolRunner({ sources, radio, tools, fetchImpl = fetch }) {
   function label(tool, args) {
     if (tool === 'maison_commande') return (VERB[args.action] || args.action) + ' ' + [].concat(args.entites || []).map(id => stateOf(String(id)) ? name(stateOf(String(id))) : id).join(', ') + (args.action === 'regler' && args.valeur != null ? ' à ' + args.valeur : '');
     if (tool === 'courses_retirer') return 'retirer « ' + args.article + ' » de la liste de courses';
+    if (tool === 'projets_creer_et_lancer') { const list = [].concat(args.taches || []); return 'créer et lancer ' + list.length + ' tâche' + (list.length > 1 ? 's' : '') + ' dans ' + (args.projet || 'le projet') + ' : ' + list.map(t => t?.titre).filter(Boolean).join(' ; '); }
     const verb = { projets_lancer_tache: 'lancer', projets_valider_tache: 'valider', projets_deployer_tache: 'déployer', projets_supprimer_tache: 'supprimer définitivement' }[tool] || tool;
     return verb + ' la tâche ' + (args.tache || '');
   }

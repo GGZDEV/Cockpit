@@ -38,6 +38,7 @@ function render(data) {
 ${field('Moteur', select('text.engine', [['gemini', 'Gemini (clé Gemini ci-dessous)'], ['chat', 'Modèle texte compatible OpenAI (local ou en ligne, réglé plus bas)']], s.text.engine))}
 <div data-voice-text="gemini">${modelField('text', s.text.model)}</div>
 ${field('Langue', select('language', Object.entries(languages).map(([code, name]) => [code, name[0].toUpperCase() + name.slice(1)]), s.language))}
+${field('Projet par défaut des tâches', select('defaultProject', [['', 'Aucun (l’assistant demande le projet)'], ...(data.projects || []).map(p => [p.key, p.key + ' · ' + p.name]), ...(s.defaultProject && !(data.projects || []).some(p => p.key === s.defaultProject) ? [[s.defaultProject, s.defaultProject]] : [])], s.defaultProject || ''), 'Quand vous demandez une évolution, l’assistant propose des tâches dans ce projet, puis les crée et les lance après votre accord.')}
 ${field('Consignes supplémentaires', `<textarea name="instructions" rows="3" maxlength="4000" placeholder="Ex. : tutoie-moi, sois bref, appelle-moi Guillaume.">${esc(s.instructions || '')}</textarea>`, 'Ajoutées aux consignes de base ; les confirmations des actions sensibles restent obligatoires.')}
 </div></section>
 <section class="settings-card"><h3>Recherche web</h3><p class="settings-help">Utilisée par l’assistant pour l’actualité et les faits récents. SearXNG auto-hébergé : sans clé ni compte. Si le moteur ne répond pas, Wikipédia prend le relais.</p><div class="settings-list">

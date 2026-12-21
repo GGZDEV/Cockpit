@@ -251,7 +251,24 @@ function createSpotify({ stateDir, env = process.env, fetch: fetchImpl = fetch, 
       return json(res, 404, { error: 'Route Spotify inconnue.' });
     } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code || '' }); }
   }
-  return { handle };
+  // CO-134 · Pour l'assistant (serveur) : état, commandes et lecture d'une recherche libre (titre, artiste, album, playlist).
+  async function find(q) {
+    const j = await api('GET', '/search', { query: { q: String(q).slice(0, 200), type: 'track,artist,album,playlist', limit: 3, market: 'from_token' } });
+    return {
+      tracks: (j?.tracks?.items || []).map(slimTrack).filter(Boolean),
+      artists: (j?.artists?.items || []).filter(a => ID.test(a?.id || '')).map(a => ({ uri: 'spotify:artist:' + a.id, title: text(a.name, 200) })),
+      albums: (j?.albums?.items || []).filter(a => ID.test(a?.id || '')).map(a => ({ uri: 'spotify:album:' + a.id, title: text(a.name, 200), artist: (a.artists || []).map(x => x.name).join(', ').slice(0, 200) })),
+      playlists: (j?.playlists?.items || []).map(slimPlaylist).filter(Boolean),
+    };
+  }
+  async function linked() { const c = await load(); if (!c?.refreshToken) throw err(409, 'Spotify n’est pas relié à Cockpit : reliez votre compte dans Paramètres › Spotify.'); }
+  const assistant = {
+    async player() { await linked(); return getPlayer(true); },
+    async devices() { await linked(); return devices(); },
+    async find(q) { await linked(); return find(q); },
+    async command(cmd, body = {}) { await linked(); return command(cmd, body); },
+  };
+  return { handle, assistant };
 }
 
 module.exports = { handles, createSpotify, slimPlayer, slimTrack, SCOPES, CALLBACK };

@@ -19,6 +19,7 @@ const defaults = (env = {}) => ({
   provider: ['gemini', 'openai', 'chat'].includes(env.COCKPIT_VOICE_PROVIDER) ? env.COCKPIT_VOICE_PROVIDER : 'gemini',
   language: 'fr-FR',
   instructions: '',
+  defaultProject: '', // CO-134 : projet des tâches proposées quand l'utilisateur n'en nomme pas
   // Conversation écrite : Gemini (même clé, adresse compatible OpenAI) ou le « modèle texte » ci-dessous.
   text: { engine: env.COCKPIT_TEXT_ENGINE === 'chat' ? 'chat' : 'gemini', model: env.COCKPIT_TEXT_MODEL || 'gemini-3.5-flash-lite' },
   search: { engine: env.COCKPIT_SEARCH_ENGINE || 'searxng', url: env.COCKPIT_SEARXNG_URL || 'http://192.168.1.236:3410' },
@@ -44,7 +45,7 @@ function createVoiceSettings({ stateDir, env = process.env }) {
   }
   // Réglages effectifs (sans les clés).
   function get() {
-    const saved = read(), base = defaults(env), out = { ...base, ...pick(saved, ['provider', 'language', 'instructions']) };
+    const saved = read(), base = defaults(env), out = { ...base, ...pick(saved, ['provider', 'language', 'instructions', 'defaultProject']) };
     for (const p of ['text', 'search', 'gemini', 'openai', 'chat']) out[p] = { ...base[p], ...(saved[p] && typeof saved[p] === 'object' ? saved[p] : {}) };
     return out;
   }
@@ -62,6 +63,7 @@ function createVoiceSettings({ stateDir, env = process.env }) {
     if ('provider' in body) { if (!['gemini', 'openai', 'chat'].includes(body.provider)) throw bad('Fournisseur inconnu.'); next.provider = body.provider; }
     if ('language' in body) { if (!LANGUAGES[body.language]) throw bad('Langue non prise en charge.'); next.language = body.language; }
     if ('instructions' in body) next.instructions = text(body.instructions, 4000);
+    if ('defaultProject' in body) next.defaultProject = text(body.defaultProject, 80);
     const section = (name, fields) => {
       if (!body[name] || typeof body[name] !== 'object') return;
       const cur = { ...(saved[name] || {}) };

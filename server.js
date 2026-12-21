@@ -54,7 +54,7 @@ function json(res, status, value) { res.writeHead(status, { 'Content-Type': 'app
 let sharedProjects;
 let sharedRss;
 const rssService = () => sharedRss ||= createRss({ log: message => console.error(message) });
-const projectsService = () => sharedProjects ||= createProjects({ discover: SERVER_MODE ? async () => null : discoverFeedMe, log: message => console.error(message) });
+const projectsService = () => sharedProjects ||= createProjects({ engineSettings: require('./engine-settings.cjs').createEngineSettings({ stateDir: webSession.defaultStateDir() }), discover: SERVER_MODE ? async () => null : discoverFeedMe, log: message => console.error(message) });
 const secretFile = name => {
   const file = process.env[name];
   if (!file) return '';
@@ -143,6 +143,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
   let proxmox = null; // CO-128 : tuile « Serveur Proxmox » (API Proxmox en lecture seule), créée au premier besoin
   let uiOverrides = null; // CO-141 : réglages d’interface de la Règle
   // CO-127 : Paramètres › Médias (adresses et clés Sonarr / Seerr, dans le dossier d'état), partagés par « À venir » et « À traiter ».
+  const engineSettings = require('./engine-settings.cjs').createEngineSettings({ stateDir });
   const media = require('./media-settings.cjs').createMediaSettings({ stateDir, onChange: () => { upcoming?.invalidate(); inbox?.invalidate(); } });
   let inbox = null; // CO-126 : file « À traiter » (module du tableau de bord), créée au premier besoin
   const inboxService = () => inbox ||= require('./inbox.cjs').createInbox({ projects: projects || projectsService(), media, stateDir, haSessionFile, onCollect: data => notifications?.observeInbox(data) });
@@ -221,6 +222,8 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
       }
       if (url.pathname === '/api/ha-session') return await haSession(req, res, haSessionFile, legacyHaSessionFile);
       if (require('./media-settings.cjs').handles(url.pathname)) return await media.handle(req, res, url, json);
+      // CO-142 : Paramètres › Moteurs (moteur par défaut des projets, exécutables, jeton Claude, CODEX_HOME).
+      if (require('./engine-settings.cjs').handles(url.pathname)) return await engineSettings.handle(req, res, url, json);
       // CO-141 : réglages d'interface de la Règle (marges, tailles, décalages), communs à tous les appareils.
       if (require('./ui-overrides.cjs').handles(url.pathname)) return await (uiOverrides ||= require('./ui-overrides.cjs').createUiOverrides({ stateDir })).handle(req, res, url, json);
       if (require('./upcoming.cjs').handles(url.pathname)) return await (upcoming ||= require('./upcoming.cjs').createUpcoming({ media })).handle(req, res, url, json);

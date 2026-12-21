@@ -70,12 +70,14 @@ function cleanAgent(a) {
 
 function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetchImpl = fetch, reconcileEvery = 15000, log = () => {}, workspaces = createWorkspaces(),
   directEnabled = process.env.COCKPIT_DIRECT !== '0', openclawEnabled = process.env.COCKPIT_SERVER_MODE !== '1', claudeEngine, codexEngine, deployer = createDeployerClient({ fetchImpl }), github = createGithub(), taskEnv = taskEnvironment.createTaskEnv(), usage = null,
-  prebuilder = null, publishWait = 8000, checker = taskCheck, checkGate = process.env.COCKPIT_CHECK_GATE !== '0' } = {}) {
+  prebuilder = null, publishWait = 8000, checker = taskCheck, checkGate = process.env.COCKPIT_CHECK_GATE !== '0', engineSettings = null } = {}) {
   prebuilder ||= prebuild.createPrebuilder({ git: args => workspaces.git(args), log });
   usage ||= claudeUsage.createUsage({ cacheFile: path.join(dataDir, 'claude-usage.json') });
   // Moteurs directs actifs par défaut ; COCKPIT_DIRECT=0 les coupe tous (retour à OpenClaw seul). Le même worktree sert aux deux moteurs.
-  const claudeRun = claudeEngine || claude.createEngine({ enabled: directEnabled, workspacesRoot: workspaces.root });
-  const engines = { claude: claudeRun, codex: codexEngine || codex.createEngine({ enabled: directEnabled && process.env.COCKPIT_CODEX_DIRECT !== '0', workspacesRoot: workspaces.root, worktreeRoot: claudeRun.worktreeRoot }) };
+  // CO-142 : exécutables, jeton de Claude et CODEX_HOME réglés dans Paramètres › Moteurs (engine-settings.cjs), sinon l'environnement.
+  const configured = engineSettings?.engineOptions() || { claude: {}, codex: {} };
+  const claudeRun = claudeEngine || claude.createEngine({ ...configured.claude, enabled: directEnabled, workspacesRoot: workspaces.root });
+  const engines = { claude: claudeRun, codex: codexEngine || codex.createEngine({ ...configured.codex, enabled: directEnabled && process.env.COCKPIT_CODEX_DIRECT !== '0', workspacesRoot: workspaces.root, worktreeRoot: claudeRun.worktreeRoot }) };
   void engines.claude.refreshModels?.(); // native metadata only; no model turn
   let closing = false;
   const file = path.join(dataDir, 'projects.json');
@@ -183,8 +185,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     return out;
   }
   function createProject(body) {
-    // Un nouveau projet travaille avec Claude Code par défaut (si les moteurs directs sont actifs) ; OpenClaw reste un choix explicite.
-    const project = projectInput({ status: 'prep', priority: 0, due: '', description: '', color: '#3dd68c', ...(directEnabled ? { engine: 'claude' } : {}), ...body, context: body.context || {} }, { id: id(), createdAt: now(), seq: 0, archived: false });
+    // Un nouveau projet travaille avec le moteur par défaut de Paramètres › Moteurs (Claude Code sinon), si les moteurs directs
+    // sont actifs ; OpenClaw reste un choix explicite.
+    const project = projectInput({ status: 'prep', priority: 0, due: '', description: '', color: '#3dd68c', ...(directEnabled ? { engine: engineSettings?.defaultEngine() || 'claude' } : {}), ...body, context: body.context || {} }, { id: id(), createdAt: now(), seq: 0, archived: false });
     project.key ||= projectKey(project.name);
     const plan = newRepositoryPlan(body, project);
     if (plan) project.bootstrap = { status: 'pending', step: '', error: '', at: now(), request: plan };

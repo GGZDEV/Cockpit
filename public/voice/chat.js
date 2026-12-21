@@ -39,8 +39,8 @@ async function api(method, path, body) {
   if (!r.ok) throw new Error(data.error || 'Cockpit a refusé la demande (' + r.status + ').');
   return data;
 }
-// Réponse en flux : une ligne JSON par morceau ({t:'d'}, puis {t:'end'} ou {t:'err'}).
-async function streamChat(messages, signal, onDelta, final = false, context = '') {
+// Réponse en flux : une ligne JSON par morceau ({t:'d'}, puis {t:'end'} ou {t:'err'}). Exportée pour les tests (CO-137).
+export async function streamChat(messages, signal, onDelta, final = false, context = '') {
   const r = await fetch('/api/voice/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, mode: 'text', stream: true, final, ...(context ? { context } : {}) }), signal });
   if (!r.ok) { const data = await r.json().catch(() => ({})); throw new Error(data.error || 'Cockpit a refusé la demande (' + r.status + ').'); }
   const reader = r.body.getReader(), decoder = new TextDecoder(); let buffer = '', end = null;

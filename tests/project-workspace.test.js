@@ -206,7 +206,7 @@ test('the user can ask OpenClaw to create the project agent; Cockpit links it on
   const asked = await ui('projects/' + project.id + '/agent-request', 'POST', {});
   assert.equal(asked.status, 202); assert.equal(asked.body.agentRequest.status, 'pending'); assert.equal(asked.body.agentRequest.agentId, 'site-vitrine');
   assert.equal((await ui('projects/' + project.id + '/agent-request', 'POST', {})).status, 409, 'no duplicate request while pending');
-  await settle(); await settle();
+  for (let i = 0; i < 100 && !projects.snapshot().projects[0].agent; i++) await settle(); // attend le résultat, pas un délai fixe
   const saved = projects.snapshot().projects[0];
   assert.deepEqual(saved.agent, { connectionId: 'c1', agentId: 'site-vitrine', name: 'Agent site-vitrine' });
   assert.equal(saved.agentRequest.status, 'done');

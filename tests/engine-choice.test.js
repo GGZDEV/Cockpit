@@ -72,7 +72,8 @@ test('agent access: a project created without agent runs on Claude Code and gets
   const repo = name => 'https://github.com/ggzdev/' + name;
   const a = await agent('projects', 'POST', { name: 'Alpha', repository: repo('alpha') });
   assert.equal(a.status, 201); assert.equal(a.body.engine, 'claude');
-  await new Promise(r => setTimeout(r, 40));
+  // Attend le résultat plutôt qu'un délai fixe : 40 ms ne suffisaient pas sur une machine chargée.
+  for (let i = 0; i < 100 && !(await agent('state')).body.projects.find(p => p.key === a.body.key).claudeMd?.status; i++) await new Promise(r => setTimeout(r, 20));
   assert.equal((await agent('state')).body.projects.find(p => p.key === a.body.key).claudeMd.status, 'generated');
   assert.ok(fs.existsSync(path.join(root, 'alpha', 'CLAUDE.md')));
   const b = await agent('projects', 'POST', { name: 'Beta', repository: repo('beta'), agent: 'homelab' });

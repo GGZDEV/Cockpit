@@ -9,7 +9,7 @@ export function feedmeComponent(c) {
   if (!type || (['agents','quotas'].includes(c.widget.type) ? c.sources.status.agents : c.sources.status.feedme) !== 'connected') return '';
   if (c.widget.type === 'spotify' && c.sources.status.ha === 'connected') return '';
   if (c.widget.type === 'calendar' && (c.widget.entity || c.widget.entities?.length)) return '';
-  const params=new URLSearchParams({v:String(window.MB_ASSET_VERSION || 'local'),widget:type,id:c.widget.id,theme:selectedTheme(),revision:String(read('mb.feedme.revision',0)),title:c.widget.title || ''});
+  const params=new URLSearchParams({v:String(window.MB_ASSET_VERSION || 'local'),widget:type,id:c.widget.id,theme:selectedTheme,revision:String(read('mb.feedme.revision',0)),title:c.widget.title || ''});
   const size=sizes.get(c.widget.id) || (type === 'agents' ? 650 : type === 'rss' ? 600 : type === 'system' ? 240 : 340);
   return `<iframe id="feedme-${esc(c.widget.id)}" class="native-feedme-frame${overlays.has(c.widget.id) ? ' is-overlay-open' : ''}" data-native-feedme="${esc(c.widget.id)}" src="integrations/feedme/index.html?${esc(params)}" title="${esc(c.widget.title || types[c.widget.type])} Cockpit" style="height:${size}px" referrerpolicy="same-origin"></iframe>`;
 }

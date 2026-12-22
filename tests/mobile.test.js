@@ -70,7 +70,7 @@ test('the phone layout keeps titles, task actions and the active tab on screen',
   assert.match(css, /\.pj-chat-head:has\(>\.pj-chat-title\)>\.pj-panel-actions\{display:contents\}/, 'actions de la tâche sur une 2e ligne');
   assert.match(css, /dialog\[open\]:not\(\.settings-dialog\):not\(\.pj-lightbox\)\{position:fixed;inset:auto 0 0 0/, 'feuilles en bas de l’écran');
   assert.match(read('app.js'), /if \(profile === 'phone'\) revealActiveTab\(\);/);
-  assert.match(read('app.js'), /tabNames = \{[^}]*tv:'Streaming'/, 'la ligne Streaming des onglets a un nom');
+  assert.match(read('settings.js'), /tabNames = \{[^}]*tv:'Streaming'/, 'la ligne Streaming des onglets a un nom');
   assert.match(read('instrument.css'), /\.settings-dialog input\[type="checkbox"\]:not\(\.settings-switch,\.settings-switch input\)/, 'les interrupteurs gardent leur forme');
 });
 

@@ -193,7 +193,7 @@ test('client: speech segmentation and WAV encoding for the transcription service
 
 test('the settings page exposes the assistant card', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
-  assert.match(app, /\$\{voiceSettingsCard\(\)\}/); assert.match(app, /case 'voice-settings': await openVoiceSettings/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'settings.js'), 'utf8'), /assistant: c => \[voiceSettingsCard\(\)/); assert.match(app, /case 'voice-settings': await openVoiceSettings/);
 });
 
 test('web search: SearXNG results, automatic Wikipedia fallback, and no local pages', async () => {

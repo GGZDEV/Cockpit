@@ -24,7 +24,7 @@ const VIEWS = {
   // Un ordinateur affiche la même disposition que la tablette, en plus large (CO-147).
   desktop: { width: 1440, height: 900, mobile: false }
 };
-const THEMES = ['instrument', 'feedme', 'home'];
+const THEMES = ['instrument'];
 // Heure figée (l'horloge et les dates changent la largeur des textes) : 15 janvier 2026, 10 h 00, puis le temps s'écoule.
 const FROZEN = Date.UTC(2026, 0, 15, 9, 0, 0);
 const sleep = ms => new Promise(r => setTimeout(r, ms));

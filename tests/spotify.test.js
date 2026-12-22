@@ -142,5 +142,5 @@ test('widget and controls prefer the Cockpit Spotify when linked, Home Assistant
   assert.ok(renderers.indexOf('c.sources.cockpitSpotify?.linked?.()') < renderers.indexOf("type === 'spotify' && c.sources.status?.ha === 'connected'"));
   const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
   assert.match(app, /widget\.type === 'spotify' && sources\.cockpitSpotify\?\.linked\(\) && act\?\.startsWith\('media-'\)/);
-  assert.match(app, /spotifySettingsCard\(sources\.cockpitSpotify\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../public/settings.js'), 'utf8'), /spotifySettingsCard\(c\.sources\.cockpitSpotify\)/);
 });

@@ -50,7 +50,10 @@ flowchart LR
 | `server.js` | Serveur HTTP : authentification (mode serveur), contrôle hôte/origine, routage vers les modules ci-dessous, fichiers statiques de `public/` |
 | `web-session.cjs` | Page de connexion, cookie de session signé `cockpit_session`, limitation des essais |
 | `projects.cjs` | Projets, tâches, exécutions, déploiement, rollback, programmation, routes `/api/projects/*` et `/agent/v1/` |
+| `projects-publish.cjs`, `projects-deployer.cjs`, `projects-manual.cjs`, `projects-agent-api.cjs`, `projects-common.cjs` | Parties de `projects.cjs` : publication et retours en arrière, service de déploiement, boutons manuels (relecture, vérification, découpage), API des agents, constantes communes |
 | `direct-harness.cjs` | Préparation des worktrees, limites d’exécution, parallélisme (`COCKPIT_MAX_PARALLEL`) |
+| `agent-runner.cjs` | Exécuteur détaché : garde un agent en marche pendant un redémarrage de Cockpit (échanges par fichiers dans `data/agent-runs/`) |
+| `task-archive.cjs` | Rangement des échanges des tâches terminées depuis 3 jours dans `data/archive/` |
 | `claude-direct.cjs`, `codex-direct.cjs` | Lancement des CLI `claude -p --output-format stream-json` et `codex exec --json` |
 | `claude-models.cjs`, `claude-usage.cjs` | Catalogue des modèles du CLI, quota de l’abonnement Claude |
 | `task-env.cjs`, `applications-runtime.cjs` | Environnement des exécutions, contexte « Applications » (`COCKPIT_APPLICATIONS=1`) |
@@ -77,9 +80,10 @@ flowchart LR
 | `shell.js`, `dock.js` | Structure de page par profil, rail/dock éditable |
 | `modules.js`, `native-renderers.js`, `feedme-components.js` | Catalogue des modules et leurs rendus |
 | `data.js`, `ha-actions.js`, `ha-session.js`, `rooms.js`, `proxmox.js` | Sources de données, commandes et pièces Home Assistant |
-| `home-grid.js`, `home-editor.js`, `home-display.js` | Grille tablette, mode édition, en-tête/fond |
+| `home-grid.js`, `home-editor.js`, `home-display.js` | Grille tablette, mode édition, en-tête |
 | `preferences.js`, `account-sync.js` | Préférences par profil, synchronisation dans le compte HA (horodatage par jeu de données : la version la plus récente l’emporte en cas de conflit ; une modification en attente après une coupure ou une erreur est renvoyée d’elle-même) |
-| `projects.js`, `task-chat.js`, `todo.js` | Page Projets, conversation d’une tâche, module To-do |
+| `projects.js`, `projects-*.js`, `task-chat.js`, `todo.js` | Page Projets (conversations, fil d’une tâche, déploiement), conversation d’une tâche, module To-do |
+| `settings.js` | Paramètres, en quatre sections |
 | `voice/` | Assistant écrit et vocal (`chat.js`, `voice.js`, `providers.js`, `tools.js`, `settings.js`, audio) |
 | `tv.js`, `radio.js` | Pages TV et lecteur radio |
 | `games.js`, `games.css` | Page Jeux (lanceur façon Steam) |
@@ -166,6 +170,8 @@ Un agent (Claude, Codex, OpenClaw) peut créer et modifier projets et tâches, c
 | Emplacement | Contenu |
 | --- | --- |
 | `data/projects.json` | Projets, tâches, exécutions, état de déploiement (format versionné, migration automatique) |
+| `data/archive/<tâche>.json` | Échanges des tâches terminées depuis 3 jours, relus à l’ouverture (copie d’avant le premier rangement : `projects.json.avant-archive`) |
+| `data/agent-runs/` | Exécutions en cours hors du service, effacées une fois leur résultat enregistré |
 | `data/attachments/` | Pièces jointes des tâches (10 Mo par fichier, 20 par tâche) |
 | `data/agent-access.json` | Clés d’accès des agents |
 | `data/claude-usage.json` | Cache du quota Claude |

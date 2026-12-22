@@ -8,7 +8,7 @@ test('embedded dialogs survive a host redraw without replacing the normal module
   const classes=new Set(),parentClasses=new Set(),sender={};
   const toggle=set=>({toggle:(key,on)=>on?set.add(key):set.delete(key)});
   const frame={contentWindow:sender,classList:toggle(classes),style:{},closest:selector=>selector==='dialog'?null:{classList:toggle(parentClasses)}};
-  const c={window:{addEventListener:(_type,fn)=>receive=fn},location:{origin:'http://host'},document:{getElementById:()=>frame},URLSearchParams,selectedTheme:()=> 'feedme',read:(_k,f)=>f,esc:String};
+  const c={window:{addEventListener:(_type,fn)=>receive=fn},location:{origin:'http://host'},document:{getElementById:()=>frame},URLSearchParams,selectedTheme:'feedme',read:(_k,f)=>f,esc:String};
   vm.createContext(c);vm.runInContext(source('feedme-components.js'),c);
   const send=(data,origin=c.location.origin,from=sender)=>receive({data:{type:'metaboard:widget-size',id:'music',...data},origin,source:from});
   const render=()=>c.feedmeComponent({widget:{type:'spotify',id:'music'},sources:{status:{feedme:'connected'}}});

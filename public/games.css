@@ -293,5 +293,4 @@
   .gm-result img{width:84px;height:32px}
 }
 /* CO-117 : fonds alignés sur les modules (verre flouté du thème « home »). */
-body[data-theme="home"] :is(.gm-side,.gm-main){-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
 .gm-grid>.gm-none{grid-column:1/-1}

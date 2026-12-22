@@ -150,8 +150,8 @@ function music(c, home) {
   const reauth = c.sources.data.spotifyStatus?.missingScopes?.length ? `<div class="sp-reauth">${icon('sparkle')}<span>Nouvelles fonctions disponibles (favoris, historique). Reconnectez votre compte dans Cockpit pour autoriser ces accès.</span><button class="btn" data-action="spotify-settings">Reconnecter</button></div>` : '';
   return `<div class="sp ${c.widget.bigArt ? 'big-art' : ''}"><div class="sp-top"><div class="sp-art">${art || icon('music')}</div><div class="sp-main"><div class="sp-title">${esc(t?.title || 'Rien en lecture')}</div><div class="sp-sub">${esc(t?.artist || (connected ? 'Ouvrez Spotify pour lancer un titre.' : 'Spotify non connecté'))}</div></div><div class="sp-controls">${control('open-music','star','Ouvrir Spotify',!!t)}${control('spotify-previous','previous','Morceau précédent',connected)}${control(c.sources.demo ? 'demo-music' : 'spotify-toggle',d.playing ? 'pause' : 'play',d.playing ? 'Mettre en pause' : 'Lire',connected)}${control('spotify-next','next','Morceau suivant',connected)}</div></div><div class="sp-progress mono"><span>${duration(d.progressMs)}</span><div class="sp-seek"><div class="sp-seek-fill" style="width:${progress}%"></div></div><span>${duration(t?.durationMs)}</span></div><div class="sp-row"><span class="sp-vol-icon" title="${esc(d.device?.name || 'Appareil actif')}">${icon('monitor')}</span><input class="player-volume" type="range" min="0" max="100" value="${Number(d.device?.volume) || 0}" data-spotify-volume aria-label="Volume Spotify" ${connected ? '' : 'disabled'}><button class="player-btn open" data-action="open-music" aria-label="Ouvrir Spotify">${icon('expand')}</button></div></div>${reauth}${!connected ? '<p class="settings-help">Connectez Spotify depuis Cockpit.</p>' : ''}`;
 }
-// CO-102 : lecteur compact (designs Instrument et Graphite) pour le Spotify relié à Cockpit. Les boutons portent les mêmes
-// commandes data-act que le lecteur Home Assistant (aléatoire compris, d'où le blind test secret).
+// CO-102 : lecteur compact pour le Spotify relié à Cockpit. Les boutons portent les mêmes
+// commandes data-act que le lecteur Home Assistant.
 function cockpitMusic(c, sp) {
   const p = sp.player || {}, t = p.active ? p.track : null, d = p.device, devices = sp.devices || [];
   const dur = (t?.durationMs || 0) / 1000, pos = Math.min(dur || Infinity, (p.progressMs || 0) / 1000), pct = dur ? Math.min(100, pos / dur * 100) : 0;
@@ -241,7 +241,7 @@ export function nativeContent(c, fallback) {
     const m={id:c.widget.id,title:c.widget.title || 'Spotify',w:c.widget.width || (c.widget.size === 'wide' ? 2 : 1),h:c.widget.height || 2,options:c.widget.options || {}};
     const st=cockpitSpotify.state();
     if (!st) return head(m.title)+'<div class="mod-empty"><p class="muted small">Connexion à Spotify…</p></div>';
-    // Design « Verre » : le lecteur habituel ; Instrument et Graphite : le lecteur compact de Cockpit, mêmes commandes.
+    // Grille : le lecteur habituel ; Compact : le lecteur compact de Cockpit, mêmes commandes.
     if (!home) return cockpitMusic(c, cockpitSpotify);
     return HD.Modules.types.media.render(m,[st],{...homeContext(c),mediaUrl:url=>url ? safeUrl(url) : '',spotifySaved:id=>cockpitSpotify.saved(id)});
   }

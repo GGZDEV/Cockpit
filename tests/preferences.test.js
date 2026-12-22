@@ -6,16 +6,13 @@ function preferences() {
   const store = new Map();
   const context = { read:(key,otherwise)=>store.has(key) ? store.get(key) : otherwise, write:(key,value)=>{store.set(key,JSON.parse(JSON.stringify(value)));return true;}, location:{pathname:'/local/maison/metaboard/index.html'} };
   const source=fs.readFileSync(require.resolve('../public/preferences.js'),'utf8').replace(/^import .*;\r?\n/,'').replace(/export /g,'');
-  vm.runInNewContext(source+'\nthis.api={setKnownPages,showTabEverywhere,forgetTab,usesGrid,selectedTheme,migrateTheme,instrumentAccent,visibleTabs,setTabs,importTabs,sanitizeTabs,screenOrder,isPhoneScreen,defaultProfile,phoneWidgets};',context);
+  vm.runInNewContext(source+'\nthis.api={setKnownPages,showTabEverywhere,forgetTab,usesGrid,selectedTheme,instrumentAccent,visibleTabs,setTabs,importTabs,sanitizeTabs,screenOrder,isPhoneScreen,defaultProfile,phoneWidgets};',context);
   return {api:context.api,store};
 }
-test('switching skins leaves each screen layout and its visible tabs unchanged',()=>{
-  const {api,store}=preferences();
-  for(const skin of ['home','feedme','home']) {
-    store.set('mb.theme',skin); assert.equal(api.selectedTheme(),skin);
-    assert.equal(api.usesGrid('tablet'),true); assert.equal(api.usesGrid('compact'),false); assert.equal(api.usesGrid('desktop'),false);
-    assert.deepEqual(Array.from(api.visibleTabs('compact')),['overview','agents']);
-  }
+test('only the grid layouts use the grid, and Compact starts with two tabs',()=>{
+  const {api}=preferences();
+  assert.equal(api.usesGrid('tablet'),true); assert.equal(api.usesGrid('compact'),false);
+  assert.deepEqual(Array.from(api.visibleTabs('compact')),['overview','agents']);
 });
 test('tab visibility is independent per screen, survives reimport and cannot hide every navigation destination',()=>{
   const {api,store}=preferences();
@@ -57,14 +54,9 @@ test('complete FeedMe components allow their known routes while rejecting unknow
   assert.equal(allowed('GET','/api/agents/events'),true);
   assert.equal(allowed('POST','/api/agents/exec'),false);
 });
-test('DA 3.0 : Instrument par défaut, migration unique, choix ultérieur respecté, accent borné',()=>{
+test('un seul thème, accent borné',()=>{
   const {api,store}=preferences();
-  assert.equal(api.selectedTheme(),'instrument');
-  store.set('mb.theme','bidon'); assert.equal(api.selectedTheme(),'instrument');
-  store.set('mb.theme','feedme'); assert.equal(api.migrateTheme(),true); assert.equal(api.selectedTheme(),'instrument');
-  store.set('mb.theme','feedme'); assert.equal(api.migrateTheme(),false,'la migration ne repasse pas'); assert.equal(api.selectedTheme(),'feedme');
-  const other=preferences(); other.store.set('mb.theme','home'); other.api.migrateTheme(); assert.equal(other.api.selectedTheme(),'instrument');
-  other.store.set('mb.theme','home'); assert.equal(other.api.selectedTheme(),'home','Verre reste au choix après la migration');
+  store.set('mb.theme','home'); assert.equal(api.selectedTheme,'instrument','un ancien thème enregistré est ignoré');
   assert.equal(api.instrumentAccent(),'#ff4a3d');
   store.set('mb.accent','#2F6FEB'); assert.equal(api.instrumentAccent(),'#2f6feb');
   store.set('mb.accent','red;}'); assert.equal(api.instrumentAccent(),'#ff4a3d');

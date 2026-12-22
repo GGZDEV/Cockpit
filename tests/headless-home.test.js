@@ -37,7 +37,7 @@ test('the grid pages lose their header; the assistant tile and a menu button sit
   const rooms = render(c, { page: 'home', room: { id: 'r', name: 'Bureau', active: 0 }, rooms: [{ id: 'r', name: 'Bureau' }] });
   assert.doesNotMatch(rooms, /<header/); assert.match(rooms, /class="room-tabs"/, 'les onglets des pièces restent');
   const editing = render(c, { editing: true });
-  for (const action of ['background', 'library', 'edit']) assert.match(editing, new RegExp(`rail-tool[^"]*" data-action="${action}"`));
+  for (const action of ['library', 'edit']) assert.match(editing, new RegExp(`rail-tool[^"]*" data-action="${action}"`));
   assert.match(editing, /rail-voice[^"]*" data-action="dock-edit" data-id="voice"/, 'en personnalisation, l’assistant ouvre le réglage de son icône');
   assert.doesNotMatch(editing, /data-action="fullscreen"|rail-menu/);
   assert.match(editing, /data-action="dock-edit" data-id="settings"/, 'en personnalisation, Paramètres revient dans le rail pour être réglé');
@@ -67,7 +67,7 @@ test('Projets gets the same full-height rail (no Personnaliser in its panel); th
   assert.equal((phone.match(/data-action="edit"/g) || []).length, 1);
   const phoneEditing = render(c, { profile: 'phone', editing: true });
   assert.match(phoneEditing, /rail-tool is-on" data-action="edit"[^>]*><i data-icon="check">/);
-  assert.match(phoneEditing, /head-fixed">[^]*data-action="background"/, 'Fond · Module restent dans l’en-tête');
+  assert.match(phoneEditing, /head-fixed">[^]*data-action="library"/, 'Module reste dans l’en-tête');
   assert.doesNotMatch(render(c, { profile: 'phone', page: 'projects', pageHTML: '' }), /rail-tool/);
 });
 
@@ -94,7 +94,7 @@ test('the green connection LED is gone from the rail; the voice assistant button
     assert.doesNotMatch(html, /native-rail-mode|status-dot/, page);
     assert.match(html, new RegExp('<span class="rail-push"[^>]*></span>' + voiceBtn), page);
   }
-  assert.doesNotMatch(render(c, { profile: 'phone' }), /rail-voice/, 'téléphone : le bouton flottant reste');
+  assert.match(render(c, { profile: 'phone' }), /<\/nav><div class="rail rail-end"><button class="rail-btn rail-voice/, 'téléphone : bout droit de la barre du bas, hors de la zone qui défile');
   assert.match(read('app.js'), /case 'voice': document\.querySelector\('\.voice-fab'\)\?\.click\(\); break;/);
   assert.match(read('voice.css'), /body:not\(\[data-profile="phone"\]\):has\(\.rail-voice\) \.voice-fab\{display:none\}/);
 });

@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const ROOT = __dirname;
 const EXT = new Set(['.md', '.cjs', '.js', '.mjs', '.json', '.css', '.html', '.sh', '.example', '.in', '.yml', '.yaml']);
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'data', 'vendor', 'integrations', 'easter-egg', 'fonts', 'screenshots', 'schema', 'brand', 'tests', 'design', '.claude', '.github']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'data', 'vendor', 'integrations', 'fonts', 'screenshots', 'schema', 'brand', 'tests', 'design', '.claude', '.github']);
 const SECRET = /(^|\/)(web\.env|[^/]*\.env|[^/]*secret[^/]*|[^/]*\.key|[^/]*token[^/]*\.json)$/i;
 const MAX_FILE = 400 * 1024;
 const fold = value => String(value ?? '').replace(/[’‘]/g, "'").normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

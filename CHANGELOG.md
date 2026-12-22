@@ -4,7 +4,7 @@ Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les 
 
 ## 2026-12-22
 
-- **CO-146** · Réglages pour Opus 5.6 : le `CLAUDE.md` généré dose les vérifications (tests ciblés une fois, `check.sh` laissé au hook de fin) et borne le périmètre ; l'agent juge lui-même les remarques d'une relecture ; le relecteur est averti quand le diff est coupé. **Limites par projet supprimées** : coût par lancement et par tâche, nombre de lancements, durée. `claude-caveman.md`, inutilisé, est retiré.
+- **CO-146** · Réglages pour Opus 5.6 : le `CLAUDE.md` généré dose les vérifications (tests ciblés une fois, `check.sh` laissé au hook de fin) et borne le périmètre ; l'agent juge lui-même les remarques d'une relecture ; le relecteur est averti quand le diff est coupé. **Limites par projet supprimées** : coût par lancement et par tâche, nombre de lancements, durée. `claude-caveman.md`, inutilisé, est retiré. Le hook de fin saute `check.sh` quand la tâche n'a rien modifié (question, avis).
 
 ## 2026-12-21
 

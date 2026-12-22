@@ -41,7 +41,7 @@ curl -s -X POST ${json} ${base}projects -d '{"name":"Site vitrine","description"
 
 ### Moteur OpenClaw hérité (facultatif)
 Seulement si l'utilisateur veut un agent OpenClaw dédié (\`engine\` \`openclaw\`, ou \`agent\` donné sans \`engine\`, qui garde le projet sur OpenClaw). Dans ce cas, ajoute avant l'étape 3 :
-- **Agent dédié** : crée-le avec les commandes OpenClaw dont tu disposes (vérifie la syntaxe avec \`openclaw agents --help\`), avec son propre espace de travail. Identifiant court en minuscules (ex. \`site-vitrine\`). Configure exactement son modèle sur \`{ primary: "anthropic/claude-opus-5-5", fallbacks: ["openai/gpt-5.6-sol"] }\`, puis applique modèle, outils et compétences économes en une commande (remplace \`<id>\`) et vérifie avec \`openclaw config get agents.entries.<id>\` :
+- **Agent dédié** : crée-le avec les commandes OpenClaw dont tu disposes (vérifie la syntaxe avec \`openclaw agents --help\`), avec son propre espace de travail. Identifiant court en minuscules (ex. \`site-vitrine\`). Configure exactement son modèle sur \`{ primary: "anthropic/claude-opus-5-6", fallbacks: ["openai/gpt-5.6-sol"] }\`, puis applique modèle, outils et compétences économes en une commande (remplace \`<id>\`) et vérifie avec \`openclaw config get agents.entries.<id>\` :
 \`\`\`
 ${configCommand('<id>', agentSettings({ repository: true }))}
 \`\`\`

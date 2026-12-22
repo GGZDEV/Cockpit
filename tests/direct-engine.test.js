@@ -48,7 +48,7 @@ test('a task goes straight to Claude Code: one call, lean arguments, task folder
   assert.equal(a[0], '-p'); assert.equal(arg(a, '--output-format'), 'stream-json'); assert.ok(a.includes('--verbose'));
   for (const flag of ['--strict-mcp-config', '--disable-slash-commands', '--exclude-dynamic-system-prompt-sections', '--settings']) assert.ok(!a.includes(flag), flag);
   assert.equal(arg(a, '--tools'), 'default', 'same tools as Claude Code on the desktop'); assert.equal(arg(a, '--permission-mode'), 'bypassPermissions', 'Claude allows everything by default');
-  assert.equal(arg(a, '--model'), 'claude-sonnet-5-5', 'Sonnet 5.5 by default');
+  assert.equal(arg(a, '--model'), 'claude-sonnet-5-6', 'Sonnet 5.6 by default');
   assert.ok(!a.includes('--append-system-prompt'), 'no mandatory reply style');
   assert.ok(!a.includes('--system-prompt'), 'default system prompt kept');
   assert.ok(!a.includes('--bare') && !a.includes('--dangerously-skip-permissions'), 'OAuth kept, denials kept');
@@ -75,7 +75,7 @@ test('a task goes straight to Claude Code: one call, lean arguments, task folder
   assert.deepEqual(run.summary.files, ['A\tfeature.txt']); assert.deepEqual(run.summary.commits.map(c => c.replace(/^\w+ /, '')), ['Fonction ajoutée']); assert.deepEqual(run.summary.uncommitted, []);
   const m = run.metrics;
   // Totaux du résultat final (tous les modèles, auxiliaire compris) : le flux ne donne pas les sorties complètes. Appels et premier contexte : vus dans le flux.
-  assert.deepEqual([m.engine, m.model, m.input, m.cacheWrite, m.cacheRead, m.output, m.calls, m.firstCallContext], ['claude', 'claude-sonnet-5-5', 321, 1300, 2000, 202, 3, 1010]);
+  assert.deepEqual([m.engine, m.model, m.input, m.cacheWrite, m.cacheRead, m.output, m.calls, m.firstCallContext], ['claude', 'claude-sonnet-5-6', 321, 1300, 2000, 202, 3, 1010]);
   assert.equal(m.totalTokens, 321 + 1300 + 2000 + 202); assert.equal(m.source, 'modelUsage'); assert.equal(m.byModel.length, 2);
   assert.ok(run.events.some(e => e.text === 'Bash · git commit -m x --token=***'), 'secrets masked in the activity log');
 });
@@ -98,14 +98,14 @@ test('the same session is resumed on every message: same folder, short follow-up
   assert.equal(done.runs.length, 2); assert.equal(done.direct.sessionId, arg(first.args, '--session-id'));
 });
 
-test('model: Sonnet 5.5 by default, adjustable per project and per task, never an option in disguise', async t => {
+test('model: Sonnet 5.6 by default, adjustable per project and per task, never an option in disguise', async t => {
   const { project, create, launch, lastDone, calls, ui } = await setup(t);
-  const p = await project('alpha', { direct: { model: 'claude-opus-5-5', effort: 'medium' } });
-  assert.equal(p.direct.model, 'claude-opus-5-5');
+  const p = await project('alpha', { direct: { model: 'claude-opus-5-6', effort: 'medium' } });
+  assert.equal(p.direct.model, 'claude-opus-5-6');
   const t1 = await create(p.id); await launch(t1.id); await lastDone(t1.id);
-  assert.equal(arg(calls()[0].args, '--model'), 'claude-opus-5-5'); assert.equal(arg(calls()[0].args, '--effort'), 'medium');
-  const t2 = await create(p.id, { model: 'claude-haiku-5-5' }); await launch(t2.id); await lastDone(t2.id);
-  assert.equal(arg(calls()[1].args, '--model'), 'claude-haiku-5-5', 'the task wins');
+  assert.equal(arg(calls()[0].args, '--model'), 'claude-opus-5-6'); assert.equal(arg(calls()[0].args, '--effort'), 'medium');
+  const t2 = await create(p.id, { model: 'claude-sonnet-5-6' }); await launch(t2.id); await lastDone(t2.id);
+  assert.equal(arg(calls()[1].args, '--model'), 'claude-sonnet-5-6', 'the task wins');
   assert.equal(arg(calls()[1].args, '--effort'), 'medium', 'no task effort: the project one');
   const t4 = await create(p.id, { effort: 'max' }); await launch(t4.id); const d4 = await lastDone(t4.id);
   assert.equal(arg(calls()[2].args, '--effort'), 'max', 'the task effort wins over the project one');
@@ -116,7 +116,7 @@ test('model: Sonnet 5.5 by default, adjustable per project and per task, never a
   assert.equal((await ui('tasks/' + t2.id, 'PATCH', { model: '--dangerously-skip-permissions' })).body.model, '', 'a model name can never be an option');
   const q = await project('beta'); assert.equal(q.direct, undefined);
   const t3 = await create(q.id); await launch(t3.id); await lastDone(t3.id);
-  assert.equal(arg(calls()[3].args, '--model'), 'claude-sonnet-5-5');
+  assert.equal(arg(calls()[3].args, '--model'), 'claude-sonnet-5-6');
 });
 
 test('permission prompts are a task option (off by default): checked, Claude runs in acceptEdits; denials stay in both modes', async t => {
@@ -320,7 +320,10 @@ test('repository and worktree safety: ready copy under the projects folder, no s
 
 test('directSettings, redact, verdict and fallback decision', () => {
   const s = harness.directSettings({ model: '--bad', effort: 'nope', maxRuns: 999, timeoutMin: -5, fallback: 'openclaw', allowedBash: 'git status\n\nnpm test' });
-  assert.equal(s.model, 'claude-sonnet-5-5'); assert.equal(s.effort, ''); assert.equal(s.maxRuns, 30); assert.equal(s.timeoutMin, 0); assert.equal(harness.directSettings({ timeoutMin: 30 }).timeoutMin, 0); assert.equal(harness.directSettings({ timeoutMin: 45 }).timeoutMin, 45); assert.equal(harness.directSettings({}).timeoutMin, 0); assert.equal(s.fallback, ''); assert.deepEqual(s.allowedBash, ['git status', 'npm test']);
+  assert.equal(s.model, 'claude-sonnet-5-6'); assert.equal(s.effort, ''); assert.equal(s.maxRuns, 30); assert.equal(s.timeoutMin, 0); assert.equal(harness.directSettings({ timeoutMin: 30 }).timeoutMin, 0); assert.equal(harness.directSettings({ timeoutMin: 45 }).timeoutMin, 45); assert.equal(harness.directSettings({}).timeoutMin, 0); assert.equal(s.fallback, ''); assert.deepEqual(s.allowedBash, ['git status', 'npm test']);
+  const legacy = m => harness.directSettings({ model: m }).model;
+  assert.deepEqual(['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6', 'opus', 'gpt-5.6-sol'].map(legacy),
+    ['claude-opus-5-6', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-6', 'claude-opus-5-6', 'opus', 'gpt-5.6-sol'], 'old Anthropic IDs move to their 5.6 successor');
   assert.equal(harness.redact('Authorization: Bearer abcdefghijklmnop and sk-ant-abcdefghijk'), 'Authorization: Bearer *** and sk-ant-***');
   assert.deepEqual(harness.verdict('Voilà\nSTATUT: TERMINÉ'), { status: 'done', body: 'Voilà' });
   assert.deepEqual(harness.verdict('Pas de marqueur'), { status: '', body: 'Pas de marqueur' });

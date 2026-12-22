@@ -21,7 +21,7 @@ process.stdin.setEncoding('utf8');
 if (opt('--input-format') === 'stream-json') {
   require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
     const m = JSON.parse(line);
-    if(m.type==='control_request' && m.request?.subtype==='initialize'){ process.stdout.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:m.request_id,response:{models:[{value:'sonnet',resolvedModel:'claude-sonnet-5-5',displayName:'Sonnet 5.5'},{value:'opus',resolvedModel:'claude-opus-5-5',displayName:'Opus 5.5'},{value:'haiku',resolvedModel:'claude-haiku-5-5',displayName:'Haiku 5.5'},{value:'fable',resolvedModel:'claude-fable-5-2',displayName:'Fable 5.2'}]}}})+'\n');return; }
+    if(m.type==='control_request' && m.request?.subtype==='initialize'){ process.stdout.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:m.request_id,response:{models:[{value:'default',resolvedModel:'claude-opus-5-6',displayName:'Default'},{value:'opus',resolvedModel:'claude-opus-5-6',displayName:'Opus'},{value:'sonnet',resolvedModel:'claude-sonnet-5-6',displayName:'Sonnet'},{value:'haiku',resolvedModel:'claude-haiku-5-5',displayName:'Haiku 5.5'},{value:'fable',resolvedModel:'claude-fable-5-2',displayName:'Fable 5.2'}]}}})+'\n');return; }
     if (m.type === 'user') { input = m.message.content; main(); }
     if (m.type === 'control_response') {
       fs.appendFileSync(path.join(dir, 'responses.log'), JSON.stringify(m) + '\n');
@@ -41,7 +41,7 @@ function main() {
   if (resume && !sessions[resume]) { process.stderr.write('No conversation found with session ID: ' + resume + '\n'); process.exit(1); }
   if (fresh) { sessions[fresh] = { cwd: process.cwd(), cost: 0 }; fs.writeFileSync(store, JSON.stringify(sessions)); }
   if (mode === 'crash') { process.stderr.write('boom token=abcdef123456789\n'); process.exit(2); }
-  const model = opt('--model') || 'claude-opus-5-5';
+  const model = opt('--model') || 'claude-opus-5-6';
   const out = value => process.stdout.write(JSON.stringify(value) + '\n');
   out({ type: 'system', subtype: 'init', session_id: id, model, cwd: process.cwd(), tools: (opt('--tools') || '').split(',') });
   if (mode === 'native-question' || mode === 'native-permission') {

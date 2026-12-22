@@ -211,7 +211,7 @@ test('the user can ask OpenClaw to create the project agent; Cockpit links it on
   assert.deepEqual(saved.agent, { connectionId: 'c1', agentId: 'site-vitrine', name: 'Agent site-vitrine' });
   assert.equal(saved.agentRequest.status, 'done');
   assert.match(messages[0], /Objectif : Vendre/); assert.match(messages[0], /Dépôt : https:\/\/github\.com\/ggzdev\/vitrine/); assert.match(messages[0], /ne crée pas de projet dans Cockpit/);
-  assert.match(messages[0], /anthropic\/claude-opus-5-5/); assert.match(messages[0], /openai\/gpt-5\.6-sol/); assert.match(messages[0], /chaîne de secours/);
+  assert.match(messages[0], /anthropic\/claude-opus-5-6/); assert.match(messages[0], /openai\/gpt-5\.6-sol/); assert.match(messages[0], /chaîne de secours/);
   assert.ok(messages[0].includes(configCommand('site-vitrine', agentSettings({ repository: true }))), 'economical tools and skills for a code project');
   assert.ok(messages[0].includes(RULES)); assert.match(messages[0], /remplace le modèle générique/);
   assert.match(messages[0], /----- IDENTITY\.md -----\n# IDENTITY\.md\n\n- Name: site-vitrine/); assert.match(messages[0], /STATUT: TERMINÉ/);

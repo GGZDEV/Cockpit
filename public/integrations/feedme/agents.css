@@ -12,7 +12,7 @@
 .messenger-top-spacer { margin-left:auto; }
 .messenger-connection-state { --tone:var(--text-dim); --tone-rgb:154,154,159; display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:500; color:var(--tone); background:rgba(var(--tone-rgb),.1); border:1px solid rgba(var(--tone-rgb),.25); padding:1px 8px; border-radius:999px; white-space:nowrap; }
 .messenger-connection-state::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--tone); }
-.messenger-connection-state.online { --tone:var(--accent); --tone-rgb:var(--accent-rgb); }
+.messenger-connection-state.online { --tone:var(--ok,#3dd68c); --tone-rgb:61,214,140; }
 .messenger-connection-state.offline { --tone:var(--warn); --tone-rgb:var(--warn-rgb); }
 .messenger-alert { display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; background:var(--card); border:1px solid var(--border); }
 .messenger-alert-icon { width:34px; height:34px; border-radius:10px; background:rgba(var(--warn-rgb),.1); color:var(--warn); display:flex; align-items:center; justify-content:center; flex-shrink:0; }

@@ -835,6 +835,15 @@ span.h2 { font-size: 15px; font-weight: 600; }
 .wt-main .wt-ic svg { width: clamp(44px, 15cqi, 72px); height: clamp(44px, 15cqi, 72px); }
 @container (max-width: 460px) {
   .wt-main { gap: 14px; }
+}
+/* CO-149 : trois pastilles avec leur libellé demandent 540 px ; en dessous, les pictos seuls plutôt que « V… », « Humi… ». */
+@container (max-width: 540px) {
+  .wt-chips:has(> :nth-child(3)) .wt-chip { justify-content: center; gap: 8px; padding: 9px 8px; }
+  .wt-chips:has(> :nth-child(3)) .wt-chip .muted { display: none; }
+  .wt-chips:has(> :nth-child(3)) .wt-chip b { margin-left: 0; }
+}
+@container (max-width: 345px) { .wt-chips .wt-chip .muted { display: none; } }
+@media (max-width: 540px) {
   .wt-chips:has(> :nth-child(3)) .wt-chip { justify-content: center; gap: 8px; padding: 9px 8px; }
   .wt-chips:has(> :nth-child(3)) .wt-chip .muted { display: none; }
   .wt-chips:has(> :nth-child(3)) .wt-chip b { margin-left: 0; }

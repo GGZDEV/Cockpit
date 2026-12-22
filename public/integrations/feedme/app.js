@@ -1704,6 +1704,9 @@ window.addEventListener('DOMContentLoaded', async () => {
     window.parent.postMessage({ type: 'feedme:ready' }, '*');
   }
 
+  // CO-149 : la page Agents n'affiche rien de la veille ni des collections ; les demander échouait sur le serveur.
+  if (['agents', 'ai-usage'].includes(new URLSearchParams(location.search).get('widget'))) return;
+
   await fetchCategories();
   await fetchFeeds();
   fetchArticles();

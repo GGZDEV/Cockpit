@@ -14,7 +14,7 @@
 .usage-meter { height: 3px; border-radius: 2px; background: var(--border-strong); overflow: hidden; }
 .usage-meter-fill { display: block; height: 100%; background: var(--quota-fill); }
 /* Couleur selon ce qu'il reste : vert, puis orange, puis rouge. */
-.usage-window.usage-ok { --quota-text: var(--accent); --quota-fill: var(--accent); }
+.usage-window.usage-ok { --quota-text: var(--ok, #3dd68c); --quota-fill: var(--ok, #3dd68c); }
 .usage-window.usage-mid { --quota-text: var(--warn); --quota-fill: var(--warn); }
 .usage-window.usage-low { --quota-text: #f87171; --quota-fill: var(--danger); }
 .usage-stale { font-size: 11px; color: var(--warn); white-space: nowrap; }

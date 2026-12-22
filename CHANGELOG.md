@@ -4,6 +4,7 @@ Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les 
 
 ## 2026-12-22
 
+- **CO-154** · Module **À venir** : le compteur en tête disparaît (tuile et détail). Une seule écriture des dates, « Vendredi 25 Décembre », et des épisodes, « Saison 3 épisode 5 ». L'heure de diffusion d'aujourd'hui et de demain se lit dans le détail ; « Actualiser », retards et pannes passent en bas.
 - **CO-153** · **Projets** : en-tête allégé. Le dépôt passe à côté du statut ; l'état de l'application Windows et « Reconstruire l'exe » passent en bas à droite. Chemin local, « Copie locale prête » et `CLAUDE.md` (avec « Régénérer ») ne sont plus que dans « Projet et contexte » ; un clonage en cours ou échoué reste signalé.
 - **CO-151** · Page **Veille** : les flux RSS occupent toute la page, sans module à poser ni à personnaliser (ordinateur, téléphone et disposition compacte). Liste en colonnes, tri Récent / Tendances et filtre « Enregistrés » directement visibles, article ouvert à côté de la liste. Le module Flux RSS reste disponible pour les autres pages ; les autres modules posés sur l'ancienne page (Notes…) ne s'affichent plus, leur contenu reste enregistré.
 - **CO-150** · Page **Agents** : la messagerie occupe toute la page, sans module à poser ni à personnaliser (ordinateur, téléphone et disposition compacte). Le module Agents reste disponible pour les autres pages ; les autres modules posés sur l'ancienne page Agents ne s'affichent plus, leur disposition reste enregistrée.

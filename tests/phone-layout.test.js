@@ -9,9 +9,9 @@ const rules = css => css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map(r => r.
 test('the settings offer a Téléphone layout next to Grand écran and Compact', () => {
   const app = read('app.js');
   assert.match(app, /const profiles = \{ tablet: \['Grand écran', 'monitor'\], phone: \['Téléphone', 'phone'\], compact: \['Compact', 'panel'\] \};/);
-  assert.match(app, /<select data-layout-profile[^`]*Object\.entries\(profiles\)/, 'le menu Disposition liste tous les profils');
+  assert.match(read('settings.js'), /<select data-layout-profile[^`]*Object\.entries\(profiles\)/, 'le menu Disposition liste tous les profils');
   assert.match(app, /defaultProfile\(\{ phone: isPhoneScreen\(\)/, 'un téléphone ouvre la disposition Téléphone par défaut');
-  assert.match(app, /settings-grid"><div class="settings-col">\$\{device\}/, 'la carte « Sur cet appareil » et sa Disposition ouvrent les réglages');
+  assert.match(read('settings.js'), /display: c => \[deviceCard\(c\)/, 'la carte « Sur cet appareil » et sa Disposition ouvrent les réglages');
   assert.match(read('core.js'), /\n  phone: '<rect/);
 });
 
@@ -53,9 +53,9 @@ test('on the phone the pencil and the edit buttons sit outside the scrolling rig
   const html = header();
   const right = html.slice(html.indexOf('hz-right'), html.lastIndexOf('<span class="head-fixed">'));
   assert.doesNotMatch(right, /head-fixed/, 'les boutons fixes ne défilent plus avec les pastilles');
-  // CO-62 : le crayon passe dans le dock du bas ; en personnalisation, Fond · Module · Terminé restent en tête.
+  // CO-62 : le crayon passe dans le dock du bas ; en personnalisation, Module · Terminé restent en tête.
   assert.match(html, /<\/div><span class="head-fixed"><\/span><\/header>$/);
-  assert.match(header({ editing: true }), /<span class="head-fixed">[^]*data-action="background"[^]*data-action="edit"[^]*<\/span><\/header>$/);
+  assert.match(header({ editing: true }), /<span class="head-fixed">[^]*data-action="library"[^]*data-action="edit"[^]*<\/span><\/header>$/);
   assert.doesNotMatch(html, /Plein écran/, 'iPhone : pas de plein écran possible, pas de pastille');
   assert.match(header({ editing: true }), /Plein écran/, 'en personnalisation, la pastille reste visible pour pouvoir la retirer');
   assert.match(header({ fullscreen: true }), /data-action="fullscreen"/, 'un téléphone qui sait passer en plein écran garde le bouton');
@@ -107,8 +107,7 @@ test('on the phone the Kanban is a swipeable carousel of full columns and the pr
 test('on the phone the side margin is 10 px, the status bar band is not blurred and the settings fill the screen below the status bar', () => {
   const sheet = read('phone.css'), css = rules(sheet), find = re => css.find(r => re.test(r)) || '';
   assert.match(find(/ #app\{/), /calc\(10px \+ env\(safe-area-inset-right\)\)/);
-  assert.match(find(/ \.panel\.native-home-panel\{/), /padding:0/, 'passe devant [data-theme="home"][data-design="home"] .panel de polish.css');
-  assert.match(read('polish.css'), /\[data-theme="home"\]\[data-design="home"\] \.panel\{padding:14px 16px 8px/);
+  assert.match(find(/ \.panel\.native-home-panel\{/), /padding:0/);
   assert.doesNotMatch(rules(read('styles.css')).find(r => /^\.status-band\{/.test(r)) || 'x', /backdrop-filter|rgba|transparent/, 'bandeau opaque, sans flou');
   assert.match(rules(read('styles.css')).find(r => /^\.status-band\{/.test(r)) || '', /background:var\(--bg,#0a0a0b\)/);
   const dialog = find(/ dialog\.settings-dialog\[open\]\{/);

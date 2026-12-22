@@ -26,7 +26,6 @@ const CHOICES = [
   ['text-align', 'Texte', ['', 'left', 'center', 'right']]
 ];
 const CHOICE_LABELS = { '': '—', 'flex-start': 'début', center: 'centre', 'flex-end': 'fin', baseline: 'ligne de base', stretch: 'étirer', auto: 'auto', 'space-between': 'entre', 'space-around': 'autour', 'space-evenly': 'égal', left: 'gauche', right: 'droite' };
-const THEME_NAMES = { instrument: 'Instrument', feedme: 'Graphite', home: 'Verre' };
 const PROFILE_NAMES = { desktop: 'Bureau', tablet: 'Tablette', phone: 'Téléphone', compact: 'Compact' };
 const RULE_COLORS = { edge: '#ff2d55', center: '#ff2d55', gap: '#bf5af2', overflow: '#ff9f0a', clip: '#ff9f0a', overlap: '#ff453a', truncate: '#ffd60a' };
 
@@ -241,7 +240,6 @@ function elementHTML() {
   return `<div class="rg-crumb"><button class="rg-icon" data-rg="parent" title="Élément parent" aria-label="Élément parent">↑</button><code title="${esc(uniquePath(el))}">${esc(sig(el))}</code><button class="rg-icon" data-rg="child" title="Premier enfant" aria-label="Premier enfant">↓</button></div>
   <div class="rg-measures"></div>
   <div class="rg-scope"><select data-rg="target" aria-label="Éléments concernés">${t.map(x => `<option value="${x.id}" ${x.id === state.target ? 'selected' : ''}>${esc(x.label)} (${x.n})</option>`).join('')}</select>
-  <label><input type="checkbox" data-rg="scope-theme" ${state.scopeTheme ? 'checked' : ''}> Thème ${esc(THEME_NAMES[document.body.dataset.theme] || document.body.dataset.theme || '')} seulement</label>
   <label><input type="checkbox" data-rg="scope-profile" ${state.scopeProfile ? 'checked' : ''}> Écran ${esc(PROFILE_NAMES[document.body.dataset.profile] || document.body.dataset.profile || '')} seulement</label></div>
   ${NUMERIC.map(([group, list]) => `<fieldset class="rg-group"><legend>${group}</legend><div class="rg-fields rg-n${list.length}">${list.map(([p, l]) => field(p, l)).join('')}</div></fieldset>`).join('')}
   <fieldset class="rg-group"><legend>Alignement</legend><div class="rg-fields rg-n2">${CHOICES.map(([p, label, values]) => `<label class="rg-field${props[p] ? ' rg-set' : ''}"><span>${label}</span><select data-prop="${p}">${values.map(v => `<option value="${v}" ${(props[p] || '') === v ? 'selected' : ''}>${CHOICE_LABELS[v] || v}${!v ? ' (' + (CHOICE_LABELS[cs[camel(p)]] || cs[camel(p)]) + ')' : ''}</option>`).join('')}</select></label>`).join('')}</div></fieldset>
@@ -479,7 +477,7 @@ function bind() {
   on(panel, 'change', event => {
     const t = event.target;
     if (t.dataset.rg === 'target') { state.target = t.value; renderBody(); return; }
-    if (t.dataset.rg === 'scope-theme') { state.scopeTheme = t.checked; renderBody(); return; }
+   
     if (t.dataset.rg === 'scope-profile') { state.scopeProfile = t.checked; renderBody(); return; }
     if (t.dataset.prop && t.tagName === 'SELECT') { setProps({ [t.dataset.prop]: t.value }); t.closest('.rg-field')?.classList.toggle('rg-set', !!t.value); }
   });

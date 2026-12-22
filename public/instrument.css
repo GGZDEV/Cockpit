@@ -2,7 +2,7 @@
    Noir mat à trame de points, cartes plates #131315 bordées d’un filet, rayons courts (8 / 6 px),
    libellés Barlow en capitales espacées, chiffres en Barlow Condensed tabulaires, un seul accent (--accent, réglable).
    Palette : themes.css. Ce fichier ne touche ni la grille, ni l’ordre, ni la navigation — seulement l’habillage,
-   plus la disposition du rail et de l’horloge sur les écrans en grille (comme polish.css pour Verre). */
+   plus la disposition du rail et de l’horloge sur les écrans en grille. */
 
 /* ---------- Fond, typo, sélection ---------- */
 body[data-theme="instrument"]{background:var(--dots),#0a0a0b;font-feature-settings:"tnum" 0}
@@ -120,8 +120,6 @@ body[data-theme="instrument"] dialog{background:var(--ui-modal);border:1px solid
 body[data-theme="instrument"] dialog::backdrop{background:rgba(5,5,6,.72)}
 body[data-theme="instrument"] #toast{font-family:var(--font)}
 body[data-theme="instrument"] .settings-switch{accent-color:var(--accent)}
-.theme-preview-instrument{background:radial-gradient(#26262b 1px,transparent 1px) 0 0/8px 8px,#0a0a0b}
-.theme-preview-instrument i{background:#131315;border:1px solid #232327;border-top:2px solid #ff4a3d;border-radius:3px}
 .accent-picks{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .accent-pick{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 8px;border-radius:6px;border:1px solid var(--border-strong,#2c2c31);background:var(--surface-2,#1a1a1d);color:var(--text-soft,#c9c9ce);font:500 14px var(--font,inherit);cursor:pointer}
 .accent-pick i{width:18px;height:18px;border-radius:4px}

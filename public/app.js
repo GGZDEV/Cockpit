@@ -3,16 +3,16 @@ import { esc, icon, uid, read, write, safeUrl } from './core.js';
 import { proxmoxModel, loadProxmox } from './proxmox.js';
 import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
 import { haActions } from './ha-actions.js';
-import { createCockpitSpotify, spotifySettingsCard, bindSpotifySettings, spotifyReturn } from './cockpit-spotify.js';
+import { createCockpitSpotify, bindSpotifySettings, spotifyReturn } from './cockpit-spotify.js';
 import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
 import { activeRoom, roomModel, roomLayoutKey, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { modules, presets, awakeFrames } from './modules.js';
 import { loadInbox } from './inbox.js';
-import { refreshUnread, loadNotifications, notificationsView, setFilter, markRead, markAllRead, removeNotification, clearRead, notificationsSettingsCard, bindNotificationsSettings } from './notifications.js';
+import { refreshUnread, loadNotifications, notificationsView, setFilter, markRead, markAllRead, removeNotification, clearRead, bindNotificationsSettings } from './notifications.js';
 import { loadUpcoming } from './upcoming.js';
-import { mediaSettingsCard, openMediaSettings } from './media-settings.js';
+import { openMediaSettings } from './media-settings.js';
 import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
 import { shell } from './shell.js';
 import { openWeb, closeWeb } from './web-viewer.js';
@@ -22,16 +22,17 @@ import { createTvUI } from './tv.js';
 import { createGamesUI } from './games.js';
 import { createStreamingUI } from './streaming.js';
 import { attachAssistant } from './voice/chat.js';
-import { voiceSettingsCard, openVoiceSettings } from './voice/settings.js';
-import { agentsSettingsCard, bindAgentsSettings } from './agents-settings.js';
-import { proxmoxSettingsCard, bindProxmoxSettings } from './proxmox-settings.js';
-import { usesGrid, selectedTheme, themes, instrumentAccent, instrumentAccents, migrateTheme, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, setKnownPages, showTabEverywhere, forgetTab, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
+import { openVoiceSettings } from './voice/settings.js';
+import { bindAgentsSettings } from './agents-settings.js';
+import { bindProxmoxSettings } from './proxmox-settings.js';
+import { usesGrid, selectedTheme, instrumentAccent, instrumentAccents, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, setKnownPages, showTabEverywhere, forgetTab, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
+import { settingsSections, settingsHTML } from './settings.js';
 import { attachHomeEditor } from './home-editor.js';
 import { loadOverrides } from './ui-overrides.js';
 import { sanitizeDock, defaultDock, customPageId, dockPages, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref, iconStyles, validColor, lookClass, lookAttr } from './dock.js';
 import { gridCols, gridRows, placeCells, placeModule, halfCells } from './home-grid.js';
 import { headerSettingsHTML, moduleSettingsHTML, colorSettingsHTML, updateSettingControl, commitEntityChoice } from './module-settings.js';
-import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, backgrounds, haloParts, haloDefaults, applyDisplay, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen, clockModuleTick } from './home-display.js';
+import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen, clockModuleTick } from './home-display.js';
 
 for (const [type, def] of Object.entries(modules)) def.title = nativeTitle(type);
 const $app = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -45,11 +46,9 @@ const builtinPages = serverMode
   : { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], games: ['Jeux', 'Tous vos jeux, d’où qu’ils viennent.', 'x:gamepad'], system: ['Les coulisses', 'Un œil sur les machines qui font tourner le reste.', 'server'] };
 // CO-147 : « Grand écran » (ordinateur et tablette) remplace l'ancienne disposition « Bureau » ; son identifiant reste « tablet ».
 const profiles = { tablet: ['Grand écran', 'monitor'], phone: ['Téléphone', 'phone'], compact: ['Compact', 'panel'] };
-migrateTheme();
-// Accent du thème Instrument (posé sur body, comme le fait applyDisplay pour Verre).
-const themeAccent = () => selectedTheme() === 'home' ? homeDisplay.accent : selectedTheme() === 'instrument' ? instrumentAccent() : '#3dd68c';
+// Accent de l'application, posé sur body.
+const themeAccent = () => instrumentAccent();
 function applyInstrument() {
-  if (selectedTheme() !== 'instrument') return;
   const hex = instrumentAccent(), n = parseInt(hex.slice(1), 16), rgb = [n >> 16, n >> 8 & 255, n & 255].join(',');
   document.body.style.setProperty('--accent', hex); document.body.style.setProperty('--accent-rgb', rgb);
   document.body.style.setProperty('--accent-soft', 'rgba(' + rgb + ',.16)'); document.body.style.setProperty('--accent-glow', 'rgba(' + rgb + ',.35)');
@@ -98,12 +97,12 @@ const assistantContext = () => {
 };
 attachAssistant({ sources, toast: m => toast(m), context: assistantContext });
 
-const syncAccount=accountSync(sources,()=>({layouts,notes,todos,tasks,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme(),themeVersion}),data=>{
+const syncAccount=accountSync(sources,()=>({layouts,notes,todos,tasks,homeDisplay,feedmePreferences:feedmePreferences(),rooms:sources.roomPreferences,tabs:tabPreferences,dock,theme:selectedTheme,themeVersion}),data=>{
   if (data.feedmePreferences) importFeedmePreferences(data.feedmePreferences);
   sources.roomPreferences=data.rooms || null; write('mb.rooms.v1',sources.roomPreferences);
   layouts=cleanLayouts(data.layouts); notes={}; for (const [id,value] of Object.entries(data.notes || {})) if (/^[\w-]{1,80}$/.test(id) && typeof value==='string') notes[id]=value.slice(0,20000);
   todos=Array.isArray(data.todos) ? data.todos.filter(t=>typeof t?.id==='string' && typeof t.title==='string').slice(0,1000) : [];
-  if (data.homeDisplay) importDisplay(data.homeDisplay); if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(builtinPages),serverMode); syncPages(); write('mb.dock.v1',dock); } if (themes.includes(data.theme) && data.themeVersion >= themeVersion) write('mb.theme',data.theme);
+  if (data.homeDisplay) importDisplay(data.homeDisplay); if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(builtinPages),serverMode); syncPages(); write('mb.dock.v1',dock); }
   if (Array.isArray(data.tasks)) tasks=cleanTasks(data.tasks);
   write('mb.layouts.native.v1',layouts); write('mb.notes.v1',notes); write('mb.todos.v1',todos); write(TASKS_KEY,tasks);
 },message=>toast(message));
@@ -295,7 +294,7 @@ function render(force = false) {
   const active = document.activeElement, searchFocused = active?.id === 'global-search', caret = searchFocused ? active.selectionStart : 0;
   const scroll = $app.querySelector('.dashboard')?.scrollTop || 0;
   const home = usesGrid(profile);
-  applyDisplay(selectedTheme() === 'home'); applyInstrument(); document.body.dataset.theme = selectedTheme(); document.body.dataset.profile = profile; document.body.dataset.design = home ? 'home' : 'feedme';
+  applyInstrument(); document.body.dataset.theme = selectedTheme; document.body.dataset.profile = profile; document.body.dataset.design = home ? 'home' : 'feedme';
   const link = document.querySelector('#native-design'), href = (home ? 'design/home.css' : 'design/feedme.css') + (window.MB_ASSET_VERSION ? '?v=' + window.MB_ASSET_VERSION : '');
   if (link.getAttribute('href') !== href) {
     document.body.dataset.designReady = 'false'; link.dataset.loading = href;
@@ -330,8 +329,8 @@ function showModal(title, subtitle, html, type, wide = false) {
   dialogType = type; modal.className = wide ? 'wide-dialog' : '';
   modal.innerHTML = `<div class="dialog-heading"><div><h2>${esc(title)}</h2><p>${esc(subtitle)}</p></div><button class="icon-button" data-action="close-modal" aria-label="Fermer">${icon('close')}</button></div><div class="dialog-body">${html}</div>`;
   modal.querySelector('.dialog-heading h2').id = 'dialog-title'; modal.setAttribute('aria-labelledby', 'dialog-title');
-  if (type === 'settings' && HD.Auth?.servedByHA()) modal.querySelector('[data-form="ha"]').insertAdjacentHTML('beforebegin', '<button class="button primary ha-session-button" data-action="connect-ha-session">Utiliser ma session Home Assistant</button>');
-  if (type === 'settings' && !sources.demo && sources.data.todos?.length) modal.querySelector('.settings-buttons').insertAdjacentHTML('beforeend', '<button class="button" data-action="copy-todos">Copier mes tâches Cockpit</button>');
+  if (type === 'settings' && HD.Auth?.servedByHA()) modal.querySelector('[data-form="ha"]')?.insertAdjacentHTML('beforebegin', '<button class="button primary ha-session-button" data-action="connect-ha-session">Utiliser ma session Home Assistant</button>');
+  if (type === 'settings' && !sources.demo && sources.data.todos?.length) modal.querySelector('[data-layout-actions]')?.insertAdjacentHTML('beforeend', '<button class="button" data-action="copy-todos">Copier mes tâches Cockpit</button>');
   if (type === 'library' && usesGrid(profile)) modal.querySelector('.dialog-body').insertAdjacentHTML('afterbegin', `<section class="header-library"><h3>En-tête</h3><div class="settings-buttons">${Object.entries(headerTypes).map(([id,t]) => `<button class="button" data-action="header-add" data-id="${id}">${icon('plus')} ${esc(t)}</button>`).join('')}</div></section>`);
   if (!modal.open) modal.showModal();
 }
@@ -388,23 +387,10 @@ function dockSettings(selected = dockSelected) {
   filterDockIcons();
   if (reopen) { modal.querySelector('.dialog-body').scrollTop = scroll || 0; const grid = modal.querySelector('.dock-icon-grid'); if (grid) grid.scrollTop = gridScroll || 0; }
 }
-function settings() {
-  const theme = selectedTheme(), autofs = read('mb.autofs',false), bg = homeDisplay.bg, tabNames = {overview:'Mon bureau',home:'Pièces',news:'Veille',agents:'Agents',projects:'Projets',tv:'Streaming',games:'Jeux',system:'Système'};
-  const bgName = bg.image ? 'Photo' : bg.color ? 'Couleur' : (backgrounds.find(([id]) => id === bg.preset) || backgrounds[0])[1];
-  const tag = (on, text) => `<span class="settings-status ${on ? 'is-on' : ''}">${text}</span>`;
-  const device = `<section class="settings-card"><h3>Sur cet appareil</h3><div class="settings-list"><label class="settings-row"><span>Disposition</span><span class="settings-value settings-select"><select data-layout-profile aria-label="Disposition par écran">${Object.entries(profiles).map(([id,p]) => `<option value="${id}" ${profile === id ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${icon('down')}</span></label>${profile === 'phone' && !fullscreenSupported() ? '' : `<div class="settings-row"><span><span>Plein écran automatique</span><small>Le premier toucher passe en plein écran.</small></span><button class="settings-switch" role="switch" aria-checked="${autofs}" aria-label="Plein écran automatique" data-action="auto-fullscreen" ${fullscreenSupported() ? '' : 'disabled'}></button></div>`}${usesGrid(profile) && theme === 'home' ? `<button class="settings-row" data-action="background"><span>Fond d’écran</span><span class="settings-value">${esc(bgName)} ${icon('chevron')}</span></button><label class="settings-row"><span>Accent</span><span class="settings-value"><input id="home-accent" type="color" value="${esc(homeDisplay.accent)}" aria-label="Couleur d’accent par défaut"><span class="settings-dot" style="background:${esc(homeDisplay.accent)}"></span>${icon('chevron')}</span></label>` : ''}</div></section>`;
-  const looks = `<section class="settings-card"><h3>Apparence</h3><p class="settings-help">Un seul look pour toute l’application. Seuls les couleurs, polices et fond changent.</p><div class="theme-options" role="group" aria-label="Thème de l’application">${[['instrument', 'Instrument', 'Noir mat · chiffres condensés'], ['feedme', 'Graphite', 'Cartes sombres · accent vert'], ['home', 'Verre', 'Fond à halos · réglable']].map(([id, title, description]) => `<button class="theme-option ${theme === id ? 'selected' : ''}" data-action="theme" data-id="${id}" aria-pressed="${theme === id}"><span class="theme-preview theme-preview-${id}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${title}</strong><span>${description}</span>${theme === id ? `<em class="theme-check">${icon('check')}</em>` : ''}</button>`).join('')}</div>${theme === 'instrument' ? `<div class="accent-picks" role="group" aria-label="Couleur d’accent">${instrumentAccents.map(([c, name]) => `<button class="accent-pick ${instrumentAccent() === c ? 'selected' : ''}" data-action="accent" data-id="${c}" aria-pressed="${instrumentAccent() === c}" title="${name}"><i style="background:${c}"></i>${name}</button>`).join('')}</div>` : ''}${theme === 'home' ? `<button class="button settings-pill" data-action="background">${icon('sun')} Couleurs et fond</button>` : ''}<button class="button settings-pill" data-action="align-tool">${icon('grid')} Règle d’alignement</button><p class="settings-help">Repère tout ce qui dépasse et règle marges, tailles et alignements au pixel près (Alt+Maj+R).</p></section>`;
-  const desktop = window.metaDesktop ? `<section class="settings-card"><h3>Fenêtre Windows</h3><p class="settings-help">Fermer la fenêtre la range dans la zone de notification. Les notifications système se règlent dans la carte Notifications.</p><div class="settings-pills">${[['window','Fenêtre libre'],['dock-left','Panneau gauche'],['dock-right','Panneau droit'],['reserve','Ancrer / détacher du bureau'],['autohide','Masquage automatique'],['pin','Toujours au premier plan'],['quit','Quitter Cockpit']].map(([cmd,label])=>`<button class="button settings-pill" data-action="desktop" data-id="${cmd}">${label}</button>`).join('')}</div></section>` : '';
-  // CO-114 : télécharger l'application Windows, ou voir sa version et la mettre à jour depuis l'application.
-  const winApp = serverMode || window.metaDesktop ? `<section class="settings-card"><h3>Application Windows</h3><p class="settings-help">${window.metaDesktop ? 'Version installée, mise à jour sans réinstaller.' : 'Cockpit dans sa propre fenêtre sur un PC Windows.'}</p><div class="settings-pills"><button class="button settings-pill" data-action="windows-app">${icon('download')} ${window.metaDesktop ? 'Version et mise à jour' : 'Télécharger l’application'}</button></div></section>` : '';
-  const tabs = `<section class="settings-card"><h3>Onglets par écran</h3><p class="settings-help">Masquer un onglet conserve ses modules et ses données.</p><div class="tab-screen-settings"><table><thead><tr><th></th>${Object.values(profiles).map(p => `<th scope="col">${icon(p[1])}<span>${p[0]}</span></th>`).join('')}</tr></thead><tbody>${Object.keys(pages).map(id => `<tr><th scope="row">${esc(tabNames[id] || pages[id][0])}</th>${Object.entries(profiles).map(([screen,p]) => `<td><input type="checkbox" data-tab-screen="${screen}" data-tab-page="${id}" aria-label="${esc(tabNames[id] || pages[id][0])} · ${p[0]}" ${visibleTabs(screen).includes(id) ? 'checked' : ''} ${visibleTabs(screen).length === 1 && visibleTabs(screen).includes(id) ? 'disabled' : ''}></td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="settings-pills"><button class="button settings-pill" data-action="edit">${icon('edit')} Personnaliser la disposition</button><button class="button settings-pill" data-action="dock-edit">${icon('panel')} Modifier le dock</button></div></section>`;
-  const layout = `<section class="settings-card"><h3>Votre disposition</h3><p class="settings-help">Un agencement par écran. Dispositions, notes et tâches Cockpit sont synchronisées dans votre compte Home Assistant une fois connecté.</p><div class="settings-buttons"><button class="button settings-pill" data-action="export">${icon('download')} Exporter</button><label class="button settings-pill file-button">Importer<input type="file" id="import-layout" accept="application/json,.json" hidden></label><button class="button settings-pill" data-action="reset">Réinitialiser cette vue</button></div></section>`;
-  const ha = `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('home')}</span><div><h4>Home Assistant</h4><p>Pièces, capteurs, éclairage, scènes.</p></div>${tag(sources.status.ha === 'connected', sources.demo ? 'Mode démo' : sources.status.ha === 'connected' ? 'Connecté' : 'Non connecté')}</div><form data-form="ha" class="settings-ha-form"><div class="settings-list"><label class="settings-field">Adresse<input name="url" type="url" required value="${esc(read('mb.ha.url', sources.suggestedHA || 'http://192.168.1.251:8123'))}" placeholder="http://homeassistant.local:8123"></label><label class="settings-field">Jeton d’accès longue durée<input name="token" type="password" ${read('mb.ha.token', null) ? '' : 'required'} autocomplete="off" placeholder="${read('mb.ha.token', null) ? 'Jeton enregistré sur cet appareil' : 'Collez votre jeton'}"></label><label class="settings-row"><span>Se souvenir du jeton</span><input class="settings-switch" name="remember" type="checkbox" role="switch" checked></label></div><p class="settings-help">Mémorisé, le jeton est aussi gardé par le serveur Cockpit (protégé par le mot de passe du site) : vos autres appareils se connectent sans le redemander. « Déconnecter » l’efface partout.</p><div class="settings-pills"><button type="button" class="button settings-pill" data-action="room-settings">Pièces et appareils</button><button type="button" class="button settings-pill" data-action="legacy-pages">Reprendre une page du dashboard</button></div><div class="form-status" role="status"></div><button class="button primary settings-cta" ${sources.demo ? 'disabled' : ''}>Connecter la maison ${icon('arrow')}</button>${sources.ha ? '<button type="button" class="button settings-pill" data-action="disconnect-ha">Déconnecter</button>' : ''}</form></section>`;
-  const feeds = Array.isArray(sources.data.feeds) ? sources.data.feeds : null, feedError = sources.errors.feeds || sources.errors.articles || '';
-  const rssCard = `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('rss')}</span><div><h4>Flux RSS</h4><p>La veille, lue directement par Cockpit.</p></div>${tag(!!feeds && !feedError, feeds ? `${feeds.length} flux` : 'Hors ligne')}</div>${feeds?.length ? `<div class="settings-list settings-feeds">${feeds.map(f => `<div class="settings-row"><span><span>${esc(f.title || f.url)}</span><small>${esc(f.error ? 'Illisible : ' + f.error : [f.category, f.count == null ? '' : f.count + ' articles'].filter(Boolean).join(' · '))}</small></span><button type="button" class="icon-button" data-action="feed-remove" data-id="${esc(f.url)}" aria-label="Retirer ${esc(f.title || f.url)}">${icon('close')}</button></div>`).join('')}</div>` : ''}<form data-form="feed-add" class="settings-feed-form"><input name="url" type="url" required placeholder="https://exemple.fr/feed" aria-label="Adresse du flux"><input name="category" maxlength="40" placeholder="Catégorie" aria-label="Catégorie"><button class="button settings-pill">${icon('plus')} Ajouter</button></form><p class="form-status" role="status">${esc(feedError)}</p></section>`;
-  // Mode serveur : l'appareil reste connecté au site (cookie de 400 jours) jusqu'à ce bouton.
-  const account = serverMode ? `<section class="settings-card"><h3>Accès au site</h3><p class="settings-help">Cet appareil reste connecté à Cockpit, y compris après une mise à jour.</p><form method="post" action="/logout"><button class="button settings-pill">Se déconnecter</button></form></section>` : '';
-  showModal('Paramètres', 'Apparence, connexions et dispositions', `<div class="settings-grid"><div class="settings-col">${device}${looks}${desktop}${winApp}${account}</div><div class="settings-col">${agentsSettingsCard(sources)}${tabs}${rssCard}</div><div class="settings-col">${ha}${proxmoxSettingsCard(settingsRerender)}${spotifySettingsCard(sources.cockpitSpotify)}${voiceSettingsCard()}${mediaSettingsCard()}${notificationsSettingsCard(settingsRerender)}${layout}</div></div>`, 'settings');
+// section : ouvre directement la bonne partie (ex. « services » depuis un module à relier) ; sinon la dernière consultée.
+function settings(section) {
+  if (settingsSections[section]) write('mb.settings.section', section);
+  showModal('Paramètres', 'Apparence, connexions et dispositions', settingsHTML({ section: read('mb.settings.section', 'display'), profile, profiles, pages, sources, serverMode, rerender: settingsRerender }), 'settings');
   modal.classList.add('settings-dialog');
 }
 function detail(widget) {
@@ -419,12 +405,6 @@ function configure(widget) {
   if (widget.type === 'transit') def.directions=HD.Modules.transitDirections(entities,{states:roomModel(sources).states,index:roomModel(sources).index});
   if (widget.type === 'server') def.nodes=sources.data.proxmox?.ok ? sources.data.proxmox.nodes.map(n=>({id:'pve:'+n.name,name:n.name})) : proxmoxModel(sources).nodes; // CO-128 : nœuds de l'API Proxmox si elle répond
   showModuleSettings(widget.title || nativeTitle(widget.type), moduleSettingsHTML(widget,def,entities,usesGrid(profile),themeAccent(),currentRoom(),roomModel(sources).rooms,{ phone: profile === 'phone' }),'module-config');
-}
-function backgroundSettings() {
-  const bg = homeDisplay.bg;
-  const halo = bg.halo || haloDefaults, pick = (id, label, value) => `<label class="halo-pick"><input type="color" id="${id}" value="${esc(value)}"><span class="halo-dot" style="background:${esc(value)}"></span><span>${label}</span></label>`;
-  const colors = `<section class="settings-section halo-settings"><h3>Couleurs</h3><div class="halo-picks">${pick('home-accent','Accentuation',homeDisplay.accent)}</div><p class="settings-help">Fond « Halos » : la couleur de base et chacun des trois halos se règlent séparément.</p><div class="halo-picks">${haloParts.map(([k,label]) => pick('halo-'+k,label,halo[k] || haloDefaults[k])).join('')}</div><button class="button" data-action="halo-reset">Couleurs d’origine</button></section>`;
-  showModal('Couleurs et fond', 'Personnalisez l’accent et le fond de Cockpit.', `${colors}<div class="bg-grid">${backgrounds.map(([id,title,css]) => `<button class="bg-swatch ${bg.preset === id && !bg.image && !bg.color ? 'is-on' : ''}" data-action="background-preset" data-id="${id}"><span class="bg-prev" style="background:${css}"></span><span>${title}</span></button>`).join('')}</div><form data-form="background" class="connection-form"><label>Couleur personnalisée<input type="color" name="color" value="${color(bg.color) || '#5e5049'}"></label><button class="button">Appliquer la couleur</button></form><div class="connection-form"><label>Photo personnelle<input type="file" id="background-image" accept="image/jpeg,image/png,image/webp"></label>${bg.image ? `<label>Assombrir la photo<input type="range" id="background-dim" min="0" max="80" value="${Math.round(bg.dim*100)}"></label>` : ''}</div>`, 'background');
 }
 function moduleColors(widget) {
   showModuleSettings('Couleurs · '+(widget.title || nativeTitle(widget.type)),colorSettingsHTML(widget,themeAccent()),'colors');
@@ -480,7 +460,7 @@ async function sendMessage(text) {
   finally { chat.sending = false; chat.controller = null; if (dialogType === 'chat' && modal.open) { chatView(); updateChat(); } else toast(chat.error || 'La réponse de votre agent est arrivée.'); }
 }
 function exportLayout() {
-  const blob = new Blob([JSON.stringify({ version: 1, theme: selectedTheme(), tabs: tabPreferences, dock, homeDisplay, feedmePreferences:feedmePreferences(), layouts, notes, todos, tasks }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ version: 1, theme: selectedTheme, tabs: tabPreferences, dock, homeDisplay, feedmePreferences:feedmePreferences(), layouts, notes, todos, tasks }, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'metaboard-mon-espace.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 function goPage(id) { editing = false; page = id; query = ''; write('mb.page', page); render(true); persist(); if (id === 'projects') projectsUI.enter(); else projectsUI.leave(); }
@@ -532,7 +512,7 @@ async function action(button) {
     case 'notif-read-all': button.disabled = true; await markAllRead(); await openNotifications(); render(); break;
     case 'notif-delete': await removeNotification(id); await openNotifications(); render(); break;
     case 'notif-clear-read': if (!confirm('Effacer de l’historique les notifications déjà lues ?')) return; await clearRead(); await openNotifications(); render(); break;
-    case 'notif-settings': settings(); requestAnimationFrame(() => modal.querySelector('[data-notif-card]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); break;
+    case 'notif-settings': settings('app'); requestAnimationFrame(() => modal.querySelector('[data-notif-card]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); break;
     case 'notif-go': {
       const { kind, target, url, query: q } = button.dataset;
       markRead(id, true).then(() => render()).catch(() => {});
@@ -555,7 +535,8 @@ async function action(button) {
     case 'edit': if (dialogType === 'settings' && modal.open) modal.close(); editing = !editing; render(true); break;
     case 'library': library(); break;
     case 'category': libraryCategory = id; library(); break;
-    case 'settings': settings(); break;
+    case 'settings': settings(id); break;
+    case 'settings-section': settings(id); modal.querySelector('.settings-tab.is-on')?.focus({ preventScroll: true }); modal.querySelector('.settings-tab.is-on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); break;
     case 'windows-app': { railMenu(false); const [status, app] = await Promise.all([windowsAppApi(), installedApp()]); showModal('Application Windows', 'Télécharger Cockpit pour Windows, ou mettre à jour l’application installée', windowsAppHTML(status, app), 'windows-app'); break; }
     case 'windows-app-update': button.disabled = true; try { await installUpdate(toast); } finally { button.disabled = false; } break;
     case 'dock-edit': dockQuery = ''; dockSettings(id || ''); break;
@@ -601,9 +582,6 @@ async function action(button) {
     case 'room-settings': roomSettings(); break;
     case 'room-order': { const row=button.closest('[data-room-pref]'),before=Number(button.dataset.step)<0 ? row.previousElementSibling : row.nextElementSibling; if (before) row.parentElement.insertBefore(Number(button.dataset.step)<0 ? row : before, Number(button.dataset.step)<0 ? before : row); break; }
     case 'auto-fullscreen': write('mb.autofs',!read('mb.autofs',false)); settings(); break;
-    case 'background': backgroundSettings(); break;
-    case 'background-preset': if (backgrounds.some(p => p[0] === id)) { homeDisplay.bg = { preset: id, halo: homeDisplay.bg.halo }; saveDisplay(); render(true); backgroundSettings(); } break;
-    case 'halo-reset': homeDisplay.accent = haloDefaults.h1; homeDisplay.bg = { preset: 'halo', halo: { ...haloDefaults } }; saveDisplay(); render(true); backgroundSettings(); break;
     case 'colors': if (widget) moduleColors(widget); break;
     case 'reset-colors': if (widget) { delete widget.accent; persist(); modal.close(); render(true); } break;
     case 'header-add': addHeader(id); render(true); toast('Élément ajouté à l’en-tête.'); break;
@@ -611,7 +589,6 @@ async function action(button) {
     case 'header-remove': if (dialogType === 'header' && modal.open) modal.close(); homeDisplay.header = homeDisplay.header.filter(w => w.id !== id); persist(); render(true); break;
     case 'header-to-page': if (widget && !headerTypes[widget.type]) { homeDisplay.header = homeDisplay.header.filter(w => w.id !== id); delete widget.zone; current().push(widget); persist(); modal.close(); render(true); } break;
     case 'accent': if (instrumentAccents.some(([c]) => c === id)) { write('mb.accent', id); render(true); settings(); } break;
-    case 'theme': if (themes.includes(id)) { write('mb.theme', id); render(true); settings(); } break;
     case 'align-tool': modal.close(); openRegle(); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'rail-menu': railMenu(button.getAttribute('aria-expanded') !== 'true'); break;
@@ -735,12 +712,6 @@ document.addEventListener('input', event => {
   const el = event.target;
   if (el.matches('[name=entities]')) { const automatic=el.closest('form')?.querySelector('[name=automatic]'); if (automatic) automatic.checked=false; }
   if (el.dataset.settingColor && el.closest('.visual-settings-form')) updateSettingControl(el.closest('form'),el.dataset.settingColor,el.value);
-  // Couleurs et fond : aperçu immédiat pendant le choix, enregistré à la validation (« change »).
-  if ((el.id === 'home-accent' || el.id?.startsWith('halo-')) && color(el.value)) {
-    if (el.id === 'home-accent') homeDisplay.accent = el.value;
-    else { const b = homeDisplay.bg; if (b.image || b.color || b.preset !== 'halo') homeDisplay.bg = { preset: 'halo', halo: b.halo }; homeDisplay.bg.halo = { ...haloDefaults, ...homeDisplay.bg.halo, [el.id.slice(5)]: el.value }; }
-    el.nextElementSibling.style.background = el.value; applyDisplay(selectedTheme() === 'home');
-  }
   if (el.id === 'global-search') { query = el.value; render(true); }
   if (el.id === 'detail-search') { query = el.value; const widget = current().find(w => w.id === detailId); if (widget) { modal.querySelector('.detail-content').innerHTML = widgetHTML(widget, true); const input = modal.querySelector('#detail-search'); input?.focus(); input?.setSelectionRange(query.length, query.length); } }
   if (el.id === 'dock-icon-search') { dockQuery = el.value; filterDockIcons(); }
@@ -779,17 +750,6 @@ document.addEventListener('change', async event => {
   if (el.dataset.haTodo) { try { await sources.action('todo','update_item',el.dataset.haTodo,{item:el.dataset.item,status:el.checked ? 'completed' : 'needs_action'}); const slot=sources.todoCache?.[el.dataset.haTodo]; if (slot) { slot.items=await sources.ha.listTodo(el.dataset.haTodo); sources.emit(); } } catch(e) { el.checked=!el.checked; toast(e.message); } }
   if (el.dataset.tabScreen) { syncAccount(); const screen = el.dataset.tabScreen, id = el.dataset.tabPage; const ids = el.checked ? [...visibleTabs(screen),id] : visibleTabs(screen).filter(p => p !== id); if (!setTabs(screen,ids)) toast('Gardez au moins un onglet visible.'); render(true); settings(); }
   if (el.matches('[data-layout-profile]') && profiles[el.value]) { profile = el.value; write('mb.profile', profile); render(true); persist(); }
-  if (el.id === 'home-accent') { homeDisplay.accent = color(el.value) || haloDefaults.h1; saveDisplay(); render(true); }
-  if (el.id?.startsWith('halo-') && color(el.value)) { saveDisplay(); render(true); }
-  if (el.id === 'background-dim') { homeDisplay.bg.dim = Number(el.value)/100; saveDisplay(); applyDisplay(selectedTheme() === 'home'); }
-  if (el.id === 'background-image' && el.files?.[0]) {
-    try {
-      const file = el.files[0]; if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 12000000) throw new Error('Choisissez une image JPEG, PNG ou WebP de moins de 12 Mo.');
-      const image = new Image(), url = URL.createObjectURL(file);
-      image.onload = () => { try { const canvas = document.createElement('canvas'), ratio = Math.min(1,1920/image.width); canvas.width = Math.round(image.width*ratio); canvas.height = Math.round(image.height*ratio); canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height); const data = canvas.toDataURL('image/jpeg',.75); if (data.length > 1500000) throw new Error('Cette photo est trop volumineuse.'); const previous = homeDisplay.bg; homeDisplay.bg = { image: data, dim: .35, halo: homeDisplay.bg.halo }; if (!saveDisplay()) { homeDisplay.bg = previous; throw new Error('Le navigateur ne peut pas conserver la photo.'); } render(true); backgroundSettings(); } catch (e) { toast(e.message); } finally { URL.revokeObjectURL(url); } };
-      image.onerror = () => { URL.revokeObjectURL(url); toast('Cette photo ne peut pas être ouverte.'); }; image.src = url;
-    } catch (e) { toast(e.message); }
-  }
   if (el.dataset.action === 'task-check' && tasks.some(t => t.id === el.dataset.id)) saveTasks(updateTask(tasks, el.dataset.id, { done: el.checked }));
   if (el.dataset.action === 'todo-check') { const t = todos.find(t => t.id === el.dataset.id); if (t) { t.done = el.checked; write('mb.todos.v1', todos); syncAccount(); render(true); if (dialogType === 'detail' && modal.open) { const w = current().find(w => w.id === detailId); if (w) detail(w); } } }
   if (el.id === 'import-layout' && el.files?.[0]) {
@@ -802,7 +762,6 @@ document.addEventListener('change', async event => {
       if (data.feedmePreferences) importFeedmePreferences(data.feedmePreferences);
       if (data.homeDisplay) importDisplay(data.homeDisplay);
       if (data.tabs) importTabs(data.tabs); if (Array.isArray(data.dock)) { dock=sanitizeDock(data.dock,Object.keys(builtinPages),serverMode); syncPages(); write('mb.dock.v1',dock); }
-      if (themes.includes(data.theme)) write('mb.theme', data.theme);
       for (const [k, v] of Object.entries(data.notes || {})) if (/^[\w-]{1,80}$/.test(k) && typeof v === 'string') notes[k] = v.slice(0, 20000);
       todos = Array.isArray(data.todos) ? data.todos.filter(t => typeof t?.title === 'string').slice(0, 1000).map(t => ({ id: uid(), title: t.title.slice(0, 200), done: !!t.done })) : [];
       if (Array.isArray(data.tasks)) tasks = cleanTasks(data.tasks);
@@ -820,7 +779,6 @@ document.addEventListener('submit', async event => {
     if (form.dataset.form === 'todo') { const title = String(fd.get('title')).trim(); if (!title) return; todos.push({ id: uid(), title: title.slice(0, 200), done: false }); write('mb.todos.v1', todos); syncAccount(); form.reset(); render(true); if (modal.open && dialogType === 'detail') { const w = current().find(w => w.id === detailId); if (w) detail(w); } }
     if (form.dataset.form === 'configure') { const w = findWidget(form.dataset.id); if (!w) return; if (w.type === 'system') w.metrics = fd.getAll('metric').filter(k=>['cpu','ram','gpu','vram'].includes(k)); if (fd.has('accent')) w.accent = color(fd.get('accent')); if (fd.has('title')) w.title = String(fd.get('title')).trim().slice(0,80); if (fd.has('width')) { w.width = Math.max(1,Math.min(gridCols,Number(fd.get('width')) || 1)); w.size = w.width >= 8 ? 'full' : w.width >= 4 ? 'wide' : 'normal'; } if (fd.has('size')) w.size = String(fd.get('size')); commitEntityChoice(w,fd); w.options ||= {}; for (const k of ['group','view','mode','fit','direction','device','kind','url','caption','bgImage']) if (fd.has(k)) w.options[k]=String(fd.get(k)).trim().slice(0, k === 'caption' ? 120 : 500); if (fd.has('bgColor')) w.options.bgColor = /^#[0-9a-f]{6}$/i.test(String(fd.get('bgColor'))) ? String(fd.get('bgColor')) : ''; const okImg = v => /^https?:\/\//i.test(String(v)) || String(v).startsWith('/api/module-image/'); if (w.type === 'image' && fd.has('url') && fd.get('url') && !okImg(fd.get('url'))) w.options.url = ''; if (fd.has('bgImage') && fd.get('bgImage') && !okImg(fd.get('bgImage'))) w.options.bgImage = ''; for (const k of ['tLo','tHi','tHot','days']) if (fd.has(k) && Number.isFinite(Number(fd.get(k)))) w.options[k]=Number(fd.get(k)); if (form.querySelector('[name=tempColors]')) w.options.tempColors=fd.has('tempColors'); if (form.querySelector('[name=traffic]')) w.options.traffic=fd.has('traffic'); if (fd.has('roomPicker')) w.options.rooms=fd.getAll('rooms'); if (fd.has('scope')) w.scope=fd.get('scope') === 'all' ? 'all' : 'room'; if (fd.has('height')) w.height = Math.max(1,Math.min(maxHeight(profile),Math.round(Number(fd.get('height'))) || 2)); if (profile === 'tablet' && current().includes(w)) placeModule(current(), w.id); persist(); modal.close(); render(true); }
     if (form.dataset.form === 'rss-options') { const w=findWidget(form.dataset.id); if (w) { w.descriptions=fd.has('descriptions'); persist(); modal.close(); render(true); } }
-    if (form.dataset.form === 'background') { homeDisplay.bg = { color: color(fd.get('color')), halo: homeDisplay.bg.halo }; saveDisplay(); render(true); backgroundSettings(); }
     if (form.dataset.form === 'colors') { const w = findWidget(form.dataset.id); if (w) { w.accent = color(fd.get('accent')); persist(); modal.close(); render(true); } }
     if (form.dataset.form === 'header') { const w = homeDisplay.header.find(m => m.id === form.dataset.id); if (w) { w.zone = String(fd.get('zone')); w.options = {...w.options,...Object.fromEntries(['fmt','hSize','hFont','hColor'].map(k => [k,String(fd.get(k) || '')]))}; if (fd.has('roomPicker')) w.options.rooms = fd.getAll('rooms').map(String); importDisplay(homeDisplay); modal.close(); render(true); } }
     if (form.dataset.form === 'feed-add') { const button = form.querySelector('button'); button.disabled = true; try { sources.data.feeds = await sources.api('feeds',{method:'POST',body:JSON.stringify({url:String(fd.get('url')).trim(),category:String(fd.get('category')).trim()})}); sources.data.articles = await sources.api('articles'); delete sources.errors.feeds; sources.emit(); settings(); toast('Flux ajouté.'); } finally { if (button.isConnected) button.disabled = false; } }

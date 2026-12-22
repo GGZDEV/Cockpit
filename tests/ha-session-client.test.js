@@ -91,5 +91,5 @@ test('an API call refused for lack of session reloads the page once', async () =
   await window.fetch('/api/projects/state'); assert.equal(reloads, 1, 'pas de boucle de rechargement');
   const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   assert.ok(html.indexOf('login-guard.js') < html.indexOf('app.js') || !html.includes('app.js'));
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8'), /serverMode \? `<section class="settings-card"><h3>Accès au site<\/h3>.*action="\/logout"/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'public', 'settings.js'), 'utf8'), /serverMode \? `<section class="settings-card"><h3>Accès au site<\/h3>.*action="\/logout"/);
 });

@@ -248,4 +248,3 @@ body[data-profile="phone"] .stream-frame{border-radius:0}
 .stream-menu-item[aria-checked="true"] kbd{color:var(--accent,#2FD38A);border-color:color-mix(in srgb,var(--accent,#2FD38A) 40%,transparent)}
 .stream-menu-item svg{flex:none}
 /* CO-117 : fonds alignés sur les modules (verre flouté du thème « home »). */
-body[data-theme="home"] .tv-card{-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}

@@ -18,7 +18,7 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
   const label = { ...Object.fromEntries(Object.entries(pages).map(([id, p]) => [id, p[0]])), overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', tv: 'Streaming', games: 'Jeux', system: 'Système', settings: 'Paramètres' };
   const pageIcon = id => id === 'settings' ? 'settings' : id === 'overview' ? 'home' : id === 'home' ? 'grid' : pages[id]?.[2];
   const roomTabs=page === 'home' ? `<div class="room-tabs" role="tablist" aria-label="Pièces de la maison">${rooms.map(r=>`<button role="tab" class="pill ${room?.id === r.id ? 'is-on' : ''}" aria-selected="${room?.id === r.id}" data-action="room" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join('')}</div>` : '';
-  const cards = page === 'home' && !room ? `<div class="dashboard-empty"><h2>Aucune pièce disponible</h2><p>Connectez Home Assistant pour retrouver vos pièces et leurs appareils.</p><button class="button primary" data-action="settings">Connexions</button></div>` : list.map(widgetHTML).join('') || `<div class="dashboard-empty"><h2>Aucun module</h2><button class="button primary" data-action="library">${icon('plus')} Ajouter un module</button></div>`;
+  const cards = page === 'home' && !room ? `<div class="dashboard-empty"><h2>Aucune pièce disponible</h2><p>Connectez Home Assistant pour retrouver vos pièces et leurs appareils.</p><button class="button primary" data-action="settings" data-id="services">Connexions</button></div>` : list.map(widgetHTML).join('') || `<div class="dashboard-empty"><h2>Aucun module</h2><button class="button primary" data-action="library">${icon('plus')} Ajouter un module</button></div>`;
   const dockLabel = item => item.label || (item.kind === 'link' ? '' : label[item.id]);
   const dockLink = (item, cls) => `<a class="${cls} ${lookClass(item)}"${lookAttr(item)} href="${esc(item.href)}"${item.newTab ? ' target="_blank" rel="noopener noreferrer"' : ''} aria-label="${esc(item.label + (item.newTab ? ' — nouvel onglet' : ''))}" title="${esc(item.label + (item.newTab ? ' — nouvel onglet' : ''))}">${dockIcon(item.icon)}</a>`;
   const shown = visibleDock(dock, visibleTabs(profile));
@@ -30,13 +30,13 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
     : item.kind === 'settings' ? `<button class="rail-btn ${lookClass(item)}"${lookAttr(item)} data-action="settings" aria-label="${esc(dockLabel(item))}" title="${esc(dockLabel(item))}">${dockIcon(item.icon || 'settings')}</button>`
     : `<button class="rail-btn ${lookClass(item)} ${page === item.id ? 'is-on' : ''}"${lookAttr(item)} data-action="page" data-id="${item.id}" aria-label="${esc(dockLabel(item))}" title="${esc(dockLabel(item))}" ${page === item.id ? 'aria-current="page"' : ''}>${dockIcon(item.icon || pageIcon(item.id))}</button>`;
   // CO-59 : sans en-tête (grille, hors téléphone et Projets), plein écran et personnalisation passent en bas du rail,
-  // juste avant l'entrée Paramètres ; en personnalisation, ils laissent la place à Fond · Module · Terminé.
+  // juste avant l'entrée Paramètres ; en personnalisation, ils laissent la place à Module · Terminé.
   // Projets et TV occupent toute la page : pas d'en-tête de modules, seul le plein écran reste au rail.
   const fullPage = page === 'projects' || page === 'tv' || page === 'games';
   const headless = home && profile !== 'phone' && !fullPage;
   // Le rail pleine hauteur vaut aussi pour Projets (plein écran seul : rien à personnaliser).
   const wideRail = home && profile !== 'phone';
-  // CO-62 : sur téléphone, le crayon « Personnaliser » quitte l'en-tête pour le dock du bas (Fond · Module restent en tête).
+  // CO-62 : sur téléphone, le crayon « Personnaliser » quitte l'en-tête pour le dock du bas (Module reste en tête).
   const phoneTools = home && profile === 'phone' && !fullPage;
   const railBtn = (action, glyph, text, cls = '') => `<button class="rail-btn rail-tool${cls}" data-action="${action}" aria-label="${text}" title="${text}">${icon(glyph)}</button>`;
   // CO-74 : bas du rail — la tuile de l’assistant (chat), un filet, puis un bouton qui ouvre un panneau regroupant
@@ -68,7 +68,7 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
   const bell = editing ? '' : bellButton();
   const railTools = usePanel ? bell + voice + menuBtn
     : phoneTools ? bell + railBtn('edit', editing ? 'check' : 'edit', editing ? 'Terminer la personnalisation' : 'Personnaliser cette page', editing ? ' is-on' : '')
-    : headless && editing ? voice + railBtn('background', 'sun', 'Fond') + railBtn('library', 'plus', 'Ajouter un module') + railBtn('edit', 'check', 'Terminer la personnalisation', ' is-on')
+    : headless && editing ? voice + railBtn('library', 'plus', 'Ajouter un module') + railBtn('edit', 'check', 'Terminer la personnalisation', ' is-on')
     : wideRail && editing ? voice : home ? bell : '';
   // Les outils se posent avant le groupe Paramètres (ou en fin de rail quand il part dans le panneau) ;
   // .rail-push les repousse en bas du rail pleine hauteur.

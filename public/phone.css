@@ -15,7 +15,6 @@ body[data-profile="phone"] .rail>.rail-sep{flex:none}
 
 /* En-tête : grille fixe, quelle que soit la répartition des éléments entre les zones.
    1re ligne : zone gauche (le titre ou la date se raccourcit), zone centre, boutons fixes ; 2e ligne : zone droite, qui défile latéralement. */
-/* .native-home-panel : passe devant la marge du thème Verre (polish.css), qui doublait la marge latérale. */
 body[data-profile="phone"] .panel.native-home-panel{height:auto;padding:0;overflow:visible}
 body[data-profile="phone"] .native-home-panel .page-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;height:auto;margin:0 0 12px;padding:0}
 body[data-profile="phone"] .native-home-panel .page-head>*{min-width:0}
@@ -100,7 +99,7 @@ body[data-profile="phone"] .pj-context{padding:12px 14px}
 body[data-profile="phone"] .pj-context>div{flex-basis:100%}
 /* Vue chat : plein écran entre la barre d'état et les onglets du bas (6 + 48 + 6 px + bordure), sans cadre ni marges perdues. */
 body[data-profile="phone"] .projects-panel .pj-root.is-chat{position:fixed;z-index:4;top:env(safe-area-inset-top);bottom:calc(61px + env(safe-area-inset-bottom));left:max(0px,calc(50% - 280px));right:max(0px,calc(50% - 280px));height:auto;max-height:none;min-height:0;padding:0;gap:0;border:0;border-radius:0}
-/* Thème Verre : pas de carte vitrée (coins arrondis, flou qui bave sur la barre d'état et les boutons du haut), un fond assombri suffit. */
+/* Pas de carte : un fond plein suffit. */
 body[data-profile="phone"] .pj-root.is-chat>.pj-chat-main{border-radius:0;background:rgba(10,10,12,.55);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
 /* CO-62 : en-tête du chat sur fond plein, dans le prolongement de la bande de la barre d'état : plus de fond d'écran qui transparaît en haut. */
 body[data-profile="phone"] .pj-root.is-chat .pj-chat-head{background:#0a0a0b}
@@ -118,7 +117,6 @@ body[data-profile="phone"] dialog.settings-dialog[open]{width:100%;height:100dvh
 body[data-profile="phone"] .settings-dialog .dialog-heading{position:sticky;z-index:2;top:0;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 10px calc(14px + env(safe-area-inset-left));border-bottom:1px solid var(--hairline);background:#08080b}
 body[data-profile="phone"] .settings-dialog .dialog-heading h2{font-size:24px}
 body[data-profile="phone"] .settings-dialog .dialog-body{padding:4px calc(10px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
-body[data-profile="phone"][data-theme="feedme"] .settings-dialog .dialog-heading{background:var(--bg)}
 
 /* ====== CO-111 · Version mobile ====== */
 /* En-tête : une page titrée (Veille, Agents, Système…) affiche son titre ; un en-tête sans rien (ni date, ni heure,
@@ -168,3 +166,5 @@ body[data-profile="phone"].kb-open .rail,body[data-profile="phone"].kb-open .voi
 body[data-profile="phone"].kb-open #app{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 body[data-profile="phone"].kb-open .projects-panel .pj-root.is-chat{bottom:0}
 body[data-profile="phone"].kb-open .stream-root{bottom:calc(8px + env(safe-area-inset-bottom))}
+/* Paramètres : les sections défilent sur une ligne, sous le titre. */
+body[data-profile="phone"] .settings-tabs{margin:0 -10px 14px;padding:0 10px;border-bottom:0}

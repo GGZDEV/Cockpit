@@ -7,16 +7,11 @@ export const usesGrid = profile => profile === 'tablet' || profile === 'phone';
 // Écran de téléphone : petit côté sous 600 px et écran tactile, en portrait comme en paysage.
 export const isPhoneScreen = (w = globalThis.screen) => !!w && Math.min(w.width, w.height) < 600 && !!globalThis.matchMedia?.('(pointer:coarse)').matches;
 export const defaultProfile = ({ phone = false, servedByHA = false } = {}) => phone ? 'phone' : 'tablet';
-// DA 3.0 « Instrument » par défaut ; Graphite et Verre restent au choix dans les réglages.
-export const themes = ['instrument','feedme','home'];
-export const selectedTheme = () => { const t = read('mb.theme', 'instrument'); return themes.includes(t) ? t : 'instrument'; };
+// CO-147 : un seul thème, « Instrument » (Graphite et Verre retirés). Le nom reste posé sur body et dans la synchro du compte.
+export const selectedTheme = 'instrument', themeVersion = 3;
 // Accent du thème Instrument : rouge signal par défaut, trois variantes de la maquette.
 export const instrumentAccents = [['#ff4a3d','Signal'],['#2f6feb','Cobalt'],['#3dd68c','Menthe'],['#f5a524','Ambre']];
 export const instrumentAccent = () => { const a = String(read('mb.accent', instrumentAccents[0][0])).toLowerCase(); return instrumentAccents.some(([c]) => c === a) ? a : instrumentAccents[0][0]; };
-// Migration unique vers la DA 3.0 : chaque appareil passe une fois en Instrument ; Graphite et Verre restent au choix ensuite.
-// La synchro du compte n'importe le thème que s'il a été enregistré après cette migration (themeVersion ≥ 3).
-export const themeVersion = 3;
-export function migrateTheme() { if (read('mb.da3', false)) return false; write('mb.theme', 'instrument'); write('mb.da3', true); return true; }
 // CO-119 : les pages créées (« page-… ») ont aussi leurs onglets par écran, rangés après les pages d’origine.
 const customTab = id => typeof id === 'string' && /^page-[a-z0-9]{1,40}$/.test(id);
 const orderTabs = ids => [...pageOrder.filter(id => ids.includes(id)), ...[...new Set(ids.filter(customTab))].slice(0, 40)];

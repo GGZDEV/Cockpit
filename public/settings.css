@@ -1,7 +1,6 @@
 /* Paramètres : plein écran, trois colonnes de cartes de verre (maquette CO-11). Couleurs tirées du thème actif. */
 /* Format serré (CO-14) : l'ensemble tient sur un écran de bureau sans défilement. */
 dialog.settings-dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;background:rgba(8,8,11,.72);-webkit-backdrop-filter:blur(30px) saturate(160%);backdrop-filter:blur(30px) saturate(160%);overflow:auto;overflow-x:hidden;scrollbar-width:thin}
-body[data-theme="feedme"] dialog.settings-dialog{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
 .settings-dialog::backdrop{background:rgba(0,0,0,.25)}
 .settings-dialog .dialog-heading{position:static;align-items:center;padding:22px 28px 16px;border:0;background:none;max-width:1560px;margin:0 auto}
 .settings-dialog .dialog-heading h2{font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.03em}
@@ -38,16 +37,6 @@ button.settings-row:hover{background:var(--glass-hover)}
 .settings-pill .icon{width:15px;height:15px}
 .settings-card>.settings-pill,.settings-card>.settings-buttons,.settings-card>.settings-pills{margin-top:14px}
 .settings-pills,.settings-dialog .settings-buttons{display:flex;flex-wrap:wrap;gap:8px}
-/* Apparence */
-.settings-dialog .theme-options{gap:12px}
-.settings-dialog .theme-option{position:relative;padding:8px 8px 10px;border-radius:18px;background:var(--glass-chip);border:2px solid var(--hairline);font-size:16px;gap:2px}
-.settings-dialog .theme-option strong{margin-top:8px;padding:0 4px;font-weight:600}
-.settings-dialog .theme-option>span:not(.theme-preview){padding:0 4px;font-size:13px;line-height:1.3;color:var(--ui-muted)}
-.settings-dialog .theme-option.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 22px var(--accent-soft,transparent);background:var(--accent-soft,var(--glass-chip))}
-.settings-dialog .theme-option.selected>span:not(.theme-preview){color:var(--ui-text);padding-right:30px}
-.settings-dialog .theme-preview{height:64px;border-radius:12px}
-.theme-check{position:absolute;right:12px;bottom:14px;display:grid;place-items:center;width:20px;height:22px;border-radius:7px;background:var(--accent);color:#fff}
-.theme-check .icon{width:14px;height:14px}
 /* Onglets par écran : colonnes à largeur fixe, le tableau ne déborde plus de la carte. */
 .settings-dialog .tab-screen-settings{display:block;margin:14px 0 0;border-radius:16px;background:var(--well);border:1px solid var(--hairline);overflow:hidden}
 .tab-screen-settings table{width:100%;border-collapse:collapse;table-layout:fixed}
@@ -60,12 +49,21 @@ button.settings-row:hover{background:var(--glass-hover)}
 .tab-screen-settings td{padding:6px 2px;text-align:center}
 .settings-dialog .tab-screen-settings input{appearance:none;-webkit-appearance:none;position:relative;width:28px;height:28px;margin:0;border-radius:50%;border:2px solid var(--border-strong);background:none;cursor:pointer;vertical-align:middle}
 .settings-dialog .tab-screen-settings input:checked{background:var(--accent);border-color:var(--accent);box-shadow:0 0 14px var(--accent-glow,transparent)}
-.settings-dialog .tab-screen-settings input:checked::after{content:"";position:absolute;left:8px;top:3px;width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.settings-dialog .tab-screen-settings input:checked::after{content:"";position:absolute;left:50%;top:45%;width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:translate(-50%,-50%) rotate(45deg)}
 .settings-dialog .tab-screen-settings input:disabled{opacity:.55;cursor:not-allowed}
+/* CO-147 : sections (Affichage, Maison et services, Assistant et agents, Notifications et application). */
+.settings-tabs{display:flex;gap:8px;margin:0 0 20px;overflow-x:auto;scrollbar-width:none}
+.settings-tabs::-webkit-scrollbar{display:none}
+.settings-tab{display:inline-flex;align-items:center;gap:8px;flex:none;height:40px;padding:0 14px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-2);color:var(--ui-muted);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.settings-tab .icon{width:16px;height:16px}
+.settings-tab:hover{color:var(--ui-text);background:var(--surface-3)}
+.settings-tab:focus-visible{outline-offset:-2px!important}
+.settings-tab.is-on{color:var(--text-strong);border-color:var(--accent);background:var(--accent-soft)}
+.settings-grid:has(>.settings-col:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr));max-width:1100px}
 /* Services connectés */
 .settings-service{display:flex;align-items:center;gap:12px}
 .settings-service>div{flex:1;min-width:0}
-.settings-service h4{font-size:17px;font-weight:600;line-height:1.2}
+.settings-service h4{margin:0;font-size:17px;font-weight:600;line-height:1.2}
 .settings-service p{font-size:13px;line-height:1.35;color:var(--ui-muted);margin-top:2px}
 .settings-service-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--glass-hover);flex:none}
 .settings-service-icon .icon{width:19px;height:19px}
@@ -106,3 +104,7 @@ button.settings-row:hover{background:var(--glass-hover)}
 .agents-connection small{overflow-wrap:anywhere}
 .agents-connection code{font-family:var(--mono,ui-monospace,monospace);font-size:12px;padding:1px 5px;border-radius:6px;background:var(--glass-hover);color:var(--ui-text);user-select:all}
 .agents-connection-actions{display:flex;align-items:center;gap:6px;flex:none}
+/* Spotify : l'aide et le bouton du formulaire suivent la marge des champs. */
+.settings-list[data-spotify-form]>.settings-help{margin:0;padding:12px 14px}
+.settings-list[data-spotify-form]>.settings-buttons{margin:0;padding:12px 14px}
+.settings-card>.settings-service+.settings-list{margin-top:14px}

@@ -50,6 +50,7 @@ flowchart LR
 | `server.js` | Serveur HTTP : authentification (mode serveur), contrôle hôte/origine, routage vers les modules ci-dessous, fichiers statiques de `public/` |
 | `web-session.cjs` | Page de connexion, cookie de session signé `cockpit_session`, limitation des essais |
 | `projects.cjs` | Projets, tâches, exécutions, déploiement, rollback, programmation, routes `/api/projects/*` et `/agent/v1/` |
+| `projects-publish.cjs`, `projects-deployer.cjs`, `projects-manual.cjs`, `projects-agent-api.cjs`, `projects-common.cjs` | Parties de `projects.cjs` : publication et retours en arrière, service de déploiement, boutons manuels (relecture, vérification, découpage), API des agents, constantes communes |
 | `direct-harness.cjs` | Préparation des worktrees, limites d’exécution, parallélisme (`COCKPIT_MAX_PARALLEL`) |
 | `agent-runner.cjs` | Exécuteur détaché : garde un agent en marche pendant un redémarrage de Cockpit (échanges par fichiers dans `data/agent-runs/`) |
 | `task-archive.cjs` | Rangement des échanges des tâches terminées depuis 3 jours dans `data/archive/` |
@@ -79,9 +80,10 @@ flowchart LR
 | `shell.js`, `dock.js` | Structure de page par profil, rail/dock éditable |
 | `modules.js`, `native-renderers.js`, `feedme-components.js` | Catalogue des modules et leurs rendus |
 | `data.js`, `ha-actions.js`, `ha-session.js`, `rooms.js`, `proxmox.js` | Sources de données, commandes et pièces Home Assistant |
-| `home-grid.js`, `home-editor.js`, `home-display.js` | Grille tablette, mode édition, en-tête/fond |
+| `home-grid.js`, `home-editor.js`, `home-display.js` | Grille tablette, mode édition, en-tête |
 | `preferences.js`, `account-sync.js` | Préférences par profil, synchronisation dans le compte HA (horodatage par jeu de données : la version la plus récente l’emporte en cas de conflit ; une modification en attente après une coupure ou une erreur est renvoyée d’elle-même) |
-| `projects.js`, `task-chat.js`, `todo.js` | Page Projets, conversation d’une tâche, module To-do |
+| `projects.js`, `projects-*.js`, `task-chat.js`, `todo.js` | Page Projets (conversations, fil d’une tâche, déploiement), conversation d’une tâche, module To-do |
+| `settings.js` | Paramètres, en quatre sections |
 | `voice/` | Assistant écrit et vocal (`chat.js`, `voice.js`, `providers.js`, `tools.js`, `settings.js`, audio) |
 | `tv.js`, `radio.js` | Pages TV et lecteur radio |
 | `games.js`, `games.css` | Page Jeux (lanceur façon Steam) |

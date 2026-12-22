@@ -13,7 +13,7 @@ function loadUI(api) {
   vm.createContext(c);
   const source = file => fs.readFileSync('public/' + file, 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/\bexport (?=function|const)/g, '');
   vm.runInContext('(function () {' + source('core.js') + '\n' + source('task-chat.js') + '\nthis.libs = { esc, icon, read, write, uid, safeUrl, timeoutSignal, chatItems, composerMode, canClose, richText }; }).call(this);', c);
-  vm.runInContext('(function (libs) { const { esc, icon, read, write, uid, safeUrl, timeoutSignal, chatItems, composerMode, canClose, richText } = libs;' + source('projects.js').replace('export function createProjectsUI', 'function createProjectsUI') + '\nthis.make = createProjectsUI; }).call(this, this.libs);', c);
+  vm.runInContext('(function (libs) { const { esc, icon, read, write, uid, safeUrl, timeoutSignal, chatItems, composerMode, canClose, richText } = libs;' + ['common', 'deploy', 'chat', 'thread'].map(p => source('projects-' + p + '.js')).join('\n') + source('projects.js').replace('export function createProjectsUI', 'function createProjectsUI') + '\nthis.make = createProjectsUI; }).call(this, this.libs);', c);
   const modal = { open: false, querySelector: () => null, addEventListener() {}, classList: { add() {}, remove() {} }, showModal() {}, close() {} };
   let shown = '';
   const sources = { feedmeFetch: async (route, options) => { const r = await api(route.replace(/^\/api\/projects\//, ''), options.method || 'GET', options.body && JSON.parse(options.body)); return { ok: r.status < 400, status: r.status, json: async () => r.body }; } };

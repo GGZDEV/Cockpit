@@ -5,9 +5,6 @@ import { read, write } from './core.js';
 
 const KEY = 'mb.ui.overrides';
 const ROUTE = 'api/ui-overrides';
-let rules = cleanList(read(KEY, []));
-let remote = null; // true : enregistré sur le serveur ; false : seulement sur cet appareil
-const listeners = new Set();
 
 // Même refus que le serveur : rien qui puisse sortir de la règle CSS.
 export const safeSelector = value => { const s = typeof value === 'string' ? value.trim() : ''; return s && s.length <= 300 && !/[{}<;@\\]|\/\*|\*\/|url\s*\(|expression/i.test(s) ? s : ''; };
@@ -16,6 +13,10 @@ function cleanList(list) {
   return (Array.isArray(list) ? list : []).filter(r => r && safeSelector(r.selector) && r.props && typeof r.props === 'object' && Object.keys(r.props).length)
     .map(({ theme, profile, ...r }) => ({ ...r, ...(THEMES.includes(theme) ? { theme } : {}), ...(PROFILES.includes(profile) ? { profile } : {}) }));
 }
+
+let rules = cleanList(read(KEY, []));
+let remote = null; // true : enregistré sur le serveur ; false : seulement sur cet appareil
+const listeners = new Set();
 export const scopeOf = r => `body${r.theme ? `[data-theme="${r.theme}"]` : ''}${r.profile ? `[data-profile="${r.profile}"]` : ''}`;
 const cssValue = v => String(v).replace(/[;{}<>\\]/g, '');
 export function toCss(list = rules) {

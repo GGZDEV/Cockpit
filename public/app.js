@@ -409,6 +409,8 @@ function settings(section) {
   if (settingsSections[section]) write('mb.settings.section', section);
   showModal('Paramètres', 'Apparence, connexions et dispositions', settingsHTML({ section: read('mb.settings.section', 'display'), profile, profiles, pages, sources, serverMode, rerender: settingsRerender }), 'settings');
   modal.classList.add('settings-dialog');
+  // CO-152 : la section ouverte reste visible dans la ligne d'onglets, qui défile sur téléphone.
+  modal.querySelector('.settings-tab.is-on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function detail(widget) {
   detailId = widget.id;

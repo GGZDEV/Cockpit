@@ -4,7 +4,7 @@ body[data-profile="phone"]{height:auto;min-height:100dvh;overflow-x:hidden;overf
 body[data-profile="phone"] #app{display:block;box-sizing:border-box;width:100%;max-width:560px;height:auto;min-height:100dvh;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
 
 /* Barre d'onglets fixée en bas, toujours entière : sans logo ni libellé de connexion. */
-body[data-profile="phone"] .rail{position:fixed;z-index:5;left:0;right:0;bottom:0;top:auto;transform:none;box-sizing:border-box;width:auto;height:auto;min-height:0;margin:0;flex-direction:row;align-items:center;justify-content:space-around;gap:2px;padding:6px calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));border:0;border-top:1px solid rgba(255,255,255,.08);border-radius:0;background:rgba(14,14,16,.86);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:none}
+body[data-profile="phone"] .rail{position:fixed;z-index:5;left:0;right:0;bottom:0;top:auto;transform:none;box-sizing:border-box;width:auto;height:auto;min-height:0;margin:0;flex-direction:row;align-items:center;justify-content:space-around;gap:2px;padding:6px calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));border:0;border-top:1px solid rgba(255,255,255,.08);border-radius:0;background:#0e0e10;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
 body[data-profile="phone"] .rail>.cockpit-rail-brand,body[data-profile="phone"] .rail>.native-rail-mode,body[data-profile="phone"] .rail>.surface-switch,body[data-profile="phone"] .rail>.rail-spacer{display:none}
 body[data-profile="phone"] .rail-btn{flex:1 1 0;min-width:0;max-width:64px;width:auto;height:48px;border-radius:14px}
 /* CO-62 : dock en carrousel. Au-delà de ce qui tient en largeur (52 px par icône), il défile latéralement, cran par cran. */
@@ -54,7 +54,7 @@ body[data-profile="phone"] .room-tabs::-webkit-scrollbar{display:none}
    La liste des pièces s'allonge pour toutes les montrer. */
 /* CO-141 : margin 0 — sans le retrait de 2 px de la grille (fait pour son padding, retiré ici), les modules dépassaient l'en-tête de 2 px. */
 body[data-profile="phone"] .mods{display:flex;flex-direction:column;gap:12px;height:auto;overflow:visible;padding:0;margin:0}
-body[data-profile="phone"] .mods>.mod{flex:none;width:auto;min-width:0;box-sizing:border-box;min-height:calc(var(--h,2)*88px);height:auto;padding:16px!important;border-radius:22px}
+body[data-profile="phone"] .mods>.mod{flex:none;width:auto;min-width:0;box-sizing:border-box;min-height:calc(var(--h,2)*88px);height:auto;padding:16px!important;border-radius:8px}
 body[data-profile="phone"] .mods>.mod.type-agents:not(:has(.mod-empty)){height:calc(var(--h,2)*88px)}
 /* CO-111 : au moins la moitié de l'écran (sur une petite hauteur, on n'y voyait qu'un article). */
 body[data-profile="phone"] .mods>.mod.type-rss .articles-grid{flex:none;max-height:max(calc(var(--h,2)*88px),55dvh)}
@@ -81,13 +81,17 @@ body[data-profile="phone"] .pj-actions{width:100%;flex-wrap:nowrap;gap:8px}
 body[data-profile="phone"] .pj-search{flex:1 1 auto;min-width:0;height:42px;padding:0 14px}
 body[data-profile="phone"] .pj-search input{width:100%;min-width:0;font-size:16px}
 body[data-profile="phone"] .pj-round{flex:none;width:42px;height:42px}
-body[data-profile="phone"] .pj-actions .pj-cta{flex:none;width:42px;height:42px;padding:0;justify-content:center;font-size:0}
+body[data-profile="phone"] .pj-actions .pj-cta{flex:none;width:42px;height:42px;padding:0;gap:0;justify-content:center;font-size:0}
 body[data-profile="phone"] .pj-actions .pj-cta .icon{width:20px;height:20px}
-body[data-profile="phone"] .pj-filters,body[data-profile="phone"] .pj-root>.pj-chips{flex-wrap:nowrap;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px}
-body[data-profile="phone"] .pj-filters::-webkit-scrollbar,body[data-profile="phone"] .pj-root>.pj-chips::-webkit-scrollbar,body[data-profile="phone"] .pj-board-scroll::-webkit-scrollbar{display:none}
-body[data-profile="phone"] .pj-filters>*,body[data-profile="phone"] .pj-chips>*{flex:none}
-body[data-profile="phone"] .pj-filters .pj-chips{flex-wrap:nowrap}
-body[data-profile="phone"] .pj-filters>.pj-usage{order:-1;margin-left:0;width:auto}
+/* CO-152 : les projets défilent sur leur ligne ; le quota Claude, qui les poussait hors de l'écran, passe entier en dessous. */
+body[data-profile="phone"] .pj-filters{flex-wrap:wrap;gap:8px}
+body[data-profile="phone"] .pj-filters>.pj-chips,body[data-profile="phone"] .pj-root>.pj-chips{flex-wrap:nowrap;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px}
+body[data-profile="phone"] .pj-filters>.pj-chips{flex:1 0 calc(100% + 20px);min-width:0;box-sizing:border-box}
+body[data-profile="phone"] .pj-filters>.pj-chips::-webkit-scrollbar,body[data-profile="phone"] .pj-root>.pj-chips::-webkit-scrollbar,body[data-profile="phone"] .pj-board-scroll::-webkit-scrollbar{display:none}
+body[data-profile="phone"] .pj-chips>*{flex:none}
+body[data-profile="phone"] .pj-filters>.pj-usage{flex:1 0 100%;min-width:0;margin-left:0;gap:12px;justify-content:space-between}
+body[data-profile="phone"] .pj-filters>.pj-usage .pj-usage-win{min-width:0;gap:6px}
+body[data-profile="phone"] .pj-filters>.pj-usage .pj-usage-meter{flex:0 1 36px;min-width:0}
 body[data-profile="phone"] .pj-filters>.pj-usage .pj-usage-reset{display:none}
 body[data-profile="phone"] .pj-seg{width:auto;padding:3px}
 body[data-profile="phone"] .pj-seg button{flex:none;height:32px;padding:0 12px;font-size:13px}
@@ -171,3 +175,58 @@ body[data-profile="phone"] .rail>.rail-voice{order:0;flex:0 0 48px;width:48px;he
 body[data-profile="phone"]:has(.rail-voice) .voice-fab{display:none}
 /* Paramètres : les sections défilent sur une ligne, sous le titre. */
 body[data-profile="phone"] .settings-tabs{margin:0 -10px 14px;padding:0 10px;border-bottom:0}
+
+/* ====== CO-152 · Audit mobile (données réelles) ====== */
+/* Personnalisation : le cadre pointillé du dock dépassait de l'écran, seul son trait du haut se voyait. */
+body[data-profile="phone"] .rail.is-editing{outline:0}
+body[data-profile="phone"] .native-home-panel .page-head.is-home.is-editing>.hzone{outline-offset:-1px}
+/* Pastille des notifications : collée à la cloche, plus à cheval sur l'icône voisine ni coupée par le bord du dock. */
+body[data-profile="phone"] .rail-bell>.notif-count{top:4px;right:auto;left:calc(50% + 3px)}
+/* Pièces : nom, puis état en dessous ; la température extérieure reste à droite au lieu de tomber sur une 2e ligne. */
+body[data-profile="phone"] .native-home-panel .page-head:not(.is-home):not(:has(.btn-glass)):not(:has(.btn-solid)){flex-wrap:nowrap}
+body[data-profile="phone"] .native-home-panel .page-head>.titles{display:flex;flex:1 1 0;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+body[data-profile="phone"] .native-home-panel .page-head>.titles>*{max-width:100%;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body[data-profile="phone"] .native-home-panel .page-head>.head-actions{flex:none}
+body[data-profile="phone"] .native-home-panel .rm-head{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"title avg"}
+body[data-profile="phone"] .native-home-panel .rm-head .rm-avg{grid-area:avg;margin:0;font-size:14px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Projets · tâche : en-tête et conversation sur les mêmes marges, sans filet sur les bords de l'écran. */
+body[data-profile="phone"] .pj-root.is-chat>.pj-chat-main{border-width:0}
+body[data-profile="phone"] .pj-root.is-chat .pj-chat-head{padding:10px 14px}
+/* L'explication (« Déployée pour essai »…) a sa ligne ; les boutons se partagent la suivante. */
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.pj-help{flex:1 0 100%}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.button{flex:1 1 0;white-space:nowrap}
+body[data-profile="phone"] .pj-review>.pj-panel-actions{flex:1 1 100%;flex-wrap:wrap;min-width:0}
+body[data-profile="phone"] .pj-review>.pj-panel-actions>.pj-help{flex:1 0 100%}
+body[data-profile="phone"] .pj-review>.pj-panel-actions>.button{flex:1 1 auto;padding-left:8px;padding-right:8px;white-space:nowrap}
+body[data-profile="phone"] .pj-review>.button{flex:1 1 100%}
+body[data-profile="phone"] .pj-sys .pj-chip{flex:none;height:auto;min-height:32px;white-space:nowrap}
+body[data-profile="phone"] .pj-sys-deploy{flex-wrap:wrap;justify-content:center;max-width:100%;box-sizing:border-box;border-radius:14px}
+body[data-profile="phone"] .pj-run-summary{margin-top:8px;overflow-wrap:anywhere}
+/* Nouvelle tâche : les quatre listes remplissent leur case, flèche toujours au bord droit. */
+body[data-profile="phone"] .pj-compose-top .pj-pick-chip select{flex:1 1 auto;width:100%;max-width:none}
+
+/* Notifications : une ligne par filtre, à faire glisser ; actions sur une seule ligne. */
+body[data-profile="phone"] .notif-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+body[data-profile="phone"] .notif-filters::-webkit-scrollbar{display:none}
+body[data-profile="phone"] .notif-chip{flex:none;min-height:34px}
+body[data-profile="phone"] .notif-tools>span:first-child{flex:1 0 100%}
+body[data-profile="phone"] .notif-tools>.notif-grow{display:none}
+body[data-profile="phone"] .notif-tools>.button{flex:1 1 auto;padding:6px 8px;font-size:12.5px;white-space:nowrap}
+body[data-profile="phone"] .notif-tools>.button[data-action="notif-settings"]{flex:0 0 40px;gap:0;padding:0;font-size:0}
+
+/* Jeux : « Tous les jeux » tient sur une ligne ; la liste de tri se passe de son libellé. */
+body[data-profile="phone"] .gm-grid-head h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body[data-profile="phone"] .gm-grid-head>.gm-sort{flex:none;gap:0;font-size:0}
+body[data-profile="phone"] .gm-grid-head>.gm-sort select{min-height:34px;font-size:13px}
+/* Paramètres : adresse du flux sur toute la largeur. */
+body[data-profile="phone"] .settings-feed-form{grid-template-columns:minmax(0,1fr)}
+/* Notifications système : les quatre sévérités sur deux colonnes, sans « Info » isolé. */
+body[data-profile="phone"] .notif-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Météo agrandie : les heures gardent leur largeur et défilent, au lieu de se toucher. */
+body[data-profile="phone"] .detail-content .wh-hours.is-boxed{grid-auto-columns:minmax(52px,1fr);overflow-x:auto;scrollbar-width:none}
+body[data-profile="phone"] .detail-content .wh-hours.is-boxed::-webkit-scrollbar{display:none}
+/* Tâche : la flèche d'envoi est centrée dans son bouton (l'écart laissé par le libellé masqué la décalait). */
+body[data-profile="phone"] .pj-chat-composer .pj-chatbox:not(.is-launch) .pj-send.primary{gap:0}
+body[data-profile="phone"] .pj-tool-opt{display:inline-flex;align-items:center;gap:8px}
+body[data-profile="phone"] .pj-tool-opt input{width:18px;height:18px;margin:0}

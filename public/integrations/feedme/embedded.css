@@ -50,8 +50,9 @@ body.embedded-dialog-open .sheet-overlay.open>.sheet{position:relative;inset:aut
 @media(max-width:300px){.sp-reauth{flex-wrap:wrap}.sp-reauth .btn{margin-left:auto}}
 /* Écran tactile : aucun raccourci clavier à afficher. */
 @media(hover:none) and (pointer:coarse){.kbd,.messenger-search kbd{display:none}}
+@media(hover:none) and (pointer:coarse){.agent-composer-hint{visibility:hidden}}
 /* Module étroit (téléphone) : « Nouveau » devient un bouton +, le titre et l’état de connexion tiennent sur la ligne. */
-@media(max-width:420px){.messenger-top{gap:8px;padding:4px 2px 12px}.messenger-top h2{font-size:20px}.messenger-top .messenger-new{flex:none;width:40px;height:40px;min-width:40px;padding:0;gap:0;font-size:0}.messenger-search kbd{display:none}}
+@media(max-width:420px){.messenger-top{gap:8px;padding:4px 8px 12px}.messenger-top h2{font-size:20px}.messenger-top .messenger-new{flex:none;width:40px;height:40px;min-width:40px;padding:0;gap:0;font-size:0}.messenger-search kbd{display:none}.messenger-chat-sub>.agent-model-trigger{min-width:0}.messenger-chat-sub>.agent-model-trigger>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.messenger-chat-sub>.agent-session-trigger{flex:none;max-width:50%}}
 
 /* CO-120 : sessions d'un agent et consignes d'appairage OpenClaw. */
 .agent-setup-status { white-space:pre-line; }

@@ -74,7 +74,7 @@ test('an empty address never becomes the page itself; Markdown tables are drawn'
   vm.runInContext(source('core.js') + '\n' + source('task-chat.js') + '\nthis.api = { safeUrl, richText };', c);
   assert.equal(c.api.safeUrl(''), '#'); assert.equal(c.api.safeUrl(undefined), '#'); assert.equal(c.api.safeUrl('/a.png'), 'http://localhost/a.png');
   const html = c.api.richText('Avant\n| Nom | État |\n|---|:-:|\n| **A** | <b> |\nAprès');
-  assert.match(html, /<th>Nom<\/th><th>État<\/th>/); assert.match(html, /<td>&lt;b&gt;<\/td>/); assert.match(html, /<p>Avant<\/p>/); assert.match(html, /<p>Après<\/p>/);
+  assert.match(html, /<th>Nom<\/th><th align="center">État<\/th>/); assert.match(html, /<td align="center">&lt;b&gt;<\/td>/); assert.match(html, /<p>Avant<\/p>/); assert.match(html, /<p>Après<\/p>/);
   assert.doesNotMatch(c.api.richText('a | b\nc | d'), /<table>/);
 });
 

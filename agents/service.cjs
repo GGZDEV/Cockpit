@@ -353,21 +353,21 @@ function createAgentRouter({ dataDir, secretStorage = null, fetchImpl = fetch, W
     if (!conversation) return res.status(404).json({ error: 'Conversation introuvable.' });
     const connection = findConnection(conversation.connectionId);
     let historyError;
-    let remoteActive = false;
+    let remoteActive = false, more = false;
     if (connection.kind === 'openclaw' && !active.has(conversation.id)) {
       try {
         const history = await clientFor(connection).history(conversation, connection.model);
         // Gateway history is authoritative; keep uncertain local sends visible
         // if nothing has yet been committed remotely.
         if (history.messages.length || !conversation.messages.length) conversation.messages = history.messages;
-        remoteActive = history.active;
+        remoteActive = history.active; more = !!history.more;
         save();
       } catch (error) { historyError = error instanceof GatewayError ? error.message : 'Historique distant indisponible.'; }
     }
     const visibleText = new Set(conversation.messages.filter(message => message.role === 'assistant').map(message => message.content));
     const receiptIds = historyError ? [] : inbox.data.items.filter(item => !item.read && item.connectionId === conversation.connectionId &&
       item.sessionKey === conversation.remote?.sessionKey && visibleText.has(item.content)).map(item => item.id);
-    res.json({ ...conversation, receiptIds, active: active.has(conversation.id) || remoteActive, ...(historyError ? { historyError } : {}) });
+    res.json({ ...conversation, receiptIds, active: active.has(conversation.id) || remoteActive, more, ...(historyError ? { historyError } : {}) });
   }));
   router.delete('/conversations/:id', route((req, res) => {
     if (active.has(req.params.id)) throw new Error('Une réponse est encore en cours.');

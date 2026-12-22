@@ -226,6 +226,7 @@ dialog.pj-drawer .pj-composer{padding-bottom:16px}
 .pj-bubble pre code{padding:0;background:none}
 .pj-bubble a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 .pj-bubble .pj-md-h{font-weight:700}
+.pj-bubble li>:is(ul,ol){margin-top:3px}.pj-bubble .pj-md-task{list-style:none;margin-left:-18px}.pj-bubble blockquote{margin:0;padding-left:12px;border-left:3px solid var(--ui-line)}.pj-bubble hr{height:1px;border:0;background:var(--ui-line)}
 .pj-msg-files{display:flex;flex-direction:column;gap:6px}
 .pj-draft{opacity:.75}
 .pj-typing{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ui-muted)}

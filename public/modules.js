@@ -69,7 +69,7 @@ export const modules = {
     if (!list.length) return empty('L’agenda est libre', 'Les événements de vos calendriers connectés s’afficheront ici.');
     return `<div class="calendar-list">${list.slice(0, c.detail ? 30 : 3).map((e, i) => `<div><span class="event-time">${e.time.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}<small>${e.time.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</small></span><i class="event-line line-${i % 3}"></i><span><b>${esc(e.title)}</b><small>${esc(e.calendar || e.source || 'Calendrier')}</small></span></div>`).join('')}</div><div class="card-bottom-note">Une place pour ce qui compte.</div>`;
   }),
-  todos: meta('À votre rythme', 'Quotidien', 'local', 'check', 'Une liste locale au prototype, pour avancer simplement.', c => {
+  todos: meta('À votre rythme', 'Quotidien', 'local', 'check', 'Une liste de courses simple, gardée dans Cockpit.', c => {
     const items = c.todos;
     return `<div class="todo-summary">${items.filter(t => !t.done).length} choses à faire<span>Aucune urgence.</span></div><div class="todo-list">${items.slice(0, c.detail ? 100 : 4).map(t => `<label class="todo-row ${t.done ? 'done' : ''}"><input type="checkbox" data-action="todo-check" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''}><span>${esc(t.title)}</span></label>`).join('')}</div><form data-form="todo" class="inline-add"><input name="title" aria-label="Nouvelle tâche" placeholder="Ajouter quelque chose…" maxlength="200" required><button aria-label="Ajouter la tâche">${icon('plus')}</button></form>`;
   }),

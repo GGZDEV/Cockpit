@@ -6,9 +6,9 @@ const read = file => fs.readFileSync(path.join(pub, file), 'utf8');
 const source = file => read(file).replace(/^import .*;\r?\n/gm, '').replace(/\bexport /g, '');
 const rules = css => css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map(r => r.trim().replace(/^@supports[^{]*\{\s*/, '')).filter(Boolean);
 
-test('the settings offer a Téléphone layout next to Bureau, Tablette and Compact', () => {
+test('the settings offer a Téléphone layout next to Grand écran and Compact', () => {
   const app = read('app.js');
-  assert.match(app, /const profiles = \{ desktop: \['Bureau', 'monitor'\], tablet: \['Tablette', 'tablet'\], phone: \['Téléphone', 'phone'\], compact: \['Compact', 'panel'\] \};/);
+  assert.match(app, /const profiles = \{ tablet: \['Grand écran', 'monitor'\], phone: \['Téléphone', 'phone'\], compact: \['Compact', 'panel'\] \};/);
   assert.match(app, /<select data-layout-profile[^`]*Object\.entries\(profiles\)/, 'le menu Disposition liste tous les profils');
   assert.match(app, /defaultProfile\(\{ phone: isPhoneScreen\(\)/, 'un téléphone ouvre la disposition Téléphone par défaut');
   assert.match(app, /settings-grid"><div class="settings-col">\$\{device\}/, 'la carte « Sur cet appareil » et sa Disposition ouvrent les réglages');

@@ -70,7 +70,7 @@ function cleanAgent(a) {
 
 function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetchImpl = fetch, reconcileEvery = 15000, log = () => {}, workspaces = createWorkspaces(),
   directEnabled = process.env.COCKPIT_DIRECT !== '0', openclawEnabled = process.env.COCKPIT_SERVER_MODE !== '1', claudeEngine, codexEngine, deployer = createDeployerClient({ fetchImpl }), github = createGithub(), taskEnv = taskEnvironment.createTaskEnv(), usage = null,
-  prebuilder = null, publishWait = 8000, checker = taskCheck, checkGate = process.env.COCKPIT_CHECK_GATE !== '0', engineSettings = null } = {}) {
+  selfRepository = null, prebuilder = null, publishWait = 8000, checker = taskCheck, checkGate = process.env.COCKPIT_CHECK_GATE !== '0', engineSettings = null } = {}) {
   prebuilder ||= prebuild.createPrebuilder({ git: args => workspaces.git(args), log });
   usage ||= claudeUsage.createUsage({ cacheFile: path.join(dataDir, 'claude-usage.json') });
   // Moteurs directs actifs par défaut ; COCKPIT_DIRECT=0 les coupe tous (retour à OpenClaw seul). Le même worktree sert aux deux moteurs.
@@ -333,7 +333,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const task = findTask(tid);
     if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
     if (PR_KINDS.has(task.kind)) body = { ...body, publish: false }; // livrée par sa PR, jamais fusionnée par Cockpit
-    if (body.publish !== false) checkGuard(task);
+    if (body.publish !== false) { checkGuard(task); if (task.direct?.branch) await restartGuard(projectOfTask(task), body, tid); }
     const published = body.publish === false ? null : await publishTask(task);
     const run = task.runs.findLast(r => !r.aux);
     if (run?.status === 'succeeded' && run.outcome === 'result' && !run.accepted) run.accepted = now();
@@ -488,7 +488,19 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   // « Déployer » : publie la branche de la tâche (fusion, GitHub) sans la clore, pour vérifier le résultat en production.
   // La tâche passe en « Déployé » quand un déploiement réussi la contient ; « Clore » la passe ensuite en Terminé, « Annuler » retire son travail.
   // Chaque envoi est noté dans la conversation (task.deploys) : repère « déployé ici », point de retour possible (« Revenir ici »).
-  async function deployTask(tid) {
+  // CO-147 : publier Cockpit lui-même redémarre ce service, donc coupe les exécutions en cours des autres tâches.
+  // On refuse en les nommant ; { force: true } (confirmation de l'utilisateur) passe outre.
+  let ownRepository = selfRepository;
+  async function restartGuard(project, body = {}, own = '') {
+    if (body?.force === true) return;
+    const busy = store.tasks.filter(t => t.id !== own && openRun(t)); if (!busy.length || !project?.context?.repository) return;
+    if (ownRepository === null) ownRepository = workspaces.git ? String(await workspaces.git(['-C', __dirname, 'remote', 'get-url', 'origin']).catch(() => '')).trim() : '';
+    if (!ownRepository || !sameRepo(ownRepository, project.context.repository)) return;
+    const names = busy.map(t => t.code || t.title).slice(0, 6).join(', ');
+    throw new HttpError(409, `Publier Cockpit le redémarre et couperait ${busy.length > 1 ? busy.length + ' tâches en cours' : 'une tâche en cours'} (${names}). Attendez la fin, puis relancez.`, 'would-interrupt');
+  }
+  const projectOfTask = task => store.projects.find(p => p.id === task.projectId);
+  async function deployTask(tid, body = {}) {
     const task = findTask(tid);
     if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
     if (!task.direct?.branch) throw new HttpError(409, 'Cette tâche n’a pas de branche de travail à déployer.');
@@ -496,8 +508,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if (task.checking) throw new HttpError(409, 'Le check est en cours : attendez son résultat.');
     if (PR_KINDS.has(task.kind)) throw new HttpError(409, 'Cette tâche est livrée par une PR : relisez-la et fusionnez-la sur GitHub.');
     checkGuard(task);
+    await restartGuard(projectOfTask(task), body, tid);
     const saved = await commitPending(task);
-    delete task.buildFailure;
+    delete task.buildFailure; delete task.deployAfter;
     // La construction préalable peut durer quelques minutes : au-delà de publishWait, la réponse part tout de suite
     // (la tâche affiche « construction en cours ») et la suite est notée sur la tâche quand elle aboutit.
     const work = publishTask(task).finally(() => { delete task.publishing; }).then(published => finishDeploy(task, published, saved));
@@ -511,6 +524,18 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       task.updatedAt = now(); save();
     });
     return task;
+  }
+  // CO-147 : déploiement automatique de Cockpit retenu par une autre tâche : envoyé dès que plus rien ne tourne.
+  async function waitingDeployTick() {
+    for (const task of store.tasks.filter(t => t.deployAfter)) {
+      if (openRun(task) || task.status !== 'review') { delete task.deployAfter; save(); continue; } // relancée, close ou déjà déployée
+      try { await deployTask(task.id); }
+      catch (error) {
+        if (error?.code === 'would-interrupt') continue;
+        if (!['build-failed', 'merge-conflict'].includes(error?.code)) task.deployError = { at: now(), message: text(error.message, 400) };
+      }
+      delete task.deployAfter; task.updatedAt = now(); save();
+    }
   }
   function finishDeploy(task, published, saved) {
     if (published && saved) published.committed = saved;
@@ -558,10 +583,11 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   const activeMerges = async (task, r) => (await taskMerges(task, r)).filter(m => !(task.revertedMerges || []).includes(m));
   // « Annuler la tâche » : retire de la branche de production tout ce que la tâche y a fusionné, l'envoie sur GitHub,
   // et remet la tâche « À faire ». Sa branche de travail est conservée : la redéployer plus tard rétablit son travail.
-  async function rollbackTask(tid) {
+  async function rollbackTask(tid, body = {}) {
     const task = findTask(tid);
     if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : attendez son résultat.');
     if (!task.published?.commit) throw new HttpError(409, 'Cette tâche n’a jamais été déployée : il n’y a rien à annuler.');
+    await restartGuard(projectOfTask(task), body, tid);
     const reverted = await inQueue(task, async () => {
       const r = await prodRepo(task, { what: 'rien n’a été annulé', keepOpen: '' });
       if (!r) throw new HttpError(409, 'La copie locale du dépôt n’est pas prête : rien n’a été annulé.');
@@ -1125,6 +1151,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if (s.sensitive) { event(run, 'check', 'Projet sensible : le déploiement attend votre clic sur « Déployer »'); save(); return entry; }
     try { await deployTask(task.id); event(run, 'deploy', 'Déploiement automatique lancé (check vert)'); }
     catch (error) {
+      if (error?.code === 'would-interrupt') { task.deployAfter = now(); event(run, 'deploy', 'Déploiement automatique en attente : une autre tâche est en cours, il partira à sa fin'); task.updatedAt = now(); save(); return entry; }
       if (!['build-failed', 'merge-conflict'].includes(error?.code)) task.deployError = { at: now(), message: text(error.message, 400) };
       event(run, 'deploy', 'Déploiement automatique non lancé : ' + text(error.message, 300));
     }
@@ -1591,12 +1618,13 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     } catch { return ''; }
   }
   // Bouton « Déployer » : déploiement manuel (aussi quand le déploiement automatique est actif).
-  async function deployNow(pid) {
+  async function deployNow(pid, body = {}) {
     const project = findProject(pid), d = deploy.settingsOf(project), state = deployState(project);
     const lacking = deploy.missingText(project);
     if (lacking) throw new HttpError(409, lacking);
     if (!deployer.configured) throw new HttpError(503, deployer.reason);
     if (deployActive(project)) throw new HttpError(409, 'Un déploiement est déjà en cours pour ce projet.');
+    await restartGuard(project, body);
     const registered = await queueRegistration(project);
     if (registered?.status !== 'ok') throw new HttpError(registered?.status === 'pending' ? 409 : 502, registered?.error || 'Le projet n’est pas enregistré auprès du service de déploiement.');
     const warning = await unpushedWarning(project);
@@ -1837,7 +1865,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   }
 
   let reconciling = false;
-  const timer = setInterval(() => { if (reconciling) return; reconciling = true; Promise.all([reconcile(), checkAgentRequests(), deployTick(), scheduleTick()]).catch(() => {}).finally(() => { reconciling = false; }); }, reconcileEvery);
+  const timer = setInterval(() => { if (reconciling) return; reconciling = true; Promise.all([reconcile(), checkAgentRequests(), deployTick(), waitingDeployTick(), scheduleTick()]).catch(() => {}).finally(() => { reconciling = false; }); }, reconcileEvery);
   timer.unref?.();
   // Au démarrage, aucune exécution n'est suivie en direct : toutes passent par la relecture.
   // Une exécution d'un moteur direct ne peut pas être relue : elle est marquée interrompue (session et worktree conservés).
@@ -1881,6 +1909,14 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     return { projects: store.projects.map(p => p.docs ? { ...p, docs: docsView(p) } : p), tasks: shown, deployInfo: Object.fromEntries(store.projects.map(p => [p.id, { missing: setupNote(p) || deploy.missingText(p), active: deployActive(p) }])), engineByTask: Object.fromEntries(shown.map(t => [t.id, engineOf(t, byId.get(t.projectId))])),
       capabilities: { ...CAPABILITIES, checkGate, deploy: { ...deployer.describe(), types: deploy.TYPES, publicSuffix: deploy.PUBLIC_SUFFIX() }, direct: directEnabled, engines: { claude: engines.claude.enabled, codex: engines.codex.enabled, ...(!openclawEnabled ? { openclaw: false } : {}) }, directDefaults: harness.directSettings({}), claudeModels: engines.claude.modelCatalog?.() || null }, now: now() };
   }
+
+  // CO-147 : état allégé pour l'interface. Le contenu des échanges (consignes envoyées, réponses, journal) ne part que pour
+  // les tâches ouvertes (« full ») ; les autres sont marquées « slim » et lues à l'ouverture par GET tasks/<id>.
+  function slimTask(task) {
+    if (!task.runs?.length) return task;
+    return { ...task, slim: true, runs: task.runs.map(({ prompt, result, liveText, interactionHistory, events, ...run }) => ({ ...run, events: (events || []).slice(-1) })) };
+  }
+  function slimSnapshot(full) { const state = snapshot(); return { ...state, tasks: state.tasks.map(t => full.has(t.id) ? t : slimTask(t)) }; }
 
   // ----- Accès des agents (Claude, Codex, OpenClaw…) -------------------------------------
   // Un agent peut organiser le travail : créer et modifier projets et tâches, archiver un projet.
@@ -2054,14 +2090,15 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       const route = req.method + ' ' + parts.map((p, i) => i % 2 ? ':id' : p).join('/');
       const a = parts[1];
       switch (route) {
-        case 'GET state': return json(res, 200, snapshot());
+        case 'GET state': return json(res, 200, url.searchParams.get('slim') === '1' ? slimSnapshot(new Set((url.searchParams.get('full') || '').split(','))) : snapshot());
+        case 'GET tasks/:id': return json(res, 200, findTask(a));
         case 'GET agents': return json(res, 200, { agents: await agents() });
         case 'GET deploy-config': return json(res, 200, await deployConfig());
         case 'GET usage': return json(res, 200, await usage.read({ force: url.searchParams.get('refresh') === '1' }));
         case 'POST tasks/:id/schedule': return json(res, 200, await scheduleTask(a, body));
         case 'DELETE tasks/:id/schedule': return json(res, 200, unscheduleTask(a));
         case 'GET projects/:id/deploy': return json(res, 200, await refreshDeploy(findProject(a)));
-        case 'POST projects/:id/deploy': return json(res, 202, await deployNow(a));
+        case 'POST projects/:id/deploy': return json(res, 202, await deployNow(a, body));
         case 'POST projects/:id/deploy-register': return json(res, 200, await reregister(a));
         case 'POST projects/:id/deploy-public': return json(res, 200, await validatePublic(a, body));
         case 'POST projects/:id/bootstrap': return json(res, 202, retryBootstrap(findProject(a)));
@@ -2078,8 +2115,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
         case 'DELETE tasks/:id': deleteTask(a); return json(res, 200, { ok: true });
         case 'POST tasks/:id/launch': { const result = await launch(a, body); return json(res, result.repeated ? 200 : 202, result); }
         case 'POST tasks/:id/accept': return json(res, 200, await accept(a, body || {}));
-        case 'POST tasks/:id/deploy': return json(res, 200, await deployTask(a));
-        case 'POST tasks/:id/rollback': return json(res, 200, await rollbackTask(a));
+        case 'POST tasks/:id/deploy': return json(res, 200, await deployTask(a, body));
+        case 'POST tasks/:id/rollback': return json(res, 200, await rollbackTask(a, body));
         case 'POST tasks/:id/rewind': return json(res, 200, await rewindTask(a, body || {}));
         case 'POST tasks/:id/check': return json(res, 202, recheck(a));
         case 'POST tasks/:id/abandon': return json(res, 200, abandon(a));
@@ -2105,7 +2142,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     : /^\/api\/projects\/projects\/[\w-]+\/(clone|agent-request|claude-md|docs|bootstrap|deploy-register|deploy-public|kit|retro)$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments$/.test(pathname) ? method === 'POST'
     : /^\/api\/projects\/tasks\/[\w-]+\/attachments\/[\w-]+$/.test(pathname) ? ['GET', 'DELETE'].includes(method)
-    : /^\/api\/projects\/tasks\/[\w-]+$/.test(pathname) ? ['PATCH', 'DELETE'].includes(method)
+    : /^\/api\/projects\/tasks\/[\w-]+$/.test(pathname) ? ['GET', 'PATCH', 'DELETE'].includes(method)
     : /^\/api\/projects\/tasks\/[\w-]+\/schedule$/.test(pathname) ? ['POST', 'DELETE'].includes(method)
     : /^\/api\/projects\/tasks\/[\w-]+\/(launch|accept|deploy|rollback|rewind|stop|respond|check|abandon|review|verify|split|split-accept|split-dismiss)$/.test(pathname) ? method === 'POST' : false;
   function close() { closing = true; clearInterval(timer); for (const c of streams.values()) c.abort(); for (const c of preparing.values()) c.abort(); engines.claude.close(); engines.codex.close(); if (saveTimer) save(); }
@@ -2158,7 +2195,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   // CO-56 : l'assistant vocal réutilise l'API agents (lecture, création) et, après confirmation orale, les gestes de l'interface.
   const voice = { call: (method, parts, query = {}, body = {}, client = 'Assistant vocal') => agentCall(method, parts, new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== '')), body, client),
     taskId: ref => agentTask(ref).id, launch, accept, deleteTask, deployTask, proposalContext };
-  return { handle, agentHandle, allowedRoute, voice, close, reconcile, subscribe: fn => { watchers.add(fn); return () => watchers.delete(fn); }, checkAgentRequests, deployTick, scheduleTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
+  return { handle, agentHandle, allowedRoute, voice, close, reconcile, subscribe: fn => { watchers.add(fn); return () => watchers.delete(fn); }, checkAgentRequests, deployTick, waitingDeployTick, scheduleTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
 }
 
 module.exports = { createProjects, projectKey, CAPABILITIES };

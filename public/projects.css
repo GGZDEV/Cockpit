@@ -579,3 +579,8 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-week{margin:4px 0 0;font-variant-numeric:tabular-nums}
 .pj-task-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 16px;border-bottom:1px solid var(--ui-border,color-mix(in srgb,var(--ui-text) 10%,transparent))}.pj-tool-opt{font-size:12px;color:var(--ui-muted)}
 .pj-sys-split{display:block;max-width:min(640px,100%);border-radius:14px;padding:10px 14px;color:var(--ui-text)}.pj-sys-split ol{margin:8px 0;padding-left:20px;text-align:left}.pj-sys-split li{margin:6px 0}.pj-sys-split input[type=text]{width:min(420px,80%);font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}.pj-sys-split small{display:block;color:var(--ui-muted)}
+/* CO-147 : tableaux dans les réponses des agents. */
+.pj-md-table{overflow-x:auto;max-width:100%;margin:8px 0}
+.pj-md-table table{border-collapse:collapse;font-size:.95em}
+.pj-md-table :is(th,td){padding:6px 10px;border:1px solid var(--ui-line,#2a2a2e);text-align:left;vertical-align:top}
+.pj-md-table th{font-weight:600}

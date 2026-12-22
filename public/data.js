@@ -15,7 +15,8 @@ export class Sources extends EventTarget {
       const endpoint=new URL(remote); if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.pathname !== '/' || endpoint.search || endpoint.hash) throw Error('Adresse du service invalide.');
       base=endpoint.origin;headers.Authorization='Bearer '+await this.ha.getToken();
     } else if (HD.Auth?.servedByHA()) throw Error('Le service demandé n’est pas configuré.');
-    return fetch(base+(['__status','__agents_status'].includes(route) ? '/api/status' : route.startsWith('/api/projects/') ? route : '/api/feedme/'+route),{...options,headers,signal:options.signal || timeoutSignal(22000)});
+    try { return await fetch(base+(['__status','__agents_status'].includes(route) ? '/api/status' : route.startsWith('/api/projects/') ? route : '/api/feedme/'+route),{...options,headers,signal:options.signal || timeoutSignal(22000)}); }
+    catch(e) { if (e.name==='TimeoutError') throw Error('Cockpit met trop de temps à répondre.'); if (e instanceof TypeError) throw Error('Cockpit est injoignable. Vérifiez la connexion, puis réessayez.'); throw e; }
   }
   async api(route, options = {}) {
     const r = await this.feedmeFetch(route,{...options,headers:{'Content-Type':'application/json',...options.headers}});
@@ -66,6 +67,8 @@ export class Sources extends EventTarget {
     this.disconnectHA();
     this.data.states = []; this.data.rooms = []; this.data.haCalendar = [];
     const conn = new HD.HAConnection(parsed.origin, auth); this.ha = conn; this.status.ha = 'connecting'; this.emit();
+    // CO-147 : disconnectHA() vient d'annuler le chargement en cours (veille, agents, quotas) : le relancer sans attendre la minute suivante.
+    if (!HD.Auth?.servedByHA()) this.refresh();
     conn.on('status', status => { if (this.ha !== conn) return; this.status.ha = status; this.emit(); });
     conn.on('ready', async () => {
       try {

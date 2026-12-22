@@ -135,15 +135,26 @@ const inline = raw => String(raw).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? 
 
 export function richText(value) {
   const lines = String(value ?? '').replace(/\r\n/g, '\n').split('\n');
-  let html = '', list = null, para = [], code = null;
+  let html = '', list = null, para = [], code = null, skip = 0;
+  // Tableau Markdown : une ligne d'en-tête suivie de |---|---|.
+  const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const isRow = line => /^\s*\|.*\|\s*$/.test(line || ''), isRule = line => isRow(line) && cells(line).every(c => /^:?-+:?$/.test(c));
   const flush = () => { if (para.length) html += `<p>${para.map(inline).join('<br>')}</p>`; para = []; };
   const closeList = () => { if (list) html += `</${list}>`; list = null; };
-  for (const line of lines) {
+  for (const [n, line] of lines.entries()) {
+    if (skip > 0) { skip--; continue; }
     if (/^\s*```/.test(line)) {
       if (code) { html += `<pre><code>${esc(code.join('\n'))}</code></pre>`; code = null; } else { flush(); closeList(); code = []; }
       continue;
     }
     if (code) { code.push(line); continue; }
+    if (isRow(line) && isRule(lines[n + 1])) {
+      flush(); closeList();
+      const head = cells(line), rows = [];
+      for (let i = n + 2; isRow(lines[i]); i++) rows.push(cells(lines[i]));
+      html += `<div class="pj-md-table"><table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${head.map((_, i) => `<td>${inline(r[i] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      skip = rows.length + 1; continue;
+    }
     const item = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(line);
     if (item) {
       flush();

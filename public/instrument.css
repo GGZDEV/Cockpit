@@ -508,7 +508,7 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
   .clock-mod .cm-bar{display:block;flex:1}
   .clock-mod .cm-sec{min-width:2ch;text-align:right;line-height:1;font-size:15px;font-weight:600;color:var(--text-soft,#c9d0ce)}
   .clock-mod .cm-date{margin:0;font-size:clamp(14px,8cqi,22px);line-height:1.2;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .clock-mod .cm-sun{display:flex;justify-content:space-between;gap:8px;font-size:clamp(11px,6.5cqi,13px);line-height:1.2;white-space:nowrap;color:var(--text-dim,#a9b2b0);border-top:1px solid rgba(255,255,255,.1);padding-top:14px}
+  .clock-mod .cm-sun{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;font-size:clamp(11px,6.5cqi,13px);line-height:1.2;white-space:nowrap;color:var(--text-dim,#a9b2b0);border-top:1px solid rgba(255,255,255,.1);padding-top:14px}
 }
 body .mod.type-clock.card.mod{background:linear-gradient(160deg,color-mix(in srgb,var(--accent,#30d158) 9%,transparent),transparent 70%),var(--card,#131315)}
 body .mod.type-clock.card.mod{border-color:color-mix(in srgb,var(--accent,#30d158) 22%,var(--border,#232327))}

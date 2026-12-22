@@ -78,10 +78,12 @@ async function randomStation() {
     else { state.error = 'Aucune station trouvée, réessayez.'; update(); }
   } catch (e) { state.shuffling = false; state.error = e.message; update(); }
 }
+// Après un échec : nouvel essai dans une minute, jamais au rendu suivant (CO-147 : chaque rendu relançait la demande, en boucle).
+let popularRetry = 0;
 async function loadPopular() {
-  if (state.popular) return; state.popular = [];
+  if (state.popular || Date.now() < popularRetry) return; state.popular = [];
   try { state.popular = (await api('stations?country=FR&limit=12')).stations; state.unavailable = ''; }
-  catch (e) { state.unavailable = e.message; state.popular = null; setTimeout(() => { if (!state.popular) loadPopular(); }, 60000); }
+  catch (e) { state.unavailable = e.message; state.popular = null; popularRetry = Date.now() + 60000; setTimeout(() => { if (!state.popular) loadPopular(); }, 60500); }
   update();
 }
 const find = id => [state.station, ...state.favs, ...(state.results || []), ...(state.random || []), ...(state.popular || [])].find(s => s?.id === id);

@@ -141,12 +141,12 @@ Routes `/api/projects/*` acceptées (`allowedRoute` dans `projects.cjs`) :
 
 | Méthode | Chemin |
 | --- | --- |
-| GET | `state`, `agents`, `deploy-config`, `usage` |
+| GET | `state` (`?slim=1&full=<ids>` : contenu des échanges seulement pour les tâches citées), `agents`, `deploy-config`, `usage` |
 | POST | `projects`, `tasks` |
 | PATCH | `projects/<id>` |
 | GET, POST | `projects/<id>/deploy` |
 | POST | `projects/<id>/clone`, `agent-request`, `claude-md`, `docs`, `bootstrap`, `deploy-register`, `deploy-public` |
-| PATCH, DELETE | `tasks/<id>` |
+| GET, PATCH, DELETE | `tasks/<id>` |
 | POST | `tasks/<id>/launch`, `accept`, `deploy`, `rollback`, `rewind`, `stop`, `respond` |
 | POST, DELETE | `tasks/<id>/schedule` |
 | POST | `tasks/<id>/attachments` ; GET, DELETE `tasks/<id>/attachments/<id>` |

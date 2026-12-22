@@ -21,6 +21,7 @@ const PAGES = ['overview', 'agents', 'projects', 'home', 'news', 'tv', 'games', 
 const VIEWS = {
   phone: { width: 390, height: 844, mobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' },
   tablet: { width: 1180, height: 820, mobile: true },
+  // Un ordinateur affiche la même disposition que la tablette, en plus large (CO-147).
   desktop: { width: 1440, height: 900, mobile: false }
 };
 const THEMES = ['instrument', 'feedme', 'home'];
@@ -135,7 +136,7 @@ async function auditAll(options, { chromium, env = process.env, log = () => {} }
             if (script) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
             script = (await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: prelude(pageId, theme) })).identifier;
             const done = new Promise(resolve => { loaded = resolve; });
-            await cdp.send('Page.navigate', { url: `${base}/?surface=${viewName}` });
+            await cdp.send('Page.navigate', { url: `${base}/?surface=${viewName === 'desktop' ? 'tablet' : viewName}` });
             await Promise.race([done, sleep(20000)]);
             await evaluate('document.fonts ? document.fonts.ready.then(() => true) : true');
             await sleep(options.settle);

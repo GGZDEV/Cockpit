@@ -445,3 +445,13 @@ button.inbox-warn{border:0;font:inherit;font-size:11px;font-weight:600;cursor:po
 .pj-ctx-facts .pj-winapp .pj-repo{gap:6px 14px}
 .pj-winapp-log{max-height:140px;overflow:auto;margin:6px 0;padding:8px;border-radius:8px;background:rgba(0,0,0,.3);font:12px/1.45 var(--mono,'JetBrains Mono',monospace);white-space:pre-wrap;word-break:break-word}
 .pj-winapp a.button,.winapp a.button{text-decoration:none}
+
+/* CO-150 : page Agents, la messagerie occupe toute la page. */
+.agents-panel{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.agents-page-frame{display:block;flex:1;width:100%;min-width:0;min-height:0;border:0;background:transparent;color-scheme:dark}
+.agents-page-empty{margin:auto;padding:24px 28px}
+.native-feed-panel .dashboard.agents-panel{display:flex;flex:1;padding:0 8px 8px;min-height:0}
+@media(max-width:860px),(max-height:620px){[data-design="home"]:not([data-profile="phone"]) .agents-page-frame{flex:none;height:calc(100dvh - 116px)}}
+/* Le panneau est fixé, pas le cadre : une iframe sans largeur explicite retombe à 300 × 150. */
+body[data-profile="phone"] .agents-panel{position:fixed;z-index:3;top:calc(8px + env(safe-area-inset-top));bottom:calc(69px + env(safe-area-inset-bottom));left:max(calc(8px + env(safe-area-inset-left)),calc(50% - 272px));right:max(calc(8px + env(safe-area-inset-right)),calc(50% - 272px))}
+body[data-profile="phone"].kb-open .agents-panel{bottom:calc(8px + env(safe-area-inset-bottom))}

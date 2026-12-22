@@ -66,3 +66,9 @@ body.embedded-dialog-open .sheet-overlay.open>.sheet{position:relative;inset:aut
 .agent-session-menu .agent-model-option[aria-checked=true] { background:#222226; color:var(--text-strong); }
 .agent-session-menu .agent-model-option>.messenger-count,.agent-session-menu .agent-model-option>.messenger-pulse { flex:none; }
 .agent-session-new { margin-top:4px; border-top:1px solid #26262a !important; border-radius:0 0 9px 9px !important; color:var(--text-strong) !important; }
+
+/* CO-150 : page Agents. La messagerie remplit le cadre ; seules les listes et les messages défilent. */
+html[data-page="1"],html[data-page="1"]>body{height:100%}
+html[data-page="1"][data-theme]{background:#0a0a0b!important}
+html[data-page="1"]>body{overflow:hidden!important}
+html[data-page="1"] #agent-space:not([hidden]){height:100%;min-height:0;box-sizing:border-box;padding:0}

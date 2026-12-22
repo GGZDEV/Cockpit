@@ -1,7 +1,7 @@
 import { TASKS_KEY, cleanTasks, addTask, updateTask, removeTask, clearDoneTasks, taskFilters } from './todo.js';
 import { esc, icon, uid, read, write, safeUrl } from './core.js';
 import { proxmoxModel, loadProxmox } from './proxmox.js';
-import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
+import { agentsPageHTML, feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
 import { haActions } from './ha-actions.js';
 import { createCockpitSpotify, bindSpotifySettings, spotifyReturn } from './cockpit-spotify.js';
 import { accountSync } from './account-sync.js';
@@ -26,7 +26,7 @@ import { attachAssistant } from './voice/chat.js';
 import { openVoiceSettings } from './voice/settings.js';
 import { bindAgentsSettings } from './agents-settings.js';
 import { bindProxmoxSettings } from './proxmox-settings.js';
-import { usesGrid, selectedTheme, instrumentAccent, instrumentAccents, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, setKnownPages, showTabEverywhere, forgetTab, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
+import { ownPage, usesGrid, selectedTheme, instrumentAccent, instrumentAccents, themeVersion, visibleTabs, tabPreferences, setTabs, importTabs, setKnownPages, showTabEverywhere, forgetTab, isPhoneScreen, defaultProfile, phoneWidgets, maxHeight } from './preferences.js';
 import { settingsSections, settingsHTML } from './settings.js';
 import { attachHomeEditor } from './home-editor.js';
 import { loadOverrides } from './ui-overrides.js';
@@ -130,7 +130,7 @@ function current() {
   return list;
 }
 function layoutList() {
-  if (page === 'projects' || page === 'tv' || page === 'games') return [];
+  if (ownPage(page)) return [];
   layouts[profile] ||= {};
   const room=currentRoom();
   if (page === 'home') {
@@ -304,7 +304,7 @@ function render(force = false) {
     link.onerror = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; toast('Le style n’a pas pu se charger. Rechargez la page.'); };
     link.href = href;
   } else if (!link.dataset.loading) document.body.dataset.designReady = 'true';
-  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : page === 'games' ? gamesUI.html() : '' }));
+  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : page === 'games' ? gamesUI.html() : page === 'agents' ? agentsPageHTML(sources) : '' }));
   if (page === 'tv') streamingUI.enter(); else streamingUI.leave();
   if (page === 'games') gamesUI.enter(); else gamesUI.leave();
   fitHomeGrid(); alignClock();
@@ -951,7 +951,7 @@ document.addEventListener('keydown',event=>{ if (['Enter',' '].includes(event.ke
 window.addEventListener('storage',event=>{ if (event.key && (/^mb\.feedme\.widget:/.test(event.key) || ['fm-read','fm-favorites','fm-hidden-sources'].includes(event.key))) {syncAccount();render();} });
 
 startUpdateBanner({ toast }); // CO-114 : bandeau « mise à jour de l’application Windows disponible »
-window.metaDesktop?.onSurface(surface=>{ if (surface==='notifications') { openNotifications().catch(e=>toast(e.message)); return; } if (surface==='agents') {page='agents';if (!visibleTabs(profile).includes('agents')) setTabs(profile,[...visibleTabs(profile),'agents']);} else if (profiles[surface] || surface === 'desktop') {profile=surface === 'desktop' ? 'tablet' : surface;write('mb.profile',profile);}render(true); });
+window.metaDesktop?.onSurface(surface=>{ if (surface==='notifications') { openNotifications().catch(e=>toast(e.message)); return; } if (surface==='agents') {page='agents';editing=false;if (!visibleTabs(profile).includes('agents')) setTabs(profile,[...visibleTabs(profile),'agents']);} else if (profiles[surface] || surface === 'desktop') {profile=surface === 'desktop' ? 'tablet' : surface;write('mb.profile',profile);}render(true); });
 
 window.addEventListener('mb:display-saved',()=>syncAccount());
 

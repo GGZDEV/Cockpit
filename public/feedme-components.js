@@ -1,4 +1,4 @@
-import { esc, read, write } from './core.js';
+import { esc, icon, read, write } from './core.js';
 import { selectedTheme } from './preferences.js';
 const types={'feedme-settings':'settings',rss:'rss',spotify:'spotify',system:'system',quotas:'ai-usage',boards:'boards',todos:'todo',calendar:'calendar',agents:'agents','feedme-weather':'weather'};
 const sizes=new Map();
@@ -12,6 +12,16 @@ export function feedmeComponent(c) {
   const params=new URLSearchParams({v:String(window.MB_ASSET_VERSION || 'local'),widget:type,id:c.widget.id,theme:selectedTheme,revision:String(read('mb.feedme.revision',0)),title:c.widget.title || ''});
   const size=sizes.get(c.widget.id) || (type === 'agents' ? 650 : type === 'rss' ? 600 : type === 'system' ? 240 : 340);
   return `<iframe id="feedme-${esc(c.widget.id)}" class="native-feedme-frame${overlays.has(c.widget.id) ? ' is-overlay-open' : ''}" data-native-feedme="${esc(c.widget.id)}" src="integrations/feedme/index.html?${esc(params)}" title="${esc(c.widget.title || types[c.widget.type])} Cockpit" style="height:${size}px" referrerpolicy="same-origin"></iframe>`;
+}
+// CO-150 : page Agents, la messagerie occupe toute la page (plus de module). Ses données restent après une coupure passagère :
+// le cadre reste alors en place, avec la conversation et le brouillon en cours.
+export function agentsPageHTML(sources) {
+  if (sources.data.agents) {
+    const params=new URLSearchParams({v:String(window.MB_ASSET_VERSION || 'local'),widget:'agents',id:'page-agents',page:'1',theme:selectedTheme,revision:String(read('mb.feedme.revision',0))});
+    return `<iframe id="agents-page" class="agents-page-frame" src="integrations/feedme/index.html?${esc(params)}" title="Agents" referrerpolicy="same-origin"></iframe>`;
+  }
+  const error=sources.errors.agents;
+  return `<div class="dashboard-empty agents-page-empty">${icon('chat')}<h2>${error ? 'Agents indisponibles' : 'Chargement des conversations…'}</h2>${error ? `<p>${esc(error)}</p><button class="button btn-glass" data-action="settings" data-id="assistant">Connexions</button>` : ''}</div>`;
 }
 window.addEventListener('message',event=>{
   if (event.origin !== location.origin || event.data?.type !== 'metaboard:widget-size') return;

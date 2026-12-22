@@ -159,6 +159,6 @@ export const presets = {
   overview: ['weather', 'rooms', 'agents', 'energy', 'rss', 'system', 'spotify', 'calendar', 'todos', 'notes'],
   home: ['rooms', 'weather', 'scenes', 'lights', 'climate', 'energy', 'transit', 'calendar', 'devices', 'automations'],
   news: ['rss', 'notes'],
-  agents: ['agents', 'quotas', 'todos', 'notes'],
+  agents: [], // CO-150 : page sans modules ; la clé reste pour ne pas effacer les dispositions déjà enregistrées (cleanLayouts)
   system: ['system', 'server', 'updates', 'sensors', 'guests'],
 };

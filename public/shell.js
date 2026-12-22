@@ -3,7 +3,7 @@ import { esc, icon, num, read } from './core.js';
 import { defaultDock, dockIcon, lookAttr, lookClass, visibleDock } from './dock.js';
 import { homeHeader, fullscreenSupported } from './home-display.js';
 import { nativeTitle } from './native-renderers.js';
-import { usesGrid, visibleTabs } from './preferences.js';
+import { ownPage, usesGrid, visibleTabs } from './preferences.js';
 import { bellButton } from './notifications.js';
 
 export function shell({ serverMode = false, profile, page, pages, profiles, dock = defaultDock(Object.keys(pages), serverMode), sources, unreadCount, editing, room, rooms, list, widgetHTML, pageHTML = '' }) {
@@ -31,8 +31,8 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
     : `<button class="rail-btn ${lookClass(item)} ${page === item.id ? 'is-on' : ''}"${lookAttr(item)} data-action="page" data-id="${item.id}" aria-label="${esc(dockLabel(item))}" title="${esc(dockLabel(item))}" ${page === item.id ? 'aria-current="page"' : ''}>${dockIcon(item.icon || pageIcon(item.id))}</button>`;
   // CO-59 : sans en-tête (grille, hors téléphone et Projets), plein écran et personnalisation passent en bas du rail,
   // juste avant l'entrée Paramètres ; en personnalisation, ils laissent la place à Module · Terminé.
-  // Projets et TV occupent toute la page : pas d'en-tête de modules, seul le plein écran reste au rail.
-  const fullPage = page === 'projects' || page === 'tv' || page === 'games';
+  // Projets, Agents, TV et Jeux occupent toute la page : pas d'en-tête de modules, seul le plein écran reste au rail.
+  const fullPage = ownPage(page);
   const headless = home && profile !== 'phone' && !fullPage;
   // Le rail pleine hauteur vaut aussi pour Projets (plein écran seul : rien à personnaliser).
   const wideRail = home && profile !== 'phone';
@@ -81,6 +81,7 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
   if (page === 'projects' && home) return `${rail()}<main class="panel native-home-panel projects-panel">${pageHTML}</main>`;
   if (page === 'tv' && home) return `${rail()}<main class="panel native-home-panel tv-panel">${pageHTML}</main>`;
   if (page === 'games' && home) return `${rail()}<main class="panel native-home-panel games-panel">${pageHTML}</main>`; // CO-115
+  if (page === 'agents' && home) return `${rail()}<main class="panel native-home-panel agents-panel">${pageHTML}</main>`; // CO-150
   if (home) {
     // Téléphone : en-tête inchangé (les boutons n'ont pas d'autre place que lui).
     const temperatures = sources.states('sensor').filter(s => s.attributes.device_class === 'temperature' && Number.isFinite(Number(s.state)));
@@ -94,5 +95,5 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
     return `${rail()}<main class="panel native-home-panel ${editing ? 'is-editing' : ''}${headless ? ' is-headless' : ''}">${header}${roomTabs}${hint}<div class="dashboard mods" data-scroll="page:${page}" aria-label="Modules de ${esc(label[page])}">${cards}${add}</div></main>`;
   }
   const articleCount = sources.data.articles?.length;
-  return `<main class="native-feed-panel"><header class="feed-header"><div class="top-row"><div class="header-id"><h1 class="brand">${cockpitWordmark}</h1><div class="status mono"><span class="status-new">● ${articleCount == null ? 'Cockpit' : unreadCount + ' non lu' + (unreadCount > 1 ? 's' : '')}</span><span> · <span data-clock>${clock}</span></span></div></div><div class="header-actions">${globeLink}${bellButton('icon-btn notif-head-bell')}<button class="icon-btn" data-action="refresh" aria-label="Actualiser" title="Actualiser">${icon('refresh')}</button><button class="icon-btn" data-action="library" aria-label="Ajouter un module" title="Ajouter un module">${icon('grid')}</button><button class="icon-btn" data-action="settings" aria-label="Paramètres" title="Paramètres">${icon('settings')}</button></div></div></header><nav class="workspace-tabs" aria-label="Espaces" style="grid-template-columns:repeat(${visibleTabs(profile).length},minmax(0,1fr))">${visibleTabs(profile).map(id => `<button class="${page === id ? 'active' : ''}" data-action="page" data-id="${id}" ${page === id ? 'aria-current="page"' : ''}>${id === 'agents' ? icon('sparkle') : ''}${esc(label[id])}</button>`).join('')}</nav>${roomTabs}${editing ? `<div class="native-feed-toolbar"><button class="button" data-action="edit">${icon('check')} Terminé</button></div>` : ''}${page === 'projects' ? `<div class="dashboard projects-panel">${pageHTML}</div>` : page === 'tv' ? `<div class="dashboard tv-panel">${pageHTML}</div>` : page === 'games' ? `<div class="dashboard games-panel">${pageHTML}</div>` : `<div class="dashboard" aria-label="Modules de ${esc(label[page])}">${cards}</div>`}</main>`;
+  return `<main class="native-feed-panel"><header class="feed-header"><div class="top-row"><div class="header-id"><h1 class="brand">${cockpitWordmark}</h1><div class="status mono"><span class="status-new">● ${articleCount == null ? 'Cockpit' : unreadCount + ' non lu' + (unreadCount > 1 ? 's' : '')}</span><span> · <span data-clock>${clock}</span></span></div></div><div class="header-actions">${globeLink}${bellButton('icon-btn notif-head-bell')}<button class="icon-btn" data-action="refresh" aria-label="Actualiser" title="Actualiser">${icon('refresh')}</button>${fullPage ? '' : `<button class="icon-btn" data-action="library" aria-label="Ajouter un module" title="Ajouter un module">${icon('grid')}</button>`}<button class="icon-btn" data-action="settings" aria-label="Paramètres" title="Paramètres">${icon('settings')}</button></div></div></header><nav class="workspace-tabs" aria-label="Espaces" style="grid-template-columns:repeat(${visibleTabs(profile).length},minmax(0,1fr))">${visibleTabs(profile).map(id => `<button class="${page === id ? 'active' : ''}" data-action="page" data-id="${id}" ${page === id ? 'aria-current="page"' : ''}>${id === 'agents' ? icon('sparkle') : ''}${esc(label[id])}</button>`).join('')}</nav>${roomTabs}${editing ? `<div class="native-feed-toolbar"><button class="button" data-action="edit">${icon('check')} Terminé</button></div>` : ''}${page === 'projects' ? `<div class="dashboard projects-panel">${pageHTML}</div>` : page === 'tv' ? `<div class="dashboard tv-panel">${pageHTML}</div>` : page === 'games' ? `<div class="dashboard games-panel">${pageHTML}</div>` : page === 'agents' ? `<div class="dashboard agents-panel">${pageHTML}</div>` : `<div class="dashboard" aria-label="Modules de ${esc(label[page])}">${cards}</div>`}</main>`;
 }

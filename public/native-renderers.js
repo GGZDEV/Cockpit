@@ -1,6 +1,6 @@
 // Markup and component renderers from the two original applications.
 // Their stylesheets are copied unchanged into public/design/.
-import { proxmoxModel, proxmoxApiView, withHaBadge } from './proxmox.js';
+import { proxmoxModel, proxmoxGuests, proxmoxApiView, withHaBadge } from './proxmox.js';
 import { feedmeComponent } from './feedme-components.js';
 import { roomModel, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { esc, icon, num, safeUrl, spark } from './core.js';
@@ -44,7 +44,7 @@ function homeContext(c) {
     mediaUrl: url => { if (!url) return ''; if (/^https?:/.test(url)) return safeUrl(url); return c.sources.ha ? c.sources.ha.baseUrl + url : ''; },
     forecast: st => c.sources.forecastFor?.(st, 'daily'),
     calendar: (list,days)=>c.sources.calendarFor?.(list,days) || {raw:{},loading:false,error:null}, rememberEvents: (id,events)=>{ c.sources.moduleEvents ||= {}; c.sources.moduleEvents[id]=events; },
-    cameraUrl:(st,live)=>c.sources.cameraUrl(st,live), proxmox:()=>proxmoxModel(c.sources), updQueue:()=>c.sources.updateQueue,
+    cameraUrl:(st,live)=>c.sources.cameraDown?.(st.entity_id)===2 ? '' : c.sources.cameraUrl(st,live), cameraStill:st=>c.sources.cameraDown?.(st.entity_id)>0, proxmox:()=>c.widget.type === 'guests' ? proxmoxGuests(c) : proxmoxModel(c.sources), updQueue:()=>c.sources.updateQueue,
     spotifySaved: id => spotifySaved(c.sources, id),
   };
 }

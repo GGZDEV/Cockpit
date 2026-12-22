@@ -7,6 +7,7 @@ import { createCockpitSpotify, bindSpotifySettings, spotifyReturn } from './cock
 import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
+import { shrinkImage } from './image-shrink.js';
 import { activeRoom, roomModel, roomLayoutKey, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { modules, presets, awakeFrames } from './modules.js';
 import { loadInbox } from './inbox.js';
@@ -718,6 +719,15 @@ document.addEventListener('input', event => {
   if (el.id === 'library-search') { const q = el.value.toLowerCase(); modal.querySelectorAll('.library-item').forEach(item => item.hidden = !item.dataset.search.includes(q)); }
   if (el.dataset.note) { syncAccount(); const footer=el.parentElement.querySelector('.note-foot span'); if (footer) footer.textContent=el.value.split('\n').filter(l=>l.trim()).length+' ligne(s) · '+el.value.length+' caractère(s)'; notes[el.dataset.note] = el.value; if (!write('mb.notes.v1', notes)) toast('La note ne peut pas être enregistrée.'); }
 });
+// CO-149 : une image de caméra qui échoue passe à l'image fixe, puis à « Image indisponible » (jamais d'image cassée marquée « En direct »).
+document.addEventListener('error', event => {
+  const img = event.target; if (!img.matches?.('img[data-cam]')) return;
+  const id = img.dataset.cam, live = img.src.includes('/camera_proxy_stream/');
+  sources.cameraFailed(id, live);
+  if (!img.classList.contains('cam-full')) return;
+  const still = live ? sources.cameraUrl(sources.states('camera').find(s => s.entity_id === id), false) : '';
+  if (still) img.src = still; else img.outerHTML = '<p>Image indisponible.</p>';
+}, true);
 document.addEventListener('change', async event => {
   const el = event.target;
   // CO-125 : envoi d'une photo pour le module Image ou pour le fond d'un module.
@@ -725,10 +735,11 @@ document.addEventListener('change', async event => {
     const file = el.files[0], formEl = el.closest('form'), target = formEl?.elements.namedItem(el.dataset.uploadTarget);
     if (!target) return;
     if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { toast('Choisissez une image PNG, JPEG, WebP ou GIF.'); el.value = ''; return; }
-    if (file.size > 8 * 1024 * 1024) { toast('Image trop lourde : 8 Mo au maximum.'); el.value = ''; return; }
     el.disabled = true;
     try {
-      const r = await fetch('/api/module-image', { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
+      const image = await shrinkImage(file);
+      if (image.size > 8 * 1024 * 1024) throw new Error('Image trop lourde : 8 Mo au maximum.');
+      const r = await fetch('/api/module-image', { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.url) throw new Error(d.error || 'Envoi impossible.');
       target.value = d.url;

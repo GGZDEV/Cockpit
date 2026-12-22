@@ -56,6 +56,11 @@ function createNotifications({ stateDir = '', projects = () => null, inbox = () 
     } catch (error) { if (error.code !== 'ENOENT') { log('Notifications : fichier illisible, une copie est conservée.'); try { fs.copyFileSync(file, file + '.' + now() + '.bak'); } catch {} } }
   }
   const listeners = new Set();
+  // Journal d'avant CO-149 : regroupé une fois.
+  if (!store.baseline.grouped) { for (const id of new Set(store.items.filter(i => i.source === 'tasks' && i.link?.type === 'task').map(i => i.link.id))) settleTask(id);
+    const told = store.items.filter(i => /^task:.*:deployed:/.test(i.id)).map(i => time(i.at));
+    for (const i of store.items) if (/^deploy:.*:succeeded$/.test(i.id) && told.some(at => Math.abs(at - time(i.at)) < 60000)) i.read = true;
+    store.baseline.grouped = true; }
   let saveTimer = null, observeTimer = null, inboxTimer = null, unsubscribe = null;
 
   function save() {
@@ -75,6 +80,19 @@ function createNotifications({ stateDir = '', projects = () => null, inbox = () 
     const floor = now() - maxAge;
     store.items = store.items.filter(i => time(i.at) >= floor).sort((a, b) => time(b.at) - time(a.at) || (a.id < b.id ? -1 : 1)).slice(0, limit);
   }
+  // CO-149 : une seule non lue par tâche. La plus récente raconte l'état actuel ; les précédentes restent dans le journal, lues.
+  function settleTask(id) {
+    const list = store.items.filter(i => i.source === 'tasks' && i.link?.type === 'task' && i.link.id === id).sort((a, b) => time(b.at) - time(a.at));
+    for (const i of list.slice(1)) i.read = true;
+  }
+  // « Déploiement réussi » répète « tâche déployée » : une seule des deux reste non lue.
+  function settleDeploys(tasks) {
+    for (const t of tasks) {
+      const told = t.deployCheck && t.status === 'deployed' && store.items.some(i => i.id.startsWith(`task:${t.id}:deployed:`));
+      const item = told && store.items.find(i => i.id === `deploy:${t.projectId}:${t.deployCheck}:succeeded`);
+      if (item && !item.settled) { item.read = item.settled = true; saveSoon(); } // une seule fois : la remettre « non lue » reste possible
+    }
+  }
   // Ajout idempotent : un identifiant déjà connu ne crée rien (l'événement peut être revu sans doublon).
   function add(input) {
     const source = SOURCES[input.source] ? input.source : '';
@@ -83,7 +101,8 @@ function createNotifications({ stateDir = '', projects = () => null, inbox = () 
     if (store.items.some(i => i.id === id)) return null;
     const item = { id, at: new Date(time(input.at) || now()).toISOString(), severity: SEVERITIES[input.severity] ? input.severity : 'info', source,
       title: line(input.title, 160) || SOURCES[source], detail: line(input.detail, 400), link: cleanLink(input.link), read: false };
-    store.items.push(item); prune();
+    store.items.push(item); if (source === 'tasks' && item.link?.type === 'task') settleTask(item.link.id);
+    prune();
     if (!store.items.includes(item)) return null; // plus ancien que tout l'historique gardé
     saveSoon(); for (const fn of listeners) { try { fn(item); } catch {} }
     return item;
@@ -140,6 +159,7 @@ function createNotifications({ stateDir = '', projects = () => null, inbox = () 
         detail: [last.commit ? 'version ' + String(last.commit).slice(0, 7) : '', last.status !== 'succeeded' ? line(last.message || last.step || '', 200) : ''].filter(Boolean).join(' · '), link: { type: 'project', id: p.id } });
       if (item) created.push(item);
     }
+    settleDeploys(state.tasks);
     for (const id of Object.keys(deploys)) if (!byId.has(id)) delete deploys[id];
     const changed = !seeded || JSON.stringify(tasks) !== JSON.stringify(b.tasks) || JSON.stringify(deploys) !== JSON.stringify(b.deploys) || latestRun !== watermark;
     store.baseline = { ...b, seeded: true, tasks, deploys, runsAt: latestRun ? new Date(latestRun).toISOString() : b.runsAt || new Date(now()).toISOString() };

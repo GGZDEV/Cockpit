@@ -59,7 +59,7 @@ function pveRequester(base, token, insecure) {
       res.on('data', c => { size += c.length; if (size > 8 * 1024 * 1024) req.destroy(new SourceError('réponse trop volumineuse')); else chunks.push(c); });
       res.on('end', () => {
         if (res.statusCode === 401) return reject(new SourceError('accès refusé (jeton invalide ?)'));
-        if (res.statusCode === 403) return reject(new SourceError('permission manquante (rôle PVEAuditor ?)'));
+        if (res.statusCode === 403) return reject(Object.assign(new SourceError('permission manquante (rôle PVEAuditor ?)'), { denied: true }));
         if (res.statusCode !== 200) return reject(new SourceError('erreur ' + res.statusCode + (res.statusMessage ? ' · ' + line(res.statusMessage, 80) : '')));
         try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')).data); } catch { reject(new SourceError('réponse illisible')); }
       });
@@ -92,6 +92,7 @@ function parseSmart(smart) {
   return out;
 }
 
+const NO_RIGHTS = 'Le jeton de Cockpit n’a aucun droit de lecture : donnez le rôle PVEAuditor sur « / » au jeton et à son utilisateur (Datacenter › Permissions).';
 function createProxmox({ stateDir = '', env = process.env, request = null, now = () => Date.now(), ttl = TTL, slowTtl = SLOW_TTL, onChange = () => {} } = {}) {
   let cache = null, pending = null, lastForced = 0;
   const slow = new Map(); // route → { at, value } (SMART, apt, contenu des sauvegardes)
@@ -111,7 +112,7 @@ function createProxmox({ stateDir = '', env = process.env, request = null, now =
     const STORAGE_WARN = cfg?.storageWarn ?? 85, STORAGE_CRIT = cfg?.storageCrit ?? 95, BACKUP_DAYS = cfg?.backupDays ?? 7;
     if (!cfg) return { configured: false, ok: false, generatedAt };
     if (cfg.error) return { configured: true, ok: false, error: cfg.error, generatedAt };
-    const warnings = [], warn = (what, error) => { const text = what + ' : ' + (error instanceof SourceError ? error.message : 'erreur inattendue'); if (!warnings.includes(text)) warnings.push(text); };
+    const denied = new Set(), warnings = [], warn = (what, error) => { if (error?.denied) denied.add(what); const text = what + ' : ' + (error instanceof SourceError ? error.message : 'erreur inattendue'); if (!warnings.includes(text)) warnings.push(text); };
     const get = route => cfg.get(route);
     const cached = async route => {
       const hit = slow.get(route);
@@ -187,6 +188,9 @@ function createProxmox({ stateDir = '', env = process.env, request = null, now =
     // ----- Sauvegardes : dernière archive vzdump de chaque invité, complétée par les tâches vzdump --------------
     const latest = new Map(), failed = new Map();
     let backupKnown = false;
+    // CO-149 : sans droit d'audit, Proxmox répond quand même, avec des listes vides. « none » = rien de lisible, donc aucun constat possible.
+    const access = online.length && online.every(r => denied.has('État du nœud ' + r.node)) && !all.some(r => r.type === 'lxc' || r.type === 'qemu' || r.type === 'storage') ? 'none'
+      : [...denied].some(what => what !== 'Mises à jour') ? 'partial' : 'full'; // les mises à jour demandent plus que PVEAuditor
     for (const s of storage.filter(x => x.available && x.content.includes('backup'))) {
       const node = s.node || online[0]?.node; if (!node) continue;
       const list = await opt('Sauvegardes (' + s.name + ')', cached(`/nodes/${enc(node)}/storage/${enc(s.name)}/content?content=backup`), null);
@@ -196,7 +200,7 @@ function createProxmox({ stateDir = '', env = process.env, request = null, now =
     }
     const jobFailures = [];
     for (const [node, d] of perNode) {
-      if (!Array.isArray(d.tasks)) continue;
+      if (!Array.isArray(d.tasks) || access === 'none') continue; // sans droit : seulement les tâches du jeton lui-même
       backupKnown = true;
       for (const task of d.tasks) {
         if (task.type && task.type !== 'vzdump') continue;
@@ -243,7 +247,7 @@ function createProxmox({ stateDir = '', env = process.env, request = null, now =
     alerts.sort((a, b) => (a.level === 'critical' ? 0 : 1) - (b.level === 'critical' ? 0 : 1));
 
     return {
-      configured: true, ok: true, generatedAt, url: cfg.base, nodes, guests, storage: storage.map(({ content, ...s }) => ({ ...s, backups: content.includes('backup') })), pools, disks,
+      configured: true, ok: true, access, ...(access === 'none' ? { error: NO_RIGHTS } : {}), generatedAt, url: cfg.base, nodes, guests, storage: storage.map(({ content, ...s }) => ({ ...s, backups: content.includes('backup') })), pools, disks,
       backups: { known: backupKnown, thresholdDays: BACKUP_DAYS, failedJobs: jobFailures }, updates, alerts, warnings,
       thresholds: { storageWarn: STORAGE_WARN, storageCrit: STORAGE_CRIT, backupDays: BACKUP_DAYS },
     };
@@ -261,7 +265,7 @@ function createProxmox({ stateDir = '', env = process.env, request = null, now =
   function publicSettings() {
     const cfg = resolveProxmoxConfig({ stateDir, env });
     return { source: cfg.source, url: cfg.base, tokenId: cfg.tokenId, hasSecret: tokenValid(cfg.token), insecure: cfg.insecure, ignore: cfg.ignore,
-      storageWarn: cfg.storageWarn, backupDays: cfg.backupDays, canSave: !!stateDir, status: cache?.value ? { ok: !!cache.value.ok, configured: !!cache.value.configured, error: cache.value.error || '', at: cache.value.generatedAt } : null };
+      storageWarn: cfg.storageWarn, backupDays: cfg.backupDays, canSave: !!stateDir, status: cache?.value ? { ok: !!cache.value.ok && cache.value.access !== 'none', noRights: cache.value.access === 'none', configured: !!cache.value.configured, error: cache.value.error || '', at: cache.value.generatedAt } : null };
   }
   const reset = () => { cache = null; slow.clear(); onChange(); };
   async function write(next) {
@@ -276,8 +280,10 @@ function createProxmox({ stateDir = '', env = process.env, request = null, now =
     const get = requester(cfg);
     const version = await get('/version');
     const resources = await get('/cluster/resources');
-    const list = Array.isArray(resources) ? resources : [];
-    return { version: line(version?.version || '', 20), nodes: list.filter(r => r.type === 'node').length, guests: list.filter(r => (r.type === 'lxc' || r.type === 'qemu') && !r.template).length };
+    const list = Array.isArray(resources) ? resources : [], node = list.find(r => r.type === 'node' && r.status === 'online');
+    let noRights = false; // le jeton est valide, mais il ne voit rien
+    if (node && !list.some(r => ['lxc', 'qemu', 'storage'].includes(r.type))) await get('/nodes/' + encodeURIComponent(node.node) + '/status').catch(error => { noRights = !!error.denied; });
+    return { ...(noRights ? { noRights, error: NO_RIGHTS } : {}), version: line(version?.version || '', 20), nodes: list.filter(r => r.type === 'node').length, guests: list.filter(r => (r.type === 'lxc' || r.type === 'qemu') && !r.template).length };
   }
   async function saveSettings(body = {}) {
     const saved = readSaved(stateDir) || {}, current = resolveProxmoxConfig({ stateDir, env });
@@ -294,7 +300,7 @@ function createProxmox({ stateDir = '', env = process.env, request = null, now =
     try { test = await probe({ base: url, token: tokenId + '=' + secret, insecure: next.insecure }); }
     catch (error) { throw Object.assign(new Error('Proxmox : ' + (error instanceof SourceError ? error.message : 'erreur inattendue') + '. Rien n’a été enregistré.'), { status: 400 }); }
     await write(next);
-    return { settings: { ...publicSettings(), status: { ok: true, configured: true, error: '', at: new Date(now()).toISOString() } }, test };
+    return { settings: { ...publicSettings(), status: { ok: !test.noRights, noRights: !!test.noRights, configured: true, error: test.error || '', at: new Date(now()).toISOString() } }, test };
   }
   async function testSettings() {
     const cfg = config();

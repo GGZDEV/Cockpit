@@ -131,11 +131,22 @@ export class Sources extends EventTarget {
   calendarFor(list, days=7) {
     this.calendarCache ||= {}; const key=list.map(s=>s.entity_id).sort().join(',')+':'+days;
     const old=this.calendarCache[key]; if (old && Date.now()-old.at<60000) return old;
-    const slot=this.calendarCache[key]={raw:old?.raw || {},at:Date.now(),loading:true,error:null}, conn=this.ha;
+    // CO-149 : un agenda en panne ne cache pas les autres, et il est compté (failed) : l'affichage ne doit jamais le prendre pour un agenda vide.
+    const slot=this.calendarCache[key]={raw:old?.raw || {},at:Date.now(),loading:true,error:null,failed:old?.failed || 0,total:list.length}, conn=this.ha;
     if (!conn) { slot.loading=false; return slot; }
     const end=new Date(Date.now()+Math.max(1,Math.min(365,days))*86400000);
-    Promise.all(list.map(async st=>{ slot.raw[st.entity_id]=await conn.fetchCalendarEvents(st.entity_id,new Date(new Date().setHours(0,0,0,0)),end); })).then(()=>{slot.loading=false;if (this.ha===conn) this.emit();}).catch(e=>{slot.loading=false;slot.error=e.message;if (this.ha===conn) this.emit();});
+    Promise.allSettled(list.map(async st=>{ slot.raw[st.entity_id]=await conn.fetchCalendarEvents(st.entity_id,new Date(new Date().setHours(0,0,0,0)),end); })).then(results=>{
+      slot.failed=results.filter(r=>r.status==='rejected').length;slot.loading=false;
+      slot.error=!slot.failed ? null : list.length===1 ? 'Cet agenda ne répond pas. Vérifiez son intégration dans Home Assistant.' : `${slot.failed} agenda${slot.failed>1 ? 's' : ''} sur ${list.length} ne répond${slot.failed>1 ? 'ent' : ''} pas. Vérifiez l’intégration dans Home Assistant.`;
+      if (this.ha===conn) this.emit();
+    });
     return slot;
+  }
+  // CO-149 : caméra en panne pendant cinq minutes. Le direct échoue (1) → image fixe ; l'image fixe aussi (2) → « Image indisponible ».
+  cameraDown(id) { const d=this.cameraFailures?.[id]; return d && Date.now()-d.at<300000 ? d.level : 0; }
+  cameraFailed(id,live) {
+    const level=live ? 1 : 2; if (this.cameraDown(id)>=level) return;
+    (this.cameraFailures ||= {})[id]={level,at:Date.now()}; this.emit();
   }
   cameraUrl(st,live=true) {
     if (!this.ha || !st?.attributes.access_token) return '';

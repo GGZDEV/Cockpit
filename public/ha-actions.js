@@ -36,8 +36,8 @@ export function haActions({sources,showModal,toast,opened}) {
     const act=element.dataset.act,arg=element.dataset.arg;
     if (act==='camera-open') {
       const st=pool.find(s=>s.entity_id===arg); if (!st) return true; opened(widget);
-      const url=sources.cameraUrl(st,true);
-      showModal(st.attributes.friendly_name || 'Caméra','En direct',url ? `<img class="cam-full" style="max-width:100%;max-height:78vh;object-fit:contain" src="${esc(url)}" alt="Image en direct">` : '<p>Image indisponible.</p>','camera',true); return true;
+      const down=sources.cameraDown(st.entity_id),url=down===2 ? '' : sources.cameraUrl(st,!down);
+      showModal(st.attributes.friendly_name || 'Caméra','',url ? `<img class="cam-full" data-cam="${esc(st.entity_id)}" style="max-width:100%;max-height:78vh;object-fit:contain" src="${esc(url)}" alt="Image de la caméra">` : '<p>Image indisponible.</p>','camera',true); return true;
     }
     if (act==='pve-press') {
       if (!sources.data.states.some(s=>s.entity_id===arg && arg.startsWith('button.'))) return true;

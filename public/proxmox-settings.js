@@ -22,7 +22,7 @@ function load(rerender, force = false) {
 export function proxmoxSettingsCard(rerender = () => {}) {
   load(rerender);
   const s = state.settings, tag = (on, label) => `<span class="settings-status ${on ? 'is-on' : ''}">${esc(label)}</span>`;
-  const ok = s?.status?.ok, label = !s ? (state.error ? 'Indisponible' : 'Chargement…') : s.source === 'none' ? 'Non configuré' : ok ? 'Connecté' : s.status?.error ? 'Erreur' : 'Configuré';
+  const ok = s?.status?.ok, label = !s ? (state.error ? 'Indisponible' : 'Chargement…') : s.source === 'none' ? 'Non configuré' : ok ? 'Connecté' : s.status?.noRights ? 'Droits manquants' : s.status?.error ? 'Erreur' : 'Configuré';
   const head = `<div class="settings-service"><span class="settings-service-icon">${icon('server')}</span><div><h4>Serveur Proxmox</h4><p>Tuile serveur du bureau et alertes de « À traiter » : nœuds, VM, stockage, disques, sauvegardes.</p></div>${tag(!!ok, label)}</div>`;
   if (!s) return `<section class="settings-card" data-proxmox-card>${head}<p class="settings-help">${esc(state.error || 'Lecture des réglages…')}</p></section>`;
   const env = s.source === 'env' ? '<p class="settings-help">Réglé aujourd’hui par le fichier de configuration du serveur. Enregistrer ici le remplace.</p>' : '';
@@ -32,6 +32,7 @@ export function proxmoxSettingsCard(rerender = () => {}) {
     <li>Utilisateur <code>root@pam</code> (ou un compte dédié), Token ID <code>cockpit</code>, laissez « Privilege Separation » cochée, puis <b>Add</b>.</li>
     <li>Copiez le <b>Token ID</b> (<code>root@pam!cockpit</code>) et le <b>Secret</b> : il n’est affiché qu’une fois.</li>
     <li><b>Datacenter › Permissions › Add › API Token Permission</b> : chemin <code>/</code>, jeton <code>root@pam!cockpit</code>, rôle <b>PVEAuditor</b> (lecture seule).</li>
+    <li>Avec un compte autre que <code>root@pam</code>, donnez aussi ce rôle au compte : <b>Add › User Permission</b>.</li>
   </ol></details>`;
   const form = `<form data-proxmox-form class="settings-ha-form" autocomplete="off"><div class="settings-list">
     <label class="settings-field">Adresse de Proxmox<input name="url" type="url" required value="${esc(s.url || '')}" placeholder="https://192.168.1.253:8006" spellcheck="false"></label>
@@ -56,7 +57,7 @@ export function bindProxmoxSettings({ toast, rerender, refreshTile }) {
       if (el.dataset.proxmoxAct === 'test') {
         el.disabled = true; say(form, 'Connexion à Proxmox…');
         const r = await call('settings/test', { method: 'POST', body: {} });
-        say(form, r.ok ? `Connecté : Proxmox ${r.version || ''}, ${r.nodes} nœud${r.nodes > 1 ? 's' : ''}, ${r.guests} VM et conteneurs.` : 'Échec : ' + r.error);
+        say(form, r.noRights ? r.error : r.ok ? `Connecté : Proxmox ${r.version || ''}, ${r.nodes} nœud${r.nodes > 1 ? 's' : ''}, ${r.guests} VM et conteneurs.` : 'Échec : ' + r.error);
         el.disabled = false; return;
       }
       if (el.dataset.proxmoxAct === 'forget') {
@@ -77,8 +78,8 @@ export function bindProxmoxSettings({ toast, rerender, refreshTile }) {
     try {
       const r = await call('settings', { method: 'PUT', body });
       state.settings = r.settings; state.at = Date.now();
-      state.message = `Enregistré. Proxmox ${r.test.version || ''} : ${r.test.nodes} nœud${r.test.nodes > 1 ? 's' : ''}, ${r.test.guests} VM et conteneurs.`;
-      refreshTile(); rerender(); toast('Proxmox relié à Cockpit.');
+      state.message = r.test.noRights ? 'Enregistré. ' + r.test.error : `Enregistré. Proxmox ${r.test.version || ''} : ${r.test.nodes} nœud${r.test.nodes > 1 ? 's' : ''}, ${r.test.guests} VM et conteneurs.`;
+      refreshTile(); rerender(); toast(r.test.noRights ? 'Proxmox répond, mais le jeton n’a pas les droits.' : 'Proxmox relié à Cockpit.');
     } catch (err) { say(form, err.message); if (button) { button.disabled = false; button.textContent = 'Réessayer'; } }
   }, true);
 }

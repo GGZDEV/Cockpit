@@ -122,6 +122,8 @@ function createInbox({ projects, media = null, stateDir = '', haSessionFile = st
     const insecure = cfg.insecure, ignore = new Set(cfg.ignore), warnAt = cfg.storageWarn / 100, critAt = cfg.storageCrit / 100, backupDays = cfg.backupDays;
     const resources = await pve(base, token, insecure, '/cluster/resources');
     const all = Array.isArray(resources) ? resources : [];
+    // CO-149 : un jeton sans droit reçoit la liste des nœuds nue, sans invité ni stockage. C'est une panne de la source, pas « rien à signaler ».
+    if (all.some(r => r.type === 'node' && r.status === 'online' && r.maxmem == null) && !all.some(r => ['lxc', 'qemu', 'storage'].includes(r.type))) throw new SourceError('jeton sans droit de lecture (rôle PVEAuditor)');
     const guests = all.filter(r => ['lxc', 'qemu'].includes(r.type) && !r.template && !ignore.has(String(r.vmid)));
     const kind = g => g.type === 'lxc' ? 'CT' : 'VM', label = g => `${kind(g)} ${g.vmid}${g.name ? ' · ' + line(g.name, 60) : ''}`;
     const link = id => ({ type: 'widget', widget: 'server', url: base + '/#v1:0:=' + encodeURIComponent(id) });
@@ -214,6 +216,8 @@ function createInbox({ projects, media = null, stateDir = '', haSessionFile = st
       if (domain === 'binary_sensor' && s.state === 'on') rule = HA_ALERTS[s.attributes?.device_class];
       else if (domain === 'alert' && s.state === 'on') rule = ['high', 'Alerte active'];
       if (!rule) continue;
+      // CO-149 : info trafic (intégration Île-de-France Mobilités) : déjà dans « Départs RER », et rien à faire.
+      if (s.attributes?.device_class === 'problem' && 'effect' in s.attributes && 'severity' in s.attributes) continue;
       if (rule[0] === 'action' && ['door', 'garage_door', 'window', 'opening'].includes(s.attributes?.device_class) && now() - Date.parse(s.last_changed) < OPEN_FOR) continue;
       items.push({ id: 'ha:' + s.entity_id, source: 'ha', severity: rule[0], title: name, detail: rule[1], since: iso(s.last_changed),
         actions: [{ kind: 'open', label: 'Voir l’appareil', target: { type: 'room', entity: line(s.entity_id, 255), url: base + '/history?entity_id=' + encodeURIComponent(s.entity_id) } }] });

@@ -38,7 +38,7 @@ function runner(dir) {
   if (!job) return writeAtomic(at('exit.json'), { error: { message: 'Consigne d’exécution illisible.' } });
   const out = fs.openSync(at('out.jsonl'), 'a', 0o600), err = fs.openSync(at('err.log'), 'a', 0o600);
   let child, over = false;
-  const finish = value => { if (over) return; over = true; writeAtomic(at('exit.json'), value); process.exit(0); };
+  const finish = value => { if (over) return; over = true; try { writeAtomic(at('exit.json'), value); } catch { /* dossier effacé */ } process.exit(0); };
   try { child = spawn(job.file, job.args, { cwd: job.cwd, env: job.env, stdio: ['pipe', out, err], detached: true }); }
   catch (error) { return finish({ error: { code: error.code, message: error.message } }); }
   child.on('error', error => finish({ error: { code: error.code, message: error.message } }));
@@ -51,7 +51,8 @@ function runner(dir) {
     let order; try { order = JSON.parse(raw); } catch { return; }
     if (order.stop) stop(); else if (order.end) child.stdin.end(); else if (typeof order.w === 'string' && child.stdin.writable) child.stdin.write(order.w);
   });
-  setInterval(() => { const chunk = read(); if (chunk) feed(chunk); }, TICK);
+  let gone = false; // dossier effacé : plus personne ne peut suivre ni arrêter l'agent, il ne doit pas rester orphelin
+  setInterval(() => { const chunk = read(); if (chunk) feed(chunk); else if (!gone && !fs.existsSync(dir)) { gone = true; stop(); } }, TICK);
   process.on('SIGTERM', stop);
   child.on('exit', (code, signal) => finish({ code, signal }));
 }

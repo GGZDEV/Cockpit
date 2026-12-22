@@ -72,3 +72,16 @@ test('a missing program is reported; a detached agent does not hold back the pub
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'co147-x-')), child = create({ root, launcher: plainLauncher }).spawn('x', '/introuvable/claude', [], { cwd: root, env: {} });
   assert.equal(await new Promise(r => child.on('error', e => r(e.code))), 'ENOENT'); fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('a runner whose folder disappears stops its agent instead of staying orphaned', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'co147-orphan-')), file = name => path.join(dir, name);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(file('job.json'), JSON.stringify({ file: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], cwd: os.tmpdir(), env: process.env }));
+  await plainLauncher(dir);
+  const wait = async check => { const end = Date.now() + 10000; while (!check()) { if (Date.now() > end) throw new Error('Délai dépassé'); await new Promise(r => setTimeout(r, 25)); } };
+  await wait(() => fs.existsSync(file('state.json')));
+  const state = JSON.parse(fs.readFileSync(file('state.json'), 'utf8')), alive = pid => { try { return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
+  assert.ok(alive(state.runner) && alive(state.pid));
+  fs.rmSync(dir, { recursive: true, force: true });
+  await wait(() => !alive(state.runner) && !alive(state.pid));
+});

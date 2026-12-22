@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-22
+
+- **CO-146** · Réglages pour Opus 5.6 : le `CLAUDE.md` généré dose les vérifications (tests ciblés une fois, `check.sh` laissé au hook de fin) et borne le périmètre ; l'agent juge lui-même les remarques d'une relecture ; le relecteur est averti quand le diff est coupé. **Limites par projet supprimées** : coût par lancement et par tâche, nombre de lancements, durée. `claude-caveman.md`, inutilisé, est retiré. Le hook de fin saute `check.sh` quand la tâche n'a rien modifié (question, avis).
+
 ## 2026-12-21
 
 - **CO-141** · Alignements au pixel. **La Règle** (Paramètres › Apparence › Règle d’alignement, Alt+Maj+R) : défauts de la vue dessinés sur la page (bords presque alignés, centres décalés, espacements irréguliers, débordements, chevauchements, textes coupés), inspection façon logiciel de maquette (boîte, marges, repères prolongés, distances entre deux éléments), grille de 8 px, et réglage de chaque élément — décalage aux flèches, marges, remplissage, tailles, alignements — pour lui seul, ses semblables ou partout, par thème et par écran ; enregistré dans Cockpit pour tous les appareils (`/api/ui-overrides`), copiable en CSS. **Le garde-fou** : `scripts/check.sh` audite 72 vues (3 thèmes × téléphone, tablette, bureau × 8 pages) sur une veille figée ; tout défaut nouveau fait échouer la tâche. Défauts corrigés : modules décalés de 2 px par rapport à la barre d’onglets et à l’en-tête, poignée et bouton de repli des modules hors des bords du contenu, colonnes d’icônes du lecteur Spotify et de la veille, dernier pixel du panneau rogné en bas, page Jeux (en-tête de la bibliothèque, marges, « Aucun jeu »), modules du téléphone 2 px plus larges que l’en-tête, état vide « Aucune pièce » coincé dans une colonne sur la tablette, titres sans espace coupés net, logo du rail, badge « données HA », lien « Régler Proxmox ». Voir [docs/ALIGNEMENT.md](docs/ALIGNEMENT.md).

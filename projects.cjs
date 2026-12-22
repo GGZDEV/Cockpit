@@ -835,10 +835,6 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   const directRuns = task => task.runs.filter(isDirectRun);
   const starting = new Set(); // tâches en cours de lancement : comptent dans la limite d'exécutions simultanées
   const preparing = new Map(); // run id -> AbortController (dépendances et tests de départ avant le moteur)
-  // Budget par tâche, partagé entre les moteurs : somme des coûts mesurés (estimation de Claude). Un coût non exposé (Codex) n'est jamais inventé.
-  const spent = task => directRuns(task).reduce((sum, r) => sum + (Number(r.metrics?.costUsd) || 0), 0);
-  const MIN_RUN_USD = 0.1; // en dessous, une exécution n'a pas de quoi aboutir : on refuse plutôt que de la couper aussitôt
-  const runBudget = (task, s) => Math.floor(Math.min(s.maxBudgetUsd, s.taskBudgetUsd - spent(task)) * 100) / 100;
   const asHttp = error => error instanceof harness.DirectError ? new HttpError(error.status, error.message) : error;
   const modelFor = (name, task, s, fallback) => !fallback && task.model ? task.model : name === 'codex' ? s.codexModel : s.model;
   // Effort de la tâche (sinon celui du projet), traduit pour le moteur qui exécute — y compris un moteur de secours.
@@ -889,9 +885,6 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const s = harness.directSettings(project.direct), d = task.direct || {};
     if (kind === 'execute' && !d.planPending) throw new HttpError(409, 'Aucun plan en attente d’exécution.');
     const mode = kind !== 'execute' && (d.planPending || (task.planFirst && !d.workStarted)) ? 'plan' : 'work';
-    if (directRuns(task).length >= s.maxRuns) throw new HttpError(409, `Limite atteinte : ${s.maxRuns} exécutions pour cette tâche (réglage du projet).`);
-    const budgetUsd = runBudget(task, s);
-    if (name === 'claude' && budgetUsd < MIN_RUN_USD) throw new HttpError(409, `Budget de la tâche presque épuisé : ${spent(task).toFixed(2)} $ sur ${s.taskBudgetUsd} $ (estimation, réglage du projet).`);
     if (checkGate && !task.hidden && projectBusy(project.id, task.id)) {
       task.queued = { at: now(), launchKey, kind, note, model }; delete task.queueError; task.updatedAt = now(); save();
       return { task, queued: true };
@@ -913,7 +906,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       const handoff = fresh && d.rewind ? { engine: d.engine, ...d.rewind } : fresh && directRuns(task).length ? previous || { engine: d.engine, reason: 'session précédente introuvable' } : null;
       Object.assign(d, { engine: name, cwd: wt.path, branch: wt.branch, baseSha: d.baseSha || wt.baseSha || '' });
       task.direct = d; task.engine ||= name; // le moteur d'une tâche engagée ne change plus avec le projet
-      const { run, attachmentIds } = prepareRun({ task, project, s, name, kind, mode, note, fresh, handoff, launchKey, budgetUsd, model });
+      const { run, attachmentIds } = prepareRun({ task, project, s, name, kind, mode, note, fresh, handoff, launchKey, model });
       delete d.rewind;
       task.question = ''; delete task.blocked; delete task.queueError;
       if (['done', 'deployed'].includes(task.status)) { task.status = 'todo'; delete task.acceptedAt; task.movedAt = now(); }
@@ -929,7 +922,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const out = [], c = task.direct, last = directRuns(task).filter(r => !r.rewound && !r.aux).at(-1);
     const files = attachments.length ? ['', fresh ? '## Pièces jointes (à lire avec Read)' : '## Nouvelles pièces jointes', ...attachments.map(a => `- ${a.name} (${a.type}, ${a.kb} Ko) : ${a.path}`)] : [];
     if (fresh) {
-      if (rules) out.push('## Consignes du projet', rules, '(Codex : le dépôt Git est hors de ton bac à sable. Ne fais pas de commit, laisse tes modifications dans ce dossier ; ne pousse rien.)', '');
+      if (rules) out.push('## Consignes du projet', rules, '(Codex : le dépôt Git est hors de ton bac à sable. Ne fais pas de commit, laisse tes modifications dans ce dossier ; ne pousse rien. Le hook de fin de Claude Code ne tourne pas pour toi : si scripts/check.sh existe, lance-le une fois à la fin.)', '');
       out.push(`Tâche ${task.code} — « ${task.title} »`, '', task.instructions);
       if (task.expected) out.push('', '## Résultat attendu', task.expected);
       if (task.criteria) out.push('', '## Critères de réussite', task.criteria);
@@ -946,14 +939,14 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     return out.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 40000);
   }
   const clip500 = value => String(value).slice(0, 500);
-  function prepareRun({ task, project, s, name, kind, mode, note, fresh, handoff = null, launchKey, budgetUsd, fallback = null, model = '' }) {
+  function prepareRun({ task, project, s, name, kind, mode, note, fresh, handoff = null, launchKey, fallback = null, model = '' }) {
     const d = task.direct, sent = new Set(fresh ? [] : d.sent || []);
     const attachments = (task.attachments || []).filter(a => !sent.has(a.id)).map(a => ({ id: a.id, name: a.name, type: a.type.split(';')[0], kb: Math.max(1, Math.round(a.size / 1024)), path: files.localPath(task.id, a) }));
     // Claude reçoit l'identifiant de session choisi par Cockpit ; Codex donne le sien au démarrage (thread.started).
     const sessionId = fresh ? (name === 'claude' ? id() : '') : d.sessionId;
     // Codex ne lit pas CLAUDE.md : le contenu est joint à la première demande.
     const rules = name === 'codex' && fresh ? (() => { try { return fs.readFileSync(path.join(d.cwd, claudemd.FILE), 'utf8').slice(0, 6000); } catch { return ''; } })() : '';
-    const run = { id: id(), engine: name, launchKey, kind, mode, note, agent: { name: LABEL[name] }, sessionId, fresh, budgetUsd, model: (name === 'claude' && model) || modelFor(name, task, s, !!fallback), effort: effortFor(name, task, s), status: 'pending', createdAt: now(), events: [],
+    const run = { id: id(), engine: name, launchKey, kind, mode, note, agent: { name: LABEL[name] }, sessionId, fresh, model: (name === 'claude' && model) || modelFor(name, task, s, !!fallback), effort: effortFor(name, task, s), status: 'pending', createdAt: now(), events: [],
       ...(handoff ? { handoff } : {}), ...(fallback ? { fallback } : {}) };
     run.prompt = directBrief({ task, name, kind, mode, note, fresh, handoff, attachments, rules });
     event(run, 'requested', (fresh ? 'Nouvelle session ' : 'Reprise de la session ') + LABEL[name] + (mode === 'plan' ? ' · plan en lecture seule' : '') + (fallback ? ' · secours après ' + LABEL[fallback.from] : handoff ? ' · reprise (' + handoff.reason + ')' : ''));
@@ -1010,10 +1003,10 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const folder = path.dirname(files.localPath(task.id, { id: 'x', ext: 'x' }));
     // Pièces jointes : lisibles par Claude via --add-dir ; Codex les lit sans qu'on rende leur dossier inscriptible.
     const addDirs = run.engine === 'claude' && task.attachments?.length && fs.existsSync(folder) ? [folder] : [];
-    // Une session reprise annonce un coût cumulé : le plafond de cette exécution s'ajoute à ce qui est déjà dépensé.
+    // Une session reprise annonce un coût cumulé : la part déjà comptée est retirée des compteurs de cette exécution.
     const costBefore = run.fresh ? 0 : Number(d.costTotal) || 0;
     const flags = run.engine === 'claude' ? await engine.flags() : null;
-    const args = engine.buildArgs({ mode: run.mode, askPermissions: task.askPermissions === true, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, effort: run.effort, budgetUsd: (run.budgetUsd ?? s.maxBudgetUsd) + costBefore, addDirs, flags });
+    const args = engine.buildArgs({ mode: run.mode, askPermissions: task.askPermissions === true, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, effort: run.effort, addDirs, flags });
     const fallbackTo = allowFallback && s.fallback && s.fallback !== run.engine ? s.fallback : '';
     const before = fallbackTo ? await engine.gitState(d.cwd) : null; // preuve qu'aucune modification n'a eu lieu avant un secours
     run.tracking = 'live';
@@ -1022,7 +1015,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const runEnv = visualDir ? { COCKPIT_VISUAL_DIR: visualDir, ...(process.env.COCKPIT_CHROMIUM ? { COCKPIT_CHROMIUM: process.env.COCKPIT_CHROMIUM } : {}) } : {};
     // Hook Stop du dépôt (kit CO-129) : actif seulement dans les tâches de Cockpit, avec le nombre d'essais de correction du projet.
     if (checkGate && run.mode === 'work') { Object.assign(runEnv, { COCKPIT_TASK: '1', COCKPIT_STOP_RETRIES: String(s.stopRetries) }); run.stopRetries = s.stopRetries; }
-    const result = await engine.run({ runId: run.id, args, cwd: d.cwd, prompt: run.prompt, timeoutMs: s.timeoutMin * 60000, env: runEnv, onEvent: (ev, collector) => {
+    const result = await engine.run({ runId: run.id, args, cwd: d.cwd, prompt: run.prompt, env: runEnv, onEvent: (ev, collector) => {
       if (ev.kind === 'init') {
         if (run.engine === 'codex' && collector.state.sessionId) { run.sessionId = collector.state.sessionId; Object.assign(d, { sessionId: run.sessionId, engine: 'codex' }); }
         d.sent = [...new Set([...(run.fresh ? [] : d.sent || []), ...attachmentIds])];
@@ -1062,20 +1055,18 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if (run.fresh && !result.collector.state.sessionId) delete d.sessionId; // session jamais créée : la prochaine demande repart de zéro
     if (closing) return fail(task, run, 'interrupted', `Cockpit s’est arrêté pendant l’exécution. La session ${label} et le worktree sont conservés : « Relancer » reprend.`);
     if (run.stopRequested) return fail(task, run, 'interrupted', `Arrêtée à votre demande. La session ${label} et le worktree sont conservés : un message ou « Relancer » reprend.`);
-    if (!result.spawnError && !result.timedOut && !out.ok && out.lostSession) { delete d.sessionId; return fail(task, run, 'failed', `La session ${label} de cette tâche est introuvable sur ce PC. Relancez : une nouvelle session sera ouverte avec les consignes complètes.`); }
-    if (result.spawnError || result.timedOut || !out.ok) {
-      const why = result.spawnError || (result.timedOut ? `Limite Cockpit de durée atteinte (${s.timeoutMin} min hors attente de réponse) : ${label} a été arrêté. Le worktree et la session sont conservés ; « Relancer » reprend.`
-        : out.budget ? `Limite Cockpit de coût estimé atteinte (${run.budgetUsd ?? s.maxBudgetUsd} $).` : out.error);
+    if (!result.spawnError && !out.ok && out.lostSession) { delete d.sessionId; return fail(task, run, 'failed', `La session ${label} de cette tâche est introuvable sur ce PC. Relancez : une nouvelle session sera ouverte avec les consignes complètes.`); }
+    if (result.spawnError || !out.ok) {
+      const why = result.spawnError || out.error;
       let refused = '';
       if (fallbackTo) {
         const decision = harness.fallbackDecision({ result, activity: result.collector.state.activity, errorText: result.spawnError || out.error, before, after: await engine.gitState(d.cwd) });
-        refused = !decision.ok ? decision.why : !engines[fallbackTo].enabled ? LABEL[fallbackTo] + ' direct est désactivé sur ce PC'
-          : directRuns(task).length >= s.maxRuns ? `limite de ${s.maxRuns} exécutions atteinte` : fallbackTo === 'claude' && runBudget(task, s) < MIN_RUN_USD ? 'budget de la tâche épuisé' : '';
+        refused = !decision.ok ? decision.why : !engines[fallbackTo].enabled ? LABEL[fallbackTo] + ' direct est désactivé sur ce PC' : '';
         if (!refused) return fallback(task, run, s, fallbackTo, decision, why);
         event(run, 'fallback', `Secours ${LABEL[fallbackTo]} non lancé : ${refused}`); run.fallbackRefused = refused;
       }
       const tail = refused ? `\n\nSecours ${LABEL[fallbackTo]} non lancé : ${refused}. Décision humaine requise : relancez, corrigez ou changez de moteur.` : '';
-      return fail(task, run, result.timedOut ? 'interrupted' : 'failed', harness.redact(text(why, 2000)) + tail);
+      return fail(task, run, 'failed', harness.redact(text(why, 2000)) + tail);
     }
     const reply = harness.redact(out.text);
     run.summary = await engine.summary({ cwd: d.cwd, baseSha: d.baseSha }).catch(() => null);
@@ -1185,9 +1176,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const job = (async () => {
       const visualDir = capture ? fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-visual-')) : '';
       const env = visualDir ? { COCKPIT_VISUAL_DIR: visualDir, COCKPIT_VISUAL_CHECK: claude.VISUAL_CHECK, ...(process.env.COCKPIT_CHROMIUM ? { COCKPIT_CHROMIUM: process.env.COCKPIT_CHROMIUM } : {}) } : {};
-      const args = engine.buildArgs({ mode, sessionId: run.sessionId, fresh: true, settings: s, model: 'sonnet', budgetUsd: s.maxBudgetUsd, flags: await engine.flags() });
+      const args = engine.buildArgs({ mode, sessionId: run.sessionId, fresh: true, settings: s, model: 'sonnet', flags: await engine.flags() });
       run.tracking = 'live';
-      const result = await engine.run({ runId: run.id, args, cwd, prompt: run.prompt, timeoutMs: s.timeoutMin * 60000, env, onEvent: (ev, collector) => {
+      const result = await engine.run({ runId: run.id, args, cwd, prompt: run.prompt, env, onEvent: (ev, collector) => {
         if (ev.kind === 'init') { run.status = 'started'; run.startedAt = now(); event(run, 'started', label + ' a démarré'); save(); }
         else if (ev.kind === 'interaction') {
           // Personne n'attend devant l'écran : pas de question ; une autorisation passe, sauf sur un projet sensible.
@@ -1202,7 +1193,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       const out = result.collector.outcome({ code: result.code, stderr: result.stderr });
       delete run.liveText; delete run.tracking; run.endedAt = now(); run.startedAt ||= run.endedAt;
       if (closing || run.stopRequested) { Object.assign(run, { status: 'interrupted', error: closing ? 'Cockpit s’est arrêté pendant l’exécution.' : 'Arrêtée à votre demande.' }); save(); return null; }
-      if (result.spawnError || result.timedOut || !out.ok) { Object.assign(run, { status: 'failed', error: harness.redact(text(result.spawnError || (result.timedOut ? 'Délai dépassé.' : out.error), 2000)) }); event(run, 'failed', 'Échec'); save(); return null; }
+      if (result.spawnError || !out.ok) { Object.assign(run, { status: 'failed', error: harness.redact(text(result.spawnError || out.error, 2000)) }); event(run, 'failed', 'Échec'); save(); return null; }
       const reply = harness.redact(out.text || result.collector.state.plan || '');
       Object.assign(run, { status: 'succeeded', outcome: 'result', result: text(reply, REPLY_MAX) }); task.updatedAt = now(); save();
       return reply;
@@ -1353,7 +1344,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     delete d.sessionId;
     const handoff = { engine: run.engine, reason: decision.reason };
     const next = prepareRun({ task, project: findProject(task.projectId), s, name: to, kind: run.kind, mode: run.mode, note: run.note, fresh: true, handoff,
-      launchKey: run.launchKey + ':secours', budgetUsd: runBudget(task, s), fallback: { from: run.engine, runId: run.id, reason: decision.reason } });
+      launchKey: run.launchKey + ':secours', fallback: { from: run.engine, runId: run.id, reason: decision.reason } });
     save();
     return followDirect(task, next.run, s, next.attachmentIds, { allowFallback: false });
   }

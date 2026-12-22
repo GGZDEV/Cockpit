@@ -110,7 +110,7 @@ test('Projects tab: a task with a work branch offers « Déployer » and « Clor
   assert.equal(closed.status, 'done'); assert.equal(closed.published, undefined);
 });
 
-test('native question and permission are actionable in the task composer; project limits are visible', async t => {
+test('native question and permission are actionable in the task composer; the project form has no cost, duration or run limit', async t => {
   const { ui: api, project, create, launch, until, mode } = await setup(t);
   const p = await project('alpha'), task = await create(p.id);
   mode('native-question'); await launch(task.id); await until(task.id,x=>x.runs.at(-1)?.interactions?.length);
@@ -123,8 +123,8 @@ test('native question and permission are actionable in the task composer; projec
   assert.match(html,/Claude attend votre réponse/);
   assert.match(html,/data-pj-form="interaction"/); assert.match(html,/name="choice0"/); assert.match(html,/main/); assert.match(html,/Refuser/);
   await click('edit-project',p.id);
-  assert.match(shown(),/Limites Cockpit/);
-  for(const key of ['timeoutMin','maxRuns','maxBudgetUsd','taskBudgetUsd','effort']) assert.match(shown(),new RegExp('name="'+key+'"'));
+  assert.match(shown(),/name="effort"/);
+  for(const key of ['timeoutMin','maxRuns','maxBudgetUsd','taskBudgetUsd']) assert.doesNotMatch(shown(),new RegExp('name="'+key+'"'));
 });
 
 test('project model picker follows the native catalogue and preserves the project model',async t=>{

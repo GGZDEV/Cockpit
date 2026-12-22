@@ -162,3 +162,18 @@ test('Préparer le repo: the agent writes the repo-specific files, Cockpit adds 
   const retro = (await s.ui('projects/' + p.id + '/retro', 'POST', {})).body;
   assert.equal(retro.kind, 'retro'); assert.match(retro.instructions, /#3 Corrige le cache \(src\/cache\.js\)/);
 });
+
+test('Stop hook: skips the check when nothing changed, runs it for an uncommitted, committed or unknown state', t => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-hook-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  const hook = () => spawnSync('bash', [path.join(__dirname, '..', '.claude', 'hooks', 'on-stop.sh')], { cwd: dir, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: dir, COCKPIT_TASK: '1', COCKPIT_STOP_RETRIES: '2' } }).status;
+  // Ce check échoue toujours : 2 = il a tourné, 0 = il a été sauté.
+  fs.mkdirSync(path.join(dir, 'scripts')); fs.writeFileSync(path.join(dir, 'scripts', 'check.sh'), 'exit 1\n');
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'init'); git('checkout', '-q', '-b', 'tache');
+  assert.equal(hook(), 0, 'nothing changed');
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'a'); assert.equal(hook(), 2, 'new uncommitted file');
+  git('add', '-A'); git('commit', '-qm', 'travail'); assert.equal(hook(), 2, 'commit of the task');
+  git('checkout', '-q', 'main'); git('branch', '-m', 'autre'); fs.rmSync(path.join(dir, '.git', 'cockpit-check.tries'), { force: true });
+  assert.equal(hook(), 2, 'main branch unknown: the check runs');
+});

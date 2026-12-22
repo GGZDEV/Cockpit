@@ -14,7 +14,7 @@ const DENY_BASH = ['git push', 'git remote', 'gh', 'npm publish', 'npm run deplo
 const VISUAL_CHECK = path.join(__dirname, 'scripts', 'visual-check.cjs');
 
 // Options facultatives : retirées si la version de Claude Code installée ne les connaît pas (lu dans `claude --help`, aucun appel d'API).
-const OPTIONAL_FLAGS = ['--effort', '--max-budget-usd'];
+const OPTIONAL_FLAGS = ['--effort'];
 function probeFlags(command, prefixArgs = [], { execPath = process.execPath, execFileImpl = execFile, env = process.env } = {}) {
   const js = /\.[cm]?js$/i.test(command);
   return new Promise(resolve => execFileImpl(js ? execPath : command, js ? [command, ...prefixArgs, '--help'] : [...prefixArgs, '--help'],
@@ -33,8 +33,8 @@ const rule = entry => entry === '*' ? 'Bash' : /^[A-Za-z]+\(/.test(entry) ? entr
 // askPermissions (option de la tâche, désactivée par défaut) : sans elle, Claude autorise tout (bypassPermissions) ;
 // avec elle, les actions hors liste blanche sont soumises dans Cockpit (acceptEdits). Les interdits restent appliqués dans les deux cas.
 // Les listes variables (--allowedTools, --add-dir…) sont toujours suivies d'une autre option ; la session est en dernier.
-// budgetUsd : plafond de cette exécution. flags : options reconnues par le binaire (null = toutes).
-function buildArgs({ mode = 'work', askPermissions = false, sessionId, fresh, settings, model, effort, addDirs = [], budgetUsd, flags = null }) {
+// flags : options reconnues par le binaire (null = toutes).
+function buildArgs({ mode = 'work', askPermissions = false, sessionId, fresh, settings, model, effort, addDirs = [], flags = null }) {
   const s = h.directSettings(settings);
   const has = flag => !OPTIONAL_FLAGS.includes(flag) || !flags || flags.has(flag);
   // Travail : les mêmes outils que Claude Code sur le poste (web, sous-agents, liste de tâches…) ; plan : lecture seule.
@@ -48,7 +48,6 @@ function buildArgs({ mode = 'work', askPermissions = false, sessionId, fresh, se
   // Dossier temporaire du système : scripts jetables (décoder une pièce jointe, essais) sans salir le worktree.
   const dirs = mode === 'plan' ? addDirs : [...addDirs, os.tmpdir()];
   if (dirs.length) args.push('--add-dir', ...dirs);
-  if (has('--max-budget-usd')) args.push('--max-budget-usd', String(budgetUsd ?? s.maxBudgetUsd));
   const environment = applications.instructions();
   if (environment) args.push('--append-system-prompt', environment);
   args.push('--model', h.directSettings({ model: model || s.model }).model);
@@ -118,13 +117,13 @@ function createCollector() {
       durationMs: r.duration_ms || 0, apiMs: r.duration_api_ms || 0, costUsd: raw >= costBefore ? raw - costBefore : raw, costTotal: raw, usageTotal: cumulative,
       denials: Array.isArray(r.permission_denials) ? r.permission_denials.length : 0, denied: deniedList(r.permission_denials), byModel, source: byModel.length ? 'modelUsage' : u ? 'result' : 'stream' };
   }
-  // Issue normalisée : réussite, texte final, erreur lisible, budget atteint.
+  // Issue normalisée : réussite, texte final, erreur lisible.
   function outcome({ code, stderr = '' } = {}) {
     const r = st.result;
     if (r && !r.is_error && code === 0) return { ok: true, text: st.replies.join('\n\n---\n\n') || r.result || '' };
     // Réponse déjà rendue, puis échec d'un tour relancé par une tâche de fond : la réponse reste la sortie de l'exécution.
     if (st.replies.length && r?.is_error && code === 0) return { ok: true, text: st.replies.join('\n\n---\n\n') };
-    return { ok: false, budget: r?.subtype === 'error_max_budget_usd', lostSession: /No conversation found/i.test(stderr + ' ' + (r?.result || '')),
+    return { ok: false, lostSession: /No conversation found/i.test(stderr + ' ' + (r?.result || '')),
       error: r?.result || (Array.isArray(r?.errors) ? r.errors.join(' ') : '') || stderr || 'Claude Code s’est arrêté sans résultat (code ' + code + ').' };
   }
   return { push, metrics, outcome, state: st };

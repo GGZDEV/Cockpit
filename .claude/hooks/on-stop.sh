@@ -8,6 +8,10 @@ case "$max" in 0|1|2) ;; *) max=2 ;; esac
 [ "$max" -gt 0 ] || exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 [ -f scripts/check.sh ] || exit 0
+# Dossier propre et aucun commit absent de la branche principale (question, avis) : rien à vérifier. Au moindre doute, le check tourne.
+if state="$(git status --porcelain 2>/dev/null)" && [ -z "$state" ]; then
+  for main in main master; do git merge-base --is-ancestor HEAD "refs/heads/$main" 2>/dev/null && exit 0; done
+fi
 tries="$(git rev-parse --git-dir 2>/dev/null)/cockpit-check.tries"
 n="$(cat "$tries" 2>/dev/null || echo 0)"
 if out="$(timeout 540 bash scripts/check.sh 2>&1)"; then rm -f "$tries"; exit 0; fi

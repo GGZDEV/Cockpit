@@ -21,7 +21,7 @@ test('analysis detects the stack, the test command and the folders without any A
   const none = path.join(dir, 'none'); fs.mkdirSync(none); assert.deepEqual(md.analyze(none).stack, ['pile non détectée automatiquement']);
 });
 
-test('project context is complete and has no imposed work or response method', () => {
+test('project context is complete and has no imposed response method', () => {
   const huge = 'x'.repeat(50000), instructions = Array.from({ length: 500 }, (_, i) => 'règle ' + i).join('\n');
   const text = md.render({ name: 'N', context: { objective: huge, instructions, environment: huge } }, md.analyze(__dirname));
   assert.ok(text.includes(huge)); assert.match(text, /règle 499/);
@@ -107,4 +107,23 @@ test('project preparation never writes through user symlinks', async t => {
   fs.symlinkSync(outside, path.join(r, '.claude'), 'dir');
   await md.prepare({ name: 'P', context: { instructions: 'Do not write outside' } }, r);
   assert.deepEqual(fs.readdirSync(outside), []);
+});
+
+test('verification rules follow the repository: Stop hook, check.sh alone, or plain tests', async t => {
+  const dir = tmp(t), text = (repo, direct) => md.render({ name: 'P', direct }, md.analyze(repo), repo);
+  const plain = repo(path.join(dir, 'plain')), check = repo(path.join(dir, 'check'), { 'scripts/check.sh': 'exit 0' });
+  const hook = repo(path.join(dir, 'hook'), { 'scripts/check.sh': 'exit 0', '.claude/hooks/on-stop.sh': '', 'CLAUDE.md': '# Équipe' });
+  assert.match(text(plain), /lance tous les tests une fois/); assert.match(text(check), /À la fin, lance `bash scripts\/check\.sh` une fois/);
+  assert.match(text(hook), /Ne lance pas `scripts\/check\.sh` toi-même/);
+  assert.match(text(hook, { stopRetries: 0 }), /À la fin, lance `bash scripts\/check\.sh` une fois/, 'hook disabled for this project');
+  // Dépôt qui a son propre CLAUDE.md : les mêmes lignes arrivent par la règle séparée, même sans contexte de projet.
+  await md.prepare({ name: 'P' }, hook);
+  assert.match(fs.readFileSync(path.join(hook, '.claude/rules/cockpit-project.md'), 'utf8'), /Ne lance pas `scripts\/check\.sh`[\s\S]*vérifie autant que nécessaire/);
+});
+
+test('review prompt warns about a cut diff, and only then', () => {
+  const kit = require('../task-kit.cjs');
+  assert.match(kit.reviewPrompt({ stat: 's', diff: 'x'.repeat(40001), rules: '' }), /diff est coupé \(40000 caractères sur 40001\)/);
+  assert.doesNotMatch(kit.reviewPrompt({ stat: 's', diff: 'court', rules: '' }), /coupé/);
+  assert.match(kit.fixFromReview(['- [Important] a']), /vérifie chaque remarque par toi-même/);
 });

@@ -54,11 +54,11 @@ test('a task goes straight to Claude Code: one call, lean arguments, task folder
   assert.ok(!a.includes('--bare') && !a.includes('--dangerously-skip-permissions'), 'OAuth kept, denials kept');
   assert.ok(!a.includes('--settings'), 'native environment settings inherited');
   assert.match(arg(a, '--session-id'), UUID); assert.equal(arg(a, '--session-id'), a.at(-1), 'session is the last argument');
-  const allowed = a.slice(a.indexOf('--allowedTools') + 1, a.indexOf('--disallowedTools')), denied = a.slice(a.indexOf('--disallowedTools') + 1, a.indexOf('--max-budget-usd'));
+  const allowed = a.slice(a.indexOf('--allowedTools') + 1, a.indexOf('--disallowedTools')), denied = a.slice(a.indexOf('--disallowedTools') + 1, a.indexOf('--add-dir'));
   assert.ok(allowed.includes('Bash') && allowed.includes('WebFetch'), 'any command (node, python…) like Claude Code; denials below still win');
   assert.ok(a.slice(a.indexOf('--add-dir') + 1).includes(require('node:os').tmpdir()), 'temporary folder usable for throwaway scripts');
   for (const d of ['Bash(git push:*)', 'Bash(gh:*)', 'Bash(curl:*)', 'Bash(ssh:*)', 'Bash(npm publish:*)']) assert.ok(denied.includes(d), d);
-  assert.equal(arg(a, '--max-budget-usd'), '5');
+  assert.ok(!a.includes('--max-budget-usd'), 'no cost cap');
   assert.ok(!a.some(x => x.includes('Ajoute feature.txt')), 'the request goes through stdin, never in argv');
   // Demande courte : la tâche, puis l'environnement préparé et la vérification ; ni contexte de projet ni cadre.
   assert.equal(call.input, `Tâche AL-1 — « ${task.title} »\n\nAjoute feature.txt\n\n## Résultat attendu\nfeature.txt existe\n\n## Critères de réussite\nTests verts`);
@@ -94,7 +94,6 @@ test('the same session is resumed on every message: same folder, short follow-up
   assert.ok(Math.abs(done.direct.costTotal - 0.0246) < 1e-9);
   for (const run of [r1, r2]) assert.deepEqual([run.metrics.input, run.metrics.cacheRead, run.metrics.output, run.metrics.totalTokens], [321, 2000, 202, 3823], 'tokens too are reduced to this run (the session reports cumulative totals)');
   assert.deepEqual(done.direct.usage, { input: 642, cacheWrite: 2600, cacheRead: 4000, output: 404 });
-  assert.equal(arg(second.args, '--max-budget-usd'), String(5 + 0.0123), 'the cap of a resumed run is added to what the conversation already spent');
   assert.equal(done.runs.length, 2); assert.equal(done.direct.sessionId, arg(first.args, '--session-id'));
 });
 
@@ -203,13 +202,13 @@ test('native permission can be refused without granting a persistent permission'
   assert.equal(wire.response.response.updatedPermissions,undefined);
 });
 
-test('errors, crashes and budget are reported without leaking secrets; a lost session restarts cleanly with full instructions', async t => {
+test('errors and crashes are reported without leaking secrets; a lost session restarts cleanly with full instructions', async t => {
   const { project, create, launch, lastDone, calls, mode, dir } = await setup(t);
   const p = await project('alpha'), task = await create(p.id);
   mode('crash'); await launch(task.id); let done = await lastDone(task.id);
   assert.equal(done.runs[0].status, 'failed'); assert.doesNotMatch(JSON.stringify(done), /abcdef123456789/); assert.match(done.runs[0].error, /token=\*\*\*/);
   mode('budget'); await launch(task.id, { kind: 'retry' }); done = await lastDone(task.id);
-  assert.match(done.runs.at(-1).error, /Limite Cockpit de coût estimé atteinte/);
+  assert.equal(done.runs.at(-1).status, 'failed');
   // Session perdue : la reprise échoue proprement, la suivante ouvre une nouvelle session avec les consignes complètes.
   mode('ok'); await launch(task.id, { kind: 'retry' }); await lastDone(task.id);
   fs.writeFileSync(path.join(dir, 'fake', 'sessions.json'), '{}');
@@ -222,14 +221,13 @@ test('errors, crashes and budget are reported without leaking secrets; a lost se
   assert.equal(done.runs.at(-1).status, 'succeeded');
 });
 
-test('limits: executions per task, budget per task, parallel runs', async t => {
-  const { project, create, launch, lastDone, mode, ui } = await setup(t);
-  const p = await project('alpha', { direct: { maxRuns: 2 } }), task = await create(p.id);
-  await launch(task.id); await lastDone(task.id); await launch(task.id, { kind: 'reprise', note: 'a' }); await lastDone(task.id);
-  const r = await launch(task.id, { kind: 'reprise', note: 'b' }); assert.equal(r.status, 409); assert.match(r.body.error, /Limite atteinte : 2 exécutions/);
-  const q = await project('beta', { direct: { maxBudgetUsd: 1, taskBudgetUsd: 0.55 } }), t2 = await create(q.id);
-  mode('budget'); await launch(t2.id); await lastDone(t2.id);
-  const b = await launch(t2.id, { kind: 'retry' }); assert.equal(b.status, 409); assert.match(b.body.error, /Budget de la tâche presque épuisé/);
+test('no cap per project: old saved limits are ignored; only the parallel runs of the machine are limited', async t => {
+  const { project, create, launch, lastDone, mode, ui, calls } = await setup(t);
+  const p = await project('alpha', { direct: { maxRuns: 1, maxBudgetUsd: 0.1, taskBudgetUsd: 0.1, timeoutMin: 1 } }), task = await create(p.id);
+  for (const key of ['maxRuns', 'maxBudgetUsd', 'taskBudgetUsd', 'timeoutMin']) assert.ok(!(key in harness.directSettings({ [key]: 1 })), key);
+  mode('budget'); await launch(task.id); await lastDone(task.id); // coûte 0,5 $ : au-delà de l'ancien plafond
+  mode('ok'); assert.equal((await launch(task.id, { kind: 'retry' })).status, 202); const done = await lastDone(task.id);
+  assert.equal(done.runs.at(-1).status, 'succeeded'); assert.ok(!calls().some(c => c.args.includes('--max-budget-usd')));
   // Deux exécutions en parallèle au plus.
   // Projets distincts : dans un même projet, la deuxième tâche attendrait son tour (CO-129).
   mode('hang'); const t3 = await create((await project('alpha')).id), t4 = await create((await project('beta')).id), t5 = await create((await project('alpha')).id);
@@ -281,7 +279,7 @@ test('old Claude Code versions: optional flags unknown to the installed binary a
   const p = await project('alpha', { direct: { effort: 'high' } }), task = await create(p.id);
   mode('old-cli'); await launch(task.id); await lastDone(task.id);
   const a = calls()[0].args;
-  for (const f of ['--settings', '--max-budget-usd', '--exclude-dynamic-system-prompt-sections', '--effort']) assert.ok(!a.includes(f), f);
+  for (const f of ['--settings', '--exclude-dynamic-system-prompt-sections', '--effort']) assert.ok(!a.includes(f), f);
   assert.ok(!a.includes('--strict-mcp-config') && a.includes('--tools') && a.includes('--model'));
 });
 
@@ -319,8 +317,8 @@ test('repository and worktree safety: ready copy under the projects folder, no s
 });
 
 test('directSettings, redact, verdict and fallback decision', () => {
-  const s = harness.directSettings({ model: '--bad', effort: 'nope', maxRuns: 999, timeoutMin: -5, fallback: 'openclaw', allowedBash: 'git status\n\nnpm test' });
-  assert.equal(s.model, 'claude-sonnet-5-6'); assert.equal(s.effort, ''); assert.equal(s.maxRuns, 30); assert.equal(s.timeoutMin, 0); assert.equal(harness.directSettings({ timeoutMin: 30 }).timeoutMin, 0); assert.equal(harness.directSettings({ timeoutMin: 45 }).timeoutMin, 45); assert.equal(harness.directSettings({}).timeoutMin, 0); assert.equal(s.fallback, ''); assert.deepEqual(s.allowedBash, ['git status', 'npm test']);
+  const s = harness.directSettings({ model: '--bad', effort: 'nope', fallback: 'openclaw', allowedBash: 'git status\n\nnpm test' });
+  assert.equal(s.model, 'claude-sonnet-5-6'); assert.equal(s.effort, ''); assert.equal(s.fallback, ''); assert.deepEqual(s.allowedBash, ['git status', 'npm test']);
   const legacy = m => harness.directSettings({ model: m }).model;
   assert.deepEqual(['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6', 'opus', 'gpt-5.6-sol'].map(legacy),
     ['claude-opus-5-6', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-6', 'claude-opus-5-6', 'opus', 'gpt-5.6-sol'], 'old Anthropic IDs move to their 5.6 successor');

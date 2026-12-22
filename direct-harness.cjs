@@ -119,6 +119,7 @@ function gitRunner(args, options = {}) {
 }
 // Arrête le processus et ses enfants : taskkill /T sous Windows, groupe de processus ailleurs.
 function killTree(child, { platform = process.platform, execFileImpl = execFile, kill = process.kill.bind(process) } = {}) {
+  if (child.cockpitStop) return child.cockpitStop(); // agent détaché : l'ordre passe par son exécuteur
   if (!child.pid || child.exitCode !== null) return;
   if (platform === 'win32') execFileImpl('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
   else { try { kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); } setTimeout(() => { try { kill(-child.pid, 'SIGKILL'); } catch { /* déjà arrêté */ } }, 5000).unref(); }
@@ -143,7 +144,8 @@ function maxParallelFromEnv(env = process.env) {
 }
 
 // adapter : { name, createCollector(), env(base), cmdRefusal, missing(command) } — ce qui est propre au moteur.
-function createHarness({ adapter, enabled = false, command, prefixArgs = [], baseEnv = process.env, workspacesRoot,
+// detached : exécuteur hors du service (agent-runner.cjs), pour survivre à un redémarrage de Cockpit ; absent = processus enfant simple.
+function createHarness({ adapter, detached = null, enabled = false, command, prefixArgs = [], baseEnv = process.env, workspacesRoot,
   worktreeRoot = process.env.COCKPIT_CLAUDE_WORKTREES || (workspacesRoot ? path.join(workspacesRoot, '.cockpit-worktrees') : ''), git = gitRunner, maxParallel = maxParallelFromEnv(), spawnImpl = spawn,
   platform = process.platform, execFileImpl = execFile, execPath = process.execPath }) {
   const active = new Map(); // run id -> processus
@@ -197,9 +199,11 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
 
   // Lance le moteur ; résout toujours (jamais d'exception) avec ce qui s'est passé.
   // env : variables ajoutées par Cockpit pour cette exécution (ex. COCKPIT_VISUAL_DIR).
-  function run({ runId, args, cwd, prompt, timeoutMs, env = {}, onEvent = () => {} }) {
-    const collector = adapter.createCollector(), started = Date.now();
-    const interactive = args.includes('--input-format') && adapter.name === 'claude';
+  // attach : reprend le suivi d'une exécution détachée lancée avant un redémarrage. Sa sortie est relue depuis le début pour
+  // reconstruire l'état ; seuls le démarrage et les demandes sans réponse sont signalés à nouveau.
+  function run({ runId, args = [], cwd, prompt, timeoutMs, env = {}, onEvent = () => {}, detach = true, attach = false, startedAt = 0 }) {
+    const collector = adapter.createCollector(), started = startedAt || Date.now();
+    const interactive = (attach || args.includes('--input-format')) && adapter.name === 'claude';
     const program = resolveProgram(command, prefixArgs, { platform, execPath });
     if (program.refused) return Promise.resolve({ collector, durationMs: 0, spawnError: adapter.cmdRefusal });
     return new Promise(resolve => {
@@ -210,8 +214,10 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
       const pause = () => { clearTimeout(timer); remaining = Math.max(1, remaining - (Date.now() - armedAt)); };
       const write = value => child.stdin.write(JSON.stringify(value) + '\n');
       const done = value => { if (settled) return; settled = true; clearTimeout(timer); active.delete(runId); resolve({ collector, stderr: redact(stderr.slice(-4000)), timedOut, durationMs: Date.now() - started, ...value }); };
-      try { child = spawnImpl(program.file, [...program.args, ...args], { cwd, env: { ...adapter.env(baseEnv), ...env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: !win }); }
+      const spawnOptions = { cwd, env: { ...adapter.env(baseEnv), ...env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: !win }, launchLine = [program.file, [...program.args, ...args]];
+      try { child = attach ? detached.attach(runId) : detached && detach ? detached.spawn(runId, ...launchLine, spawnOptions) : spawnImpl(...launchLine, spawnOptions); }
       catch (error) { return done({ spawnError: error.message }); }
+      const replaying = () => !!child.cockpitReplaying?.();
       active.set(runId, child);
       child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
       arm();
@@ -226,6 +232,7 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
         const value = raw.trim(); if (!value) return;
         let msg; try { msg = JSON.parse(value); } catch {}
         if (interactive && msg?.type === 'control_request') {
+          if (replaying() && child.cockpitAnswered(msg.request_id)) return;
           if (msg.request?.subtype !== 'can_use_tool') { write({ type: 'control_response', response: { subtype: 'error', request_id: msg.request_id, error: 'Unsupported control request' } }); return; }
           if (!pending.size) pause(); pending.set(msg.request_id, msg.request);
           onEvent({ kind: 'interaction', requestId: msg.request_id, request: msg.request }, collector); return;
@@ -233,17 +240,19 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
         if (interactive && msg?.type === 'control_cancel_request') {
           if (pending.delete(msg.request_id)) { if (!pending.size) arm(); onEvent({ kind: 'interaction_cancel', requestId: msg.request_id }, collector); } return;
         }
-        const ev = collector.push(value); if (ev) onEvent(ev, collector);
+        const ev = collector.push(value); if (ev && (!replaying() || ev.kind === 'init')) onEvent(ev, collector);
         if (interactive && msg?.type === 'result') child.stdin.end();
       };
       child.stdout.on('data', chunk => { buffer += chunk; let i; while ((i = buffer.indexOf('\n')) >= 0) { line(buffer.slice(0, i)); buffer = buffer.slice(i + 1); } });
       child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-16000); });
       child.stdin.on('error', () => {});
-      if (interactive) {
+      child.on('replayed', () => { if (collector.state.text) onEvent({ kind: 'text' }, collector); });
+      if (attach) { /* consignes déjà envoyées */ }
+      else if (interactive) {
         write({ type: 'control_request', request_id: 'cockpit-init', request: { subtype: 'initialize' } });
         write({ type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null, session_id: '' });
       } else child.stdin.end(prompt);
-      child.on('close', (code, signal) => { line(buffer); done({ code, signal }); });
+      child.on('close', (code, signal) => { line(buffer); done({ code, signal, ...(child.lost ? { lost: true } : {}) }); });
     });
   }
 
@@ -256,8 +265,9 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
     return { at: new Date().toISOString(), branch, baseSha: baseSha || '', head, commits: list(log).map(l => redact(clip(l, 200))), files: list(files).slice(0, 200), uncommitted: list(dirty).slice(0, 100) };
   }
 
-  return { name: adapter.name, enabled: !!enabled, repository, worktree, gitState, run, respond: (runId, requestId, response) => active.get(runId)?.cockpitRespond?.(requestId, response) || false, summary, active, maxParallel, worktreeRoot,
-    close: () => { for (const child of active.values()) stop(child); } };
+  return { name: adapter.name, enabled: !!enabled, repository, worktree, gitState, run, respond: (runId, requestId, response) => active.get(runId)?.cockpitRespond?.(requestId, response) || false, summary, active, maxParallel, worktreeRoot, detached,
+    // Arrêt de Cockpit : un agent détaché continue, son suivi reprendra au démarrage suivant.
+    close: () => { for (const [runId, child] of active) if (child.detached) { child.cockpitDetach(); active.delete(runId); } else stop(child); } };
 }
 
 module.exports = { createHarness, gitRunner, maxParallelFromEnv, directSettings, resolveProgram, killTree, insideDir, verdict, redact, childEnv, unavailability, fallbackDecision,

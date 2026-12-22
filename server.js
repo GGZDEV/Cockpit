@@ -75,7 +75,9 @@ async function staticFile(file) {
 let sharedProjects;
 let sharedRss;
 const rssService = () => sharedRss ||= createRss({ log: message => console.error(message) });
-const projectsService = () => sharedProjects ||= createProjects({ engineSettings: require('./engine-settings.cjs').createEngineSettings({ stateDir: webSession.defaultStateDir() }), discover: SERVER_MODE ? async () => null : discoverFeedMe, log: message => console.error(message) });
+// CO-147 : agents hors du service quand Cockpit est géré par systemd (INVOCATION_ID) ; COCKPIT_DETACHED_AGENTS=0 revient à l'ancien mode.
+const DETACH_AGENTS = SERVER_MODE && process.platform === 'linux' && !!process.env.INVOCATION_ID && process.env.COCKPIT_DETACHED_AGENTS !== '0';
+const projectsService = () => sharedProjects ||= createProjects({ detachAgents: DETACH_AGENTS, engineSettings: require('./engine-settings.cjs').createEngineSettings({ stateDir: webSession.defaultStateDir() }), discover: SERVER_MODE ? async () => null : discoverFeedMe, log: message => console.error(message) });
 const secretFile = name => {
   const file = process.env[name];
   if (!file) return '';
@@ -326,6 +328,8 @@ if (require.main === module) {
   const port = Number(process.env.PORT || 3888), host = process.env.HOST || (SERVER_MODE ? '0.0.0.0' : '127.0.0.1');
   server.on('error', err => { console.error(err.code === 'EADDRINUSE' ? `Le port ${port} est occupé. Utilisez PORT pour en choisir un autre.` : err.message); process.exitCode = 1; });
   server.listen(port, host, () => console.log(`Cockpit prêt : http://${host}:${port}`));
+  // Arrêt propre : dernières écritures faites, agents détachés laissés en marche.
+  if (DETACH_AGENTS) process.once('SIGTERM', () => { try { sharedProjects?.close(); } catch (error) { console.error('Arrêt : ' + error.message); } setTimeout(() => process.exit(0), 300); });
   if (SERVER_MODE) return;
   const config=require('./scripts/relay-runtime').writeRuntime();
   if (config.pcOrigin) { const relay=require('./relay.cjs').createRelay({haOrigin:config.haOrigin,localOrigin:'http://127.0.0.1:'+port,allowed,projectsAllowed:(method,pathname)=>projectsService().allowedRoute(method,pathname)}); relay.on('error',error=>console.error('Relais tablette : '+error.message));relay.listen(3889,new URL(config.pcOrigin).hostname,()=>console.log('Relais tablette authentifié : '+config.pcOrigin)); }

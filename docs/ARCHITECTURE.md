@@ -51,6 +51,8 @@ flowchart LR
 | `web-session.cjs` | Page de connexion, cookie de session signé `cockpit_session`, limitation des essais |
 | `projects.cjs` | Projets, tâches, exécutions, déploiement, rollback, programmation, routes `/api/projects/*` et `/agent/v1/` |
 | `direct-harness.cjs` | Préparation des worktrees, limites d’exécution, parallélisme (`COCKPIT_MAX_PARALLEL`) |
+| `agent-runner.cjs` | Exécuteur détaché : garde un agent en marche pendant un redémarrage de Cockpit (échanges par fichiers dans `data/agent-runs/`) |
+| `task-archive.cjs` | Rangement des échanges des tâches terminées depuis 3 jours dans `data/archive/` |
 | `claude-direct.cjs`, `codex-direct.cjs` | Lancement des CLI `claude -p --output-format stream-json` et `codex exec --json` |
 | `claude-models.cjs`, `claude-usage.cjs` | Catalogue des modèles du CLI, quota de l’abonnement Claude |
 | `task-env.cjs`, `applications-runtime.cjs` | Environnement des exécutions, contexte « Applications » (`COCKPIT_APPLICATIONS=1`) |
@@ -166,6 +168,8 @@ Un agent (Claude, Codex, OpenClaw) peut créer et modifier projets et tâches, c
 | Emplacement | Contenu |
 | --- | --- |
 | `data/projects.json` | Projets, tâches, exécutions, état de déploiement (format versionné, migration automatique) |
+| `data/archive/<tâche>.json` | Échanges des tâches terminées depuis 3 jours, relus à l’ouverture (copie d’avant le premier rangement : `projects.json.avant-archive`) |
+| `data/agent-runs/` | Exécutions en cours hors du service, effacées une fois leur résultat enregistré |
 | `data/attachments/` | Pièces jointes des tâches (10 Mo par fichier, 20 par tâche) |
 | `data/agent-access.json` | Clés d’accès des agents |
 | `data/claude-usage.json` | Cache du quota Claude |

@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createWorkspaces, githubRepo, sameRepo } = require('./workspace.cjs');
+const { createArchive } = require('./task-archive.cjs');
 const { createAttachments, AttachmentError } = require('./attachments.cjs');
 const { RULES, agentSettings, configCommand, workspaceFiles } = require('./project-agent.cjs');
 const claude = require('./claude-direct.cjs');
@@ -70,14 +71,16 @@ function cleanAgent(a) {
 
 function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetchImpl = fetch, reconcileEvery = 15000, log = () => {}, workspaces = createWorkspaces(),
   directEnabled = process.env.COCKPIT_DIRECT !== '0', openclawEnabled = process.env.COCKPIT_SERVER_MODE !== '1', claudeEngine, codexEngine, deployer = createDeployerClient({ fetchImpl }), github = createGithub(), taskEnv = taskEnvironment.createTaskEnv(), usage = null,
-  selfRepository = null, prebuilder = null, publishWait = 8000, checker = taskCheck, checkGate = process.env.COCKPIT_CHECK_GATE !== '0', engineSettings = null } = {}) {
+  selfRepository = null, detachAgents = false, prebuilder = null, publishWait = 8000, checker = taskCheck, checkGate = process.env.COCKPIT_CHECK_GATE !== '0', engineSettings = null } = {}) {
   prebuilder ||= prebuild.createPrebuilder({ git: args => workspaces.git(args), log });
   usage ||= claudeUsage.createUsage({ cacheFile: path.join(dataDir, 'claude-usage.json') });
   // Moteurs directs actifs par défaut ; COCKPIT_DIRECT=0 les coupe tous (retour à OpenClaw seul). Le même worktree sert aux deux moteurs.
   // CO-142 : exécutables, jeton de Claude et CODEX_HOME réglés dans Paramètres › Moteurs (engine-settings.cjs), sinon l'environnement.
   const configured = engineSettings?.engineOptions() || { claude: {}, codex: {} };
-  const claudeRun = claudeEngine || claude.createEngine({ ...configured.claude, enabled: directEnabled, workspacesRoot: workspaces.root });
-  const engines = { claude: claudeRun, codex: codexEngine || codex.createEngine({ ...configured.codex, enabled: directEnabled && process.env.COCKPIT_CODEX_DIRECT !== '0', workspacesRoot: workspaces.root, worktreeRoot: claudeRun.worktreeRoot }) };
+  // CO-147 : agents hors du service Cockpit (agent-runner.cjs) : un redémarrage ne les coupe plus, leur suivi reprend.
+  const detached = claudeEngine ? claudeEngine.detached : detachAgents ? require('./agent-runner.cjs').create({ root: path.join(dataDir, 'agent-runs'), log }) : null;
+  const claudeRun = claudeEngine || claude.createEngine({ ...configured.claude, detached, enabled: directEnabled, workspacesRoot: workspaces.root });
+  const engines = { claude: claudeRun, codex: codexEngine || codex.createEngine({ ...configured.codex, detached, enabled: directEnabled && process.env.COCKPIT_CODEX_DIRECT !== '0', workspacesRoot: workspaces.root, worktreeRoot: claudeRun.worktreeRoot }) };
   void engines.claude.refreshModels?.(); // native metadata only; no model turn
   let closing = false;
   const file = path.join(dataDir, 'projects.json');
@@ -107,7 +110,23 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   const watchers = new Set();
   const saveSoon = () => { saveTimer ||= setTimeout(save, 1500); };
   const findProject = pid => store.projects.find(p => p.id === pid) || (() => { throw new HttpError(404, 'Projet introuvable.'); })();
-  const findTask = tid => store.tasks.find(t => t.id === tid) || (() => { throw new HttpError(404, 'Tâche introuvable.'); })();
+  // CO-147 : échanges des tâches terminées rangés dans data/archive (task-archive.cjs). readTask les relit sans rien changer ;
+  // findTask, appelé avant toute modification, les remet en place.
+  const archive = createArchive({ dir: path.join(dataDir, 'archive'), log });
+  const readTask = tid => { const task = store.tasks.find(t => t.id === tid); if (!task) throw new HttpError(404, 'Tâche introuvable.'); return archive.full(task); };
+  const findTask = tid => archive.restore(store.tasks.find(t => t.id === tid) || (() => { throw new HttpError(404, 'Tâche introuvable.'); })());
+  let archivedAt = 0;
+  function archiveTick(at = Date.now()) {
+    if (at - archivedAt < 3600000) return 0;
+    const old = store.tasks.filter(t => archive.eligible(t, at)).slice(0, 25); // par petits lots : l'interface ne ralentit pas
+    if (old.length < 25) archivedAt = at;
+    if (!old.length) return 0;
+    try {
+      if (!archive.started() && fs.existsSync(file)) fs.copyFileSync(file, file + '.avant-archive'); // une seule copie, avant le premier rangement
+      for (const task of old) archive.store(task);
+    } catch (error) { archivedAt = at; log('Archivage : ' + error.message); }
+    save(); return old.length;
+  }
   const openRun = task => task.runs.find(r => OPEN_RUN.includes(r.status));
   const event = (run, type, message) => { run.events.push({ at: now(), type, text: message }); if (run.events.length > 200) run.events.splice(1, run.events.length - 200); };
 
@@ -311,7 +330,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   function deleteTask(tid) {
     const task = findTask(tid);
     if (openRun(task)) throw new HttpError(409, 'Une exécution est en cours : la tâche ne peut pas être supprimée.');
-    store.tasks = store.tasks.filter(t => t !== task); save(); files.removeAll(task);
+    store.tasks = store.tasks.filter(t => t !== task); save(); files.removeAll(task); archive.remove(task);
   }
   function addAttachment(tid, name, data, by) {
     const task = findTask(tid);
@@ -493,7 +512,8 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   let ownRepository = selfRepository;
   async function restartGuard(project, body = {}, own = '') {
     if (body?.force === true) return;
-    const busy = store.tasks.filter(t => t.id !== own && openRun(t)); if (!busy.length || !project?.context?.repository) return;
+    // Un agent détaché n'est pas coupé : seules comptent les exécutions restées dans le service.
+    const busy = store.tasks.filter(t => t.id !== own && openRun(t) && !engines[openRun(t).engine]?.active.get(openRun(t).id)?.detached); if (!busy.length || !project?.context?.repository) return;
     if (ownRepository === null) ownRepository = workspaces.git ? String(await workspaces.git(['-C', __dirname, 'remote', 'get-url', 'origin']).catch(() => '')).trim() : '';
     if (!ownRepository || !sameRepo(ownRepository, project.context.repository)) return;
     const names = busy.map(t => t.code || t.title).slice(0, 6).join(', ');
@@ -933,15 +953,18 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       Object.assign(d, { engine: name, cwd: wt.path, branch: wt.branch, baseSha: d.baseSha || wt.baseSha || '' });
       task.direct = d; task.engine ||= name; // le moteur d'une tâche engagée ne change plus avec le projet
       const { run, attachmentIds } = prepareRun({ task, project, s, name, kind, mode, note, fresh, handoff, launchKey, model });
-      delete d.rewind;
+      delete d.rewind; if (attachmentIds.length) run.attachmentIds = attachmentIds;
       task.question = ''; delete task.blocked; delete task.queueError;
       if (['done', 'deployed'].includes(task.status)) { task.status = 'todo'; delete task.acceptedAt; task.movedAt = now(); }
       save();
-      followDirect(task, run, s, attachmentIds).catch(error => { log(label + ' : ' + error.message); for (const r of directRuns(task)) if (OPEN_RUN.includes(r.status)) fail(task, r, 'failed', 'Erreur interne de Cockpit : ' + text(error.message, 300)); })
-        .finally(() => { if (task.checking) { delete task.checking; save(); } setImmediate(() => drainQueue(project.id)); });
+      trackDirect(task, run, s, attachmentIds);
       return { task, run };
     } catch (error) { throw asHttp(error); }
     finally { launching.delete(task.id); starting.delete(task.id); }
+  }
+  function trackDirect(task, run, s, attachmentIds, options) {
+    followDirect(task, run, s, attachmentIds, options).catch(error => { log(LABEL[run.engine] + ' : ' + error.message); for (const r of directRuns(task)) if (OPEN_RUN.includes(r.status)) fail(task, r, 'failed', 'Erreur interne de Cockpit : ' + text(error.message, 300)); })
+      .finally(() => { engines[run.engine].detached?.forget(run.id); if (task.checking) { delete task.checking; save(); } setImmediate(() => drainQueue(task.projectId)); });
   }
   // Demande envoyée au moteur : la tâche seulement (le projet est dans CLAUDE.md). Messages suivants : la nouveauté seulement.
   function directBrief({ task, name, kind, mode, note, fresh, handoff, attachments, rules }) {
@@ -1022,26 +1045,28 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   // Demande d'autorisation acceptée sans vous : tâche en mode auto, exécution de travail, hors question posée par Claude.
   const autoAllow = (task, run, request) => run.engine === 'claude' && run.mode === 'work' && task.askPermissions !== true
     && request?.subtype === 'can_use_tool' && !['AskUserQuestion', 'ExitPlanMode'].includes(request.tool_name);
-  async function followDirect(task, run, s, attachmentIds, { allowFallback = true } = {}) {
+  // attach : exécution détachée retrouvée au démarrage de Cockpit ; elle tourne déjà (ou vient de finir), seul le suivi reprend.
+  async function followDirect(task, run, s, attachmentIds, { allowFallback = true, attach = false } = {}) {
     const d = task.direct, engine = engines[run.engine], label = LABEL[run.engine];
-    if (!await prepareWorktree(task, run)) return;
-    if (checkGate && run.mode === 'work') await pushBranch(task, run);
+    if (!attach && !await prepareWorktree(task, run)) return;
+    if (!attach && checkGate && run.mode === 'work') await pushBranch(task, run);
     const folder = path.dirname(files.localPath(task.id, { id: 'x', ext: 'x' }));
     // Pièces jointes : lisibles par Claude via --add-dir ; Codex les lit sans qu'on rende leur dossier inscriptible.
     const addDirs = run.engine === 'claude' && task.attachments?.length && fs.existsSync(folder) ? [folder] : [];
     // Une session reprise annonce un coût cumulé : la part déjà comptée est retirée des compteurs de cette exécution.
     const costBefore = run.fresh ? 0 : Number(d.costTotal) || 0;
-    const flags = run.engine === 'claude' ? await engine.flags() : null;
-    const args = engine.buildArgs({ mode: run.mode, askPermissions: task.askPermissions === true, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, effort: run.effort, addDirs, flags });
+    const flags = !attach && run.engine === 'claude' ? await engine.flags() : null;
+    const args = attach ? undefined : engine.buildArgs({ mode: run.mode, askPermissions: task.askPermissions === true, sessionId: run.sessionId, fresh: run.fresh, settings: s, model: run.model, effort: run.effort, addDirs, flags });
     const fallbackTo = allowFallback && s.fallback && s.fallback !== run.engine ? s.fallback : '';
     const before = fallbackTo ? await engine.gitState(d.cwd) : null; // preuve qu'aucune modification n'a eu lieu avant un secours
     run.tracking = 'live';
     // Captures de scripts/visual-check.cjs : dossier propre à l'exécution, joint à la tâche puis supprimé.
-    const visualDir = run.engine === 'claude' && run.mode === 'work' ? fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-visual-')) : '';
+    const visualDir = attach ? run.visualDir || '' : run.engine === 'claude' && run.mode === 'work' ? fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-visual-')) : '';
     const runEnv = visualDir ? { COCKPIT_VISUAL_DIR: visualDir, ...(process.env.COCKPIT_CHROMIUM ? { COCKPIT_CHROMIUM: process.env.COCKPIT_CHROMIUM } : {}) } : {};
     // Hook Stop du dépôt (kit CO-129) : actif seulement dans les tâches de Cockpit, avec le nombre d'essais de correction du projet.
     if (checkGate && run.mode === 'work') { Object.assign(runEnv, { COCKPIT_TASK: '1', COCKPIT_STOP_RETRIES: String(s.stopRetries) }); run.stopRetries = s.stopRetries; }
-    const result = await engine.run({ runId: run.id, args, cwd: d.cwd, prompt: run.prompt, env: runEnv, onEvent: (ev, collector) => {
+    if (visualDir && !attach) { run.visualDir = visualDir; save(); }
+    const result = await engine.run({ runId: run.id, args, attach, startedAt: attach ? Date.parse(run.startedAt || run.createdAt) : 0, cwd: d.cwd, prompt: run.prompt, env: runEnv, onEvent: (ev, collector) => {
       if (ev.kind === 'init') {
         if (run.engine === 'codex' && collector.state.sessionId) { run.sessionId = collector.state.sessionId; Object.assign(d, { sessionId: run.sessionId, engine: 'codex' }); }
         d.sent = [...new Set([...(run.fresh ? [] : d.sent || []), ...attachmentIds])];
@@ -1072,7 +1097,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       else if (ev.kind === 'tool') { event(run, 'tool', ev.text); saveSoon(); }
       else if (ev.kind === 'text') { run.liveText = harness.redact(collector.state.text).slice(0, REPLY_MAX); saveSoon(); }
     } });
-    delete run.interactions;
+    delete run.interactions; delete run.attachmentIds; delete run.visualDir;
     if (visualDir) attachCaptures(task, run, visualDir);
     run.metrics = result.collector.metrics({ costBefore, usageBefore: run.fresh ? null : d.usage || null, durationMs: result.durationMs, model: run.model });
     run.durationMs = result.durationMs;
@@ -1080,6 +1105,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const out = result.collector.outcome({ code: result.code, stderr: result.stderr });
     if (run.fresh && !result.collector.state.sessionId) delete d.sessionId; // session jamais créée : la prochaine demande repart de zéro
     if (closing) return fail(task, run, 'interrupted', `Cockpit s’est arrêté pendant l’exécution. La session ${label} et le worktree sont conservés : « Relancer » reprend.`);
+    if (result.lost) return fail(task, run, 'interrupted', `L’exécution a été coupée (machine redémarrée ou processus arrêté). La session ${label} et le worktree sont conservés : « Relancer » reprend.`);
     if (run.stopRequested) return fail(task, run, 'interrupted', `Arrêtée à votre demande. La session ${label} et le worktree sont conservés : un message ou « Relancer » reprend.`);
     if (!result.spawnError && !out.ok && out.lostSession) { delete d.sessionId; return fail(task, run, 'failed', `La session ${label} de cette tâche est introuvable sur ce PC. Relancez : une nouvelle session sera ouverte avec les consignes complètes.`); }
     if (result.spawnError || !out.ok) {
@@ -1205,7 +1231,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       const env = visualDir ? { COCKPIT_VISUAL_DIR: visualDir, COCKPIT_VISUAL_CHECK: claude.VISUAL_CHECK, ...(process.env.COCKPIT_CHROMIUM ? { COCKPIT_CHROMIUM: process.env.COCKPIT_CHROMIUM } : {}) } : {};
       const args = engine.buildArgs({ mode, sessionId: run.sessionId, fresh: true, settings: s, model: 'sonnet', flags: await engine.flags() });
       run.tracking = 'live';
-      const result = await engine.run({ runId: run.id, args, cwd, prompt: run.prompt, env, onEvent: (ev, collector) => {
+      const result = await engine.run({ runId: run.id, args, cwd, detach: false, prompt: run.prompt, env, onEvent: (ev, collector) => {
         if (ev.kind === 'init') { run.status = 'started'; run.startedAt = now(); event(run, 'started', label + ' a démarré'); save(); }
         else if (ev.kind === 'interaction') {
           // Personne n'attend devant l'écran : pas de question ; une autorisation passe, sauf sur un projet sensible.
@@ -1314,7 +1340,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const merges = (await g('log', '--merges', '-n', '20', '--format=%h %ad %s', '--date=short', prod)).trim();
     const fixes = (await g('log', '-n', '20', '--regexp-ignore-case', '--grep=fix', '--grep=corrig', '--grep=annul', '--grep=retour', '--grep=revert', '--format=%h %ad %s', '--date=short', prod)).trim();
     const failures = store.tasks.filter(t => t.projectId === pid).flatMap(t => (t.checks || []).filter(c => !c.ok).map(c => `- ${t.code} « ${text(t.title, 80)} » : ${c.lines.slice(-4).join(' / ')}`)).slice(-30);
-    const reviews = store.tasks.filter(t => t.projectId === pid).flatMap(t => t.runs.filter(r => r.aux === 'review' && r.result).flatMap(r => kit.parseReview(r.result).important.map(l => `- ${t.code} ${l.replace(/^[-*]\s*/, '')}`))).slice(-30);
+    const reviews = store.tasks.filter(t => t.projectId === pid).flatMap(t => archive.full(t).runs.filter(r => r.aux === 'review' && r.result).flatMap(r => kit.parseReview(r.result).important.map(l => `- ${t.code} ${l.replace(/^[-*]\s*/, '')}`))).slice(-30);
     const digest = [prs.length ? '## PR fusionnées\n' + prs.map(p => `- #${p.number} ${p.title} (${(p.files || []).slice(0, 8).map(f => f.path).join(', ')})`).join('\n') : '',
       merges ? '## Fusions de tâches dans ' + prod + '\n' + merges : '', fixes ? '## Corrections, annulations et retours\n' + fixes : '',
       failures.length ? '## Checks rouges des tâches Cockpit\n' + failures.join('\n') : '', reviews.length ? '## Problèmes relevés en relecture\n' + reviews.join('\n') : ''].filter(Boolean).join('\n\n');
@@ -1865,12 +1891,18 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   }
 
   let reconciling = false;
-  const timer = setInterval(() => { if (reconciling) return; reconciling = true; Promise.all([reconcile(), checkAgentRequests(), deployTick(), waitingDeployTick(), scheduleTick()]).catch(() => {}).finally(() => { reconciling = false; }); }, reconcileEvery);
+  const timer = setInterval(() => { if (reconciling) return; reconciling = true; Promise.all([reconcile(), checkAgentRequests(), deployTick(), waitingDeployTick(), scheduleTick()]).catch(() => {}).finally(() => { reconciling = false; }); archiveTick(); }, reconcileEvery);
   timer.unref?.();
   // Au démarrage, aucune exécution n'est suivie en direct : toutes passent par la relecture.
-  // Une exécution d'un moteur direct ne peut pas être relue : elle est marquée interrompue (session et worktree conservés).
+  // Moteur direct : une exécution détachée continue sans Cockpit, son suivi reprend ; sinon elle est marquée interrompue (session et worktree conservés).
   for (const task of store.tasks) for (const run of task.runs) if (OPEN_RUN.includes(run.status)) {
     if (!isDirectRun(run)) { run.tracking = 'recovering'; continue; }
+    if (!run.aux && task.direct && engines[run.engine].detached?.has(run.id)) {
+      delete run.interactions; event(run, 'resumed', 'Cockpit a redémarré : l’exécution continue, son suivi reprend');
+      const project = store.projects.find(p => p.id === task.projectId);
+      setImmediate(() => trackDirect(task, run, harness.directSettings(project?.direct), run.attachmentIds || [], { allowFallback: false, attach: true }));
+      continue;
+    }
     forgetUnstartedSession(task, run);
     Object.assign(run, { status: 'interrupted', error: `Cockpit a redémarré pendant l’exécution. La session ${LABEL[run.engine]} et le worktree sont conservés : « Relancer » reprend.`, endedAt: now() });
     delete run.interactions; delete run.tracking; delete run.liveText; event(run, 'interrupted', 'Exécution interrompue par un redémarrage de Cockpit'); if (!run.aux) task.status = 'blocked';
@@ -1888,8 +1920,13 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       if (head === commit && current === prod) { await workspaces.git(['-C', dir, 'reset', '-q', '--hard', base]).catch(() => {}); log(`Tâche ${task.code} : fusion locale non vérifiée retirée après redémarrage`); }
     }).catch(() => {});
   }
-  // Tâche qui passait son check au moment de l'arrêt : le check sera relancé à la main (« Relancer le check »). Files d'attente reprises.
-  for (const task of store.tasks.filter(t => t.checking)) delete task.checking;
+  // Dossiers d'exécutions dont le résultat est déjà enregistré (Cockpit arrêté juste avant le ménage).
+  for (const rid of detached?.list() || []) if (!store.tasks.some(t => t.runs.some(r => r.id === rid && OPEN_RUN.includes(r.status)))) { detached.stop(rid); setTimeout(() => detached.forget(rid), 8000).unref?.(); }
+  // Tâche qui passait son check au moment de l'arrêt : relancé une fois tout seul, puis à la main (« Relancer le check »). Files d'attente reprises.
+  for (const task of store.tasks.filter(t => t.checking)) {
+    const again = detached && !task.checking.again; delete task.checking;
+    if (again) setImmediate(() => { try { recheck(task.id); task.checking.again = true; save(); } catch (error) { log('Check non relancé : ' + error.message); } });
+  }
   for (const pid of new Set(store.tasks.filter(t => t.queued).map(t => t.projectId))) setImmediate(() => drainQueue(pid));
   // Rédaction de documentation coupée par un redémarrage (exécution ou publication) : signalée sur le projet, le bouton reste utilisable.
   for (const project of store.projects) {
@@ -1906,7 +1943,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     const byId = new Map(store.projects.map(p => [p.id, p]));
     // engineByTask : moteur qui traitera chaque tâche (celui de la tâche, sinon celui du projet).
     const shown = store.tasks.some(t => t.hidden) ? store.tasks.filter(t => !t.hidden) : store.tasks; // rédactions de documentation : jamais au tableau
-    return { projects: store.projects.map(p => p.docs ? { ...p, docs: docsView(p) } : p), tasks: shown, deployInfo: Object.fromEntries(store.projects.map(p => [p.id, { missing: setupNote(p) || deploy.missingText(p), active: deployActive(p) }])), engineByTask: Object.fromEntries(shown.map(t => [t.id, engineOf(t, byId.get(t.projectId))])),
+    return { projects: store.projects.map(p => p.docs ? { ...p, docs: docsView(p) } : p), tasks: shown.map(t => t.archived ? { ...t, slim: true } : t), deployInfo: Object.fromEntries(store.projects.map(p => [p.id, { missing: setupNote(p) || deploy.missingText(p), active: deployActive(p) }])), engineByTask: Object.fromEntries(shown.map(t => [t.id, engineOf(t, byId.get(t.projectId))])),
       capabilities: { ...CAPABILITIES, checkGate, deploy: { ...deployer.describe(), types: deploy.TYPES, publicSuffix: deploy.PUBLIC_SUFFIX() }, direct: directEnabled, engines: { claude: engines.claude.enabled, codex: engines.codex.enabled, ...(!openclawEnabled ? { openclaw: false } : {}) }, directDefaults: harness.directSettings({}), claudeModels: engines.claude.modelCatalog?.() || null }, now: now() };
   }
 
@@ -1916,7 +1953,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     if (!task.runs?.length) return task;
     return { ...task, slim: true, runs: task.runs.map(({ prompt, result, liveText, interactionHistory, events, ...run }) => ({ ...run, events: (events || []).slice(-1) })) };
   }
-  function slimSnapshot(full) { const state = snapshot(); return { ...state, tasks: state.tasks.map(t => full.has(t.id) ? t : slimTask(t)) }; }
+  function slimSnapshot(full) { const state = snapshot(); return { ...state, tasks: state.tasks.map(t => full.has(t.id) ? archive.full(t) : slimTask(t)) }; }
 
   // ----- Accès des agents (Claude, Codex, OpenClaw…) -------------------------------------
   // Un agent peut organiser le travail : créer et modifier projets et tâches, archiver un projet.
@@ -2091,7 +2128,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       const a = parts[1];
       switch (route) {
         case 'GET state': return json(res, 200, url.searchParams.get('slim') === '1' ? slimSnapshot(new Set((url.searchParams.get('full') || '').split(','))) : snapshot());
-        case 'GET tasks/:id': return json(res, 200, findTask(a));
+        case 'GET tasks/:id': return json(res, 200, readTask(a));
         case 'GET agents': return json(res, 200, { agents: await agents() });
         case 'GET deploy-config': return json(res, 200, await deployConfig());
         case 'GET usage': return json(res, 200, await usage.read({ force: url.searchParams.get('refresh') === '1' }));
@@ -2195,7 +2232,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   // CO-56 : l'assistant vocal réutilise l'API agents (lecture, création) et, après confirmation orale, les gestes de l'interface.
   const voice = { call: (method, parts, query = {}, body = {}, client = 'Assistant vocal') => agentCall(method, parts, new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== '')), body, client),
     taskId: ref => agentTask(ref).id, launch, accept, deleteTask, deployTask, proposalContext };
-  return { handle, agentHandle, allowedRoute, voice, close, reconcile, subscribe: fn => { watchers.add(fn); return () => watchers.delete(fn); }, checkAgentRequests, deployTick, waitingDeployTick, scheduleTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
+  return { handle, agentHandle, allowedRoute, voice, close, reconcile, subscribe: fn => { watchers.add(fn); return () => watchers.delete(fn); }, checkAgentRequests, deployTick, waitingDeployTick, scheduleTick, archiveTick, snapshot, brief, finalize: (tid, rid, content) => { const t = findTask(tid); finalize(t, t.runs.find(r => r.id === rid), content); } };
 }
 
 module.exports = { createProjects, projectKey, CAPABILITIES };

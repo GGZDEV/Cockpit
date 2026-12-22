@@ -3,6 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const { Readable } = require('node:stream');
 const { createProjects } = require('./projects.cjs');
 const { createRss } = require('./rss.cjs');
@@ -50,7 +51,27 @@ async function discoverFeedMe() {
   })();
   try { return await discovery; } finally { discovery = null; }
 }
-function json(res, status, value) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); }
+const acceptsGzip = req => /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i.test(req?.headers?.['accept-encoding'] || '');
+// CO-147 : les grosses réponses JSON (état des Projets, veille, jeux) partent compressées, hors du fil principal.
+function json(res, status, value) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body = JSON.stringify(value);
+  if (body === undefined || body.length < 4096 || !acceptsGzip(res.req)) { res.writeHead(status, headers); res.end(body); return; }
+  zlib.gzip(body, { level: 4 }, (error, packed) => {
+    if (res.headersSent || res.destroyed) return;
+    res.writeHead(status, error ? headers : { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); res.end(error ? body : packed);
+  });
+}
+// CO-147 : fichiers de public/ gardés en mémoire (empreinte et version compressée) tant qu'ils ne changent pas sur le disque.
+// « no-cache » + ETag : le navigateur redemande, mais ne retélécharge (304) que ce qui a changé ; une mise à jour reste immédiate.
+const staticCache = new Map(), COMPRESSIBLE = new Set(['.html', '.css', '.js', '.svg', '.json', '.excalidraw']);
+async function staticFile(file) {
+  const stat = await fs.promises.stat(file); if (!stat.isFile()) throw new Error('Fichier introuvable.');
+  const stamp = stat.mtimeMs + ':' + stat.size, known = staticCache.get(file);
+  if (known?.stamp === stamp) return known;
+  const data = await fs.promises.readFile(file), entry = { stamp, data, gzip: null, etag: 'W/"' + crypto.createHash('sha1').update(data).digest('base64url') + '"' };
+  if (COMPRESSIBLE.has(path.extname(file)) && data.length > 1024) entry.gzip = await new Promise(resolve => zlib.gzip(data, { level: 9 }, (error, out) => resolve(error ? null : out)));
+  staticCache.set(file, entry); return entry;
+}
 let sharedProjects;
 let sharedRss;
 const rssService = () => sharedRss ||= createRss({ log: message => console.error(message) });
@@ -147,6 +168,9 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
   const media = require('./media-settings.cjs').createMediaSettings({ stateDir, onChange: () => { upcoming?.invalidate(); inbox?.invalidate(); } });
   let inbox = null; // CO-126 : file « À traiter » (module du tableau de bord), créée au premier besoin
   const inboxService = () => inbox ||= require('./inbox.cjs').createInbox({ projects: projects || projectsService(), media, stateDir, haSessionFile, onCollect: data => notifications?.observeInbox(data) });
+  // CO-147 : une seule façon de créer ces modules, quel que soit le premier à les demander (tuile ou assistant).
+  const upcomingService = () => upcoming ||= require('./upcoming.cjs').createUpcoming({ media });
+  const proxmoxService = () => proxmox ||= require('./proxmox.cjs').createProxmox({ stateDir, onChange: () => inbox?.invalidate?.() });
   // CO-135 : centre de notifications (journal persistant, sans IA) ; observation continue lancée par startNotifications().
   let notifications = null;
   const notificationsService = () => notifications ||= require('./notifications.cjs').createNotifications({ stateDir, projects: () => projects || sharedProjects || null, inbox: inboxService, log: message => console.error(message) });
@@ -158,9 +182,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
   // CO-134 : modules que l'assistant consulte ou commande côté serveur (créés au premier besoin, comme pour leurs routes).
   const assistantServices = {
     spotify: () => spotify,
-    inbox: () => inbox ||= require('./inbox.cjs').createInbox({ projects: projects || projectsService(), stateDir, haSessionFile }),
-    upcoming: () => upcoming ||= require('./upcoming.cjs').createUpcoming(),
-    proxmox: () => proxmox ||= require('./proxmox.cjs').createProxmox({ stateDir, onChange: () => inbox?.invalidate?.() }),
+    inbox: () => inboxService(), upcoming: () => upcomingService(), proxmox: () => proxmoxService(),
   };
   const server = http.createServer(async (req, res) => {
     try {
@@ -226,8 +248,8 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
       if (require('./engine-settings.cjs').handles(url.pathname)) return await engineSettings.handle(req, res, url, json);
       // CO-141 : réglages d'interface de la Règle (marges, tailles, décalages), communs à tous les appareils.
       if (require('./ui-overrides.cjs').handles(url.pathname)) return await (uiOverrides ||= require('./ui-overrides.cjs').createUiOverrides({ stateDir })).handle(req, res, url, json);
-      if (require('./upcoming.cjs').handles(url.pathname)) return await (upcoming ||= require('./upcoming.cjs').createUpcoming({ media })).handle(req, res, url, json);
-      if (require('./proxmox.cjs').handles(url.pathname)) return await (proxmox ||= require('./proxmox.cjs').createProxmox({ stateDir, onChange: () => inbox?.invalidate?.() })).handle(req, res, url, json);
+      if (require('./upcoming.cjs').handles(url.pathname)) return await upcomingService().handle(req, res, url, json);
+      if (require('./proxmox.cjs').handles(url.pathname)) return await proxmoxService().handle(req, res, url, json);
       if (require('./inbox.cjs').handles(url.pathname)) return await inboxService().handle(req, res, url, json);
       if (require('./notifications.cjs').handles(url.pathname)) return await notificationsService().handle(req, res, url, json);
       // CO-56 : assistant écrit et vocal (jeton éphémère Gemini, outils Projets).
@@ -239,7 +261,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
       }
       if (url.pathname.startsWith('/api/feedme/')) {
         const targetPath = '/api/' + url.pathname.slice('/api/feedme/'.length);
-        if (!allowed(req.method, targetPath)) return json(res, 405, { error: 'Cette opération ne fait pas partie du prototype.' });
+        if (!allowed(req.method, targetPath)) return json(res, 405, { error: 'Cette opération n’est pas proposée par Cockpit.' });
         // La veille est servie par Cockpit lui-même : elle ne dépend plus de l'application PC.
         const feeds = rss || rssService();
         if (feeds.handles(req.method, targetPath)) return feeds.handle(req, res, targetPath, json);
@@ -279,11 +301,16 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
       if (relative.startsWith('..') || path.isAbsolute(relative)) return json(res, 403, { error: 'Accès refusé.' });
       if (!TYPES[path.extname(file)]) return json(res, 404, { error: 'Fichier introuvable.' });
       try {
-        const data = await fs.promises.readFile(file);
-        res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
-        res.end(req.method === 'HEAD' ? undefined : data);
+        const entry = await staticFile(file), packed = entry.gzip && acceptsGzip(req);
+        const headers = { 'Content-Type': TYPES[path.extname(file)], 'Cache-Control': path.extname(file) === '.woff2' ? 'private, max-age=2592000' : 'no-cache', ETag: entry.etag, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...(entry.gzip ? { Vary: 'Accept-Encoding' } : {}) };
+        if (String(req.headers['if-none-match'] || '').split(',').some(tag => tag.trim() === entry.etag)) { res.writeHead(304, headers); return res.end(); }
+        res.writeHead(200, { ...headers, ...(packed ? { 'Content-Encoding': 'gzip' } : {}) });
+        res.end(req.method === 'HEAD' ? undefined : packed ? entry.gzip : entry.data);
       } catch { json(res, 404, { error: 'Fichier introuvable.' }); }
-    } catch { if (!res.headersSent) json(res, 500, { error: 'Une erreur est survenue.' }); else res.end(); }
+    } catch (error) {
+      // CO-147 : une panne inattendue laisse une trace dans le journal (chemin sans paramètres, secrets masqués).
+      console.error(require('./direct-harness.cjs').redact(`${req.method} ${String(req.url).split('?')[0]} : ${error?.stack || error}`));
+      if (!res.headersSent) json(res, 500, { error: 'Une erreur est survenue.' }); else res.end(); }
   });
   server.startAgents = agentsService;
   server.startNotifications = () => { const service = notificationsService(); service.start(); return service; };

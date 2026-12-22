@@ -4,6 +4,7 @@ Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les 
 
 ## 2026-12-22
 
+- **CO-147** · Corrections de l'audit. **Vitesse** : fichiers et grosses réponses compressés, fichiers inchangés non retéléchargés, l'état des Projets n'envoie que la conversation ouverte ; la Veille n'attend plus une minute quand Home Assistant se connecte ; la radio en panne n'est plus redemandée en boucle. **Publication de Cockpit** : refusée (avec confirmation possible) si une autre tâche est en cours, car le redémarrage la couperait ; un déploiement automatique attend la fin des autres tâches. **Dispositions** : « Grand écran » remplace Bureau et Tablette. Aussi : tableaux Markdown dans les conversations, couleur de fond avec accent, module Image vide, « À venir » appelé d'abord par l'assistant, messages d'erreur réseau en français, erreurs du serveur journalisées.
 - **CO-146** · Réglages pour Opus 5.6 : le `CLAUDE.md` généré dose les vérifications (tests ciblés une fois, `check.sh` laissé au hook de fin) et borne le périmètre ; l'agent juge lui-même les remarques d'une relecture ; le relecteur est averti quand le diff est coupé. **Limites par projet supprimées** : coût par lancement et par tâche, nombre de lancements, durée. `claude-caveman.md`, inutilisé, est retiré. Le hook de fin saute `check.sh` quand la tâche n'a rien modifié (question, avis).
 
 ## 2026-12-21

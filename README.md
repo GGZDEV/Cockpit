@@ -23,7 +23,7 @@ Les captures ont été prises sur une instance locale avec un projet fictif, san
 
 **Tableau de bord**
 - Bibliothèque de 31 modules (`public/modules.js`), répartis en univers Maison, Quotidien, Veille, Agents et Système ; plusieurs instances d’un même module possibles.
-- Quatre dispositions enregistrées séparément par navigateur : **Bureau**, **Tablette** (grille libre), **Téléphone** et **Compact** (panneau Brave).
+- Trois dispositions enregistrées séparément par navigateur : **Grand écran** (ordinateur et tablette, grille libre), **Téléphone** et **Compact** (panneau Brave).
 - Trois thèmes : **Instrument** (par défaut), **Graphite** et **Verre**, avec couleur d’accent. Le thème ne change que couleurs, polices et fond.
 - Mode édition : déplacement et redimensionnement des cartes, dock éditable (ordre, icônes, liens, séparateurs), onglets visibles par écran.
 - Dispositions et préférences synchronisées dans le compte Home Assistant (clé `metaboard_dashboard_v1`), export/import JSON.

@@ -6,7 +6,7 @@ export const screenOrder = ['desktop','tablet','phone','compact'];
 export const usesGrid = profile => profile === 'tablet' || profile === 'phone';
 // Écran de téléphone : petit côté sous 600 px et écran tactile, en portrait comme en paysage.
 export const isPhoneScreen = (w = globalThis.screen) => !!w && Math.min(w.width, w.height) < 600 && !!globalThis.matchMedia?.('(pointer:coarse)').matches;
-export const defaultProfile = ({ phone = false, servedByHA = false } = {}) => phone ? 'phone' : servedByHA ? 'tablet' : 'desktop';
+export const defaultProfile = ({ phone = false, servedByHA = false } = {}) => phone ? 'phone' : 'tablet';
 // DA 3.0 « Instrument » par défaut ; Graphite et Verre restent au choix dans les réglages.
 export const themes = ['instrument','feedme','home'];
 export const selectedTheme = () => { const t = read('mb.theme', 'instrument'); return themes.includes(t) ? t : 'instrument'; };

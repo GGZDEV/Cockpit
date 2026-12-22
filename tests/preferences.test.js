@@ -37,7 +37,7 @@ test('the phone is its own screen: tablet look, separate tabs, chosen by default
   assert.ok(api.visibleTabs('tablet').includes('news'),'masquer un onglet sur le téléphone ne touche pas la tablette');
   assert.equal(api.defaultProfile({phone:true,servedByHA:true}),'phone');
   assert.equal(api.defaultProfile({phone:false,servedByHA:true}),'tablet');
-  assert.equal(api.defaultProfile({}),'desktop');
+  assert.equal(api.defaultProfile({}),'tablet');
   assert.equal(api.isPhoneScreen(null),false);
 });
 test('a phone layout starts from a copy of the tablet modules, one column wide',()=>{

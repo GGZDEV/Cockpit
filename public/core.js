@@ -9,7 +9,7 @@ export function uid() {
 }
 export function read(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 export function write(key, data) { try { localStorage.setItem(key, JSON.stringify(data)); return true; } catch { return false; } }
-export function safeUrl(value) { try { const u = new URL(value, location.href); return ['http:', 'https:'].includes(u.protocol) ? u.href : '#'; } catch { return '#'; } }
+export function safeUrl(value) { if (!value) return '#'; try { const u = new URL(value, location.href); return ['http:', 'https:'].includes(u.protocol) ? u.href : '#'; } catch { return '#'; } }
 export const num = (v, digits = 0) => Number.isFinite(Number(v)) ? Number(v).toLocaleString('fr-FR', { maximumFractionDigits: digits }) : '—';
 const paths = {
   cloud:'<path d="M6 18a4 4 0 0 1-.5-8 6.5 6.5 0 0 1 12.6-1A4.5 4.5 0 0 1 18 18Z"/>',

@@ -124,11 +124,30 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const visibleProjects = () => st.projects.filter(p => !p.archived);
   function upsert(task) { if (task.engine) delete st.engines[task.id]; const i = st.tasks.findIndex(t => t.id === task.id); if (i >= 0) st.tasks[i] = task; else st.tasks.push(task); }
 
+  // CO-147 : /state n'envoie le contenu des échanges que pour la conversation et le panneau ouverts ; une autre tâche est lue
+  // en entier à son ouverture (threadHTML). Échec : nouvel essai au rafraîchissement suivant.
+  const openIds = () => [...new Set([st.chat, st.panel].filter(Boolean))], reading = new Set();
+  function keepFull(task) {
+    if (!task.slim || !openIds().includes(task.id)) return task;
+    const old = st.tasks.find(t => t.id === task.id); loadTask(task.id); // ouverte pendant la lecture de l'état
+    return old && !old.slim ? old : task;
+  }
+  async function loadTask(tid) {
+    if (reading.has(tid)) return; reading.add(tid);
+    try { const task = await api('tasks/' + tid), i = st.tasks.findIndex(t => t.id === tid); if (i >= 0) st.tasks[i] = task; if (openIds().includes(tid)) { if (st.chat === tid) renderChat(true); updatePanel(); } }
+    catch (e) { toast(e.message); }
+    finally { reading.delete(tid); }
+  }
+  // Publier Cockpit coupe les tâches en cours : le serveur refuse en les nommant, l'utilisateur peut passer outre.
+  async function publishing(route, body = {}) {
+    try { return await api(route, 'POST', body); }
+    catch (e) { if (e.code !== 'would-interrupt' || !confirm(e.message + '\n\nPublier quand même ?')) throw e; return api(route, 'POST', { ...body, force: true }); }
+  }
   async function refresh(quiet = true) {
     if (st.loading) return; st.loading = true;
     const before = new Map(st.tasks.flatMap(t => (t.deploys || []).map(x => [x.id, x.status])));
     const publishing = new Set(st.tasks.filter(t => t.publishing).map(t => t.id));
-    try { const data = await api('state'); Object.assign(st, { projects: data.projects, tasks: data.tasks, deployInfo: data.deployInfo || {}, engines: data.engineByTask || {}, capabilities: data.capabilities || {}, error: '', loaded: true }); }
+    try { const data = await api('state?slim=1&full=' + openIds().join(',')); Object.assign(st, { projects: data.projects, tasks: data.tasks.map(keepFull), deployInfo: data.deployInfo || {}, engines: data.engineByTask || {}, capabilities: data.capabilities || {}, error: '', loaded: true }); }
     catch (e) { st.error = e.message; if (!quiet) toast(e.message); }
     finally { st.loading = false; }
     // Prévient quand un déploiement de tâche aboutit : réussi (avec l'adresse) ou échoué.
@@ -404,8 +423,14 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const menuButton = `<button type="button" class="icon-button pj-chat-menu" data-pj="drawer" aria-label="Liste des tâches" title="Liste des tâches">${G.menu}</button>`;
   // Compositeur : modèle et effort de la tâche ; la première option rappelle le réglage du projet.
   const claudeModels = () => st.capabilities.claudeModels?.models || [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6' }, { id: 'claude-opus-5-6', name: 'Opus 5.6' }];
+  // Ancien identifiant enregistré : le serveur lance déjà son successeur (direct-harness.cjs), l'interface l'affiche aussi.
+  const projectModel = p => {
+    const id = p.direct?.model || st.capabilities.directDefaults?.model || 'claude-sonnet-5-6', models = claudeModels();
+    if (models.some(m => m.id === id) || !/^claude-(opus|sonnet|haiku|fable|mythos)-/.test(id)) return id;
+    return models.find(m => (/^claude-(opus|fable|mythos)-/.test(id) ? /opus/ : /sonnet/).test(m.id))?.id || id;
+  };
   function composeModel(p) {
-    const models = claudeModels(), current = p.direct?.model || st.capabilities.directDefaults?.model || 'claude-sonnet-5-6';
+    const models = claudeModels(), current = projectModel(p);
     const label = models.find(m => m.id === current)?.name || current;
     return `<label class="pj-pick-chip pj-pick-model" title="Modèle (par défaut : celui du projet)"><span class="sr-only">Modèle</span><select name="model"><option value="">${esc(label)}</option>${models.filter(m => m.id !== current).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`;
   }
@@ -803,7 +828,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <p class="pj-help">Une adresse GitHub est clonée dans l’espace de travail du serveur Cockpit : Claude Code peut y travailler tout de suite. Un dossier existant n’est jamais écrasé.</p>
       ${p.id ? (st.capabilities.engines?.openclaw !== false ? agentLine(p) : '') + workspaceHTML(p) + bootstrapHTML(p) : ''}
       <div class="pj-three"><label>Moteur des tâches<select name="engine">${Object.entries(ENGINE).map(([v, l]) => `<option value="${v}" ${(p.engine || 'claude') === v ? 'selected' : ''}${st.capabilities.engines?.[v] === false ? ' disabled' : ''}>${l}${st.capabilities.engines?.[v] === false ? ' (indisponible sur ce serveur)' : ''}${v === 'claude' ? ' · recommandé' : ''}</option>`).join('')}</select></label>
-        <label>Modèle Claude Code<select name="model">${(() => { const selected=p.direct?.model || st.capabilities.directDefaults?.model || 'claude-sonnet-5-6'; const models=st.capabilities.claudeModels?.models || [{id:'claude-sonnet-5-6',name:'Sonnet 5.6'},{id:'claude-opus-5-6',name:'Opus 5.6'}]; return [...(models.some(m=>m.id===selected)?[]:[{id:selected,name:selected}]),...models].map(m=>`<option value="${esc(m.id)}" ${selected===m.id?'selected':''}>${esc(m.name)}${m.id==='claude-sonnet-5-6'?' · recommandé':''}</option>`).join(''); })()}</select></label>
+        <label>Modèle Claude Code<select name="model">${(() => { const selected=projectModel(p); const models=st.capabilities.claudeModels?.models || [{id:'claude-sonnet-5-6',name:'Sonnet 5.6'},{id:'claude-opus-5-6',name:'Opus 5.6'}]; return [...(models.some(m=>m.id===selected)?[]:[{id:selected,name:selected}]),...models].map(m=>`<option value="${esc(m.id)}" ${selected===m.id?'selected':''}>${esc(m.name)}${m.id==='claude-sonnet-5-6'?' · recommandé':''}</option>`).join(''); })()}</select></label>
         <label>Secours automatique<select name="fallback"><option value="">Aucun</option>${['claude', 'codex'].map(v => `<option value="${v}" ${p.direct?.fallback === v ? 'selected' : ''}>${ENGINE[v]}</option>`).join('')}</select></label></div>
       <p class="pj-help">Claude Code (ou Codex) reçoit chaque tâche directement, dans une seule session reprise à chaque message. ${st.capabilities.engines?.openclaw === false ? 'Le moteur OpenClaw desktop est désactivé dans ce mode serveur.' : 'OpenClaw reste possible : il garde son agent et sa conversation.'} Le secours ne se déclenche que si le moteur échoue avant d’avoir touché au dossier.</p>
       ${pipelineFields(p)}
@@ -907,7 +932,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const resume = d.engine === 'claude' && d.sessionId && d.cwd ? `<p class="pj-help">Reprendre à la main : dans <code>${esc(d.cwd)}</code>, lancer <code>claude --resume ${esc(d.sessionId)}</code></p>` : '';
     return `${used ? `<p class="pj-help">${esc(used)}</p>` : ''}${resume}`;
   }
-  const threadHTML = task => chatItems(task).map(item => messageHTML(item, task)).join('');
+  const threadHTML = task => task.slim ? (loadTask(task.id), '<p class="pj-help" role="status">Lecture de la conversation…</p>') : chatItems(task).map(item => messageHTML(item, task)).join('');
   // inline : zone de saisie de la vue « conversations » (Clore et Arrêter sont dans l'en-tête, le brouillon survit aux rafraîchissements).
   function composerHTML(task, inline = false) {
     const direct = isDirect(task), m = composerMode(task, { busy: st.launching.has(task.id), direct }), agent = esc(assignee(task)?.name || 'l’agent');
@@ -1076,11 +1101,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           const publish = el.dataset.publish !== '0', manual = publish && t?.direct?.branch && p && !dp.auto && dp.url;
           if (publish && t?.direct?.branch && !confirm(`Clore et déployer « ${t.title} » ?\n\nSon travail (branche ${t.direct.branch}) sera fusionné dans ${dp.branch} et envoyé sur GitHub.${dp.auto ? `\nLe déploiement automatique publiera ensuite ${dp.url}.` : manual ? `\n${dp.url} sera ensuite déployé en production.` : ''}`)) break;
           const before = t?.published?.commit; el.disabled = true;
-          const saved = await api('tasks/' + idv + '/accept', 'POST', publish ? {} : { publish: false }); upsert(saved);
+          const saved = await publishing('tasks/' + idv + '/accept', publish ? {} : { publish: false }); upsert(saved);
           const pushed = saved.published?.commit && saved.published.commit !== before;
           toast(pushed ? `Tâche close et envoyée sur GitHub (${saved.published.branch} · ${saved.published.commit.slice(0, 7)}).${dp.auto ? ' Déploiement automatique d’ici une minute.' : manual ? ' Déploiement lancé.' : ''}${saved.published.leftOut?.length ? ` Non committé, laissé de côté : ${saved.published.leftOut.join(', ')}.` : ''}` : manual ? 'Tâche close. Déploiement lancé.' : 'Tâche close.');
           render(); updatePanel();
-          if (manual) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
+          if (manual) { setProject(await publishing('projects/' + p.id + '/deploy')); refresh(); }
           break;
         }
         // « Déployer » : la tâche reste ouverte ; elle sera close (ou annulée) une fois le résultat vérifié en production.
@@ -1089,7 +1114,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           const manual = p && !dp.auto && dp.url;
           if (!t || !confirm(`Déployer « ${t.title} » sans clore la tâche ?\n\nSon travail (branche ${t.direct?.branch}) sera fusionné dans ${dp.branch} et envoyé sur GitHub.${dp.auto ? `\nLe déploiement automatique publiera ensuite ${dp.url}.` : manual ? `\n${dp.url} sera ensuite déployé en production.` : ''}\n\nVous pourrez ensuite clore la tâche, ou l’annuler pour retirer son travail.`)) break;
           const before = t.published?.commit; el.disabled = true;
-          const saved = await api('tasks/' + idv + '/deploy', 'POST', {}); upsert(saved);
+          const saved = await publishing('tasks/' + idv + '/deploy'); upsert(saved);
           if (saved.publishing) {
             toast('Construction de la version fusionnée, comme en production (quelques minutes). Rien ne part sur GitHub tant qu’elle n’a pas réussi ; le suivi s’affiche dans la tâche.');
             render(); updatePanel(); refresh(); break;
@@ -1099,7 +1124,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           render(); updatePanel();
           // La fenêtre du ticket se referme d'elle-même : le déploiement se suit ensuite depuis la carte et le toast.
           if (modal.open && modal.querySelector(`[data-pj-panel="${CSS.escape(idv)}"]`)) modal.close();
-          if (manual) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
+          if (manual) { setProject(await publishing('projects/' + p.id + '/deploy')); refresh(); }
           break;
         }
         case 'rollback-task': {
@@ -1107,10 +1132,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           const manual = p && !dp.auto && dp.url;
           if (!t || !confirm(`Annuler « ${t.title} » ?\n\nTout ce que cette tâche a fusionné dans ${dp.branch} sera retiré par un commit d’annulation, envoyé sur GitHub${dp.auto ? ' puis déployé automatiquement' : manual ? `, puis ${dp.url} sera redéployé` : ''}.\nLa tâche repasse « À faire », au statut « Annulé » ; sa branche ${t.direct?.branch} est conservée.`)) break;
           el.disabled = true;
-          const saved = await api('tasks/' + idv + '/rollback', 'POST', {}); upsert(saved);
+          const saved = await publishing('tasks/' + idv + '/rollback'); upsert(saved);
           toast(`Tâche annulée : son travail est retiré de ${saved.rolledBack.branch} (${saved.rolledBack.commit.slice(0, 7)}).${dp.auto ? ' Déploiement automatique d’ici une minute.' : manual ? ' Déploiement lancé.' : ''}`);
           render(); updatePanel();
-          if (manual) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
+          if (manual) { setProject(await publishing('projects/' + p.id + '/deploy')); refresh(); }
           break;
         }
         // « Revenir ici » sur un repère de déploiement : conversation, branche de la tâche et production reviennent à ce point.
@@ -1123,7 +1148,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           const prod = saved.rewinds?.at(-1)?.reverted?.length;
           toast(`Retour effectué au déploiement ${x.commit.slice(0, 7)}.${prod ? (dp.auto ? ' Production : redéploiement automatique d’ici une minute.' : manual ? ' Production : déploiement lancé.' : '') : ' Rien à changer en production.'}`);
           render(); updatePanel();
-          if (manual && prod) { setProject(await api('projects/' + p.id + '/deploy', 'POST', {})); refresh(); }
+          if (manual && prod) { setProject(await publishing('projects/' + p.id + '/deploy')); refresh(); }
           break;
         }
         case 'reopen': await move(idv, 'todo'); break;
@@ -1143,7 +1168,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
           const p = st.projects.find(x => x.id === idv); if (!p) break;
           if (!confirm(`Déployer « ${p.name} » en production sur ${deployOf(p).url} ?\n\nLe service de déploiement prend la version qui est sur GitHub (branche ${deployOf(p).branch}).`)) break;
           el.disabled = true;
-          const result = await api('projects/' + idv + '/deploy', 'POST', {}); setProject(result);
+          const result = await publishing('projects/' + idv + '/deploy'); setProject(result);
           toast(result.warnings?.length ? 'Déploiement lancé. Attention : ' + result.warnings[0] : 'Déploiement lancé : le suivi s’affiche dans le projet.'); refresh(); break;
         }
         case 'winapp-build': {

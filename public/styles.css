@@ -282,11 +282,11 @@ html.web-viewer-open,html.web-viewer-open body{overflow:hidden}
 .mod.w1 .inbox-row{grid-template-columns:8px auto minmax(0,1fr) auto;row-gap:4px}.mod.w1 .inbox-acts{grid-column:3 / -1}
 @media (max-width:600px){.inbox-row{grid-template-columns:8px auto minmax(0,1fr) auto}.inbox-src span{display:none}.inbox-acts{grid-column:3 / -1;justify-content:flex-start}}
 
-/* CO-127 : module « À venir » (upcoming.js) — prochaines sorties en lignes datées ; vue groupée dans le panneau de détail ou sur une tuile agrandie. Réutilise l’en-tête et les états vides de « À traiter ». */
-.upc-mod{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;min-width:0;color:var(--ui-text,var(--fg,inherit))}
+/* CO-127 : module « À venir » (upcoming.js) — prochaines sorties en lignes datées ; vue groupée dans le panneau de détail ou sur une tuile agrandie. Réutilise les pastilles et les états vides de « À traiter ». */
+.upc-mod{container-type:inline-size;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;min-width:0;color:var(--ui-text,var(--fg,inherit))}
 .upc-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;min-width:0}
 .upc-mod:not(.is-full)>.upc-list{min-height:0;overflow:hidden}
-.upc-row{display:grid;grid-template-columns:82px 66px minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 4px;border-radius:10px;font-size:13px;min-width:0}
+.upc-row{display:grid;grid-template-columns:144px 66px minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 4px;border-radius:10px;font-size:13px;min-width:0}
 .upc-row:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
 .upc-date{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;color:var(--accent,inherit)}
 .upc-row.is-late .upc-date{color:var(--warn,#f5a524)}
@@ -308,11 +308,11 @@ button.upc-copy:hover .upc-title{text-decoration:underline;text-underline-offset
 .upc-group h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted,var(--fg-muted))}
 .upc-group h4 span{font-weight:600;letter-spacing:0;padding:0 6px;border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent)}
 .upc-mod.is-detail .upc-row{padding:8px 6px;font-size:14px}
-/* Tuile étroite : le type se réduit à son pictogramme. */
-.mod.w1 .upc-kind span,.mod.w2 .upc-kind span,.mod.w3 .upc-kind span{display:none}
-.mod.w2 .upc-row,.mod.w3 .upc-row{grid-template-columns:74px 16px minmax(0,1fr)}
-.mod.w1 .upc-row{grid-template-columns:auto minmax(0,1fr)}.mod.w1 .upc-kind{display:none}
-@media (max-width:600px){.upc-kind span{display:none}.upc-row{grid-template-columns:74px 16px minmax(0,1fr)}.upc-links{grid-column:3 / -1;justify-content:flex-start}}
+.upc-foot{display:flex;align-items:center;gap:8px;margin-top:auto;min-width:0;flex:none}.upc-foot .inbox-all{margin-top:0}
+.upc-foot .inbox-sources{min-width:0}.upc-foot:has(.inbox-sources[open]){align-items:flex-start}
+/* Largeur du module (et non de l’écran) : le type disparaît, puis la date passe au-dessus du titre. */
+@container (max-width:560px){.upc-kind{display:none}.upc-row{grid-template-columns:136px minmax(0,1fr)}.upc-links{grid-column:2 / -1;justify-content:flex-start}}
+@container (max-width:390px){.upc-row{grid-template-columns:minmax(0,1fr);gap:1px}.upc-links{grid-column:1 / -1;margin-top:4px}.upc-mod:not(.is-full)>.upc-list{gap:0;margin-bottom:-4px}.upc-mod:not(.is-full) .upc-row{padding:2px 4px;gap:0}}
 /* CO-127 : Paramètres › Médias (media-settings.js) ; pastille « en panne » cliquable du module « À venir ». */
 .media-settings{display:grid;gap:12px}.media-settings h3{display:flex;align-items:center;gap:8px}
 .media-state{text-transform:none;letter-spacing:0;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;color:var(--warn,#f5a524);background:color-mix(in srgb,var(--warn,#f5a524) 14%,transparent)}

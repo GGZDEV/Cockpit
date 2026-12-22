@@ -468,3 +468,9 @@ body[data-profile="phone"].kb-open :is(.agents-panel,.news-panel){bottom:calc(8p
 .news-page .rss-reader{align-self:stretch;max-height:none}
 /* Écran étroit : la liste reste en place sous l'article, elle garde ainsi sa position de défilement. */
 @container (max-width:720px){.news-page .rss-split.has-reader>.articles-grid{display:flex!important;position:absolute;inset:0;visibility:hidden}}
+/* CO-152 : case à cocher et son libellé sur une même ligne (la case, étirée sur toute la largeur, se centrait au-dessus). */
+.connection-form>label:has(>input[type=checkbox]:first-child){display:flex;flex-direction:row;align-items:center;gap:10px}.connection-form>label>input[type=checkbox]:first-child{flex:none;width:20px;height:20px;min-height:0;margin:0}
+/* CO-152 : Pièces et appareils : une ligne par pièce sur toute la largeur, cases alignées (elles s'étiraient et poussaient les noms sur trois lignes). */
+.connection-form .room-preferences,.connection-form>details{width:100%}.room-pref>label{min-width:0}.room-pref input[type=checkbox]{flex:none;width:20px;height:20px;margin:0}
+.settings-list>.settings-buttons{padding:10px 14px}
+@media(hover:none) and (pointer:coarse){.pj-kbd{display:none}}

@@ -212,12 +212,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const project = st.project !== 'all' && st.projects.find(p => p.id === st.project);
     // Contexte du projet : identité et dépôt à gauche, déploiement dans son propre panneau à droite.
     const deploy = project ? deployHTML(project) : '';
+    const foot = project ? weekHTML(project) + (isCockpitProject(project) ? windowsBuildCard(st.winapp) : '') : '';
     const context = project ? `<section class="pj-context ${deploy ? 'has-deploy' : ''}" aria-label="Contexte du projet">
-        <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span><span class="pj-grow"></span>
+        <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span>${project.context?.repository ? `<span class="pj-repo pj-ctx-repo">${repoLink(project)}</span>` : ''}<span class="pj-grow"></span>
           ${deploy ? '' : docsButton(project)}${repoTools(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
         ${project.description ? `<p>${esc(project.description)}</p>` : ''}${project.context?.objective ? `<p class="muted"><b>Objectif :</b> ${esc(project.context.objective)}</p>` : ''}
         ${project.agent || project.agentRequest ? agentLine(project) : ''}
-        <div class="pj-ctx-facts">${workspaceHTML(project)}${isCockpitProject(project) ? windowsBuildCard(st.winapp) : ''}${bootstrapHTML(project)}${weekHTML(project)}</div></div>
+        <div class="pj-ctx-facts">${workspaceHTML(project, true)}${bootstrapHTML(project)}${foot ? `<div class="pj-ctx-foot">${foot}</div>` : ''}</div></div>
         ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
     // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Terminé » en liste compacte.
     // CO-81 : en-tête fixe, seules les cartes défilent (.pj-col-body), comme les lignes de « Terminé » (.pj-rows).
@@ -320,7 +321,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       ${error}${body}</div>`;
   }
 
-  const { deployOf, refreshDeploys, deployActive, bootstrapBusy, deployHTML, docsButton, agentLine, workspaceHTML, bootstrapHTML, deploySummary, docsDate, showGithubStatus, newRepoFields, deployFields, setProject } = projectDeployUI({
+  const { deployOf, refreshDeploys, deployActive, bootstrapBusy, deployHTML, docsButton, agentLine, repoLink, workspaceHTML, bootstrapHTML, deploySummary, docsDate, showGithubStatus, newRepoFields, deployFields, setProject } = projectDeployUI({
     st, api, modal, render
   });
 

@@ -20,14 +20,20 @@ export function projectDeployUI({
   const docsButton = (p, cls = 'button') => !canDocument(p) ? '' : p.docs?.running
     ? `<button class="${cls}" type="button" disabled title="La documentation est en cours de rédaction ; elle sera publiée sur GitHub automatiquement">${icon('refresh')} <span>Documentation en cours…</span></button>`
     : `<button class="${cls}" type="button" data-pj="docs-github" data-id="${esc(p.id)}" title="${p.docs?.last ? 'Documentation à jour au ' + esc(docsDate(p.docs.last.at)) + ' · ' : ''}Rédiger README, doc technique et captures, puis les publier sur GitHub">${icon('book')} <span>Documenter sur GitHub</span></button>`;
-  // CO-81 : deux lignes — dépôt et chemin, puis les états (copie locale, CLAUDE.md, documentation).
-  function workspaceHTML(p) {
-    const repo = p.context?.repository, w = p.workspace;
+  function repoLink(p) {
+    const repo = p.context?.repository;
     if (!repo) return '';
-    const link = isGithub(repo) ? `<a href="${esc(safeUrl(repo))}" target="_blank" rel="noopener noreferrer">${icon('link')} ${esc(repo.replace('https://github.com/', ''))}</a>` : esc(repo);
-    const where = `<div class="pj-repo pj-ctx-where">${link}${w?.status === 'ready' ? `<code>${esc(w.path)}</code>` : ''}</div>`;
-    const ws = w ? `<span class="pj-ws s-${esc(w.status)}">${WORKSPACE[w.status] || ''}</span>${w.status === 'failed' ? `<span class="pj-help is-bad">${esc(w.error || '')}</span><button class="button" data-pj="retry-clone" data-id="${esc(p.id)}">${icon('refresh')} Réessayer</button>` : ''}` : '';
-    const md = p.claudeMd, mdState = md ? `<span class="pj-ws s-ready" title="${md.status === 'generated' ? 'Généré par Cockpit' : 'Déjà présent dans le dépôt, laissé tel quel'} · ${md.chars} caractères">CLAUDE.md ${md.status === 'generated' ? 'généré' : 'présent'}</span>${md.status === 'generated' ? `<button class="button" type="button" data-pj="regen-claude-md" data-id="${esc(p.id)}">${icon('refresh')} Régénérer</button>` : ''}` : '';
+    return isGithub(repo) ? `<a href="${esc(safeUrl(repo))}" target="_blank" rel="noopener noreferrer">${icon('link')} ${esc(repo.replace('https://github.com/', ''))}</a>` : esc(repo);
+  }
+  // CO-81 : deux lignes — dépôt et chemin, puis les états (copie locale, CLAUDE.md, documentation).
+  // CO-153 : l'en-tête du projet (brief) ne garde que ce qui sert : clonage en cours ou échoué, et documentation ;
+  // le dépôt y est à côté du statut, le reste (chemin, CLAUDE.md) se lit dans « Projet et contexte ».
+  function workspaceHTML(p, brief = false) {
+    const w = p.workspace;
+    if (!p.context?.repository) return '';
+    const where = brief ? '' : `<div class="pj-repo pj-ctx-where">${repoLink(p)}${w?.status === 'ready' ? `<code>${esc(w.path)}</code>` : ''}</div>`;
+    const ws = w && !(brief && w.status === 'ready') ? `<span class="pj-ws s-${esc(w.status)}">${WORKSPACE[w.status] || ''}</span>${w.status === 'failed' ? `<span class="pj-help is-bad">${esc(w.error || '')}</span><button class="button" data-pj="retry-clone" data-id="${esc(p.id)}">${icon('refresh')} Réessayer</button>` : ''}` : '';
+    const md = brief ? null : p.claudeMd, mdState = md ? `<span class="pj-ws s-ready" title="${md.status === 'generated' ? 'Généré par Cockpit' : 'Déjà présent dans le dépôt, laissé tel quel'} · ${md.chars} caractères">CLAUDE.md ${md.status === 'generated' ? 'généré' : 'présent'}</span>${md.status === 'generated' ? `<button class="button" type="button" data-pj="regen-claude-md" data-id="${esc(p.id)}">${icon('refresh')} Régénérer</button>` : ''}` : '';
     const d = p.docs || {};
     const docState = !canDocument(p) ? '' : d.running ? '<span class="pj-ws s-cloning">Documentation en cours · publication automatique sur GitHub</span>'
       : d.error ? `<span class="pj-ws s-failed" title="${esc(d.error)}">Documentation non publiée</span><span class="pj-help is-bad">${esc(d.error)}</span>`
@@ -129,5 +135,5 @@ export function projectDeployUI({
     }
   }
 
-  return { deployOf, refreshDeploys, deployActive, bootstrapBusy, deployHTML, docsButton, agentLine, workspaceHTML, bootstrapHTML, deploySummary, docsDate, showGithubStatus, newRepoFields, deployFields, setProject };
+  return { deployOf, refreshDeploys, deployActive, bootstrapBusy, deployHTML, docsButton, agentLine, repoLink, workspaceHTML, bootstrapHTML, deploySummary, docsDate, showGithubStatus, newRepoFields, deployFields, setProject };
 }

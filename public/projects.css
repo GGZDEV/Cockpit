@@ -563,7 +563,10 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-dot.d-review{background:#b48cff}
 .pj-pill.is-review{background:rgba(180,140,255,.16);color:#c9adff}
 .pj-steps.is-review{--step:#c9adff}
-/* Contexte du projet : dépôt + chemin, puis les états. */
+/* Contexte du projet : états, puis consommation à gauche et application Windows à droite (CO-153). */
+.pj-ctx-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;width:100%}
+.pj-ctx-foot .pj-week{margin:0}
+.pj-ctx-repo{min-width:0}
 .pj-ctx-states{gap:6px 18px}
 .pj-ctx-state{display:inline-flex;align-items:center;gap:8px}
 .pj-col-body{display:flex;flex-direction:column;gap:10px}

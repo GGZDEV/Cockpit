@@ -159,12 +159,12 @@ body[data-theme="instrument"] .wt-chip{background:#232327;border-radius:8px}
 body[data-theme="instrument"] .wt-chip .muted{color:var(--text-dim)}
 body[data-theme="instrument"] .wt-chip b{font-family:var(--font);font-size:15px;font-weight:600;color:var(--text-strong)}
 body[data-theme="instrument"] .wh-hours.is-boxed{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;padding:12px 0;border-radius:8px;background:#232327;box-shadow:none;border:0}
-body[data-theme="instrument"] .wh-hours.is-boxed .wh-hr{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;background:none;box-shadow:none}
+body[data-theme="instrument"] .wh-hours.is-boxed .wh-hr{display:flex;flex-direction:column;align-items:center;gap:2px;padding:0;background:none;box-shadow:none}
 body[data-theme="instrument"] .wh-hours.is-boxed .wh-hr+.wh-hr{border-left:1px solid #303036}
-body[data-theme="instrument"] .wh-hr .muted{font-size:13px;font-weight:500;color:var(--text-dim)}
+body[data-theme="instrument"] .wh-hr .muted{font-size:13px;line-height:24px;font-weight:500;color:var(--text-dim)}
 body[data-theme="instrument"] .wh-hr.is-now .muted{color:var(--text-strong)}
 body[data-theme="instrument"] .wh-hr .wt-ic,body[data-theme="instrument"] .wh-day .wt-ic{color:#d6d6db}
-body[data-theme="instrument"] .wh-hr b{font-family:var(--font);font-weight:600;font-size:20px;line-height:1}
+body[data-theme="instrument"] .wh-hr b{font-family:var(--font);font-weight:600;font-size:20px;line-height:24px}
 body[data-theme="instrument"] .wh-days{gap:0}
 body[data-theme="instrument"] .wh-day{display:grid;grid-template-columns:56px 26px 44px minmax(0,1fr) 44px;align-items:center;column-gap:12px;font-size:16px;padding:0;background:none}
 body[data-theme="instrument"] .wh-days.is-narrow .wh-day{grid-template-columns:46px 22px 36px minmax(0,1fr) 36px;column-gap:10px;font-size:15px}
@@ -200,13 +200,16 @@ body[data-theme="instrument"] .ag-ev{border-radius:6px}
 /* ---------- Pièces : tuiles plates, température condensée, ampoule carrée ---------- */
 body[data-theme="instrument"] .rm-head .rm-avg{margin-left:auto;font:400 16px var(--font);letter-spacing:0;text-transform:none;color:var(--text-strong)}
 body[data-theme="instrument"] .rm-head .rm-pill{display:none}
+body[data-theme="instrument"] .rm-head{padding:0} /* CO-148 : titre sur le bord des pièces */
 body[data-theme="instrument"] .rm-grid{gap:10px}
 body[data-theme="instrument"] .rt{border-radius:6px;background:var(--surface-2);box-shadow:none;border:0;padding:16px}
+/* Tuile étroite (une pièce par ligne) : rangée de 64 px, l’ampoule de 46 px débordait en bas avec 16 px de marge (CO-148). */
+@container (max-width:259.98px){body[data-theme="instrument"] .rt{padding:8px 16px}}
 body[data-theme="instrument"] .rt.is-on{background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--border-strong)}
 body[data-theme="instrument"] .rt-name{font-size:17px;font-weight:600;color:var(--text-strong)}
 body[data-theme="instrument"] .rt-sub{display:none}
 body[data-theme="instrument"] .rt-temp{font-family:var(--num);font-weight:600;font-size:26px;line-height:1}
-body[data-theme="instrument"] .rt-temp.is-none{font-size:0;display:inline-block;width:22px;height:3px;background:var(--text-faint);vertical-align:middle}
+body[data-theme="instrument"] .rt-temp.is-none{font-size:0;display:inline-block;width:22px;height:26px;background:linear-gradient(var(--text-faint),var(--text-faint)) center/22px 3px no-repeat;vertical-align:middle} /* aussi haut qu’une température : l’humidité reste à sa place */
 body[data-theme="instrument"] .rt-hum{font-family:var(--num);font-size:13px;color:var(--text-dim)}
 body[data-theme="instrument"] .rt .bulb{width:46px;height:46px;border-radius:6px;border:1px solid var(--border-strong);background:transparent;color:var(--text-soft);box-shadow:none}
 body[data-theme="instrument"] .rt .bulb.is-on{background:var(--accent);border-color:var(--accent);color:var(--ink)}
@@ -403,7 +406,9 @@ body[data-theme="instrument"] textarea.note{text-transform:none!important;letter
 body[data-theme="instrument"] .ml-vert .ml-body{display:grid;grid-template-columns:132px minmax(0,1fr);column-gap:18px;row-gap:14px;align-items:center;align-content:center}
 body[data-theme="instrument"] .ml-vert .ml-body>:not(.ml-art-box):not(.media-text):not(.media-meta){grid-column:1/-1}
 body[data-theme="instrument"] .media-like{border-radius:999px}
-body[data-theme="instrument"] .ml-vert .media-vol{max-width:none}
+body[data-theme="instrument"] .ml-vert .media-vol{max-width:none;gap:12px}
+/* Haut-parleur et bibliothèque ont la largeur des boutons du dessus, qui rétrécissent dans une tuile étroite (même calcul : 64 px pour lecture, 4 × 12 px d’écart). */
+body[data-theme="instrument"] .ml-vert .media-vol .media-ic{flex:none;width:clamp(24px,calc((100% - 112px) / 4),44px)}
 body[data-theme="instrument"] .mp-bar.is-seekable:hover,body[data-theme="instrument"] .mp-bar.is-seekable:focus-within{height:5px;margin:-1px 0}
 body[data-theme="instrument"] .mp-bar.is-seekable:focus-within{outline-color:var(--accent)}
 body[data-theme="instrument"] .ml-vert .ml-art-box{width:132px;height:132px;max-width:none;aspect-ratio:1;border-radius:6px;background:var(--surface-2);border:1px solid #26262b;box-shadow:none;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--text-faint)}
@@ -422,6 +427,8 @@ body[data-theme="instrument"] .mp-time{font-family:var(--num);font-weight:600;fo
 body[data-theme="instrument"] .ml-deck .media-play{width:calc(var(--b) * 1.4)!important;height:var(--b)!important}
 body[data-theme="instrument"] .media-layout.ml-deck .media-ctrls .media-btn{border-radius:8px;box-shadow:none}
 body[data-theme="instrument"] .media-layout.ml-deck .media-ctrls .media-play{border-radius:8px}
+/* Mises à jour : séparateur sur le bord de la liste. */
+body[data-theme="instrument"] .upd-sep{padding-left:0}
 /* Projets : petites retouches */
 body[data-theme="instrument"] .pj-chip-menu span{font:500 14px var(--font)}
 body[data-theme="instrument"] .pj-ctx-head .pj-status{margin:0;align-self:center;line-height:1;height:auto}

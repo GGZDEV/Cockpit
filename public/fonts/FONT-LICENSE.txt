@@ -2,6 +2,17 @@ Barlow, Barlow Condensed — Copyright 2017 The Barlow Project Authors (https://
 JetBrains Mono — Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 Space Grotesk — Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
 Inter — Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+Geist Mono — Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+Comfortaa — Copyright 2011 The Comfortaa Project Authors (https://github.com/alexeiva/comfortaa), with Reserved Font Name "Comfortaa"
+Cormorant Garamond — Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
+Dancing Script — Copyright 2016 The Dancing Script Project Authors (https://github.com/googlefonts/DancingScript), with Reserved Font Name 'Dancing Script'
+DM Serif Display — Copyright 2014-2018 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries. Copyright 2019 Google LLC
+Fraunces — Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
+Orbitron — Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
+Outfit — Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+Righteous — Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI)
+Syne — Copyright 2017 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface)
+Unbounded — Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

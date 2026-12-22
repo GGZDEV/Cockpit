@@ -85,3 +85,33 @@ test('a runner whose folder disappears stops its agent instead of staying orphan
   fs.rmSync(dir, { recursive: true, force: true });
   await wait(() => !alive(state.runner) && !alive(state.pid));
 });
+
+// CO-148 : relecture, vérification et découpage tournent aussi hors du service.
+test('a review survives a restart of Cockpit: its verdict is recorded and nothing is reported as interrupted', async t => {
+  const s = await bench(t), p = await s.project('alpha'), task = await s.create(p.id);
+  await s.launch(task.id); await s.lastDone(task.id);
+  s.mode('native-permission'); // la relecture attend une réponse : elle est donc en cours au moment du redémarrage
+  const respond = s.engine.respond; s.engine.respond = () => false;
+  await s.ui('tasks/' + task.id + '/review', 'POST', {});
+  const run = (await s.until(task.id, x => x.runs.at(-1).aux === 'review' && x.runs.at(-1).status === 'started')).runs.at(-1);
+  await s.wait(() => /can_use_tool/.test(fs.readFileSync(path.join(s.folder(run), 'out.jsonl'), 'utf8')));
+  s.engine.respond = respond; s.restart();
+  const done = await s.until(task.id, x => x.runs.at(-1).review);
+  assert.equal(done.runs.length, 2); assert.equal(done.runs[1].status, 'succeeded'); assert.equal(done.status, 'review');
+  assert.match(done.runs[1].events.map(e => e.text).join('\n'), /l’exécution continue/);
+  assert.equal(done.runs[1].events.filter(e => /a démarré/.test(e.text)).length, 1, 'un seul démarrage au journal');
+  await s.wait(() => !fs.readdirSync(s.root).length);
+});
+
+test('a verification that ends while Cockpit is down still compares the folder with its state at the start', async t => {
+  const s = await bench(t, { repos: { alpha: { '.claude/skills/verify/SKILL.md': '---\nname: verify\n---\nnpm start' } } }), p = await s.project('alpha'), task = await s.create(p.id);
+  await s.launch(task.id); await s.lastDone(task.id);
+  fs.writeFileSync(path.join(s.dir, 'fake', 'reply'), 'Observé 200.\nVÉRIFIÉ: OUI'); // le faux Claude commite en plus : le check est à refaire
+  await s.ui('tasks/' + task.id + '/verify', 'POST', { capture: true });
+  const run = (await s.until(task.id, x => x.runs.at(-1).aux === 'verify' && s.engine.active.size)).runs.at(-1); s.services.at(-1).close();
+  const output = path.join(s.folder(run), 'out.jsonl');
+  await s.wait(() => fs.existsSync(output) && /"type":"result"/.test(fs.readFileSync(output, 'utf8')));
+  s.services.push(s.make());
+  const done = await s.until(task.id, x => x.runs.at(-1).verified), last = done.runs.at(-1);
+  assert.equal(last.verified, 'OUI'); assert.equal(done.checkStale, true); assert.ok(!('before' in last) && !('visualDir' in last));
+});

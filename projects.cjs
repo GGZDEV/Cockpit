@@ -851,7 +851,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     save(); setImmediate(() => drainQueue(task.projectId)); return task;
   }
   // Boutons manuels (CO-129) : relecture, vérification, découpage, préparation du dépôt et rétrospective.
-  const { reviewTask, verifyTask, splitTask, acceptSplit, dismissSplit, prepareRepo, retro } = require('./projects-manual.cjs')({
+  const { reviewTask, verifyTask, splitTask, acceptSplit, dismissSplit, prepareRepo, retro, resumeAux } = require('./projects-manual.cjs')({
     workspaces, github, engines, isClosing: () => closing, store, launching, save, saveSoon, findProject, archive, findTask, openRun, event, createTask,
     launch, asHttp, drainQueue, attachCaptures
   });
@@ -1097,8 +1097,9 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
   // Moteur direct : une exécution détachée continue sans Cockpit, son suivi reprend ; sinon elle est marquée interrompue (session et worktree conservés).
   for (const task of store.tasks) for (const run of task.runs) if (OPEN_RUN.includes(run.status)) {
     if (!isDirectRun(run)) { run.tracking = 'recovering'; continue; }
-    if (!run.aux && task.direct && engines[run.engine].detached?.has(run.id)) {
+    if ((run.aux || task.direct) && engines[run.engine].detached?.has(run.id)) {
       delete run.interactions; event(run, 'resumed', 'Cockpit a redémarré : l’exécution continue, son suivi reprend');
+      if (run.aux) { setImmediate(() => resumeAux(task, run)); continue; } // relecture, vérification, découpage (CO-148)
       const project = store.projects.find(p => p.id === task.projectId);
       setImmediate(() => trackDirect(task, run, harness.directSettings(project?.direct), run.attachmentIds || [], { allowFallback: false, attach: true }));
       continue;

@@ -18,23 +18,31 @@ module.exports = function createManual({
   // ----- CO-129 · Boutons manuels : ils ne consomment des jetons que sur votre clic -----------------------------------------
   // Session Claude Code neuve et jetable (Sonnet), rattachée à la tâche pour l'affichage et le compteur, sans toucher à sa session,
   // à sa colonne ni à son check. mode « plan » : lecture seule ; « work » : peut lancer l'application (Verify).
-  function auxRun(task, project, { kind, label, prompt, mode = 'plan', cwd, capture = false }) {
+  // before : état Git relevé au départ (vérification), gardé avec l'exécution pour être comparé même après un redémarrage de Cockpit.
+  function auxRun(task, project, { kind, label, prompt, mode = 'plan', cwd, capture = false, before = null }) {
     const engine = engines.claude;
     if (!engine.enabled) throw new HttpError(403, 'Claude Code direct est désactivé sur ce PC (COCKPIT_DIRECT=0).');
     if (openRun(task) || launching.has(task.id) || task.checking) throw new HttpError(409, 'Une exécution ou un check est déjà en cours sur cette tâche.');
     const s = harness.directSettings(project.direct);
-    const run = { id: id(), engine: 'claude', aux: kind, kind, mode, agent: { name: label }, sessionId: id(), fresh: true, model: 'sonnet', status: 'pending', createdAt: now(), events: [], prompt: text(prompt, 60000) };
+    const run = { id: id(), engine: 'claude', aux: kind, kind, mode, agent: { name: label }, sessionId: id(), fresh: true, model: 'sonnet', status: 'pending', createdAt: now(), events: [], prompt: text(prompt, 60000), ...(before ? { before } : {}) };
     event(run, 'requested', label + ' · nouvelle session Claude Code (Sonnet)');
     task.runs.push(run);
     if (task.runs.length > 30) task.runs.splice(0, task.runs.length - 30);
     task.updatedAt = now(); save();
-    const job = (async () => {
-      const visualDir = capture ? fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-visual-')) : '';
+    followAux(task, run, project, { cwd, capture });
+    return run;
+  }
+  // Suivi d'une session auxiliaire. attach : elle tourne hors du service (agent-runner.cjs) et Cockpit vient de redémarrer, son suivi reprend (CO-148).
+  function followAux(task, run, project, { cwd, capture = false, attach = false }) {
+    const engine = engines.claude, s = harness.directSettings(project?.direct), label = run.agent.name;
+    return (async () => {
+      const visualDir = attach ? run.visualDir || '' : capture ? fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-visual-')) : '';
       const env = visualDir ? { COCKPIT_VISUAL_DIR: visualDir, COCKPIT_VISUAL_CHECK: claude.VISUAL_CHECK, ...(process.env.COCKPIT_CHROMIUM ? { COCKPIT_CHROMIUM: process.env.COCKPIT_CHROMIUM } : {}) } : {};
-      const args = engine.buildArgs({ mode, sessionId: run.sessionId, fresh: true, settings: s, model: 'sonnet', flags: await engine.flags() });
+      const args = attach ? undefined : engine.buildArgs({ mode: run.mode, sessionId: run.sessionId, fresh: true, settings: s, model: 'sonnet', flags: await engine.flags() });
       run.tracking = 'live';
-      const result = await engine.run({ runId: run.id, args, cwd, detach: false, prompt: run.prompt, env, onEvent: (ev, collector) => {
-        if (ev.kind === 'init') { run.status = 'started'; run.startedAt = now(); event(run, 'started', label + ' a démarré'); save(); }
+      if (visualDir && !attach) { run.visualDir = visualDir; save(); }
+      const result = await engine.run({ runId: run.id, args, attach, startedAt: attach ? Date.parse(run.startedAt || run.createdAt) : 0, cwd, prompt: run.prompt, env, onEvent: (ev, collector) => {
+        if (ev.kind === 'init') { if (run.status === 'started') return; run.status = 'started'; run.startedAt = now(); event(run, 'started', label + ' a démarré'); save(); }
         else if (ev.kind === 'interaction') {
           // Personne n'attend devant l'écran : pas de question ; une autorisation passe, sauf sur un projet sensible.
           const allow = !s.sensitive && ev.request?.subtype === 'can_use_tool' && !['AskUserQuestion', 'ExitPlanMode'].includes(ev.request.tool_name);
@@ -43,19 +51,45 @@ module.exports = function createManual({
         else if (ev.kind === 'tool') { event(run, 'tool', ev.text); saveSoon(); }
         else if (ev.kind === 'text') { run.liveText = harness.redact(collector.state.text).slice(0, REPLY_MAX); saveSoon(); }
       } });
+      const before = run.before; delete run.before; delete run.visualDir;
       if (visualDir) attachCaptures(task, run, visualDir);
       run.metrics = result.collector.metrics({}); run.durationMs = result.durationMs;
       const out = result.collector.outcome({ code: result.code, stderr: result.stderr });
       delete run.liveText; delete run.tracking; run.endedAt = now(); run.startedAt ||= run.endedAt;
-      if (isClosing() || run.stopRequested) { Object.assign(run, { status: 'interrupted', error: isClosing() ? 'Cockpit s’est arrêté pendant l’exécution.' : 'Arrêtée à votre demande.' }); save(); return null; }
-      if (result.spawnError || !out.ok) { Object.assign(run, { status: 'failed', error: harness.redact(text(result.spawnError || out.error, 2000)) }); event(run, 'failed', 'Échec'); save(); return null; }
+      if (isClosing() || run.stopRequested) { Object.assign(run, { status: 'interrupted', error: isClosing() ? 'Cockpit s’est arrêté pendant l’exécution.' : 'Arrêtée à votre demande.' }); save(); return; }
+      if (result.lost) { Object.assign(run, { status: 'interrupted', error: 'L’exécution a été coupée (machine redémarrée ou processus arrêté) : relancez-la.' }); event(run, 'interrupted', 'Exécution coupée'); save(); return; }
+      if (result.spawnError || !out.ok) { Object.assign(run, { status: 'failed', error: harness.redact(text(result.spawnError || out.error, 2000)) }); event(run, 'failed', 'Échec'); save(); return; }
       const reply = harness.redact(out.text || result.collector.state.plan || '');
       Object.assign(run, { status: 'succeeded', outcome: 'result', result: text(reply, REPLY_MAX) }); task.updatedAt = now(); save();
-      return reply;
-    })().catch(error => { Object.assign(run, { status: 'failed', error: 'Erreur interne de Cockpit : ' + text(error.message, 300), endedAt: now() }); delete run.tracking; save(); return null; })
-      .finally(() => setImmediate(() => drainQueue(project.id)));
-    return { run, job };
+      await conclude[run.aux]?.(task, run, reply, before);
+    })().catch(error => { Object.assign(run, { status: 'failed', error: 'Erreur interne de Cockpit : ' + text(error.message, 300), endedAt: now() }); delete run.tracking; save(); })
+      .finally(() => { engine.detached?.forget(run.id); setImmediate(() => drainQueue(task.projectId)); });
   }
+  const resumeAux = (task, run) => followAux(task, run, store.projects.find(p => p.id === task.projectId), { cwd: task.direct?.cwd, attach: true });
+  // Suite donnée au résultat, par type de session.
+  const conclude = {
+    review(task, run, reply) {
+      const r = kit.parseReview(reply), n = r.findings.length, many = r.important.length > 1 ? 's' : '';
+      run.review = { ok: r.ok, findings: n, important: r.important.length };
+      if (r.ok) { event(run, 'review', `Relecture : aucun problème important${n ? ' (' + n + ' remarque' + (n > 1 ? 's' : '') + ' mineure' + (n > 1 ? 's' : '') + ')' : ''}`); return save(); }
+      event(run, 'review', `Relecture : ${r.important.length} problème${many} important${many} · l’agent de la tâche corrige`); save();
+      return launch(task.id, { launchKey: 'review-' + run.id, kind: 'reprise', note: kit.fixFromReview(r.findings) })
+        .catch(error => { event(run, 'review', 'Correction non lancée : ' + text(error.message, 300)); save(); });
+    },
+    async verify(task, run, reply, before) {
+      const v = kit.verifyVerdict(reply), after = await engines.claude.gitState(task.direct.cwd);
+      run.verified = v;
+      event(run, 'verify', v === 'OUI' ? 'Vérifié : le changement marche' : v === 'NON' ? 'Vérification : le changement ne marche pas' : 'Vérification sans conclusion nette');
+      // Un fichier modifié pendant la vérification n'a pas été contrôlé : la publication attend un nouveau check.
+      if (before && after && (before.head !== after.head || before.status !== after.status)) { task.checkStale = true; event(run, 'verify', 'La vérification a modifié le dossier de la tâche : relancez le check avant de publier'); }
+      save();
+    },
+    split(task, run, reply) {
+      const items = kit.parseSplit(reply);
+      task.split = { at: now(), runId: run.id, items };
+      event(run, 'split', items.length ? items.length + ' sous-tâches proposées · à valider' : 'Aucune proposition exploitable'); task.updatedAt = now(); save();
+    }
+  };
   function workingDir(task) {
     const d = task.direct;
     if (!d?.cwd || !fs.existsSync(d.cwd)) throw new HttpError(409, 'Cette tâche n’a pas encore de dossier de travail : lancez-la d’abord.');
@@ -69,16 +103,7 @@ module.exports = function createManual({
     const [stat, diff] = await Promise.all([changes(task, '--stat'), changes(task)]);
     if (!diff.trim()) throw new HttpError(409, 'Aucune modification à relire dans cette tâche.');
     let rules = ''; try { rules = fs.readFileSync(path.join(cwd, 'REVIEW.md'), 'utf8'); } catch { /* critères par défaut */ }
-    const { run, job } = auxRun(task, project, { kind: 'review', label: 'Relecteur', prompt: kit.reviewPrompt({ stat, diff, rules }), mode: 'plan', cwd });
-    job.then(reply => {
-      if (reply == null) return;
-      const r = kit.parseReview(reply);
-      run.review = { ok: r.ok, findings: r.findings.length, important: r.important.length };
-      if (r.ok) { event(run, 'review', `Relecture : aucun problème important${r.findings.length ? ' (' + r.findings.length + ' remarque' + (r.findings.length > 1 ? 's' : '') + ' mineure' + (r.findings.length > 1 ? 's' : '') + ')' : ''}`); return save(); }
-      event(run, 'review', `Relecture : ${r.important.length} problème${r.important.length > 1 ? 's' : ''} important${r.important.length > 1 ? 's' : ''} · l’agent de la tâche corrige`); save();
-      return launch(task.id, { launchKey: 'review-' + run.id, kind: 'reprise', note: kit.fixFromReview(r.findings) })
-        .catch(error => { event(run, 'review', 'Correction non lancée : ' + text(error.message, 300)); save(); });
-    });
+    auxRun(task, project, { kind: 'review', label: 'Relecteur', prompt: kit.reviewPrompt({ stat, diff, rules }), mode: 'plan', cwd });
     return task;
   }
   // « Verify » : le skill verify du dépôt, dans le dossier de la tâche ; texte par défaut, captures jointes si demandées.
@@ -86,16 +111,7 @@ module.exports = function createManual({
     const task = findTask(tid), project = findProject(task.projectId), cwd = workingDir(task);
     if (!fs.existsSync(path.join(cwd, '.claude', 'skills', 'verify', 'SKILL.md'))) throw new HttpError(409, 'Ce dépôt n’a pas de skill verify : « Préparer le repo » l’ajoute.');
     const before = await engines.claude.gitState(cwd), stat = await changes(task, '--stat'), capture = body.capture === true;
-    const { run, job } = auxRun(task, project, { kind: 'verify', label: 'Vérification', prompt: kit.verifyPrompt({ stat, capture }), mode: 'work', cwd, capture });
-    job.then(async reply => {
-      if (reply == null) return;
-      const v = kit.verifyVerdict(reply), after = await engines.claude.gitState(cwd);
-      run.verified = v;
-      event(run, 'verify', v === 'OUI' ? 'Vérifié : le changement marche' : v === 'NON' ? 'Vérification : le changement ne marche pas' : 'Vérification sans conclusion nette');
-      // Un fichier modifié pendant la vérification n'a pas été contrôlé : la publication attend un nouveau check.
-      if (before && after && (before.head !== after.head || before.status !== after.status)) { task.checkStale = true; event(run, 'verify', 'La vérification a modifié le dossier de la tâche : relancez le check avant de publier'); }
-      save();
-    });
+    auxRun(task, project, { kind: 'verify', label: 'Vérification', prompt: kit.verifyPrompt({ stat, capture }), mode: 'work', cwd, capture, before });
     return task;
   }
   // « Découper » : un brouillon devient une proposition de sous-tâches ; rien n'est créé ni lancé avant votre validation.
@@ -104,13 +120,7 @@ module.exports = function createManual({
     if (task.status !== 'todo' || task.runs.some(r => !r.aux)) throw new HttpError(409, 'Seul un brouillon jamais lancé peut être découpé.');
     if (!task.title || !task.instructions) throw new HttpError(400, 'Écrivez d’abord le titre et les consignes de la tâche.');
     const repo = await engines.claude.repository(project).catch(error => { throw asHttp(error); });
-    const { run, job } = auxRun(task, project, { kind: 'split', label: 'Découpage', prompt: kit.splitPrompt(task), mode: 'plan', cwd: repo });
-    job.then(reply => {
-      if (reply == null) return;
-      const items = kit.parseSplit(reply);
-      task.split = { at: now(), runId: run.id, items };
-      event(run, 'split', items.length ? items.length + ' sous-tâches proposées · à valider' : 'Aucune proposition exploitable'); task.updatedAt = now(); save();
-    });
+    auxRun(task, project, { kind: 'split', label: 'Découpage', prompt: kit.splitPrompt(task), mode: 'plan', cwd: repo });
     return task;
   }
   function acceptSplit(tid, body = {}) {
@@ -150,5 +160,5 @@ module.exports = function createManual({
     return prTask(project, 'retro', 'Rétro : transformer les bugs récurrents en tests, règles de lint ou REVIEW.md', kit.RETRO(digest));
   }
 
-  return { reviewTask, verifyTask, splitTask, acceptSplit, dismissSplit, prepareRepo, retro };
+  return { reviewTask, verifyTask, splitTask, acceptSplit, dismissSplit, prepareRepo, retro, resumeAux };
 };

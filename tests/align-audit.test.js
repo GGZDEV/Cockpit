@@ -103,6 +103,10 @@ test('Garde-fou : options, différence avec la référence (par clé, pas par pi
   const script = prelude('system', 'feedme');
   assert.match(script, /mb\.page', "\\"system\\""/); assert.match(script, /mb\.theme', "\\"feedme\\""/);
   new Function(script); // syntaxe valide
+  assert.doesNotMatch(script, /maison\.invalid/, 'page ordinaire : aucune maison');
+  // CO-148 : « @maison » ouvre la même page avec une maison de démonstration.
+  const home = prelude('system@maison', 'instrument');
+  assert.match(home, /mb\.page', "\\"system\\""/); assert.match(home, /maison\.invalid/); new Function(home);
 });
 
 test('Un bord commun suffit : deux boutons de largeurs différentes calés à droite sont alignés', () => {

@@ -492,7 +492,7 @@ window.HD = window.HD || {};
     const all = Array.from({ length: pages }, (_, p) => page(p));
     const cell = (d) => {
       const dots = d.evs.slice(0, 3).map(([ev]) => `<i style="background: ${ev.color}"></i>`).join('');
-      const inner = `<span class="ag-dow">${esc(d.dow)}</span><span class="ag-num">${d.num}</span>${dots ? `<span class="ag-dots" aria-hidden="true">${dots}</span>` : ''}`;
+      const inner = `<span class="ag-dow">${esc(d.dow)}</span><span class="ag-num">${d.num}</span>${dots ? `<span class="ag-dots" aria-hidden="true" data-align-ignore>${dots}</span>` : ''}`;
       const c2 = `ag-cell${d.k === 0 ? ' is-today' : d.k < 0 ? ' is-past' : ''}`;
       return d.evs.length ? `<button class="${c2}" ${open(d.evs[0][1])} aria-label="${esc(dayTitle(d.d0) + ' : ' + plural(d.evs.length, 'événement', 'événements'))}">${inner}</button>` : `<div class="${c2}">${inner}</div>`;
     };

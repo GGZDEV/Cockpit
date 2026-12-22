@@ -10,3 +10,18 @@
 /* JetBrains Mono (SIL Open Font License 1.1, The JetBrains Mono Project Authors), sous-ensemble latin — assistant vocal (CO-97). */
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url(jetbrains-mono-400.woff2) format('woff2')}
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:700;font-display:swap;src:url(jetbrains-mono-700.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:500 600;font-display:swap;src:url(jetbrains-mono-500-600.woff2) format('woff2')}
+/* CO-148 : Inter, Geist Mono et les polices au choix de l’horloge, auparavant demandées à Google Fonts (mêmes fichiers variables, sous-ensemble latin,
+   SIL Open Font License 1.1). Le navigateur ne télécharge que celles réellement affichées. */
+@font-face{font-family:'Inter';font-style:normal;font-weight:400 700;font-display:swap;src:url(inter.woff2) format('woff2')}
+@font-face{font-family:'Geist Mono';font-style:normal;font-weight:400 500;font-display:swap;src:url(geist-mono.woff2) format('woff2')}
+@font-face{font-family:'Comfortaa';font-style:normal;font-weight:600 700;font-display:swap;src:url(comfortaa.woff2) format('woff2')}
+@font-face{font-family:'Cormorant Garamond';font-style:normal;font-weight:600 700;font-display:swap;src:url(cormorant-garamond.woff2) format('woff2')}
+@font-face{font-family:'DM Serif Display';font-style:normal;font-weight:400;font-display:swap;src:url(dm-serif-display.woff2) format('woff2')}
+@font-face{font-family:'Dancing Script';font-style:normal;font-weight:600 700;font-display:swap;src:url(dancing-script.woff2) format('woff2')}
+@font-face{font-family:'Fraunces';font-style:normal;font-weight:600 700;font-display:swap;src:url(fraunces.woff2) format('woff2')}
+@font-face{font-family:'Orbitron';font-style:normal;font-weight:500 700;font-display:swap;src:url(orbitron.woff2) format('woff2')}
+@font-face{font-family:'Outfit';font-style:normal;font-weight:500 700;font-display:swap;src:url(outfit.woff2) format('woff2')}
+@font-face{font-family:'Righteous';font-style:normal;font-weight:400;font-display:swap;src:url(righteous.woff2) format('woff2')}
+@font-face{font-family:'Syne';font-style:normal;font-weight:600 700;font-display:swap;src:url(syne.woff2) format('woff2')}
+@font-face{font-family:'Unbounded';font-style:normal;font-weight:500 700;font-display:swap;src:url(unbounded.woff2) format('woff2')}

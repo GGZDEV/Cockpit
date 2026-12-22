@@ -17,7 +17,9 @@ const { devtools, launch, stopTree, freePort, respond, memAvailableMb } = requir
 
 const ROOT = path.join(__dirname, '..');
 const BASELINE = path.join(ROOT, 'tests', 'fixtures', 'ui-align-baseline.json');
-const PAGES = ['overview', 'agents', 'projects', 'home', 'news', 'tv', 'games', 'system'];
+const { homeScript, HOME_READY } = require('./ui-audit-home.cjs');
+// « @maison » (CO-148) : la même page avec une maison Home Assistant connectée (pièces, lampes, capteurs… de démonstration, ui-audit-home.cjs).
+const PAGES = ['overview', 'agents', 'projects', 'home', 'news', 'tv', 'games', 'system', 'overview@maison', 'home@maison', 'system@maison', 'system@maison2'];
 const VIEWS = {
   phone: { width: 390, height: 844, mobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' },
   tablet: { width: 1180, height: 820, mobile: true },
@@ -66,12 +68,12 @@ function compare(found, baseline) {
 const readBaseline = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } };
 
 // Préparation de chaque chargement : page, thème, horloge. Exécuté avant les scripts de Cockpit.
-const prelude = (page, theme) => `(() => {
-  try { localStorage.setItem('mb.page', ${JSON.stringify(JSON.stringify(page))}); localStorage.setItem('mb.theme', ${JSON.stringify(JSON.stringify(theme))}); localStorage.setItem('mb.da3', 'true'); } catch {}
+const prelude = (page, theme) => (([name, home]) => `(() => {
+  try { localStorage.setItem('mb.page', ${JSON.stringify(JSON.stringify(name))}); localStorage.setItem('mb.theme', ${JSON.stringify(JSON.stringify(theme))}); localStorage.setItem('mb.da3', 'true'); } catch {}
   const Real = Date, start = Real.now(), shift = ${FROZEN} - start;
   class Frozen extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); } static now() { return Real.now() + shift; } }
   globalThis.Date = Frozen;
-})();`;
+})();${home ? homeScript(home === 'maison2') : ''}`)(page.split('@'));
 
 async function auditAll(options, { chromium, env = process.env, log = () => {} } = {}) {
   const source = fs.readFileSync(path.join(ROOT, 'public', 'align-audit.js'), 'utf8');
@@ -140,6 +142,8 @@ async function auditAll(options, { chromium, env = process.env, log = () => {} }
             await Promise.race([done, sleep(20000)]);
             await evaluate('document.fonts ? document.fonts.ready.then(() => true) : true');
             await sleep(options.settle);
+            // Maison de démonstration : mesurée une fois connectée et ses listes arrivées, même sur une machine chargée.
+            if (pageId.includes('@')) for (const end = Date.now() + 15000; !await evaluate(HOME_READY); await sleep(200)) if (Date.now() > end) throw new Error(`${pageId} : la maison de démonstration ne s’est pas chargée.`);
             // Les animations figées à leur état final : on mesure la page posée, pas une transition.
             await evaluate(`(() => { const s = document.createElement('style'); s.setAttribute('data-align-ignore', ''); s.textContent = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;caret-color:transparent!important}'; document.head.append(s); })()`);
             await sleep(150);

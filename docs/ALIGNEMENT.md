@@ -49,11 +49,11 @@ Pour les rendre définitifs dans le code : demandez à une tâche « intègre le
 
 ## Le garde-fou (`scripts/ui-audit.cjs`)
 
-Lancé par `scripts/check.sh` après les tests. Il démarre un Cockpit jetable (`scripts/ui-audit-server.cjs` : vrai serveur, veille figée avec des titres courts, longs et sans espace, heure figée au 15 janvier 2026 à 10 h), ouvre chaque page — Mon bureau, Agents, Projets, Pièces, Veille, Streaming, Jeux, Système — en **téléphone** (390 × 844), **tablette** (1180 × 820) et **ordinateur** (1440 × 900), soit 24 vues, et lance l’audit. Durée : moins d’une minute (trois onglets en parallèle).
+Lancé par `scripts/check.sh` après les tests. Il démarre un Cockpit jetable (`scripts/ui-audit-server.cjs` : vrai serveur, veille figée avec des titres courts, longs et sans espace, heure figée au 15 janvier 2026 à 10 h), ouvre chaque page — Mon bureau, Agents, Projets, Pièces, Veille, Streaming, Jeux, Système — en **téléphone** (390 × 844), **tablette** (1180 × 820) et **ordinateur** (1440 × 900), et lance l’audit. Mon bureau, Pièces et Système sont ouvertes une seconde fois avec une **maison de démonstration** connectée (`scripts/ui-audit-home.cjs` : pièces, lampes, capteurs, listes et agenda fictifs, imités dans le navigateur ; pages `overview@maison`, `home@maison`, `system@maison` et `system@maison2`), soit 36 vues en tout. Durée : une à deux minutes (trois onglets en parallèle).
 
 Tout défaut absent de la référence `tests/fixtures/ui-align-baseline.json` fait échouer le check, après une seconde mesure qui écarte un chargement tardif. Sans Chromium (CI, poste Windows) ou avec trop peu de mémoire, l’étape est ignorée.
 
-La référence est vide : aucune des 72 vues n’a de défaut. Elle ne fait que diminuer :
+La référence est vide : aucune des 36 vues n’a de défaut. Elle ne fait que diminuer :
 
 ```sh
 node scripts/ui-audit.cjs                                   # le contrôle du check

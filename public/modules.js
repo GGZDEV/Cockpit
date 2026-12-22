@@ -30,15 +30,15 @@ export const modules = {
   }),
   agents: meta('Vos agents', 'Agents', 'feedme', 'chat', 'Les assistants, messages et conversations de Cockpit.', c => {
     const d = c.sources.data.agents, contacts = d?.contacts || [];
-    if (!contacts.length) return empty('Retrouvez vos assistants', 'Ouvrez Cockpit et configurez vos agents depuis son interface.');
+    if (!contacts.length) return empty('Retrouvez vos assistants', 'Connectez OpenClaw dans Paramètres › Assistant et agents.');
     const unread = contacts.reduce((n, a) => n + (a.unread || 0), 0);
     return `<div class="agent-top"><div class="avatar-stack">${contacts.slice(0, 3).map((a, i) => `<span class="avatar av-${i}">${esc(a.name?.slice(0, 1) || 'A')}</span>`).join('')}</div><span class="mini-tag">${contacts.length} assistant${contacts.length > 1 ? 's' : ''}</span></div><h3 class="agent-title">Une longueur<br>d’avance.</h3><p class="agent-caption">${unread ? `${unread} message${unread > 1 ? 's' : ''} à découvrir.` : 'Vos assistants, à portée de main.'}</p><button class="agent-open" data-action="chat">Ouvrir les conversations ${icon('arrow')}</button>`;
   }, { tone: 'forest' }),
   rss: meta('Votre veille', 'Veille', 'feedme', 'rss', 'Les articles de vos flux RSS, sans le bruit.', c => {
     let articles = c.sources.data.articles;
-    if (!Array.isArray(articles)) return empty('Votre veille se connecte à Cockpit');
+    if (!Array.isArray(articles)) return empty('Votre veille se charge');
     if (c.query) articles = articles.filter(a => (a.title + a.source).toLowerCase().includes(c.query.toLowerCase()));
-    if (!articles.length) return `<div class="empty-state">${icon('rss')}<strong>Aucun article pour le moment</strong><span>Essayez un autre mot-clé ou ajoutez des sources dans Cockpit.</span></div>`;
+    if (!articles.length) return `<div class="empty-state">${icon('rss')}<strong>Aucun article pour le moment</strong><span>Essayez un autre mot-clé ou ajoutez des flux dans Paramètres › Maison et services.</span></div>`;
     return `<div class="news-tabs"><span class="active">À la une</span><span>${articles.length} articles</span><span class="news-label">${c.sources.demo ? 'Sélection de démonstration' : 'Vos flux Cockpit'}</span></div><div class="article-list">${articles.slice(0, c.detail ? 60 : 3).map((a, i) => `<button class="article" data-action="article" data-id="${esc(a.id)}"><div class="article-mark mark-${i % 4}">${icon(['chat', 'home', 'grid', 'server'][i % 4])}</div><div class="article-copy"><div class="article-meta"><span>${esc(a.category || 'Veille')}</span><span>${esc(a.source)}</span></div><h3>${esc(a.title)}</h3>${c.detail ? `<p>${esc((a.description || '').replace(/<[^>]*>/g, ''))}</p>` : ''}</div>${icon('arrow')}</button>`).join('')}</div>`;
   }, { size: 'wide' }),
   system: meta('Ce PC', 'Système', 'feedme', 'monitor', 'CPU, mémoire et activité de votre ordinateur.', c => {

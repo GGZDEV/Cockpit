@@ -75,7 +75,9 @@ export function shell({ serverMode = false, profile, page, pages, profiles, dock
   const railItems = railList.map(dockEntry);
   const at = usePanel ? railItems.length : settingsAt < 0 ? railItems.length : settingsAt > 0 && shown[settingsAt - 1].kind === 'sep' ? settingsAt - 1 : settingsAt;
   if (wideRail || phoneTools || (home && railTools)) railItems.splice(at, 0, '<span class="rail-push" aria-hidden="true"></span>' + railTools);
-  const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${wideRail ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span></nav>${panel}`;
+  // CO-147 : sur téléphone, l'assistant occupe le bout droit de la barre du bas (phone.css), hors de la zone qui défile, au lieu d'un bouton flottant sur les modules.
+  const railEnd = home && profile === 'phone' ? `<div class="rail rail-end">${voice}</div>` : '';
+  const rail = () => `<nav class="rail${editing ? ' is-editing' : ''}${wideRail ? ' has-tools' : ''}" aria-label="Navigation principale"><span class="cockpit-rail-brand" role="img" aria-label="Cockpit" title="Cockpit">${cockpitSymbol}</span>${railItems.join('')}<span class="rail-spacer"></span></nav>${railEnd}${panel}`;
   if (page === 'projects' && home) return `${rail()}<main class="panel native-home-panel projects-panel">${pageHTML}</main>`;
   if (page === 'tv' && home) return `${rail()}<main class="panel native-home-panel tv-panel">${pageHTML}</main>`;
   if (page === 'games' && home) return `${rail()}<main class="panel native-home-panel games-panel">${pageHTML}</main>`; // CO-115

@@ -102,9 +102,6 @@ body.voice-open{overflow:hidden}
 .voice-confirm p{flex:1 1 220px;margin:0;font-weight:500}
 .voice-confirm div{display:flex;gap:8px}
 
-/* Téléphone : au-dessus de la barre d’onglets du bas ; masqué pendant la conversation d’une tâche (elle a sa propre saisie). */
-body[data-profile="phone"] .voice-fab{bottom:calc(74px + env(safe-area-inset-bottom));width:48px;height:48px}
-body[data-profile="phone"]:has(.pj-root.is-chat) .voice-fab{display:none}
 /* Paramètres › Assistant */
 .voice-settings{display:grid;gap:12px}
 .voice-settings [hidden]{display:none!important}

@@ -94,7 +94,7 @@ test('the green connection LED is gone from the rail; the voice assistant button
     assert.doesNotMatch(html, /native-rail-mode|status-dot/, page);
     assert.match(html, new RegExp('<span class="rail-push"[^>]*></span>' + voiceBtn), page);
   }
-  assert.doesNotMatch(render(c, { profile: 'phone' }), /rail-voice/, 'téléphone : le bouton flottant reste');
+  assert.match(render(c, { profile: 'phone' }), /<\/nav><div class="rail rail-end"><button class="rail-btn rail-voice/, 'téléphone : bout droit de la barre du bas, hors de la zone qui défile');
   assert.match(read('app.js'), /case 'voice': document\.querySelector\('\.voice-fab'\)\?\.click\(\); break;/);
   assert.match(read('voice.css'), /body:not\(\[data-profile="phone"\]\):has\(\.rail-voice\) \.voice-fab\{display:none\}/);
 });

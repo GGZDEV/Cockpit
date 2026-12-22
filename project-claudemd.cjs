@@ -59,6 +59,18 @@ function analyze(repo) {
   return a;
 }
 
+// CO-146 · Opus 5.6 vérifie beaucoup de lui-même : on dose les contrôles et on borne le périmètre. Quand le hook Stop du dépôt
+// est actif, il lance déjà scripts/check.sh à la fin et renvoie les échecs : le lancer à la main ferait un passage de trop.
+function workRules(project, repo) {
+  const has = rel => !!repo && fs.existsSync(path.join(repo, rel)), check = has('scripts/check.sh');
+  const hook = check && has('.claude/hooks/on-stop.sh') && Number(project.direct?.stopRetries ?? 2) > 0;
+  return ['- Pendant le travail, lance une fois les tests de ce que tu as changé. ' + (hook ? 'Ne lance pas `scripts/check.sh` toi-même : il passe automatiquement quand tu termines, et ses échecs te sont renvoyés.'
+      : check ? 'À la fin, lance `bash scripts/check.sh` une fois.' : 'À la fin, lance tous les tests une fois.'),
+    '- Pas de mesure de performance, de comparaison avant/après ni de test déjà vert relancé, sauf demande.',
+    '- Fais ce qui est demandé ; si tu remarques autre chose d’utile, signale-le à la fin sans y toucher.',
+    '- Bug difficile à reproduire ou changement risqué (migration, données) : vérifie autant que nécessaire.'];
+}
+
 // ----- Rendu : court, stable, en français ---------------------------------------------------------
 function render(project, analysis, repo = '') {
   // Lu à chaque session : seulement ce que Claude ne devine pas en lisant le code (CO-129). Pas de pile ni d'arborescence,
@@ -74,6 +86,7 @@ function render(project, analysis, repo = '') {
   const rules = a.notes.filter(n => /^aucune dépendance/.test(n)).map(n => n[0].toUpperCase() + n.slice(1) + ', car le projet tourne sans installation et chaque ajout change son déploiement.');
   if (rules.length || c.instructions) out.push('', '## Règles', ...rules.map(r => '- ' + r));
   if (c.instructions) out.push(...String(c.instructions).split('\n').filter(Boolean).map(l => '- ' + l.replace(/^\s*-\s*/, '')));
+  out.push('', '## Vérification et périmètre', ...workRules(project, repo));
   out.push('', '## Cockpit',
     '- Committe dans la branche de la tâche : Cockpit publie lui-même après un check vert, et git push t’est interdit.',
     '- Si une précision manque, pose la question au lieu de deviner : la tâche attend ta réponse sans perdre son travail.');
@@ -100,10 +113,9 @@ async function prepareContext(project, repo, previous = {}) {
   for (const part of ['.claude', '.claude/rules', rel]) {
     try { if (fs.lstatSync(path.join(repo, part)).isSymbolicLink()) return { status: 'existing' }; } catch {}
   }
-  const body = ['# Contexte du projet Cockpit', ...['objective', 'environment', 'instructions'].filter(k => project.context?.[k]).map(k => '\n## ' + ({ objective: 'Objectif', environment: 'Environnement', instructions: 'Consignes' })[k] + '\n' + project.context[k])].join('\n') + '\n';
+  const body = ['# Contexte du projet Cockpit', ...['objective', 'environment', 'instructions'].filter(k => project.context?.[k]).map(k => '\n## ' + ({ objective: 'Objectif', environment: 'Environnement', instructions: 'Consignes' })[k] + '\n' + project.context[k]), '\n## Vérification et périmètre', ...workRules(project, repo)].join('\n') + '\n';
   const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
   if ((await gitRun(['-C', repo, 'ls-files', '--error-unmatch', rel])) !== null || (current !== null && sha(current) !== previous.hash)) return { status: 'existing' };
-  if (body === '# Contexte du projet Cockpit\n' && current === null) return {};
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, body);
   const exclude = await gitRun(['-C', repo, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude']);

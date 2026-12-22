@@ -6,7 +6,7 @@ Un projet Cockpit correspond à un environnement Claude ; une tâche correspond 
 
 - Premier message : titre, demande, résultat attendu, critères, ressources, pièces jointes et éventuelle précision de l'utilisateur.
 - Messages suivants : nouvelle demande et nouvelles pièces jointes seulement, avec `--resume` et le même UUID.
-- Aucun Caveman, méthode de lecture, format de réponse compressé, suite de tests ou capture obligatoire ajoutés par Cockpit.
+- Aucun Caveman, méthode de lecture, format de réponse compressé ou capture obligatoire ajoutés par Cockpit. Seule consigne de travail : quatre lignes « Vérification et périmètre » dans le `CLAUDE.md` généré (CO-146), car Opus 5.6 vérifie beaucoup de lui-même : tests ciblés une fois, `check.sh` laissé au hook Stop s'il est actif, pas de mesure ni de travail non demandés, vérification libre pour les cas risqués.
 - Claude gère lui-même installation et vérifications. Cockpit ne lance plus installation/baseline avant les tâches Claude. La préparation historique Codex reste inchangée.
 - L'option utilisateur « Plan d'abord » reste disponible en lecture seule ; elle n'est pas activée systématiquement.
 
@@ -14,7 +14,7 @@ Un projet Cockpit correspond à un environnement Claude ; une tâche correspond 
 
 `claude -p --output-format stream-json --verbose --tools default` conserve la boucle agent native. Le moteur charge normalement les réglages utilisateur/projet/locaux, skills, commandes, hooks, mémoire et serveurs MCP configurés. Cockpit n'ajoute aucun plugin.
 
-Les anciennes options `--disable-slash-commands`, `--strict-mcp-config`, `--exclude-dynamic-system-prompt-sections` et le bloc `--settings` qui désactivait mémoire/hooks/instructions Git ont été retirés. Le modèle choisi dans Cockpit, l'effort optionnel, les plafonds et les permissions restent en place.
+Les anciennes options `--disable-slash-commands`, `--strict-mcp-config`, `--exclude-dynamic-system-prompt-sections` et le bloc `--settings` qui désactivait mémoire/hooks/instructions Git ont été retirés. Le modèle choisi dans Cockpit, l'effort optionnel et les permissions restent en place.
 
 En Applications (`COCKPIT_APPLICATIONS=1`), seul un contexte système d'hébergement/publication est ajouté : CT113, outils locaux, préparation séparée de la production, recettes Compose, Deployer et respect des validations. Aucune procédure de vérification universelle. Docker et le réseau restent accessibles ; `git push` et `npm publish` restent interdits au moteur pour ne pas contourner la publication Cockpit.
 
@@ -22,9 +22,9 @@ Sans Applications, les protections réseau/publication historiques restent activ
 
 ## Consignes et configuration de projet
 
-`project-claudemd.cjs` analyse le dépôt sans IA. Si absent, Cockpit génère un `CLAUDE.md` avec les faits du dépôt, commandes, objectif, environnement et consignes **sans troncature supplémentaire**. Seules les limites de saisie API restent applicables. Les procédures génériques d'économie de jetons et de tests ont été retirées.
+`project-claudemd.cjs` analyse le dépôt sans IA. Si absent, Cockpit génère un `CLAUDE.md` avec les faits du dépôt, commandes, objectif, environnement et consignes **sans troncature supplémentaire**. Seules les limites de saisie API restent applicables. Les procédures génériques d'économie de jetons ont été retirées.
 
-Un fichier suivi dans Git ou retouché à la main n'est jamais réécrit. Si le dépôt a déjà un `CLAUDE.md`, les champs Cockpit sont placés dans une règle native séparée `.claude/rules/cockpit-project.md`, elle-même protégée contre les retouches. Les fichiers générés restent exclus des commits.
+Un fichier suivi dans Git ou retouché à la main n'est jamais réécrit. Si le dépôt a déjà un `CLAUDE.md`, les champs Cockpit et les lignes « Vérification et périmètre » sont placés dans une règle native séparée `.claude/rules/cockpit-project.md`, elle-même protégée contre les retouches. Les fichiers générés restent exclus des commits.
 
 À chaque lancement/reprise, Cockpit actualise ses fichiers non retouchés et synchronise les fichiers **locaux non suivis** `CLAUDE.md`, `CLAUDE.local.md`, `.claude/**` et `.mcp.json` vers le worktree. Les fichiers suivis appartiennent à la branche de la tâche : ils ne sont pas écrasés par ceux d'une autre branche. Les liens symboliques ne sont pas recopiés.
 
@@ -36,7 +36,7 @@ Un manifeste de hachages dans le répertoire administratif Git de la tâche perm
 
 Cockpit crée une branche et un worktree par tâche, reçoit le texte et les appels outils, joint les captures produites et relève l'état Git sans appel modèle. Les droits et la publication Deployer restent inchangés. Claude utilise désormais le dialogue natif bidirectionnel `stream-json` (`--permission-prompt-tool stdio`). Les questions `AskUserQuestion` et demandes de permission sont affichées dans le compositeur ; une réponse repart dans le processus en cours, sans nouveau lancement ni changement de session. Les choix simples/multiples, réponses libres et refus sont conservés dans le fil. Le serveur valide la demande encore en attente ; une autorisation ne modifie jamais les droits persistants. Les restrictions explicites de publication restent prioritaires. Les annulations natives suppriment la demande ; après arrêt/redémarrage, les demandes périmées ne sont plus actionnables. Claude ne doit plus produire de marqueur textuel et ses réponses ne sont plus découpées sur ces marqueurs. Compatibilité historique conservée pour Codex/OpenClaw.
 
-Limites : aucune limite de durée par défaut (réglable par projet, 0 = sans limite), 10 exécutions/tâche, 5 $ estimés/exécution et 20 $ estimés/tâche, parallélisme réglable. Ce ne sont pas des limites natives de l'abonnement Claude.
+Aucune limite de coût, de durée ni de nombre d'exécutions par projet ou par tâche (retirées par CO-146 ; les anciennes valeurs enregistrées sont ignorées). « Arrêter » interrompt une exécution. Reste le nombre d'exécutions simultanées sur la machine (`COCKPIT_MAX_PARALLEL`). Les limites de l'abonnement Claude s'appliquent toujours.
 
 ## Codex
 

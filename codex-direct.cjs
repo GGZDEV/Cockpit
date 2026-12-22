@@ -75,7 +75,7 @@ function createCollector({ model = '' } = {}) {
   function outcome({ code, stderr = '' } = {}) {
     if (st.completed && !st.failed && code === 0) return { ok: true, text: st.text };
     const error = st.errors.filter(Boolean).join(' ') || stderr || 'Codex s’est arrêté sans résultat (code ' + code + ').';
-    return { ok: false, budget: false, lostSession: /no (saved )?(session|conversation|thread|rollout)\b[^\n]*found|(session|thread)[^\n]*not found/i.test(error + ' ' + stderr), error };
+    return { ok: false, lostSession: /no (saved )?(session|conversation|thread|rollout)\b[^\n]*found|(session|thread)[^\n]*not found/i.test(error + ' ' + stderr), error };
   }
   return { push, metrics, outcome, state: st };
 }

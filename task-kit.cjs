@@ -51,6 +51,7 @@ ${clip(digest, 24000)}
 
 Repère les bugs ou échecs qui reviennent (au moins deux fois, ou un seul s'il est grave et facile à prévenir). Pour chacun, propose la protection la moins chère qui l'aurait arrêté, dans cet ordre de préférence : un test ciblé, une règle de lint déjà disponible dans l'outillage du dépôt, une ligne dans REVIEW.md. Écris-les et committe-les. Pas de nouvelle dépendance, ne touche ni scripts/check.sh ni .claude/. S'il n'y a rien de récurrent, ne modifie rien et dis-le. Termine par la liste : problème récurrent → protection ajoutée (fichier).`;
 
+const DIFF_MAX = 40000;
 function reviewPrompt({ stat, diff, rules }) {
   return `Tu relis un changement que tu n'as pas écrit. Tu ne modifies rien : tu signales seulement.
 
@@ -61,9 +62,9 @@ ${rules ? clip(rules, 6000) : 'Pas de REVIEW.md : signale seulement les vrais bu
 ${clip(stat, 3000)}
 
 \`\`\`diff
-${clip(diff, 40000)}
+${clip(diff, DIFF_MAX)}
 \`\`\`
-
+${String(diff).length > DIFF_MAX ? `\nAttention : ce diff est coupé (${DIFF_MAX} caractères sur ${String(diff).length}). Lis avec Read les fichiers de la liste ci-dessus qui n’y figurent pas ou pas en entier.\n` : ''}
 Lis les fichiers concernés avec Read si le diff ne suffit pas. Pour chaque problème : une ligne « - [Important] fichier:ligne — problème — scénario concret qui échoue » (ou [Mineur]). Pas de remarque sans preuve. Termine par une ligne seule : « VERDICT: OK » s'il n'y a aucun problème Important, sinon « VERDICT: À CORRIGER ».`;
 }
 function parseReview(text) {
@@ -73,7 +74,7 @@ function parseReview(text) {
   const important = findings.filter(l => /\[Important\]/i.test(l));
   return { ok: /^OK$/i.test(verdict) || (!verdict && !important.length), findings, important };
 }
-const fixFromReview = findings => `Une relecture indépendante (nouvelle session, qui n'a pas vu ton travail) a relevé ces problèmes. Corrige-les, ou explique précisément pourquoi l'un d'eux n'en est pas un, puis committe :\n\n${findings.join('\n')}`;
+const fixFromReview = findings => `Une relecture indépendante (nouvelle session, qui n'a pas vu ton travail) a relevé ces problèmes. Elle peut se tromper : vérifie chaque remarque par toi-même dans le code. Corrige celles qui sont fondées, explique précisément pourquoi les autres ne le sont pas, puis committe :\n\n${findings.join('\n')}`;
 
 const verifyPrompt = ({ stat, capture }) => `/verify
 Prouve que le changement de cette branche fonctionne vraiment, en suivant le skill verify de ce dépôt.

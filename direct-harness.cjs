@@ -29,8 +29,7 @@ const currentModel = id => !/^claude-(opus|sonnet|haiku|fable|mythos)-/.test(id)
 const DEFAULT_BASH = ['*'];
 // Ancienne liste par défaut (préfixes git/npm/node seulement) : un projet qui l'a encore enregistrée passe au nouveau défaut.
 const LEGACY_BASH = ['git status', 'git diff', 'git log', 'git show', 'git add', 'git commit', 'git rev-parse', 'git branch', 'git ls-files', 'npm test', 'npm run test', 'npm run lint', 'npm run build', 'node --test', 'node --check'];
-const LEGACY_TIMEOUT_MIN = 30;
-const DEFAULTS = Object.freeze({ model: DEFAULT_MODEL, effort: '', maxBudgetUsd: 5, taskBudgetUsd: 20, timeoutMin: 0, maxRuns: 10, web: false, allowedBash: DEFAULT_BASH,
+const DEFAULTS = Object.freeze({ model: DEFAULT_MODEL, effort: '', web: false, allowedBash: DEFAULT_BASH,
   fallback: '', codexModel: '', codexEffort: '',
   // CO-129 : check = scripts/check.sh décide de la sortie de « À valider » ; sensitive = mode auto + déploiement sur votre clic ;
   // stopRetries = essais de correction donnés par le hook Stop du dépôt (0 à 2) avant que Cockpit ne tranche.
@@ -49,9 +48,7 @@ function directSettings(input = {}, previous = {}) {
   const v = { ...DEFAULTS, ...previous, ...(input && typeof input === 'object' ? input : {}) };
   return {
     model: currentModel(modelName(v.model)) || DEFAULT_MODEL, effort: EFFORTS.includes(v.effort) ? v.effort : '', web: v.web === true,
-    maxBudgetUsd: num(v.maxBudgetUsd, 0.1, 100, DEFAULTS.maxBudgetUsd), taskBudgetUsd: num(v.taskBudgetUsd, 0.1, 500, DEFAULTS.taskBudgetUsd),
-    // 0 = sans limite de durée (défaut). L'ancien défaut de 30 min, encore enregistré par d'anciens projets, passe à « sans limite ».
-    timeoutMin: (m => m === LEGACY_TIMEOUT_MIN ? 0 : m)(Math.round(num(v.timeoutMin, 0, 1440, DEFAULTS.timeoutMin))), maxRuns: Math.round(num(v.maxRuns, 1, 30, DEFAULTS.maxRuns)),
+    // CO-146 : plus aucun plafond par projet (coût, durée, nombre d'exécutions) ; les anciennes valeurs enregistrées sont ignorées.
     allowedBash: (b => b.length && b.join('\n') !== LEGACY_BASH.join('\n') ? b : DEFAULT_BASH)(lines(v.allowedBash, 40, 200)),
     fallback: ENGINES.includes(v.fallback) ? v.fallback : '',
     codexModel: modelName(v.codexModel), codexEffort: CODEX_EFFORTS.includes(v.codexEffort) ? v.codexEffort : '',

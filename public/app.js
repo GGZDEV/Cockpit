@@ -8,7 +8,7 @@ import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
 import { restoreHA } from './ha-session.js';
 import { shrinkImage } from './image-shrink.js';
-import { activeRoom, roomModel, roomLayoutKey, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
+import { activeRoom, roomModel, roomLayoutKey, oldRoomKeys, savedRoomLayout, importedRoomWidgets, importedPageWidgets, defaultRoomWidgets, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { modules, presets, awakeFrames } from './modules.js';
 import { loadInbox } from './inbox.js';
 import { refreshUnread, loadNotifications, notificationsView, setFilter, markRead, markAllRead, removeNotification, clearRead, bindNotificationsSettings } from './notifications.js';
@@ -137,7 +137,8 @@ function layoutList() {
     if (!room) return [];
     const key=layoutKey();
     if (!layouts[profile][key]) {
-      layouts[profile][key]=profile === 'phone' && layouts.tablet?.[key] ? phoneWidgets(layouts.tablet[key]) : importedRoomWidgets(sources,room,profile) || defaultRoomWidgets(sources,room,profile);
+      const tablet=profile === 'phone' && savedRoomLayout(layouts.tablet,sources,room);
+      layouts[profile][key]=savedRoomLayout(layouts[profile],sources,room) || (tablet ? phoneWidgets(tablet) : null) || importedRoomWidgets(sources,room,profile) || defaultRoomWidgets(sources,room,profile);
       for (const widget of layouts[profile][key]) if (widget.importedNote != null) { if (notes[widget.id] == null) notes[widget.id]=widget.importedNote; delete widget.importedNote; }
       write('mb.notes.v1',notes); write('mb.layouts.native.v1',layouts);
     }
@@ -674,6 +675,7 @@ async function action(button) {
     }
     case 'reset': if (confirm('Réinitialiser uniquement cette page dans cette disposition ? Vos autres vues sont conservées.')) {
       const oldNotes = current().filter(w => w.type === 'notes' && notes[w.id]).map(w => notes[w.id]);
+      if (currentRoom()) for (const key of oldRoomKeys(layouts[profile],sources,currentRoom())) delete layouts[profile][key];
       delete layouts[profile][layoutKey()];
       if (oldNotes.length) {
         let noteWidgets = current().filter(w => w.type === 'notes');

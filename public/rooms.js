@@ -28,9 +28,20 @@ export function roomModel(sources) {
   cache.set(sources,{states,revision:sources.revision,registry:sources.registries,original:sources.originalLayout,preferences:sources.roomPreferences,value}); return value;
 }
 export function activeRoom(sources, id) { const rooms=roomModel(sources).rooms; return rooms.find(r=>r.id===id) || rooms[0] || null; }
-export function roomLayoutKey(sources, room) {
-  const source = sources.demo ? 'demo' : 'ha-'+encodeURIComponent(sources.ha?.baseUrl || read('mb.ha.url','default'));
-  return 'room:'+source+':'+encodeURIComponent(room.id);
+// CO-149 : la disposition d'une pièce ne dépend plus de l'adresse de Home Assistant (locale, publique…).
+export function roomLayoutKey(sources, room) { return 'room:'+(sources.demo ? 'demo' : 'ha')+':'+encodeURIComponent(room.id); }
+// Anciennes clés de la pièce (« room:ha-<adresse>:<pièce> »), celle de l'adresse actuelle d'abord.
+export function oldRoomKeys(layouts, sources, room) {
+  if (sources.demo) return [];
+  const end=':'+encodeURIComponent(room.id), actual='room:ha-'+encodeURIComponent(sources.ha?.baseUrl || read('mb.ha.url','default'))+end;
+  return Object.keys(layouts || {}).filter(k=>k.startsWith('room:ha-') && k.endsWith(end)).sort((a,b)=>(b===actual)-(a===actual));
+}
+// Disposition enregistrée de la pièce, reprise au besoin d'une ancienne clé ; une page vidée exprès à l'adresse actuelle le reste.
+export function savedRoomLayout(layouts, sources, room) {
+  const saved=layouts?.[roomLayoutKey(sources,room)]; if (saved) return saved;
+  const keys=oldRoomKeys(layouts,sources,room), actual='room:ha-'+encodeURIComponent(sources.ha?.baseUrl || read('mb.ha.url','default'))+':';
+  const key=keys.find(k=>k.startsWith(actual) || layouts[k].length);
+  return key ? JSON.parse(JSON.stringify(layouts[key])) : null;
 }
 export function stableRoomId(key) {
   let hash=2166136261; for (let i=0;i<key.length;i++) hash=Math.imul(hash^key.charCodeAt(i),16777619);

@@ -79,3 +79,29 @@ test('images : réduites à 1920 px de côté, jamais agrandies', async () => {
   const { fitWithin } = await import('../public/image-shrink.js');
   assert.deepEqual(fitWithin(3840, 2160), { width: 1920, height: 1080 }); assert.deepEqual(fitWithin(800, 1200), { width: 800, height: 1200 });
 });
+
+test('pièces : la disposition suit la pièce quand l’adresse de Home Assistant change', async () => {
+  const { roomLayoutKey, savedRoomLayout, oldRoomKeys } = await import('../public/rooms.js');
+  const at = baseUrl => ({ demo: false, ha: { baseUrl } }), room = { id: 'chambre' };
+  const old = (url, id = 'chambre') => 'room:ha-' + encodeURIComponent(url) + ':' + id, A = 'http://maison.local:8123', B = 'https://maison.example';
+  assert.equal(roomLayoutKey(at(A), room), roomLayoutKey(at(B), room));
+  const layouts = { [old(A)]: [{ id: 'a' }], [old(B)]: [{ id: 'b' }], [old(A, 'grande_chambre')]: [{ id: 'x' }] };
+  assert.equal(savedRoomLayout(layouts, at(B), room)[0].id, 'b', 'adresse actuelle d’abord');
+  assert.equal(savedRoomLayout(layouts, at('https://nouvelle.example'), room)[0].id, 'a', 'sinon une autre adresse');
+  assert.equal(savedRoomLayout({ [old(A)]: [{ id: 'a' }], [old(B)]: [] }, at(B), room).length, 0, 'page vidée exprès');
+  assert.equal(savedRoomLayout({ [old(A)]: [] }, at(B), room), null);
+  assert.equal(savedRoomLayout({ ...layouts, [roomLayoutKey(at(B), room)]: [{ id: 'n' }] }, at(B), room)[0].id, 'n');
+  assert.deepEqual(oldRoomKeys(layouts, at(B), room), [old(B), old(A)]);
+  assert.notEqual(savedRoomLayout(layouts, at(B), room), layouts[old(B)], 'copie : l’ancienne disposition reste intacte');
+  assert.equal(savedRoomLayout(layouts, { demo: true }, room), null);
+});
+
+test('modules de l’ancienne application PC : message clair et bouton pour les retirer', async t => {
+  globalThis.COCKPIT_SERVER_MODE = true; t.after(() => { delete globalThis.COCKPIT_SERVER_MODE; });
+  const { modules, presets } = await import('../public/modules.js');
+  for (const type of ['boards', 'feedme-weather']) {
+    const html = modules[type].render({ widget: { id: 'w1', type }, sources: { data: {}, status: {} } });
+    assert.match(html, /ne fonctionne plus/); assert.match(html, /data-action="remove" data-id="w1"/);
+  }
+  assert.ok(!presets.news.includes('boards'));
+});

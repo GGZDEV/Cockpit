@@ -5,6 +5,8 @@ import { tasksView } from './todo.js';
 import { inboxView } from './inbox.js';
 import { upcomingView } from './upcoming.js';
 const empty = (text, source = '') => `<div class="empty-state">${icon('link')}<strong>${esc(text)}</strong><span>${source ? esc(source) : 'Les données apparaîtront dès que la source sera disponible.'}</span><button class="text-button" data-action="settings">Configurer les connexions ${icon('arrow')}</button></div>`;
+// CO-149 : modules de l'ancienne application PC, sans données sur le serveur ; mieux vaut le dire et proposer de les retirer.
+const retired = c => `<div class="empty-state">${icon('link')}<strong>Ce module ne fonctionne plus</strong><span>Il lisait ses données dans l’ancienne application PC, remplacée par Cockpit.</span><button class="text-button" data-action="remove" data-id="${esc(c.widget.id)}">Retirer ce module</button></div>`;
 const name = s => s.attributes.friendly_name || s.entity_id;
 const value = s => `${esc(s.state)} <small>${esc(s.attributes.unit_of_measurement || '')}</small>`;
 const meta = (title, category, provider, glyph, description, render, extra = {}) => ({ title, category, provider, glyph, description, render, ...extra });
@@ -14,7 +16,7 @@ const available = list => list.filter(s => !['unknown', 'unavailable'].includes(
 export const awakeFrames = new Set();
 export const modules = {
   'ha-todos':meta('Courses Home Assistant','Maison','ha','check','Vos listes Bring, courses ou tâches partagées dans Home Assistant.',()=>empty('Choisissez une liste Home Assistant.'),{domains:['todo']}),
-  'feedme-weather':meta('Météo par ville','Quotidien','feedme','sun','Météo Cockpit, recherche de ville et prévisions.',()=>empty('Connectez Cockpit pour choisir votre ville.')),
+  'feedme-weather':meta('Météo par ville','Quotidien','feedme','sun','Météo Cockpit, recherche de ville et prévisions.',c=>globalThis.COCKPIT_SERVER_MODE === true ? retired(c) : empty('Connectez Cockpit pour choisir votre ville.')),
   temperature:meta('Température','Maison','ha','thermo','Thermomètres et humidité de la pièce.',()=>'',{domains:['sensor']}),
   'ha-media':meta('Spotify / musique','Maison','ha','music','Lecteurs Home Assistant de la pièce.',()=>'',{domains:['media_player']}),
   weather: meta('La météo', 'Quotidien', 'ha', 'sun', 'Un coup d’œil dehors, avant de sortir.', c => {
@@ -113,7 +115,7 @@ export const modules = {
     return `<div class="todo-summary">${list.filter(s => s.state === 'on').length} mise(s) à jour<span>Un œil sur vos versions.</span></div><div class="updates-list">${list.slice(0, c.detail ? 50 : 4).map(s => `<div>${icon('refresh')}<span><b>${esc(name(s))}</b><small>${esc(s.attributes.latest_version || s.attributes.installed_version || '')}</small></span><span class="mini-tag ${s.state === 'on' ? 'orange' : 'green'}">${s.state === 'on' ? 'Disponible' : 'À jour'}</span></div>`).join('')}</div><p class="subtle">Installation depuis Home Assistant.</p>`;
   }, { domains: ['update'] }),
   boards: meta('À garder de côté', 'Veille', 'feedme', 'book', 'Vos collections d’articles sauvegardées dans Cockpit.', c => {
-    const list = c.sources.data.boards; if (!list?.length) return empty('Vos collections sont dans Cockpit');
+    const list = c.sources.data.boards; if (!list?.length) return globalThis.COCKPIT_SERVER_MODE === true ? retired(c) : empty('Vos collections sont dans Cockpit');
     return `<div class="boards-list">${list.map((b, i) => `<button data-action="board" data-id="${esc(b.id)}"><span class="board-cover cover-${i % 3}">${icon('book')}</span><span><b>${esc(b.name)}</b><small>${b.items?.length || 0} article(s)</small></span>${icon('arrow')}</button>`).join('')}</div>`;
   }),
   quotas: meta('De la place pour créer', 'Agents', 'feedme', 'bolt', 'Les quotas IA suivis par vos connexions Cockpit.', c => {
@@ -156,7 +158,7 @@ Object.assign(modules, {
 export const presets = {
   overview: ['weather', 'rooms', 'agents', 'energy', 'rss', 'system', 'spotify', 'calendar', 'todos', 'notes'],
   home: ['rooms', 'weather', 'scenes', 'lights', 'climate', 'energy', 'transit', 'calendar', 'devices', 'automations'],
-  news: ['rss', 'boards', 'notes'],
+  news: ['rss', 'notes'],
   agents: ['agents', 'quotas', 'todos', 'notes'],
   system: ['system', 'server', 'updates', 'sensors', 'guests'],
 };

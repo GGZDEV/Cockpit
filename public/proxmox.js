@@ -146,11 +146,27 @@ const bar = (label, v, sub = '', lv = level(v)) => `<div class="pvx-bar${lv}"><s
 const refreshBtn = `<button type="button" class="inbox-refresh" data-action="proxmox-refresh" aria-label="Actualiser le serveur Proxmox" title="Actualiser">${icon('refresh')}</button>`;
 function statusLine(sum, data) {
   const allOn = sum.online === sum.total;
-  return `<div class="pvx-status"><span class="pvx-pill ${allOn ? 'is-ok' : 'is-crit'}"><i></i>${sum.online}/${sum.total} nœud${sum.total > 1 ? 's' : ''} en ligne</span>`
+  return '<div class="pvx-status">' + (data.access === 'none' ? '' : `<span class="pvx-pill ${allOn ? 'is-ok' : 'is-crit'}"><i></i>${sum.online}/${sum.total} nœud${sum.total > 1 ? 's' : ''} en ligne</span>`)
     + (sum.critical ? `<span class="pvx-pill is-crit">${sum.critical} critique${sum.critical > 1 ? 's' : ''}</span>` : '')
     + (sum.warning ? `<span class="pvx-pill is-warn">${sum.warning} alerte${sum.warning > 1 ? 's' : ''}</span>` : '')
-    + (!sum.critical && !sum.warning ? '<span class="pvx-pill is-ok">Aucune alerte</span>' : '')
+    + (data.access === 'none' ? '<span class="pvx-pill is-warn">Droits manquants</span>' : data.access === 'partial' ? '<span class="pvx-pill is-warn" title="Certaines données sont refusées au jeton de Cockpit : voir Détails">Partiel</span>' : !sum.critical && !sum.warning ? '<span class="pvx-pill is-ok">Aucune alerte</span>' : '')
     + `<span class="inbox-grow"></span><span class="pvx-src" title="Données de l’API Proxmox, ${esc(fmtDate(data.generatedAt))}">API</span>${refreshBtn}</div>`;
+}
+
+// CO-149 : jeton sans droit de lecture. Rien n'est lisible : le dire, au lieu de jauges vides et de « Aucune alerte ».
+const noRights = (data, sum) => `<div class="pvx">${statusLine(sum, data)}<p class="pvx-reason">${esc(data.error || 'Droits de lecture manquants.')}</p><button type="button" class="inbox-all pvx-config" data-action="settings">Régler Proxmox dans les paramètres${icon('arrow')}</button></div>`;
+// Module « VM et conteneurs » : l'API Proxmox d'abord (Paramètres › Serveur Proxmox), sinon les entités Home Assistant.
+// Les boutons (démarrer, éteindre…) n'existent que dans Home Assistant : repris par numéro de VM quand il les connaît.
+export function proxmoxGuests(c) {
+  const ha = proxmoxModel(c.sources);
+  if (c.sources.demo) return ha;
+  loadProxmox(c.sources);
+  const data = c.sources.data.proxmox, error = c.sources.errors?.proxmox;
+  if (data?.ok && data.access !== 'none') {
+    const known = new Map(ha.guests.filter(g => g.vmid).map(g => [String(g.vmid), g]));
+    return { nodes: data.nodes, storage: [], guests: data.guests.map(g => ({ id: 'pve:' + g.vmid, vmid: g.vmid, name: g.name || g.vmid, kind: g.type, running: g.running, cpu: g.cpu, mem: g.mem, uptime: fmtDur(g.uptime), buttons: known.get(String(g.vmid))?.buttons || {} })) };
+  }
+  return { ...ha, note: !data ? (error ? 'API Proxmox : ' + error : 'Chargement…') : !data.configured ? '' : data.error || 'API Proxmox indisponible.' };
 }
 
 function compact(c, data, sum, now = Date.now()) {
@@ -228,6 +244,7 @@ export function proxmoxApiView(c) {
 }
 export function proxmoxView(c, data, now = Date.now()) {
   const sum = proxmoxSummary(data, { device: c.widget.options?.device || '' });
+  if (data.access === 'none') return noRights(data, sum);
   return c.detail ? detailView(c, data, sum, now) : compact(c, data, sum, now);
 }
 

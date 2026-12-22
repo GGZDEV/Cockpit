@@ -457,7 +457,7 @@ window.HD = window.HD || {};
     const open = (i) => `data-act="event-open" data-arg="${esc(o.id)}|${i}" data-key="${esc(o.id)}:ev${i}"`;
     const dow = (d) => cap(d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', ''));
     const time = (ev, d0) => (ev.allDay || ev.start < d0 ? 'Journée' : hm(ev.start));
-    const free = o.loading ? 'Chargement…' : n === 1 ? 'Journée libre' : 'Semaine libre';
+    const free = o.loading ? 'Chargement…' : o.error ? (o.allFailed ? 'Agenda indisponible' : 'Agenda incomplet') : n === 1 ? 'Journée libre' : 'Semaine libre';
 
     // 1×1: today in big, then the next event.
     if (w === 1 && h === 1) {
@@ -465,7 +465,7 @@ window.HD = window.HD || {};
       const ev = events[next];
       const long = cap(today.toLocaleDateString('fr-FR', { weekday: 'long' }));
       return { meta: '', html: `<div class="ag-today"><span class="ag-dow is-accent">${esc(long)}</span><span class="ag-big">${today.getDate()}</span>
-        ${ev ? `<button class="ag-next" ${open(next)}><b>${esc(startOfDay(ev.start) > today ? dayTitle(ev.start) : time(ev, today))}</b> ${esc(ev.title)}</button>` : `<span class="muted small">${o.loading ? 'Chargement…' : 'Rien de prévu'}</span>`}</div>` };
+        ${ev ? `<button class="ag-next" ${open(next)}><b>${esc(startOfDay(ev.start) > today ? dayTitle(ev.start) : time(ev, today))}</b> ${esc(ev.title)}</button>` : `<span class="muted small">${o.loading ? 'Chargement…' : o.error ? esc(free) : 'Rien de prévu'}</span>`}</div>` };
     }
 
     const pages = n === 7 ? Math.max(1, o.pages || 1) : 1;
@@ -498,7 +498,7 @@ window.HD = window.HD || {};
     };
     const strip = (pg, cls) => `<div class="ag-week${cls ? ' ' + cls : ''}" style="grid-template-columns: repeat(${n}, minmax(0, 1fr))">${pg.days.map((d) => cell(d)).join('')}</div>`;
     const emptyBlock = (pg) => `<div class="ag-empty"><span class="empty-ic">${icon(IC.calendar, 24, 1.8)}</span><span class="empty-title">${esc(free)}</span>
-      <span class="muted small">${o.loading ? '' : n === 1 ? "Aucun événement prévu aujourd'hui." : pg.p === 0 ? (n === 7 ? 'Aucun événement prévu cette semaine.' : 'Aucun événement prévu sur les ' + pg.span + '.') : 'Aucun événement prévu ' + pg.span.replace(/^Du/, 'du') + '.'}</span></div>`;
+      <span class="muted small">${o.loading ? '' : o.error ? esc(o.error) : n === 1 ? "Aucun événement prévu aujourd'hui." : pg.p === 0 ? (n === 7 ? 'Aucun événement prévu cette semaine.' : 'Aucun événement prévu sur les ' + pg.span + '.') : 'Aucun événement prévu ' + pg.span.replace(/^Du/, 'du') + '.'}</span></div>`;
     const sfx = (pg) => (pages > 1 ? ':' + pg.p : '');
 
     let meta, body;
@@ -524,12 +524,12 @@ window.HD = window.HD || {};
         if (w >= 2) {
           inner = d.evs.length
             ? `<span class="ag-chips">${d.evs.map(([ev, i]) => `<button class="ag-chip" ${open(i)} style="--cal: ${ev.color}"><span class="ag-chip-time">${esc(time(ev, d.d0))}</span><span class="ag-chip-title">${esc(ev.title)}</span></button>`).join('')}</span>`
-            : `<span class="ag-free">${d.k === 0 ? 'Rien de prévu aujourd’hui' : 'Rien de prévu'}</span>`;
+            : `<span class="ag-free">${o.error ? '–' : d.k === 0 ? 'Rien de prévu aujourd’hui' : 'Rien de prévu'}</span>`;
         } else {
           const first = d.evs[0];
           inner = first
             ? `<button class="ag-one" ${open(first[1])} style="--cal: ${first[0].color}"><span class="ag-chip-title">${esc(first[0].title)}</span>${d.evs.length > 1 ? `<span class="muted small">+${d.evs.length - 1}</span>` : ''}</button>`
-            : '<span class="muted small ag-libre">Libre</span>';
+            : `<span class="muted small ag-libre">${o.error ? '–' : 'Libre'}</span>`;
         }
         return `<li class="ag-row${d.k === 0 ? ' is-today' : d.k < 0 ? ' is-past' : ''}">${date}${inner}</li>`;
       }).join('')}</ul>`;
@@ -546,6 +546,9 @@ window.HD = window.HD || {};
   const calPages = (view, days) => (view === 'jours' && days >= 7 ? Math.max(4, Math.ceil(days / 7)) : 1);
   const calFetchDays = (view, days) => Math.max(days, calPages(view, days) * 7);
 
+  // CO-149 : agendas en panne signalés à côté du titre (les événements des autres agendas restent affichés).
+  const calWarn = (html, data) => (data.error ? html.replace('</h2>', `</h2><span class="pvx-ha" title="${esc(data.error)}">${data.failed || ''} en panne</span>`) : html);
+
   function calendar(m, list, c) {
     const days = Number(m.options && m.options.days) || 7;
     const pages = calPages(m.options.view, days);
@@ -553,8 +556,8 @@ window.HD = window.HD || {};
     const events = agendaEvents(calEvents(list, data.raw).filter((ev) => ev.end > new Date()), m.options);
     c.rememberEvents(m.id, events);
     if (m.options.view === 'jours' || (!events.length && !data.loading && !data.error)) {
-      const r = calDays(events, { id: m.id, w: m.w, h: m.h, days, pages: m.options.view === 'jours' ? pages : 1, loading: data.loading && !events.length });
-      return head(m.title || 'Agenda', esc(r.meta)) + r.html;
+      const r = calDays(events, { id: m.id, w: m.w, h: m.h, days, pages: m.options.view === 'jours' ? pages : 1, loading: data.loading && !events.length && !data.error, error: data.error, allFailed: data.failed >= list.length });
+      return calWarn(head(m.title || 'Agenda', esc(r.meta)), data) + r.html;
     }
     const legend = list.length > 1 && m.w > 1
       ? list.map((st, i) => `<span class="cal-legend"><i style="background: ${CAL_COLORS[i % CAL_COLORS.length]}"></i>${esc(M.shortName(st))}</span>`).join('') : '';
@@ -572,7 +575,7 @@ window.HD = window.HD || {};
     if (m.h === 1) return head(title, dayTitle(events[0].start < new Date() ? new Date() : events[0].start)) + `<ul class="cal-list">${item(events[0], 0)}</ul>`;
     // Agenda grouped by day (ongoing events count for today), in the chosen display mode.
     const body = calBody(events, { id: m.id, view: m.options.view, days, multi: list.length > 1, narrow: m.w === 1 });
-    return head(title, legend) + `<div class="cal-scroll" data-scroll="${m.id}">${body}</div>`;
+    return calWarn(head(title, legend), data) + `<div class="cal-scroll" data-scroll="${m.id}">${body}</div>`;
   }
 
   // ---------- Next departures (Île-de-France Mobilités, SIRI Lite via a HA REST sensor) ----------
@@ -1017,7 +1020,7 @@ window.HD = window.HD || {};
     return `<span class="pbar"><span class="pbar-top"><span>${esc(label)}</span><b>${v == null ? '–' : Math.round(v) + ' %'}</b></span>
       <span class="pbar-track"><i style="width: ${v || 0}%; background: ${loadColor(v)}"></i></span>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}</span>`;
   }
-  const pveEmpty = (title) => head(title) + '<div class="mod-empty"><p class="muted small">Aucun serveur Proxmox trouvé. Installez l\'intégration « Proxmox VE » (HACS) dans Home Assistant et ajoutez votre serveur : ses nœuds, VM et conteneurs apparaîtront ici en direct.</p></div>';
+  const pveEmpty = (title, note) => head(title) + `<div class="mod-empty"><p class="muted small">${esc(note || 'Aucun serveur Proxmox relié : Paramètres › Maison et services › Serveur Proxmox.')}</p></div>`;
 
   function pveNode(m, list, c) {
     const pve = c.proxmox();
@@ -1048,7 +1051,7 @@ window.HD = window.HD || {};
     const filter = m.options.kind || '';
     const guests = pve.guests.filter((g) => !filter || g.kind === filter)
       .sort((a, b) => (b.running - a.running) || (Number(a.vmid) || 9999) - (Number(b.vmid) || 9999) || a.name.localeCompare(b.name, 'fr'));
-    if (!pve.nodes.length && !guests.length) return pveEmpty(m.title || 'VM et conteneurs');
+    if (!pve.nodes.length && !guests.length) return pveEmpty(m.title || 'VM et conteneurs', pve.note);
     const act = (g, cmd, ic, label) => g.buttons[cmd] ? `<button class="pve-act" data-act="pve-press" data-arg="${esc(g.buttons[cmd])}" data-label="${esc(label + ' ' + g.name)}" data-key="${m.id}:${cmd}:${esc(g.id)}" aria-label="${esc(label + ' ' + g.name)}" title="${esc(label)}">${icon(ic, 16, 2)}</button>` : '';
     const acts = (g) => g.running ? act(g, 'reboot', IC.refresh, 'Redémarrer') + (act(g, 'shutdown', IC.power, 'Éteindre') || act(g, 'stop', IC.power, 'Arrêter')) : act(g, 'start', IC.play, 'Démarrer');
     const mini = (g) => m.w > 1 && g.running ? `<span class="pve-mini">
@@ -1072,7 +1075,7 @@ window.HD = window.HD || {};
   function camera(m, list, c) {
     const st = list[0];
     const name = m.title || camName(st);
-    const live = m.options.mode !== 'still';
+    const live = m.options.mode !== 'still' && !(c.cameraStill && c.cameraStill(st)); // CO-149 : direct en panne → image fixe
     const src = M.isAvail(st) && c.cameraUrl ? c.cameraUrl(st, live) : '';
     const fit = m.options.fit === 'contain' ? ' is-contain' : '';
     return `<div class="cam" role="button" tabindex="0" data-act="camera-open" data-arg="${esc(st.entity_id)}" data-key="${m.id}:cam" aria-label="${esc(name)}, plein écran">

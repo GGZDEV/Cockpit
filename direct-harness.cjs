@@ -19,7 +19,11 @@ function engineEffort(engine, value) {
   return value === 'minimal' ? 'low' : value;
 }
 // Modèle par défaut de Claude Code : réglable par projet et par tâche.
-const DEFAULT_MODEL = 'claude-sonnet-5-5';
+const DEFAULT_MODEL = 'claude-sonnet-5-6';
+// Seuls Opus 5.6 et Sonnet 5.6 sont proposés : un ancien identifiant Anthropic enregistré (projet, tâche) passe à son successeur.
+const CURRENT_MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6'];
+const currentModel = id => !/^claude-(opus|sonnet|haiku|fable|mythos)-/.test(id) || CURRENT_MODELS.includes(id) ? id
+  : /^claude-(opus|fable|mythos)-/.test(id) ? 'claude-opus-5-6' : 'claude-sonnet-5-6';
 // Commandes que Claude peut lancer sans demander (préfixes). « * » : toutes, comme Claude Code sur le poste de l'utilisateur ;
 // les interdits (pousser, publier, se connecter ailleurs) restent appliqués par-dessus dans chaque moteur.
 const DEFAULT_BASH = ['*'];
@@ -44,7 +48,7 @@ const modelName = value => /^(?!-)[\w.:\[\]-]{0,80}$/.test(value || '') ? value 
 function directSettings(input = {}, previous = {}) {
   const v = { ...DEFAULTS, ...previous, ...(input && typeof input === 'object' ? input : {}) };
   return {
-    model: modelName(v.model) || DEFAULT_MODEL, effort: EFFORTS.includes(v.effort) ? v.effort : '', web: v.web === true,
+    model: currentModel(modelName(v.model)) || DEFAULT_MODEL, effort: EFFORTS.includes(v.effort) ? v.effort : '', web: v.web === true,
     maxBudgetUsd: num(v.maxBudgetUsd, 0.1, 100, DEFAULTS.maxBudgetUsd), taskBudgetUsd: num(v.taskBudgetUsd, 0.1, 500, DEFAULTS.taskBudgetUsd),
     // 0 = sans limite de durée (défaut). L'ancien défaut de 30 min, encore enregistré par d'anciens projets, passe à « sans limite ».
     timeoutMin: (m => m === LEGACY_TIMEOUT_MIN ? 0 : m)(Math.round(num(v.timeoutMin, 0, 1440, DEFAULTS.timeoutMin))), maxRuns: Math.round(num(v.maxRuns, 1, 30, DEFAULTS.maxRuns)),
@@ -260,4 +264,4 @@ function createHarness({ adapter, enabled = false, command, prefixArgs = [], bas
 }
 
 module.exports = { createHarness, gitRunner, maxParallelFromEnv, directSettings, resolveProgram, killTree, insideDir, verdict, redact, childEnv, unavailability, fallbackDecision,
-  clip, DirectError, ENGINES, ENGINE_LABEL, DEFAULTS, DEFAULT_BASH, DEFAULT_MODEL, CODEX_EFFORTS, TASK_EFFORTS, engineEffort, MARKER };
+  clip, DirectError, ENGINES, ENGINE_LABEL, DEFAULTS, DEFAULT_BASH, DEFAULT_MODEL, CURRENT_MODELS, currentModel, CODEX_EFFORTS, TASK_EFFORTS, engineEffort, MARKER };

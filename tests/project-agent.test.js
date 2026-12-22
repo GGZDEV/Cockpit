@@ -5,10 +5,10 @@ const { skill } = require('../scripts/openclaw-skill.js');
 
 const batch = command => JSON.parse(/--batch-json '(.+)'$/.exec(command)[1]);
 
-test('a code project agent keeps Opus 5.5 with GPT-5.6 Sol as fallback and only the tools needed to develop', () => {
+test('a code project agent keeps Opus 5.6 with GPT-5.6 Sol as fallback and only the tools needed to develop', () => {
   const settings = agentSettings({ context: { repository: 'https://github.com/ggzdev/vitrine' } });
   assert.equal(settings.kind, 'code');
-  assert.deepEqual(settings.model, { primary: 'anthropic/claude-opus-5-5', fallbacks: ['openai/gpt-5.6-sol'] });
+  assert.deepEqual(settings.model, { primary: 'anthropic/claude-opus-5-6', fallbacks: ['openai/gpt-5.6-sol'] });
   assert.equal(settings.tools.profile, 'minimal');
   for (const tool of ['group:fs', 'exec', 'process', 'web_search', 'web_fetch', 'browser', 'view_image']) assert.ok(settings.tools.alsoAllow.includes(tool), tool);
   for (const tool of ['message', 'automations', 'gateway', 'nodes', 'image_generate', 'video_generate', 'tts', 'dashboard', 'wiki_search']) assert.ok(!settings.tools.alsoAllow.includes(tool), tool);
@@ -44,7 +44,7 @@ test('workspace files stay short and carry the efficiency and safety rules', () 
 
 test('the generated OpenClaw skill creates project agents with the same settings', () => {
   const text = skill('http://100.64.0.1:3890/agent/v1/', 'TOKEN');
-  assert.match(text, /anthropic\/claude-opus-5-5/); assert.match(text, /openai\/gpt-5\.6-sol/);
+  assert.match(text, /anthropic\/claude-opus-5-6/); assert.match(text, /openai\/gpt-5\.6-sol/);
   assert.ok(text.includes(configCommand('<id>', agentSettings({ repository: true }))));
   assert.ok(text.includes(JSON.stringify(GENERAL.tools)), 'non-code projects stay possible');
   assert.ok(text.includes(RULES));

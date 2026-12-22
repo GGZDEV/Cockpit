@@ -39,7 +39,7 @@ test('Projects tab: engine labels, task form and project form show the direct en
   // Fiche du projet : moteur (Claude Code choisi, recommandé), modèle (valeur par défaut en indication), secours.
   await click('edit-project', p.id);
   assert.match(shown(), /<option value="claude" selected>Claude Code · recommandé<\/option>/); assert.match(shown(), /<option value="openclaw" >OpenClaw<\/option>/);
-  assert.match(shown(), /Modèle Claude Code<select name="model">/); assert.match(shown(), /claude-sonnet-5-5[^>]* selected>Sonnet 5.5/); assert.match(shown(), /claude-opus-5-5[^>]*>Opus 5.5/); assert.match(shown(), /claude-haiku-5-5[^>]*>Haiku 5.5/); assert.match(shown(), /Secours automatique<select name="fallback"><option value="">Aucun<\/option>/);
+  assert.match(shown(), /Modèle Claude Code<select name="model">/); assert.match(shown(), /claude-sonnet-5-6[^>]* selected>Sonnet 5.6/); assert.match(shown(), /claude-opus-5-6[^>]*>Opus 5.6/); assert.doesNotMatch(shown(), /claude-(fable|haiku)|claude-[a-z]+-5-5/); assert.match(shown(), /Secours automatique<select name="fallback"><option value="">Aucun<\/option>/);
   // Tâche : moteur, modèle, plan d'abord ; le plan coché est restitué.
   await click('new-task'); assert.match(shown(), /Moteur<select name="engine"><option value="">Celui du projet<\/option>/); assert.match(shown(), /Plan d’abord \(lecture seule\)/); assert.doesNotMatch(shown(), /name="planFirst" checked/); assert.match(shown(), /Demander les autorisations/); assert.doesNotMatch(shown(), /name="askPermissions" checked/);
   assert.match(shown(), /<div class="pj-picks"><label>Projet<select[^]*?Moteur<select[^]*?Modèle<select name="model"><option value="">Celui du projet<\/option>[^]*?Effort de réflexion<select name="effort">/, 'project, engine, model and effort on one row');
@@ -130,5 +130,5 @@ test('native question and permission are actionable in the task composer; projec
 test('project model picker follows the native catalogue and preserves the project model',async t=>{
  const s=await setup(t),p=await s.project('alpha',{direct:{model:'claude-opus-5-5'}});await s.engine.refreshModels();
  const {ui,shown,click}=loadUI(s.ui);ui.html();await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
- await click('edit-project',p.id);assert.match(shown(),/value="claude-fable-5-2"[^>]*>Fable 5.2/);assert.match(shown(),/value="claude-opus-5-5" selected/);
+ await click('edit-project',p.id);assert.match(shown(),/value="claude-sonnet-5-6"[^>]*>Sonnet 5.6/);assert.match(shown(),/value="claude-opus-5-6" selected>Opus 5.6/);assert.doesNotMatch(shown(),/claude-(fable|haiku)|claude-[a-z]+-5-5/);
 });

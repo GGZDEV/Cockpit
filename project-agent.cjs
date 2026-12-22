@@ -3,7 +3,7 @@
 // et par la compétence cockpit-projets : modèle, outils, compétences et fichiers d'espace de travail courts.
 // Chaque outil, compétence ou fichier injecté est relu à chaque tour : on garde le nécessaire, rien de plus.
 
-const MODEL = Object.freeze({ primary: 'anthropic/claude-opus-5-5', fallbacks: ['openai/gpt-5.6-sol'] });
+const MODEL = Object.freeze({ primary: 'anthropic/claude-opus-5-6', fallbacks: ['openai/gpt-5.6-sol'] });
 
 // Projet avec dépôt : fichiers, commandes (git, gh, npm), web, navigateur et lecture de captures.
 // Sans messagerie, automatisations, appareils, médias génératifs, wiki, voix ni tableaux de bord.

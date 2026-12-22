@@ -2,11 +2,13 @@
 // Native model picker metadata, without a model request or API credential.
 const {spawn}=require('node:child_process'), os=require('node:os');
 const h=require('./direct-harness.cjs');
-const FALLBACK=[['claude-sonnet-5-5','Sonnet 5.5'],['claude-opus-5-5','Opus 5.5'],['claude-haiku-5-5','Haiku 5.5']].map(([id,name])=>({id,name}));
+const FALLBACK=[['claude-sonnet-5-6','Sonnet 5.6'],['claude-opus-5-6','Opus 5.6']].map(([id,name])=>({id,name}));
+// Claude Code liste aussi Fable, Haiku… : seuls les modèles retenus par Cockpit restent au choix.
+const label=id=>id.replace(/^claude-(\w+)-(\d+)-(\d+)$/,(_,f,a,b)=>f[0].toUpperCase()+f.slice(1)+' '+a+'.'+b);
 function normalize(models){
  const seen=new Set();return (Array.isArray(models)?models:[]).filter(m=>m.value!=='default').flatMap(m=>{
-  const id=m.resolvedModel||m.value;if(!/^claude-[\w.-]+$/.test(id||'')||seen.has(id))return [];
-  seen.add(id);return [{id,name:String(m.value==='default'?id.replace(/^claude-/,''):m.displayName||id).slice(0,100),description:String(m.description||'').slice(0,300)}];
+  const id=m.resolvedModel||m.value;if(!h.CURRENT_MODELS.includes(id)||seen.has(id))return [];
+  seen.add(id);return [{id,name:label(id),description:String(m.description||'').slice(0,300)}];
  }).slice(0,40);
 }
 function createCatalog({command='claude',prefixArgs=[],env=process.env,spawnImpl=spawn,ttlMs=3600000,timeoutMs=15000}={}){

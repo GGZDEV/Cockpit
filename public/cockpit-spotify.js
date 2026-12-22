@@ -136,7 +136,7 @@ export function createCockpitSpotify({ emit = () => {}, toast = () => {}, showMo
 // ——— Paramètres › Spotify ———
 export function spotifySettingsCard(sp) {
   const st = sp?.status, tag = (on, label) => `<span class="settings-status ${on ? 'is-on' : ''}">${label}</span>`;
-  const head = `<div class="settings-service"><span class="settings-service-icon">${icon('music')}</span><div><h4>Spotify</h4><p>Lecteur du tableau de bord et blind test, sans passer par Home Assistant.</p></div>${tag(!!st?.linked, !st ? 'Indisponible' : st.linked ? 'Relié' : st.configured ? 'À relier' : 'Non configuré')}</div>`;
+  const head = `<div class="settings-service"><span class="settings-service-icon">${icon('music')}</span><div><h4>Spotify</h4><p>Lecteur du tableau de bord, sans passer par Home Assistant.</p></div>${tag(!!st?.linked, !st ? 'Indisponible' : st.linked ? 'Relié' : st.configured ? 'À relier' : 'Non configuré')}</div>`;
   if (!st) return `<section class="settings-card">${head}<p class="settings-help">Le serveur Cockpit ne répond pas pour Spotify.</p></section>`;
   const redirect = `<label class="settings-field">Adresse de redirection à déclarer dans l’appli Spotify<span class="voice-model-row"><input value="${esc(st.redirectUri)}" readonly data-spotify-redirect><button type="button" class="button settings-pill" data-spotify-act="copy">Copier</button></span></label>`;
   const appForm = `<form data-spotify-form="config" class="settings-list" autocomplete="off">

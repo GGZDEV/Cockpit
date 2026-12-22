@@ -3,7 +3,6 @@ import { esc, icon, uid, read, write, safeUrl } from './core.js';
 import { proxmoxModel, loadProxmox } from './proxmox.js';
 import { feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
 import { haActions } from './ha-actions.js';
-import { blindTestTrigger } from './easter-egg/blind-test/trigger.js';
 import { createCockpitSpotify, spotifySettingsCard, bindSpotifySettings, spotifyReturn } from './cockpit-spotify.js';
 import { accountSync } from './account-sync.js';
 import { Sources } from './data.js';
@@ -888,8 +887,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !s
 
 $app.addEventListener('dblclick', event => { const head = event.target.closest('.widget-head'); if (head && !event.target.closest('button')) { const w = current().find(w => w.id === head.closest('[data-widget]').dataset.widget); if (w) { w.collapsed = !w.collapsed; persist(); render(true); } } });
 const advancedHA=haActions({sources,showModal,toast,opened:widget=>{detailId=widget.id;}});
-// CO-102 : 10 clics rapprochés sur « Lecture aléatoire » ouvrent le blind test secret (chargé à la demande).
-const secretBlindTest = blindTestTrigger({ sources, toast: m => toast(m) });
 bindSpotifySettings(sources.cockpitSpotify, { toast: m => toast(m), rerender: () => { if (modal.open && dialogType === 'settings') settings(); } });
 // CO-128 : Paramètres › Serveur Proxmox ; un enregistrement relit aussitôt la tuile serveur.
 function settingsRerender() { if (modal.open && dialogType === 'settings') { const body = modal.querySelector('.dialog-body'), top = body?.scrollTop; settings(); const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top; } }
@@ -903,7 +900,7 @@ async function originalControl(element) {
   if (!widget) return;
   const act = element.dataset.act, arg = element.dataset.arg;
   // Spotify relié à Cockpit : les commandes du lecteur partent vers Cockpit, pas vers Home Assistant.
-  if (widget.type === 'spotify' && sources.cockpitSpotify?.linked() && act?.startsWith('media-')) { if (act === 'media-cmd' && arg === 'shuffle') secretBlindTest(element); await sources.cockpitSpotify.control(element); return; }
+  if (widget.type === 'spotify' && sources.cockpitSpotify?.linked() && act?.startsWith('media-')) { await sources.cockpitSpotify.control(element); return; }
   const nativeDef=HD.Modules.types[{sensors:'sensor','ha-media':'media',spotify:'media'}[widget.type] || widget.type];
   const pick=widget.entity || Array.isArray(widget.entities) ? nativeDef?.pick : nativeDef?.auto || nativeDef?.pick;
   const pool=widget.type === 'spotify' ? spotifyStatesForWidget(sources,widget,currentRoom()) : statesForWidget(sources,widget,currentRoom()).filter(pick || (()=>true));
@@ -934,7 +931,6 @@ async function originalControl(element) {
   else if (act === 'media-like') await toggleSpotifyLike(arg);
   else if (act === 'media-cmd' || act === 'media-vol' || act === 'media-source' || act === 'media-seek' || act === 'media-mute') {
     const state = selected('media_player')[0]; if (!state) return;
-    if (arg === 'shuffle') secretBlindTest(element);
     const service = { play_pause: 'media_play_pause', prev: 'media_previous_track', next: 'media_next_track' }[arg];
     if (act === 'media-source') await sources.action('media_player','select_source',state.entity_id,{source:element.value});
     else if (act === 'media-vol') await sources.action('media_player', 'volume_set', state.entity_id, { volume_level: Number(element.value) / 100 });

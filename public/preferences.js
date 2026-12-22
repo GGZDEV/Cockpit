@@ -2,7 +2,7 @@ import { read, write } from './core.js';
 
 export const pageOrder = ['overview','agents','projects','home','news','tv','games','system'];
 // Pages au contenu propre : ni grille de modules, ni personnalisation.
-export const ownPage = page => ['projects','agents','tv','games'].includes(page);
+export const ownPage = page => ['projects','agents','news','tv','games'].includes(page);
 export const screenOrder = ['desktop','tablet','phone','compact'];
 // Le téléphone reprend l’apparence de la tablette, en une seule colonne.
 export const usesGrid = profile => profile === 'tablet' || profile === 'phone';

@@ -9,13 +9,13 @@ const source = file => read(file).replace(/^import .*;\r?\n/gm, '').replace(/\be
 function load(fullscreen = true, desktop = false) {
   const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, bellButton: (cls = 'rail-btn rail-bell') => c.bell ? `<button class="${cls}" data-action="notif-open"></button>` : '', window: desktop ? { metaDesktop: {} } : {},
     document: { documentElement: {}, fullscreenEnabled: fullscreen }, cockpitSymbol: '<svg></svg>', cockpitWordmark: '', nativeTitle: t => t,
-    defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, lookClass: i => `dock-look${i?.style ? ' ds-' + i.style : ''}`, lookAttr: () => '', ownPage: p => ['projects', 'agents', 'tv', 'games'].includes(p), usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
+    defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, lookClass: i => `dock-look${i?.style ? ' ds-' + i.style : ''}`, lookAttr: () => '', ownPage: p => ['projects', 'agents', 'news', 'tv', 'games'].includes(p), usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
   c.visibleDock = dock => dock;
   vm.createContext(c); vm.runInContext(source('home-display.js') + '\n' + source('shell.js') + '\nglobalThis.isoWeek = isoWeek;', c);
   return c;
 }
 const dock = [{ kind: 'page', id: 'overview' }, { kind: 'page', id: 'news' }, { kind: 'sep', id: 'sep-settings' }, { kind: 'settings', id: 'settings' }];
-const render = (c, opts) => c.shell({ profile: 'tablet', page: 'overview', pages: { overview: [], news: [], home: [], projects: [] }, profiles: {}, dock, sources: { status: {}, states: () => [], data: {} }, editing: false, room: null, rooms: [], list: [], widgetHTML: () => '', ...opts });
+const render = (c, opts) => c.shell({ profile: 'tablet', page: 'overview', pages: { overview: [], news: [], home: [], projects: [], system: [] }, profiles: {}, dock, sources: { status: {}, states: () => [], data: {} }, editing: false, room: null, rooms: [], list: [], widgetHTML: () => '', ...opts });
 
 const voiceBtn = '<button class="rail-btn rail-voice dock-look" data-action="voice"[^>]*><i data-icon="x:sparkles"></i><span class="rail-voice-dot"[^>]*></span></button>';
 const menuBtn = '<span class="rail-sep rail-menu-sep" role="separator"></span><button class="rail-btn rail-menu-btn dock-look" data-action="rail-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="rail-menu"[^>]*><i data-icon="menu"></i></button>';
@@ -23,7 +23,7 @@ const panelOf = html => (html.match(/<div class="rail-menu"[^]*?<\/div>/) || [''
 const panelActions = html => [...panelOf(html).matchAll(/data-action="([\w-]+)"/g)].map(m => m[1]);
 test('the grid pages lose their header; the assistant tile and a menu button sit at the bottom of the rail', () => {
   const c = load();
-  for (const page of ['overview', 'news']) {
+  for (const page of ['overview', 'system']) {
     const html = render(c, { page });
     assert.doesNotMatch(html, /<header/, page);
     assert.match(html, /native-home-panel [^"]*is-headless/);

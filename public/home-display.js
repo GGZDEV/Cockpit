@@ -1,5 +1,6 @@
 import { read, write, esc, icon, num, uid } from './core.js';
 import { modules } from './modules.js';
+import { bookmarkHost, bookmarkUrl } from './bookmark.js';
 
 const key = 'mb.home.display.v1';
 export const headerTypes = { 'h-date': 'Date', 'h-clock': 'Heure', 'h-temps': 'Températures int. / ext.', 'h-lights': 'Lampes allumées', 'h-fullscreen': 'Bouton plein écran' };
@@ -99,7 +100,8 @@ export function homeHeader({ editing, sources, title, nativeTitle, phone = false
       const ts = indoorSensors(sources, rooms, o.rooms);
       const inside = ts.length ? num(ts.reduce((sum,s) => sum + Number(s.state),0)/ts.length,1) + '°' : '—';
       body = chip('thermo',`<span class="muted">Int.</span> ${inside} <span class="muted">| Ext.</span> ${num(sources.states('weather')[0]?.attributes.temperature)}°`);
-    } else body = `<button class="hchip is-btn" data-action="detail" data-id="${esc(m.id)}">${icon('grid')}<span class="hchip-text">${esc(m.title || nativeTitle(m.type))}</span></button>`;
+    } else if (m.type === 'bookmark' && bookmarkUrl(o.url)) body = `<a class="hchip is-btn" href="${esc(bookmarkUrl(o.url))}" target="_blank" rel="noopener noreferrer">${icon('bookmark')}<span class="hchip-text">${esc(m.title || bookmarkHost(bookmarkUrl(o.url)))}</span></a>`; // CO-155
+    else body = `<button class="hchip is-btn" data-action="detail" data-id="${esc(m.id)}">${icon('grid')}<span class="hchip-text">${esc(m.title || nativeTitle(m.type))}</span></button>`;
     const scale = {s:.75,l:1.3,xl:1.7}[o.hSize] || 1, base = m.type === 'h-date' ? 30 : m.type === 'h-clock' ? 40 : 15;
     const family = (fonts.find(f => f[0] === o.hFont) || fonts[0])[2];
     const tools = editing ? `<span class="hitem-tools">${m.type === 'h-fullscreen' ? '' : `<button data-action="header-config" data-id="${esc(m.id)}" aria-label="Réglages de ${esc(label)}">${icon('settings')}</button>`}<button data-action="header-remove" data-id="${esc(m.id)}" aria-label="Retirer ${esc(label)} de l’en-tête">${icon('close')}</button></span>` : '';

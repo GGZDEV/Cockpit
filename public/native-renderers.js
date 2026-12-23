@@ -6,7 +6,7 @@ import { roomModel, statesForWidget, spotifyStatesForWidget } from './rooms.js';
 import { esc, icon, num, safeUrl, spark } from './core.js';
 import { clockModuleHTML } from './home-display.js';
 
-const labels = { excalidraw: 'Excalidraw', clock: 'Heure', 'ha-todos':'Courses', 'feedme-weather':'Météo par ville', temperature:'Température', 'ha-media':'Spotify / musique', system: 'Système', quotas: 'Quotas IA', spotify: 'Spotify', radio: 'Radio', rss: 'Flux RSS', weather: 'Météo', rooms: 'Pièces', todos: 'Courses', todo: 'To-do', inbox: 'À traiter', upcoming: 'À venir', notes: 'Notes', image: 'Image', calendar: 'Agenda', agents: 'Agents', lights: 'Éclairage', climate: 'Thermostat', energy: 'Énergie', scenes: 'Scènes', sensors: 'Capteurs', server: 'Serveur Proxmox', updates: 'Mises à jour', boards: 'Boards', transit: 'Départs RER', cameras: 'Caméra', devices: 'Appareils', automations: 'Automatisations', guests: 'VM et conteneurs' };
+const labels = { excalidraw: 'Excalidraw', clock: 'Heure', 'ha-todos':'Courses', 'feedme-weather':'Météo par ville', temperature:'Température', 'ha-media':'Spotify / musique', system: 'Système', quotas: 'Quotas IA', spotify: 'Spotify', radio: 'Radio', rss: 'Flux RSS', weather: 'Météo', rooms: 'Pièces', todos: 'Courses', todo: 'To-do', inbox: 'À traiter', upcoming: 'À venir', notes: 'Notes', image: 'Image', bookmark: 'Marque-page', calendar: 'Agenda', agents: 'Agents', lights: 'Éclairage', climate: 'Thermostat', energy: 'Énergie', scenes: 'Scènes', sensors: 'Capteurs', server: 'Serveur Proxmox', updates: 'Mises à jour', boards: 'Boards', transit: 'Départs RER', cameras: 'Caméra', devices: 'Appareils', automations: 'Automatisations', guests: 'VM et conteneurs' };
 export const nativeTitle = type => labels[type] || type;
 const name = st => st.attributes.friendly_name || st.entity_id;
 const duration = ms => `${Math.floor((ms || 0) / 60000)}:${String(Math.floor((ms || 0) / 1000) % 60).padStart(2, '0')}`;
@@ -303,6 +303,6 @@ export function nativeContent(c, fallback) {
     return (home ? head(title) : '') + `<div class="messenger native-agent-list">${contacts.map((a, i) => `<button class="messenger-contact" data-action="chat"><span class="messenger-avatar"><span class="messenger-initial">${esc(a.name?.[0] || 'A')}</span></span><span class="messenger-contact-copy"><strong>${esc(a.name)}</strong><span>${esc(a.preview || 'Ouvrir la conversation')}</span></span>${a.unread ? `<span class="messenger-count">${a.unread}</span>` : ''}</button>`).join('') || empty('Retrouvez vos conversations en connectant Cockpit.')}</div>`;
   }
   if (type === 'inbox' || type === 'upcoming') return (home && !c.detail ? head(title) : '') + fallback(c); // CO-126 : le panneau de détail porte déjà le titre
-  if (type === 'image') return fallback(c); // CO-125 : aucune en-tête, l'image seule.
+  if (type === 'image' || type === 'bookmark') return fallback(c); // CO-125, CO-155 : aucune en-tête, l'image ou le lien seul.
   return (home ? head(title) : '') + fallback(c);
 }

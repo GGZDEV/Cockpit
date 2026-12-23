@@ -4,6 +4,7 @@ import { radioView } from './radio.js';
 import { tasksView } from './todo.js';
 import { inboxView } from './inbox.js';
 import { upcomingView } from './upcoming.js';
+import { bookmarkView } from './bookmark.js';
 const empty = (text, source = '') => `<div class="empty-state">${icon('link')}<strong>${esc(text)}</strong><span>${source ? esc(source) : 'Les données apparaîtront dès que la source sera disponible.'}</span><button class="text-button" data-action="settings">Configurer les connexions ${icon('arrow')}</button></div>`;
 // CO-149 : modules de l'ancienne application PC, sans données sur le serveur ; mieux vaut le dire et proposer de les retirer.
 const retired = c => `<div class="empty-state">${icon('link')}<strong>Ce module ne fonctionne plus</strong><span>Il lisait ses données dans l’ancienne application PC, remplacée par Cockpit.</span><button class="text-button" data-action="remove" data-id="${esc(c.widget.id)}">Retirer ce module</button></div>`;
@@ -90,6 +91,8 @@ export const modules = {
   // dès le démarrage (marge de plusieurs écrans) et Excalidraw, en prenant le focus, faisait défiler l'accueil jusqu'à sa page.
   excalidraw: meta('Excalidraw', 'Quotidien', 'local', 'edit', 'Votre tableau blanc Excalidraw, hébergé chez vous.', () => `<div class="excalidraw-mod"><iframe class="excalidraw-frame" title="Excalidraw" ${awakeFrames.has('excalidraw') ? 'src' : 'data-src'}="/excalidraw-frame" data-frame="excalidraw" allow="clipboard-read; clipboard-write; fullscreen"></iframe><div class="excalidraw-links"><a class="text-button" href="/schema/cockpit-vulgarise.excalidraw" download title="Télécharger le schéma de Cockpit, puis ☰ → Ouvrir (Ctrl+O) dans Excalidraw">Schéma Cockpit ⤓</a><a class="text-button" href="/excalidraw.html">Ouvrir en grand ↗</a></div></div>`, { size: 'wide' }),
   notes: meta('Un coin pour vos idées', 'Quotidien', 'local', 'note', 'Un mémo personnel, conservé dans ce navigateur.', c => `<textarea class="note-input" data-note="${esc(c.widget.id)}" aria-label="Votre note" placeholder="Une idée, une envie, quelque chose à ne pas oublier…" maxlength="20000">${esc(c.note)}</textarea><div class="note-foot">${icon('note')} Enregistré sur cet écran</div>`, { tone: 'butter' }),
+  // CO-155 : lien vers un site, de la plus petite à la plus grande taille ; rendu dans bookmark.js.
+  bookmark: meta('Marque-page', 'Quotidien', 'local', 'bookmark', 'Un raccourci vers le site web de votre choix, de la petite pastille à la grande tuile.', c => bookmarkView(c)),
   // CO-125 : module purement décoratif — une image pour meubler le tableau.
   image: meta('Image', 'Décor', 'local', 'image', 'Une image pour décorer votre tableau : photo, illustration ou fond.', c => {
     const o = c.widget.options || {}, url = safeUrl(o.url || '');

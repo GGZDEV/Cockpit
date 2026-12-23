@@ -143,16 +143,18 @@ test('Sources non configurées : rien n’est appelé', async t => {
 });
 
 test('Tuile : lignes datées en compact, vue groupée en détail ou agrandie', async () => {
-  const { upcomingView, dateLabel, groupOf, compactItems, compactRows, expanded } = await import('../public/upcoming.js');
+  const { upcomingView, dateLabel, episodeLabel, groupOf, compactItems, compactRows, expanded } = await import('../public/upcoming.js');
   const now = new Date(2026, 11, 19, 10).getTime(); // samedi 19 décembre, 10 h, heure locale
   const local = (d, h, m = 0) => new Date(2026, 11, 19 + d, h, m).toISOString();
-  assert.equal(dateLabel({ date: local(0, 21) }, now), 'ce soir 21:00');
-  assert.equal(dateLabel({ date: local(0, 12) }, now), 'aujourd’hui 12:00');
-  assert.equal(dateLabel({ date: local(1, 3, 15) }, now), 'demain 03:15');
-  assert.equal(dateLabel({ date: '2026-12-20', allDay: true }, now), 'demain');
-  assert.match(dateLabel({ date: '2026-12-23', allDay: true }, now), /^mer\.? 23$/);
-  assert.match(dateLabel({ date: '2027-01-12', allDay: true }, now), /^12 janv\.?$/);
-  assert.equal(dateLabel({ date: local(-1, 21), late: true }, now), 'hier');
+  assert.equal(dateLabel({ date: local(0, 21) }), 'Samedi 19 Décembre');
+  assert.equal(dateLabel({ date: '2026-12-25', allDay: true }), 'Vendredi 25 Décembre');
+  assert.equal(dateLabel({ date: '2027-01-01', allDay: true }), 'Vendredi 1 Janvier');
+  assert.equal(dateLabel({ date: local(-1, 21), late: true }), 'Vendredi 18 Décembre');
+  assert.equal(dateLabel({ date: 'illisible' }), '');
+  assert.equal(episodeLabel('S03E05'), 'Saison 3 épisode 5');
+  assert.equal(episodeLabel('S02E05–E08'), 'Saison 2 épisodes 5 à 8');
+  assert.equal(episodeLabel('S00E03'), 'Hors saison, épisode 3');
+  assert.equal(episodeLabel(''), '');
   assert.equal(groupOf({ date: local(-2, 21), late: true }, now), 'En retard');
   assert.equal(groupOf({ date: local(0, 22) }, now), 'Aujourd’hui');
   assert.equal(groupOf({ date: '2026-12-25', allDay: true }, now), 'Cette semaine');
@@ -168,7 +170,9 @@ test('Tuile : lignes datées en compact, vue groupée en détail ou agrandie', a
   const sources = list => ({ demo: true, errors: {}, data: { upcoming: { generatedAt: new Date().toISOString(), items: list, sources: [{ id: 'sonarr', label: 'Sonarr', configured: true, ok: true, count: list.length }, { id: 'seerr', label: 'Seerr', configured: false, ok: false, count: 0 }] } } });
   const compact = upcomingView({ widget: { id: 'w1', size: 'wide', height: 2 }, sources: sources(items) }, now);
   assert.equal((compact.match(/class="upc-row/g) || []).length, 3);
-  assert.match(compact, /<strong>4<\/strong><span>à venir<\/span><span class="inbox-urgent">2 en retard/);
+  assert.doesNotMatch(compact, /inbox-head|<span>à venir<\/span>/);
+  assert.match(compact, /class="upc-foot">.*Tout voir.*2 en retard.*upcoming-refresh/);
+  assert.match(compact, /upc-code">Saison 1 épisode 0</);
   assert.match(compact, /upc-late">en retard/);
   assert.match(compact, /Série &lt;0&gt;/);
   assert.match(compact, /data-action="inbox-open" data-kind="url" data-url="https:\/\/sonarr.example\/series\/s0"/);
@@ -183,6 +187,9 @@ test('Tuile : lignes datées en compact, vue groupée en détail ou agrandie', a
   assert.match(detail, /<b>Seerr<\/b><span>non configurée<\/span>/);
   assert.match(detail, /data-action="media-settings"/);
   assert.match(detail, /Pilote · HBO/);
+  assert.match(detail, /Pilote · HBO · 21:00/);
+  assert.doesNotMatch(detail, /inbox-head|S01E0\d/);
+  assert.match(detail, /upcoming-refresh/);
   const big = upcomingView({ widget: { id: 'w1', size: 'wide', height: 5 }, sources: sources(items) }, now);
   assert.match(big, /upc-mod is-full"/); assert.doesNotMatch(big, /Sources/);
 

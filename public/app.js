@@ -14,7 +14,7 @@ import { loadInbox } from './inbox.js';
 import { refreshUnread, loadNotifications, notificationsView, setFilter, markRead, markAllRead, removeNotification, clearRead, bindNotificationsSettings } from './notifications.js';
 import { loadUpcoming } from './upcoming.js';
 import { openMediaSettings } from './media-settings.js';
-import { nativeContent, nativeTitle, nativeEvents } from './native-renderers.js';
+import { nativeContent, nativeTitle, nativeEvents, newsPageHTML } from './native-renderers.js';
 import { shell } from './shell.js';
 import { openWeb, closeWeb } from './web-viewer.js';
 import { windowsAppApi, windowsAppHTML, installedApp, installUpdate, startUpdateBanner } from './windows-app.js';
@@ -126,10 +126,25 @@ function layoutKey() { const room=currentRoom(); return page === 'home' && room 
 // La tablette passe à la grille fine (home-grid.js) : un module encore en cellules 4 × 4 garde sa taille à l'écran.
 function current() {
   const list = layoutList();
-  if (profile === 'tablet' && halfCells(list)) write('mb.layouts.native.v1', layouts);
+  if (profile === 'tablet' && !ownPage(page) && halfCells(list)) write('mb.layouts.native.v1', layouts);
   return list;
 }
+// CO-151 : la page Veille n'a plus de module. Ses réglages (tri, filtre, descriptions) restent dans l'entrée « rss » de l'ancienne
+// disposition : les choix déjà faits et la synchronisation continuent, et les autres modules enregistrés ne sont pas effacés.
+function newsWidget() {
+  const saved = layouts[profile] ||= {};
+  saved.news ||= profile === 'phone' && layouts.tablet?.news ? phoneWidgets(layouts.tablet.news) : [];
+  let widget = saved.news.find(w => w.type === 'rss');
+  if (!widget) saved.news.unshift(widget = { ...newWidget('rss'), id: 'native-' + profile + '-news-rss' });
+  return widget;
+}
+// La liste de la page Veille change de colonnes à l'ouverture et à la fermeture d'un article : il y reste visible.
+function showArticle(id) {
+  if (page === 'news') $app.querySelector(`.news-page .article-link[data-id="${CSS.escape(id)}"]`)?.closest('.article').scrollIntoView({ block: 'nearest' });
+}
+function closeReader() { const id = reader?.id; reader = null; render(true); if (id) showArticle(id); }
 function layoutList() {
+  if (page === 'news') return [newsWidget()];
   if (ownPage(page)) return [];
   layouts[profile] ||= {};
   const room=currentRoom();
@@ -241,7 +256,7 @@ function pageHomeGrid(grid, step) {
 // Tablette : chaque module à sa place sur la grille libre, dans l'ordre de lecture (haut gauche → bas droite).
 function homeList() {
   const list = current();
-  if (profile !== 'tablet') return list;
+  if (profile !== 'tablet' || ownPage(page)) return list;
   homeCells = placeCells(list);
   const at = id => homeCells.get(id);
   return [...list].sort((a, b) => at(a.id).y - at(b.id).y || at(a.id).x - at(b.id).x);
@@ -304,7 +319,7 @@ function render(force = false) {
     link.onerror = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; toast('Le style n’a pas pu se charger. Rechargez la page.'); };
     link.href = href;
   } else if (!link.dataset.loading) document.body.dataset.designReady = 'true';
-  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : page === 'games' ? gamesUI.html() : page === 'agents' ? agentsPageHTML(sources) : '' }));
+  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : page === 'games' ? gamesUI.html() : page === 'agents' ? agentsPageHTML(sources) : page === 'news' ? newsPageHTML(context(newsWidget())) : '' }));
   if (page === 'tv') streamingUI.enter(); else streamingUI.leave();
   if (page === 'games') gamesUI.enter(); else gamesUI.leave();
   fitHomeGrid(); alignClock();
@@ -394,6 +409,8 @@ function settings(section) {
   if (settingsSections[section]) write('mb.settings.section', section);
   showModal('Paramètres', 'Apparence, connexions et dispositions', settingsHTML({ section: read('mb.settings.section', 'display'), profile, profiles, pages, sources, serverMode, rerender: settingsRerender }), 'settings');
   modal.classList.add('settings-dialog');
+  // CO-152 : la section ouverte reste visible dans la ligne d'onglets, qui défile sur téléphone.
+  modal.querySelector('.settings-tab.is-on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function detail(widget) {
   detailId = widget.id;
@@ -612,11 +629,11 @@ async function action(button) {
       const command = act === 'spotify-toggle' ? sources.data.spotify?.playing ? 'pause' : 'play' : act === 'spotify-next' ? 'next' : 'previous';
       await sources.api('spotify/command/'+command,{method:'POST',body:'{}'}); await sources.refresh(); break;
     }
-    case 'rss-options': if (widget) showModal('Présentation des articles','Réglages propres à ce module',`<form data-form="rss-options" data-id="${esc(widget.id)}" class="connection-form"><label><input type="checkbox" name="descriptions" ${widget.descriptions !== false ? 'checked' : ''}> Afficher les descriptions</label><button class="button primary">Enregistrer</button></form><p class="settings-help">${hiddenSources.length} source(s) masquée(s) dans ce navigateur.</p><button class="button" data-action="restore-sources">Réafficher toutes les sources</button>`,'rss-options'); break;
+    case 'rss-options': if (widget) showModal('Présentation des articles',page === 'news' ? 'Réglages de cette page' : 'Réglages propres à ce module',`<form data-form="rss-options" data-id="${esc(widget.id)}" class="connection-form"><label><input type="checkbox" name="descriptions" ${widget.descriptions !== false ? 'checked' : ''}> Afficher les descriptions</label><button class="button primary">Enregistrer</button></form><p class="settings-help">${hiddenSources.length} source(s) masquée(s) dans ce navigateur.</p><button class="button" data-action="restore-sources">Réafficher toutes les sources</button>`,'rss-options'); break;
     case 'restore-sources': hiddenSources=[]; write('mb.hidden-sources.v1',hiddenSources); modal.close(); render(true); break;
     case 'rss-saved': if (widget) { widget.category = widget.category === '__saved' ? '' : '__saved'; persist(); render(true); if (modal.open && dialogType === 'detail') detail(widget); } break;
-    case 'save-article': savedArticles = savedArticles.includes(id) ? savedArticles.filter(k=>k!==id) : [...savedArticles,id]; write('mb.saved.v1',savedArticles); render(true); toast('Articles enregistrés accessibles par le bouton de grille près de la recherche.'); break;
-    case 'hide-source': { const a = sources.data.articles?.find(a=>a.id===id); if (a) { hiddenSources=[...new Set([...hiddenSources,a.source])]; write('mb.hidden-sources.v1',hiddenSources); render(true); toast('Source masquée. Vous pouvez la réafficher dans les réglages du module RSS.'); } break; }
+    case 'save-article': savedArticles = savedArticles.includes(id) ? savedArticles.filter(k=>k!==id) : [...savedArticles,id]; write('mb.saved.v1',savedArticles); render(true); toast(page === 'news' ? 'Articles enregistrés accessibles par le filtre « Enregistrés ».' : 'Articles enregistrés accessibles par le bouton de grille près de la recherche.'); break;
+    case 'hide-source': { const a = sources.data.articles?.find(a=>a.id===id); if (a) { hiddenSources=[...new Set([...hiddenSources,a.source])]; write('mb.hidden-sources.v1',hiddenSources); render(true); toast('Source masquée. Vous pouvez la réafficher dans la présentation des articles.'); } break; }
     case 'copy-article': { const a = sources.data.articles?.find(a=>a.id===id); if (!a?.link) return toast('Cet article de démonstration n’a pas de lien.'); const url=safeUrl(a.link); if (url === '#') return; if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url); else { const input=document.createElement('textarea'); input.value=url; document.body.appendChild(input); input.select(); document.execCommand('copy'); input.remove(); } toast('Lien copié.'); break; }
     case 'open-music': { const url = safeUrl(sources.data.spotify?.track?.url || 'https://open.spotify.com/'); window.open(url, '_blank', 'noopener,noreferrer'); break; }
     case 'resize': if (widget) { widget.size = { normal: 'wide', wide: 'full', full: 'normal' }[widget.size]; persist(); render(true); } break;
@@ -645,7 +662,7 @@ async function action(button) {
       const widgetId = button.closest('[data-widget]')?.dataset.widget || current().find(w => w.type === 'rss')?.id;
       if (!readArticles.includes(id)) { readArticles.push(id); write('mb.read.v1',readArticles.slice(-5000)); }
       const opened = reader = { widgetId, id, article: a, status: a.link && !a.demo ? 'loading' : 'ready', data: null };
-      render(true); refreshDetail();
+      render(true); refreshDetail(); showArticle(id);
       document.querySelector(`[data-widget="${CSS.escape(widgetId || '')}"] .rss-reader`)?.scrollTo(0, 0);
       if (opened.status === 'loading') {
         try { opened.data = await sources.api('articles/' + encodeURIComponent(id) + '/content'); opened.status = 'ready'; }
@@ -654,7 +671,7 @@ async function action(button) {
       }
       break;
     }
-    case 'reader-close': closeWeb(false); reader = null; render(true); refreshDetail(); break;
+    case 'reader-close': closeWeb(false); closeReader(); refreshDetail(); break;
     // CO-124 : la page d'origine dans le navigateur intégré (surcouche hors du rendu des modules).
     case 'reader-web': { const a = reader?.data || reader?.article; if (a?.link) openWeb(a.link, { title: a.title, source: a.source }); break; }
     case 'reader-close-web': closeWeb(); break;
@@ -809,7 +826,7 @@ $app.addEventListener('dragover', event => { if (!dragged) return; event.prevent
 $app.addEventListener('drop', event => { event.preventDefault(); const target = event.target.closest('[data-widget]')?.dataset.widget, list = current(), from = list.findIndex(w => w.id === dragged), to = list.findIndex(w => w.id === target); if (from >= 0 && to >= 0) { const [w] = list.splice(from, 1); list.splice(to, 0, w); persist(); } dragged = null; render(true); });
 $app.addEventListener('dragend', () => { dragged = null; document.querySelectorAll('.dragging,.drop-target').forEach(el => el.classList.remove('dragging', 'drop-target')); });
 document.addEventListener('focusout', () => { if (pendingRender) setTimeout(() => { if (pendingRender) render(); }, 0); });
-document.addEventListener('keydown', event => { if ((event.key === '/' || (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey))) && !modal.open && !event.target.matches('input,textarea,select')) { event.preventDefault(); document.querySelector('#global-search')?.focus(); } else if (event.key === 'Escape' && reader && !modal.open && !event.target.matches('input,textarea,select')) { reader = null; render(true); } });
+document.addEventListener('keydown', event => { if ((event.key === '/' || (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey))) && !modal.open && !event.target.matches('input,textarea,select')) { event.preventDefault(); document.querySelector('#global-search')?.focus(); } else if (event.key === 'Escape' && reader && !modal.open && !event.target.matches('input,textarea,select')) closeReader(); });
 modal.addEventListener('click', event => { if (event.target === modal) { const r = modal.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) modal.close(); } });
 // Dock : glisser une ligne de la liste sur une autre la place à cet endroit.
 let dockDragged = null;

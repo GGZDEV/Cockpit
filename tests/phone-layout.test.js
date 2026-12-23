@@ -98,7 +98,7 @@ test('on the phone the Kanban is a swipeable carousel of full columns and the pr
   assert.match(find(/\.pj-board-scroll\{/), /margin:0 -10px;padding:0 10px/, 'les colonnes ne sont plus rognées par la double marge');
   assert.match(find(/\.pj-col\{/), /scroll-snap-align:start/);
   assert.match(find(/\.pj-board\{/), /repeat\(5,calc\(min\(100vw,560px\) - 48px\)\)/, 'une colonne par écran, la suivante dépasse');
-  assert.match(find(/\.pj-filters,/), /flex-wrap:nowrap[^}]*overflow-x:auto/);
+  assert.match(find(/\.pj-filters>\.pj-chips,/), /flex-wrap:nowrap[^}]*overflow-x:auto/);
   assert.match(find(/\.pj-search input\{/), /font-size:16px/, 'pas de zoom automatique d’iOS sur le champ');
   assert.match(find(/\.pj-actions \.pj-cta\{/), /font-size:0/, '« Nouvelle tâche » devient un bouton + à côté de la recherche');
 });
@@ -142,4 +142,13 @@ test('the weather tile follows the « Tuile météo » mockup (CO-60)', () => {
   assert.match(js, /'Maint\.'/);
   assert.match(css, /\.wh-track em \{/, 'la température actuelle est marquée sur la barre du jour');
   assert.doesNotMatch(js.slice(js.indexOf('function homeWeather'), js.indexOf('function homeRooms')), /class="wx-(range|lo|temp)"/, 'pas de collision avec les classes .wx-* existantes');
+});
+
+// CO-152 : défauts relevés sur téléphone avec les vraies données.
+test('on the phone the dock is opaque, settings cards fill the width and task buttons never overflow their card', () => {
+  const css = rules(read('phone.css')), find = re => css.find(r => re.test(r)) || '';
+  assert.match(find(/ \.rail\{position:fixed/), /background:#0e0e10;[^}]*backdrop-filter:none/, 'le contenu ne transparaît plus sous les onglets');
+  assert.match(read('settings.css'), /@media\(max-width:760px\)\{\.settings-grid,\.settings-grid:has\([^{]*\{grid-template-columns:minmax\(0,1fr\)\}/, 'une section à deux cartes passe aussi sur une colonne');
+  assert.match(find(/\.pj-review>\.pj-panel-actions\{/), /flex-wrap:wrap/);
+  assert.match(find(/\.pj-review>\.pj-panel-actions>\.pj-help\{/), /flex:1 0 100%/);
 });

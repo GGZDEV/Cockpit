@@ -282,11 +282,11 @@ html.web-viewer-open,html.web-viewer-open body{overflow:hidden}
 .mod.w1 .inbox-row{grid-template-columns:8px auto minmax(0,1fr) auto;row-gap:4px}.mod.w1 .inbox-acts{grid-column:3 / -1}
 @media (max-width:600px){.inbox-row{grid-template-columns:8px auto minmax(0,1fr) auto}.inbox-src span{display:none}.inbox-acts{grid-column:3 / -1;justify-content:flex-start}}
 
-/* CO-127 : module « À venir » (upcoming.js) — prochaines sorties en lignes datées ; vue groupée dans le panneau de détail ou sur une tuile agrandie. Réutilise l’en-tête et les états vides de « À traiter ». */
-.upc-mod{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;min-width:0;color:var(--ui-text,var(--fg,inherit))}
+/* CO-127 : module « À venir » (upcoming.js) — prochaines sorties en lignes datées ; vue groupée dans le panneau de détail ou sur une tuile agrandie. Réutilise les pastilles et les états vides de « À traiter ». */
+.upc-mod{container-type:inline-size;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;min-width:0;color:var(--ui-text,var(--fg,inherit))}
 .upc-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;min-width:0}
 .upc-mod:not(.is-full)>.upc-list{min-height:0;overflow:hidden}
-.upc-row{display:grid;grid-template-columns:82px 66px minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 4px;border-radius:10px;font-size:13px;min-width:0}
+.upc-row{display:grid;grid-template-columns:144px 66px minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 4px;border-radius:10px;font-size:13px;min-width:0}
 .upc-row:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
 .upc-date{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;color:var(--accent,inherit)}
 .upc-row.is-late .upc-date{color:var(--warn,#f5a524)}
@@ -308,11 +308,11 @@ button.upc-copy:hover .upc-title{text-decoration:underline;text-underline-offset
 .upc-group h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted,var(--fg-muted))}
 .upc-group h4 span{font-weight:600;letter-spacing:0;padding:0 6px;border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent)}
 .upc-mod.is-detail .upc-row{padding:8px 6px;font-size:14px}
-/* Tuile étroite : le type se réduit à son pictogramme. */
-.mod.w1 .upc-kind span,.mod.w2 .upc-kind span,.mod.w3 .upc-kind span{display:none}
-.mod.w2 .upc-row,.mod.w3 .upc-row{grid-template-columns:74px 16px minmax(0,1fr)}
-.mod.w1 .upc-row{grid-template-columns:auto minmax(0,1fr)}.mod.w1 .upc-kind{display:none}
-@media (max-width:600px){.upc-kind span{display:none}.upc-row{grid-template-columns:74px 16px minmax(0,1fr)}.upc-links{grid-column:3 / -1;justify-content:flex-start}}
+.upc-foot{display:flex;align-items:center;gap:8px;margin-top:auto;min-width:0;flex:none}.upc-foot .inbox-all{margin-top:0}
+.upc-foot .inbox-sources{min-width:0}.upc-foot:has(.inbox-sources[open]){align-items:flex-start}
+/* Largeur du module (et non de l’écran) : le type disparaît, puis la date passe au-dessus du titre. */
+@container (max-width:560px){.upc-kind{display:none}.upc-row{grid-template-columns:136px minmax(0,1fr)}.upc-links{grid-column:2 / -1;justify-content:flex-start}}
+@container (max-width:390px){.upc-row{grid-template-columns:minmax(0,1fr);gap:1px}.upc-links{grid-column:1 / -1;margin-top:4px}.upc-mod:not(.is-full)>.upc-list{gap:0;margin-bottom:-4px}.upc-mod:not(.is-full) .upc-row{padding:2px 4px;gap:0}}
 /* CO-127 : Paramètres › Médias (media-settings.js) ; pastille « en panne » cliquable du module « À venir ». */
 .media-settings{display:grid;gap:12px}.media-settings h3{display:flex;align-items:center;gap:8px}
 .media-state{text-transform:none;letter-spacing:0;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;color:var(--warn,#f5a524);background:color-mix(in srgb,var(--warn,#f5a524) 14%,transparent)}
@@ -441,7 +441,8 @@ button.inbox-warn{border:0;font:inherit;font-size:11px;font-weight:600;cursor:po
 .winapp-line .icon{width:16px;height:16px}
 .winapp-new{color:var(--accent,#ef4444)}
 .pj-winapp{margin-top:12px}
-.pj-ctx-facts .pj-winapp{margin-top:0}
+.pj-ctx-facts .pj-winapp{margin:0 0 0 auto;min-width:0}
+.pj-ctx-facts .pj-winapp .pj-repo>b{display:none}
 .pj-ctx-facts .pj-winapp .pj-repo{gap:6px 14px}
 .pj-winapp-log{max-height:140px;overflow:auto;margin:6px 0;padding:8px;border-radius:8px;background:rgba(0,0,0,.3);font:12px/1.45 var(--mono,'JetBrains Mono',monospace);white-space:pre-wrap;word-break:break-word}
 .pj-winapp a.button,.winapp a.button{text-decoration:none}
@@ -451,7 +452,26 @@ button.inbox-warn{border:0;font:inherit;font-size:11px;font-weight:600;cursor:po
 .agents-page-frame{display:block;flex:1;width:100%;min-width:0;min-height:0;border:0;background:transparent;color-scheme:dark}
 .agents-page-empty{margin:auto;padding:24px 28px}
 .native-feed-panel .dashboard.agents-panel{display:flex;flex:1;padding:0 8px 8px;min-height:0}
-@media(max-width:860px),(max-height:620px){[data-design="home"]:not([data-profile="phone"]) .agents-page-frame{flex:none;height:calc(100dvh - 116px)}}
+@media(max-width:860px),(max-height:620px){[data-design="home"]:not([data-profile="phone"]) :is(.agents-page-frame,.news-page){flex:none;height:calc(100dvh - 116px)}}
 /* Le panneau est fixé, pas le cadre : une iframe sans largeur explicite retombe à 300 × 150. */
-body[data-profile="phone"] .agents-panel{position:fixed;z-index:3;top:calc(8px + env(safe-area-inset-top));bottom:calc(69px + env(safe-area-inset-bottom));left:max(calc(8px + env(safe-area-inset-left)),calc(50% - 272px));right:max(calc(8px + env(safe-area-inset-right)),calc(50% - 272px))}
-body[data-profile="phone"].kb-open .agents-panel{bottom:calc(8px + env(safe-area-inset-bottom))}
+body[data-profile="phone"] :is(.agents-panel,.news-panel){position:fixed;z-index:3;top:calc(8px + env(safe-area-inset-top));bottom:calc(69px + env(safe-area-inset-bottom));left:max(calc(8px + env(safe-area-inset-left)),calc(50% - 272px));right:max(calc(8px + env(safe-area-inset-right)),calc(50% - 272px))}
+body[data-profile="phone"].kb-open :is(.agents-panel,.news-panel){bottom:calc(8px + env(safe-area-inset-bottom))}
+
+/* CO-151 : page Veille, les flux occupent toute la page ; la liste passe en colonnes, puis à gauche de l'article ouvert. */
+.news-panel{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.news-page{display:flex;flex-direction:column;flex:1;gap:12px;min-width:0;min-height:0}
+.news-page-empty{margin:auto;padding:24px 28px}
+.native-feed-panel .dashboard.news-panel{display:flex;padding:0 16px 16px}
+.news-page>.rss-controls,.news-page>.filters{flex:none;margin:0}
+.news-page .rss-split{position:relative;overflow:hidden;border:1px solid var(--border,var(--hairline));border-radius:12px;background:var(--surface-1,var(--well))}
+.news-page .rss-split>.articles-grid{margin:0}
+.news-page .rss-split:not(.has-reader)>.articles-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));align-content:start;column-gap:12px}
+.news-page .rss-reader{align-self:stretch;max-height:none}
+/* Écran étroit : la liste reste en place sous l'article, elle garde ainsi sa position de défilement. */
+@container (max-width:720px){.news-page .rss-split.has-reader>.articles-grid{display:flex!important;position:absolute;inset:0;visibility:hidden}}
+/* CO-152 : case à cocher et son libellé sur une même ligne (la case, étirée sur toute la largeur, se centrait au-dessus). */
+.connection-form>label:has(>input[type=checkbox]:first-child){display:flex;flex-direction:row;align-items:center;gap:10px}.connection-form>label>input[type=checkbox]:first-child{flex:none;width:20px;height:20px;min-height:0;margin:0}
+/* CO-152 : Pièces et appareils : une ligne par pièce sur toute la largeur, cases alignées (elles s'étiraient et poussaient les noms sur trois lignes). */
+.connection-form .room-preferences,.connection-form>details{width:100%}.room-pref>label{min-width:0}.room-pref input[type=checkbox]{flex:none;width:20px;height:20px;margin:0}
+.settings-list>.settings-buttons{padding:10px 14px}
+@media(hover:none) and (pointer:coarse){.pj-kbd{display:none}}

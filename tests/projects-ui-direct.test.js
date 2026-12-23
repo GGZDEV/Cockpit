@@ -32,12 +32,15 @@ test('Projects tab: engine labels, task form and project form show the direct en
   assert.match(page, /Claude Code/, 'the card names the engine instead of « Manuelle »'); assert.doesNotMatch(page, /Manuelle/); assert.match(page, new RegExp(task.code));
   await click('open-project', p.id); page = ui.html();
   assert.match(page, /pj-card-foot"><span class="pj-who">\d+ \S+ \d+:\d+<\/span>/, 'the board card shows its date, not the engine'); assert.doesNotMatch(page, /pj-av/);
-  assert.match(page, /Généré par Cockpit · \d+ caractères">CLAUDE\.md généré</); assert.match(page, /Régénérer/);
-  // CO-81 : statut en pastille, plus de priorité, dépôt et états sur deux lignes, Documentation à côté de Déployer.
+  // CO-153 : en-tête allégé — dépôt à côté du statut ; copie locale, chemin et CLAUDE.md seulement dans la fiche.
+  assert.match(page, /pj-status s-[a-z]+">[^<]*<\/span><span class="pj-repo pj-ctx-repo"><a /);
+  assert.doesNotMatch(page, /Copie locale prête|CLAUDE\.md généré|Régénérer|pj-ctx-where/);
+  // CO-81 : statut en pastille, plus de priorité, Documentation à côté de Déployer.
   assert.match(page, /<span class="pj-tag d-draft"><i><\/i>Non lancé/); assert.doesNotMatch(page, /pj-prio|pj-card-state|attendent? ta validation/);
-  assert.match(page, /pj-ctx-where"><a [^]*?<\/div><div class="pj-repo pj-ctx-states">/); assert.match(page, /data-pj="deploy" [^]*?data-pj="docs-github"/);
+  assert.match(page, /data-pj="deploy" [^]*?data-pj="docs-github"/);
   // Fiche du projet : moteur (Claude Code choisi, recommandé), modèle (valeur par défaut en indication), secours.
   await click('edit-project', p.id);
+  assert.match(shown(), /pj-ctx-where"><a [^]*?<\/div><div class="pj-repo pj-ctx-states">/); assert.match(shown(), /Généré par Cockpit · \d+ caractères">CLAUDE\.md généré</); assert.match(shown(), /Régénérer/);
   assert.match(shown(), /<option value="claude" selected>Claude Code · recommandé<\/option>/); assert.match(shown(), /<option value="openclaw" >OpenClaw<\/option>/);
   assert.match(shown(), /Modèle Claude Code<select name="model">/); assert.match(shown(), /claude-sonnet-5-6[^>]* selected>Sonnet 5.6/); assert.match(shown(), /claude-opus-5-6[^>]*>Opus 5.6/); assert.doesNotMatch(shown(), /claude-(fable|haiku)|claude-[a-z]+-5-5/); assert.match(shown(), /Secours automatique<select name="fallback"><option value="">Aucun<\/option>/);
   // Tâche : moteur, modèle, plan d'abord ; le plan coché est restitué.

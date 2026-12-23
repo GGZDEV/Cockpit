@@ -70,8 +70,8 @@ Windows SmartScreen affiche un avertissement au premier lancement (« Informatio
 (`public/updates.js`). Une nouvelle fonction de la page n'exige donc **pas** de nouvel exe ; seul un changement de ces
 fichiers l'exige. Le serveur compare leur empreinte à celle de la dernière construction : « À jour » ou « À reconstruire ».
 
-**Reconstruire** : page Projets › Cockpit (carte « Application Windows », dans le contexte du projet et dans « Projet et
-contexte ») › « Reconstruire l'exe ». Aucune IA : `windows-app.cjs` copie la fenêtre du code en service (le commit
+**Reconstruire** : page Projets › Cockpit (en bas à droite de l'en-tête du projet, ou carte « Application Windows » dans
+« Projet et contexte ») › « Reconstruire l'exe ». Aucune IA : `windows-app.cjs` copie la fenêtre du code en service (le commit
 déployé par Deployer) dans `$COCKPIT_STATE_DIR/windows-app/work`, lance `scripts/build-windows.js` (Docker
 `electronuserland/builder:wine`, quelques minutes, la première fois l'image est téléchargée), puis range
 `Cockpit-Setup-<version>.exe`, la version portable et `latest.json` (version, commit, sha512) dans

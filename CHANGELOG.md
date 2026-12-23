@@ -4,6 +4,7 @@ Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les 
 
 ## 2026-12-23
 
+- **CO-156** · Module **Marque-page** : aperçu du site dans la tuile, mis à l'échelle de sa taille (version téléphone si elle est étroite ou en hauteur). Le site est isolé et non interactif, un clic l'ouvre toujours dans un nouvel onglet. S'il refuse d'être affiché, son image de présentation le remplace, ou la raison est indiquée ; un site injoignable est retenté. Les petites tuiles gardent l'icône et le nom.
 - **CO-155** · Nouveau module **Marque-page** (bibliothèque, « Quotidien ») : un lien vers le site de votre choix, ouvert dans un nouvel onglet. L'adresse et le nom se règlent dans ses paramètres. La tuile s'adapte de 1×1 à la page entière ; glissée dans l'en-tête, elle reste un lien.
 
 ## 2026-12-22

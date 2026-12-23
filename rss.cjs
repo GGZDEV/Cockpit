@@ -223,4 +223,4 @@ function createRss({ dataDir = path.join(__dirname, 'data'), fetchImpl = fetch, 
   }
   return { handles, handle, articles, content, list, add, remove, refresh };
 }
-module.exports = { createRss, parseFeed, readable, shortSource, frameable, DEFAULT_FEEDS };
+module.exports = { createRss, parseFeed, readable, shortSource, frameable, DEFAULT_FEEDS, PAGE_HEADERS, meta, absolute };

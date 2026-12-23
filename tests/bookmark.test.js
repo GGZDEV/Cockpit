@@ -29,3 +29,34 @@ test('CO-155 : bibliothèque, réglages et enregistrement', () => {
   assert.match(read('module-settings.js'), /widget\.type === 'bookmark' \? `<label class="field"><span>Adresse du site<\/span><input type="text" name="url"/);
   assert.match(read('app.js'), /if \(w\.type === 'bookmark'\) w\.options\.url = site;/);
 });
+
+test('CO-156 : la page est réduite à la tuile, sans déformation, à une largeur réaliste', async () => {
+  const { previewBox } = await import('../public/bookmark-preview.js');
+  for (const [w, h, page] of [[640, 400, 1280], [250, 200, 430], [400, 700, 430], [700, 900, 700], [1600, 900, 1600]]) {
+    const box = previewBox(w, h);
+    assert.equal(box.width, page, `${w}×${h}`);
+    assert.ok(Math.abs(box.width * box.scale - w) < .01); assert.ok(box.height * box.scale >= h && box.height * box.scale < h + 1);
+  }
+});
+
+test('CO-156 : cadre, image de présentation ou raison selon la réponse', async () => {
+  const { previewPlan } = await import('../public/bookmark-preview.js');
+  const here = { origin: 'https://cockpit.test' }, site = { ok: true, frame: true, url: 'https://exemple.fr/' };
+  assert.deepEqual(previewPlan(site, here), { frame: 'https://exemple.fr/' });
+  assert.match(previewPlan({ ...site, url: 'https://cockpit.test/x' }, here).reason, /lui-même/);
+  assert.match(previewPlan({ ...site, url: 'http://192.168.1.2/' }, here).reason, /http/);
+  assert.equal(previewPlan({ ...site, url: 'http://192.168.1.2/' }, { origin: 'http://192.168.1.3' }).frame, 'http://192.168.1.2/');
+  const refused = { ...site, frame: false, reason: 'Refus', image: 'https://exemple.fr/a.png' };
+  assert.deepEqual(previewPlan(refused, here), { reason: 'Refus', image: 'https://exemple.fr/a.png' });
+  assert.equal(previewPlan({ ...refused, image: 'javascript:1' }, here).image, '');
+  assert.equal(previewPlan(refused, { ...here, app: true }).frame, 'https://exemple.fr/', 'l’application PC lève le refus');
+  assert.equal(previewPlan({ ok: false, url: 'https://exemple.fr/', reason: 'Injoignable' }, { ...here, app: true }).retry, true);
+  assert.ok(previewPlan({ ok: true, frame: true, url: 'javascript:alert(1)' }, here).reason);
+});
+
+test('CO-156 : l’emplacement de l’aperçu est stable, et change avec l’adresse', async () => {
+  const { bookmarkView } = await import('../public/bookmark.js');
+  const slot = (url, title = '') => bookmarkView({ widget: { id: 'b1', title, options: { url } } }).match(/^<div class="bm-shot" id="([^"]+)"[^>]*data-morph-keep inert/)?.[1];
+  assert.ok(slot('https://exemple.fr')); assert.equal(slot('https://exemple.fr'), slot('https://exemple.fr', 'Autre nom')); assert.notEqual(slot('https://exemple.fr'), slot('https://exemple.fr/b'));
+  assert.equal(slot(''), undefined);
+});

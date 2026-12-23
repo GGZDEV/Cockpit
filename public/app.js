@@ -14,6 +14,7 @@ import { loadInbox } from './inbox.js';
 import { refreshUnread, loadNotifications, notificationsView, setFilter, markRead, markAllRead, removeNotification, clearRead, bindNotificationsSettings } from './notifications.js';
 import { loadUpcoming } from './upcoming.js';
 import { bookmarkUrl, failedIcons } from './bookmark.js';
+import { wakePreviews } from './bookmark-preview.js';
 import { openMediaSettings } from './media-settings.js';
 import { nativeContent, nativeTitle, nativeEvents, newsPageHTML } from './native-renderers.js';
 import { shell } from './shell.js';
@@ -325,7 +326,7 @@ function render(force = false) {
   if (page === 'games') gamesUI.enter(); else gamesUI.leave();
   fitHomeGrid(); alignClock();
   const grid = $app.querySelector('.dashboard'); if (grid) grid.scrollTop = scroll;
-  wakeFrames(); if (profile === 'phone') revealActiveTab();
+  wakeFrames(); wakePreviews($app); if (profile === 'phone') revealActiveTab();
   if (searchFocused) { const input = document.querySelector('#global-search'); if (input) { input.focus(); input.setSelectionRange(caret, caret); } }
 }
 // CO-111 : dock du téléphone en carrousel : l'onglet affiché y reste entièrement visible, hors du dégradé des bords

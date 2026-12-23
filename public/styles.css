@@ -495,6 +495,16 @@ body .native-home-panel .native-widget.mod.type-bookmark{padding:0!important;con
 @container bookmark (max-width:180px) and (min-height:140.02px){.bm-mod{padding:14px}.bm-go{display:none}}
 @container bookmark (min-width:300px) and (min-height:260px){.bm-icon{--bm:72px}.bm-title{font-size:24px;line-height:30px}.bm-host{font-size:14px;line-height:20px}}
 @container bookmark (min-width:560px) and (min-height:400px){.bm-mod{padding:28px}.bm-go{top:28px;right:28px}.bm-icon{--bm:104px}.bm-title{font-size:36px;line-height:44px}.bm-host{font-size:16px;line-height:24px}}
+/* CO-156 : aperçu du site dès que la tuile a la place ; le nom passe alors dans un bandeau en bas (--bar), le lien couvre toujours toute la tuile. */
+.bm-shot{--bar:52px;display:none;position:absolute;inset:0 0 var(--bar);overflow:hidden;border-bottom:1px solid var(--divider,var(--hairline,rgba(255,255,255,.08)));background:color-mix(in srgb,var(--accent) 5%,transparent);pointer-events:none}
+.bm-frame,.bm-image{position:absolute;top:0;left:0;border:0;background:#fff;opacity:0;transition:opacity .25s}.bm-frame{transform-origin:0 0}.bm-image{width:100%;height:100%;object-fit:cover}
+.bm-shot[data-state=ready]>*{opacity:1}.bm-shot[data-state=ready]>.wv-progress{display:none}
+.bm-note{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;margin:0;padding:8px 14px;color:var(--text-dim,var(--fg-muted));font-size:12px;line-height:16px;text-align:center}.bm-note .icon{flex:none;width:24px;height:24px}
+.native-widget.type-bookmark>.widget-body:not(.mod-body)>.bm-shot{display:block;position:relative;inset:auto;aspect-ratio:16/10}
+@container bookmark (min-width:180.02px) and (min-height:140.02px){.bm-shot{display:block}
+.bm-shot+.bm-mod{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:calc(100cqh - 52px) 14px 0}.bm-shot+.bm-mod .bm-icon{--bm:28px}.bm-shot+.bm-mod .bm-text{flex:1;width:auto;gap:0}.bm-shot+.bm-mod .bm-title{font-size:14px;line-height:18px}.bm-shot+.bm-mod .bm-host{font-size:12px;line-height:16px}.bm-shot+.bm-mod .bm-go{position:static}}
+@container bookmark (min-width:180.02px) and (max-height:200px){.bm-note .icon{display:none}}
+@container bookmark (min-width:560px) and (min-height:400px){.bm-shot{--bar:64px}.bm-shot+.bm-mod{gap:12px;padding:calc(100cqh - 64px) 18px 0}.bm-shot+.bm-mod .bm-icon{--bm:36px}.bm-shot+.bm-mod .bm-title{font-size:16px;line-height:20px}.bm-note{font-size:14px;line-height:20px}}
 /* Personnalisation : sur les plus petites tuiles, déplacer, régler et retirer doivent tous rester atteignables. */
 @container bookmark (max-width:210px){.mod-tools{top:4px;left:4px;right:4px;gap:2px}.mod-grip{height:26px;padding:0 8px 0 4px}.mod-tools-btns{gap:0;padding:0}.mod-tools-btns button{width:28px;height:28px}}
 @container bookmark (max-width:210px) and (max-height:70px){.mod-tools{flex-wrap:nowrap}.mod-grip [data-size],.mod-tools-btns [data-action=colors]{display:none}}

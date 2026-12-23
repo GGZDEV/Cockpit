@@ -164,6 +164,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
   const games = require('./games.cjs').createGames({ stateDir, ...gamesOptions }); // CO-115/116 : bibliothèque de jeux
   let upcoming = null; // CO-127 : module « À venir » (Sonarr + Seerr), créé au premier besoin
   let proxmox = null; // CO-128 : tuile « Serveur Proxmox » (API Proxmox en lecture seule), créée au premier besoin
+  let sitePreview = null; // CO-156 : aperçu des sites du module Marque-page
   let uiOverrides = null; // CO-141 : réglages d’interface de la Règle
   // CO-127 : Paramètres › Médias (adresses et clés Sonarr / Seerr, dans le dossier d'état), partagés par « À venir » et « À traiter ».
   const engineSettings = require('./engine-settings.cjs').createEngineSettings({ stateDir });
@@ -250,6 +251,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
       if (require('./engine-settings.cjs').handles(url.pathname)) return await engineSettings.handle(req, res, url, json);
       // CO-141 : réglages d'interface de la Règle (marges, tailles, décalages), communs à tous les appareils.
       if (require('./ui-overrides.cjs').handles(url.pathname)) return await (uiOverrides ||= require('./ui-overrides.cjs').createUiOverrides({ stateDir })).handle(req, res, url, json);
+      if (require('./site-preview.cjs').handles(url.pathname)) return await (sitePreview ||= require('./site-preview.cjs').createSitePreview()).handle(req, res, url, json, { secure });
       if (require('./upcoming.cjs').handles(url.pathname)) return await upcomingService().handle(req, res, url, json);
       if (require('./proxmox.cjs').handles(url.pathname)) return await proxmoxService().handle(req, res, url, json);
       if (require('./inbox.cjs').handles(url.pathname)) return await inboxService().handle(req, res, url, json);

@@ -322,7 +322,7 @@ class OpenClawClient extends EventEmitter {
       if (full.ok && full.message && messageText(full.message).trim()) lastAssistant.content = messageText(full.message).slice(0, MAX_TEXT);
     }
     if (history.inFlightRun?.text?.trim() && messages.at(-1)?.content !== history.inFlightRun.text) messages.push({ role: 'assistant', content: history.inFlightRun.text.slice(0, MAX_TEXT), status: 'streaming' });
-    return { messages, active: !!history.inFlightRun, nextOffset: history.nextOffset };
+    return { messages, active: !!history.inFlightRun, nextOffset: history.nextOffset, more: history.hasMore === true };
   }
   // `attachments` is already in the chat.send format (see agent-attachments.js).
   async send(conversation, model, text, idempotencyKey, onText, signal, attachments = []) {

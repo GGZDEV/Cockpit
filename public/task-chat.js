@@ -121,54 +121,82 @@ export function canClose(task) {
   return task.status !== 'done' && !(task.runs || []).some(r => OPEN.includes(r.status));
 }
 
-// Mise en forme légère des réponses (gras, code, listes, liens), toujours échappée.
-const strong = raw => esc(raw).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-const linkify = raw => raw.split(/(https?:\/\/[^\s<>()"'`\]]*[^\s<>()"'`\].,;:!?*])/)
-  .map((part, i) => i % 2 ? `<a href="${esc(safeUrl(part))}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : strong(part)).join('');
-// Liens markdown [texte](https://…) : seule une adresse http(s) devient un lien.
-const mdLinks = raw => raw.split(/(\[[^\]\n]{1,300}\]\(https?:\/\/[^\s()<>]+\))/).map((part, i) => {
-  if (!(i % 2)) return linkify(part);
-  const [, label, url] = /^\[([^\]]+)\]\((.+)\)$/.exec(part);
-  return `<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${strong(label)}</a>`;
-}).join('');
-const inline = raw => String(raw).split(/(`[^`\n]+`)/).map((part, i) => i % 2 ? `<code>${esc(part.slice(1, -1))}</code>` : mdLinks(part)).join('');
+// Mise en forme Markdown des réponses (gras, italique, code, listes imbriquées, cases, citations, tableaux, liens), toujours échappée.
+const emphasis = html => html.replace(/\*\*(?!\s)(.+?)\*\*/g, '<strong>$1</strong>')
+  .replace(/(^|[\s(«"'>])([*_])(?![\s*_])([^*_\n]+?)\2(?=$|[\s.,;:!?)»"'<])/g, '$1<em>$3</em>')
+  .replace(/~~(?!\s)(.+?)~~/g, '<del>$1</del>');
+// Code et liens sont mis de côté pendant l'échappement et les emphases, puis remis en place : **[lien](…)** reste un lien en gras.
+function inline(raw) {
+  const kept = [], hold = html => `\u0000${kept.push(html) - 1}\u0000`;
+  const link = (url, label) => hold(`<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+  let text = String(raw).replace(/\u0000/g, '')
+    .replace(/`([^`\n]+)`/g, (_, code) => hold(`<code>${esc(code)}</code>`))
+    // Seule une adresse http(s) devient un lien.
+    .replace(/\[([^\]\n]{1,300})\]\((https?:\/\/[^\s()<>]+)\)/g, (_, label, url) => link(url, emphasis(esc(label))))
+    .replace(/https?:\/\/[^\s<>()"'`\]\u0000]*[^\s<>()"'`\].,;:!?*\u0000]/g, url => link(url, esc(url)));
+  text = emphasis(esc(text));
+  for (let i = 0; i < 3 && text.includes('\u0000'); i++) text = text.replace(/\u0000(\d+)\u0000/g, (_, n) => kept[n]);
+  return text;
+}
 
-export function richText(value) {
+export function richText(value, depth = 0) {
   const lines = String(value ?? '').replace(/\r\n/g, '\n').split('\n');
-  let html = '', list = null, para = [], code = null, skip = 0;
+  let html = '', para = [], code = null, skip = 0, gap = false;
+  const lists = []; // listes ouvertes, de la plus large à la plus imbriquée : { tag, indent }
   // Tableau Markdown : une ligne d'en-tête suivie de |---|---|.
-  const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const cells = line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
   const isRow = line => /^\s*\|.*\|\s*$/.test(line || ''), isRule = line => isRow(line) && cells(line).every(c => /^:?-+:?$/.test(c));
   const flush = () => { if (para.length) html += `<p>${para.map(inline).join('<br>')}</p>`; para = []; };
-  const closeList = () => { if (list) html += `</${list}>`; list = null; };
+  const closeOne = () => { html += `</li></${lists.pop().tag}>`; };
+  const closeList = () => { while (lists.length) closeOne(); };
+  const codeHTML = () => `<pre><code${code.lang ? ` data-lang="${esc(code.lang)}"` : ''}>${esc(code.lines.join('\n'))}</code></pre>`;
   for (const [n, line] of lines.entries()) {
     if (skip > 0) { skip--; continue; }
-    if (/^\s*```/.test(line)) {
-      if (code) { html += `<pre><code>${esc(code.join('\n'))}</code></pre>`; code = null; } else { flush(); closeList(); code = []; }
-      continue;
+    const fence = /^(\s*)```\s*([\w+#.-]*)/.exec(line);
+    if (fence) {
+      if (code) { html += codeHTML(); code = null; }
+      else { flush(); if (!fence[1]) closeList(); code = { lines: [], lang: fence[2], indent: fence[1].length }; }
+      gap = false; continue;
     }
-    if (code) { code.push(line); continue; }
+    if (code) { code.lines.push(code.indent ? line.replace(new RegExp(`^\\s{0,${code.indent}}`), '') : line); continue; }
+    if (!line.trim()) { flush(); gap = true; continue; }
     if (isRow(line) && isRule(lines[n + 1])) {
-      flush(); closeList();
-      const head = cells(line), rows = [];
+      flush(); closeList(); gap = false;
+      const head = cells(line), rows = [], side = cells(lines[n + 1]).map(c => /^:-+:$/.test(c) ? ' align="center"' : /-:$/.test(c) ? ' align="right"' : '');
       for (let i = n + 2; isRow(lines[i]); i++) rows.push(cells(lines[i]));
-      html += `<div class="pj-md-table"><table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${head.map((_, i) => `<td>${inline(r[i] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      html += `<div class="pj-md-table"><table><thead><tr>${head.map((c, i) => `<th${side[i] || ''}>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${head.map((_, i) => `<td${side[i] || ''}>${inline(r[i] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
       skip = rows.length + 1; continue;
     }
-    const item = /^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(line);
-    if (item) {
-      flush();
-      const tag = item[1] ? 'ul' : 'ol';
-      if (list !== tag) { closeList(); html += tag === 'ol' && item[2] !== '1' ? `<ol start="${Number(item[2])}">` : `<${tag}>`; list = tag; }
-      html += `<li>${inline(item[3])}</li>`; continue;
+    if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) { flush(); closeList(); gap = false; html += '<hr>'; continue; }
+    if (/^\s*>/.test(line) && depth < 4) {
+      flush(); closeList(); gap = false;
+      let end = n; while (/^\s*>/.test(lines[end] || '')) end++;
+      html += `<blockquote>${richText(lines.slice(n, end).map(l => l.replace(/^\s*> ?/, '')).join('\n'), depth + 1)}</blockquote>`;
+      skip = end - n - 1; continue;
     }
-    closeList();
-    const head = /^\s*#{1,6}\s+(.*)$/.exec(line);
-    if (head) { flush(); html += `<p class="pj-md-h">${inline(head[1])}</p>`; }
-    else if (line.trim()) para.push(line);
-    else flush();
+    const item = /^(\s*)(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(line);
+    if (item) {
+      flush(); gap = false;
+      const tag = item[2] ? 'ul' : 'ol', indent = item[1].replace(/\t/g, '    ').length;
+      while (lists.length > 1 && indent < lists.at(-1).indent) closeOne();
+      const top = lists.at(-1);
+      if (top && indent < top.indent + 2 && top.tag === tag) html += '</li>';
+      else {
+        if (top && indent < top.indent + 2) closeOne();
+        html += tag === 'ol' && item[3] !== '1' ? `<ol start="${Number(item[3])}">` : `<${tag}>`; lists.push({ tag, indent });
+      }
+      const box = /^\[([ xX])\]\s+(.*)$/.exec(item[4]);
+      html += box ? `<li class="pj-md-task"><input type="checkbox" disabled${box[1] === ' ' ? '' : ' checked'}> ${inline(box[2])}` : `<li>${inline(item[4])}`;
+      continue;
+    }
+    // Suite d'un élément de liste : ligne en retrait.
+    if (lists.length && /^\s{2,}/.test(line)) { html += (gap ? '<br><br>' : '<br>') + inline(line.trim()); gap = false; continue; }
+    closeList(); gap = false;
+    const head = /^\s*(#{1,6})\s+(.*)$/.exec(line);
+    if (head) { flush(); html += `<p class="pj-md-h${head[1].length < 3 ? ' is-big' : ''}">${inline(head[2])}</p>`; }
+    else para.push(line);
   }
-  if (code) html += `<pre><code>${esc(code.join('\n'))}</code></pre>`;
+  if (code) html += codeHTML();
   flush(); closeList();
   return html;
 }

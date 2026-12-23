@@ -30,3 +30,15 @@ test('page Agents : ni modules ni personnalisation, dans les trois dispositions'
   }
   assert.match(draw('tablet', 'overview'), /data-action="edit"/);
 });
+
+test('mise en forme des réponses : listes imbriquées, cases, citations, code, tableaux, liens en gras', async () => {
+  globalThis.location ||= { href: 'http://localhost/' };
+  const { richText } = await import('../public/task-chat.js');
+  assert.equal(richText('1. a\n2. b\n   - c\n3. d'), '<ol><li>a</li><li>b<ul><li>c</li></ul></li><li>d</li></ol>');
+  assert.match(richText('- [x] fait\n- [ ] reste'), /disabled checked> fait<\/li>.*disabled> reste/);
+  assert.equal(richText('> **b**\n\n---'), '<blockquote><p><strong>b</strong></p></blockquote><hr>');
+  assert.match(richText('**[x](https://a.b)** et *i*, snake_case_x, 2*3*4'), /<strong><a href="https:\/\/a\.b\/"[^>]*>x<\/a><\/strong> et <em>i<\/em>, snake_case_x, 2\*3\*4/);
+  assert.match(richText('```bash\n**x** <b>\n```'), /<code data-lang="bash">\*\*x\*\* &lt;b&gt;<\/code>/);
+  assert.match(richText('| a \\| b |\n|--:|'), /<th align="right">a \| b<\/th>/);
+  assert.doesNotMatch(richText('> <img src=x>\n\n- <script>\n\n\u00000\u0000 [a](javascript:x)'), /<img|<script|href=/);
+});

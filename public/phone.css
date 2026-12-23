@@ -56,6 +56,9 @@ body[data-profile="phone"] .room-tabs::-webkit-scrollbar{display:none}
 body[data-profile="phone"] .mods{display:flex;flex-direction:column;gap:12px;height:auto;overflow:visible;padding:0;margin:0}
 body[data-profile="phone"] .mods>.mod{flex:none;width:auto;min-width:0;box-sizing:border-box;min-height:calc(var(--h,2)*88px);height:auto;padding:16px!important;border-radius:8px}
 body[data-profile="phone"] .mods>.mod.type-agents:not(:has(.mod-empty)){height:calc(var(--h,2)*88px)}
+/* CO-155 : la mise en page du marque-page suit la hauteur de la tuile, qui doit donc être fixée ; la bande d'outils s'y ajoute en personnalisation. */
+body[data-profile="phone"] .mods>.mod.type-bookmark{height:calc(var(--h,2)*88px)}
+body[data-profile="phone"] .native-home-panel.is-editing .mods>.mod.type-bookmark{height:calc(var(--h,2)*88px + 56px)}
 /* CO-111 : au moins la moitié de l'écran (sur une petite hauteur, on n'y voyait qu'un article). */
 body[data-profile="phone"] .mods>.mod.type-rss .articles-grid{flex:none;max-height:max(calc(var(--h,2)*88px),55dvh)}
 body[data-profile="phone"] .mods>.mod.type-rooms{height:auto}

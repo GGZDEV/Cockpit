@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-23
+
+- **CO-155** · Nouveau module **Marque-page** (bibliothèque, « Quotidien ») : un lien vers le site de votre choix, ouvert dans un nouvel onglet. L'adresse et le nom se règlent dans ses paramètres. La tuile s'adapte de 1×1 à la page entière ; glissée dans l'en-tête, elle reste un lien.
+
 ## 2026-12-22
 
 - **CO-150** · Page Agents, usage revu. **Sessions** : elles s'affichent sous chaque agent (titre, origine, date, non lus) et s'ouvrent séparément ; le « Fil personnel » qui les mélangeait disparaît. **Mise en forme** : gras, italique, titres, tableaux, listes imbriquées, cases, citations et blocs de code (bouton Copier), aussi dans les Projets et l'assistant. **Lecture** : une session s'ouvre au premier message non lu, à l'endroit quitté ou à la dernière question ; repères de jour, bouton « Derniers messages ». **Défilement** : la conversation n'est plus reconstruite à chaque événement ; la molette marche pendant que l'agent écrit et au-dessus de la saisie.

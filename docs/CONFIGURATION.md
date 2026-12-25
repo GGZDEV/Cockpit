@@ -51,6 +51,7 @@ Les réglages de l’assistant (fournisseur, modèles, voix, clés) se font de p
 | `COCKPIT_GODSEYE_PORT` | Port local de God’s Eye View (active son proxy en mode serveur) |
 | `COCKPIT_WORLDMONITOR_HOST`, `COCKPIT_WORLDMONITOR_UPSTREAM` | Nom public et adresse interne de World Monitor |
 | `COCKPIT_OPENRADIO_HOST`, `COCKPIT_OPENRADIO_UPSTREAM` | Nom public et adresse interne d’OpenRadio (sinon renvoi vers openradio.space) |
+| `COCKPIT_YOUTUBE_UPSTREAM` | Adresse du service du module YouTube (`deploy/youtube`), `http://127.0.0.1:3420` par défaut |
 | `COCKPIT_EXCALIDRAW_HOST`, `COCKPIT_EXCALIDRAW_UPSTREAM` | Nom public et adresse interne d’Excalidraw (sinon message d’indisponibilité) |
 
 ## Module « À traiter » (CO-126)

@@ -1,0 +1,9 @@
+{
+  "repository": "GGZDEV/Cockpit",
+  "url": "http://127.0.0.1:3420",
+  "recipe": "deploy/youtube/application.json",
+  "compose": "deploy/youtube/docker-compose.yml",
+  "dockerfile": "deploy/youtube/Dockerfile",
+  "healthUrl": "http://127.0.0.1:3420/healthz",
+  "expect": "OK"
+}

@@ -1,0 +1,13 @@
+# Service YouTube : joignable uniquement par Cockpit, sur la même machine (aucun accès réseau, aucun domaine).
+services:
+  youtube:
+    image: ${APP_IMAGE:-youtube:local}
+    container_name: youtube
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3420:3000"
+    mem_limit: 1g
+    cpus: 2.0
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

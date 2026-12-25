@@ -52,3 +52,9 @@ test('CO-157 : de la demande au fichier, à travers Cockpit', async t => {
   process.env.COCKPIT_YOUTUBE_UPSTREAM = 'http://127.0.0.1:9';
   const down = await call('info/' + ID); assert.equal(down.status, 502); assert.match((await down.json()).error, /ne répond pas/);
 });
+
+test('CO-157 : sans « source », la recette fait construire l’image par Compose', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '../deploy/youtube', file), 'utf8');
+  assert.equal(JSON.parse(read('application.json')).source, undefined);
+  assert.match(read('docker-compose.yml'), /build:\n {6}context: \.\.\/\.\.\n {6}dockerfile: deploy\/youtube\/Dockerfile/);
+});

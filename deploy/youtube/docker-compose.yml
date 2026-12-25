@@ -1,6 +1,10 @@
 # Service YouTube : joignable uniquement par Cockpit, sur la même machine (aucun accès réseau, aucun domaine).
 services:
   youtube:
+    # Le script application-deploy ne construit lui-même que les recettes à « source » : ici, c'est Compose.
+    build:
+      context: ../..
+      dockerfile: deploy/youtube/Dockerfile
     image: ${APP_IMAGE:-youtube:local}
     container_name: youtube
     restart: unless-stopped

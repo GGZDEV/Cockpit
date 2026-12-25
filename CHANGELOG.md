@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-25
+
+- **CO-157** · Nouveau module **YouTube** (bibliothèque, « Quotidien ») : collez un lien, choisissez MP4 ou MP3 et la qualité (celles de la vidéo, ou 128 à 320 kbit/s), le fichier s'enregistre sur l'appareil. Il repose sur un service compagnon (`deploy/youtube`, yt-dlp et ffmpeg) à déployer une fois ; les fichiers y sont effacés après une heure.
+
 ## 2026-12-23
 
 - **CO-156** · Module **Marque-page** : aperçu du site dans la tuile, mis à l'échelle de sa taille (version téléphone si elle est étroite ou en hauteur). Le site est isolé et non interactif, un clic l'ouvre toujours dans un nouvel onglet. S'il refuse d'être affiché, son image de présentation le remplace, ou la raison est indiquée ; un site injoignable est retenté. Les petites tuiles gardent l'icône et le nom.

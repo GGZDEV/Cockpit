@@ -215,6 +215,7 @@ function createServer({ projects, rss, agents, serverMode = SERVER_MODE, allowed
       }
       // CO-50 : lecteur radio du tableau de bord, adossé à l’OpenRadio auto-hébergé (avant le proxy God's Eye qui prend /api/*).
       if (require('./openradio.cjs').handles(url.pathname)) return await require('./openradio.cjs').handle(req, res, url, json);
+      if (require('./youtube.cjs').handles(url.pathname)) return await require('./youtube.cjs').handle(req, res, url, json); // CO-157
       if (require('./iptv.cjs').handles(url.pathname)) return await iptv.handle(req, res, url, json);
       if (require('./spotify.cjs').handles(url.pathname)) return await spotify.handle(req, res, url, json);
       if (require('./windows-app.cjs').handles(url.pathname)) return await windowsApp.handle(req, res, url, json);

@@ -160,7 +160,7 @@ body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.button{margin-left:0
    à portée du pouce, sur toute la largeur ; la barre d'accueil de l'iPhone ne cache pas leurs boutons. Paramètres et l'agrandissement d'une image restent plein écran. */
 body[data-profile="phone"] dialog[open]:not(.settings-dialog):not(.pj-lightbox){position:fixed;inset:auto 0 0 0;box-sizing:border-box;width:100%;max-width:560px;max-height:calc(100dvh - 24px - env(safe-area-inset-top));margin:0 auto;border-width:1px 0 0;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom);animation:phone-sheet-up .28s cubic-bezier(.2,.8,.2,1)}
 /* Poignée de la feuille : on la tire vers le bas pour fermer (touch-guard.js). */
-body[data-profile="phone"] dialog[open]:not(.settings-dialog):not(.pj-lightbox)::before{content:"";position:absolute;z-index:3;top:7px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:rgba(255,255,255,.22);pointer-events:none}
+body[data-profile="phone"] dialog[open]:not(.settings-dialog):not(.pj-lightbox)::before{content:"";position:absolute;z-index:4;top:7px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:rgba(255,255,255,.22);pointer-events:none}
 /* Projets · nouvelle tâche : « Lancer » sur toute la largeur, sous les actions secondaires, au lieu d'un petit bouton
    isolé à gauche de la 2e ligne. */
 body[data-profile="phone"] .pj-compose-foot .pj-launch{flex:1 1 100%;justify-content:center;min-height:44px}
@@ -233,3 +233,75 @@ body[data-profile="phone"] .detail-content .wh-hours.is-boxed::-webkit-scrollbar
 body[data-profile="phone"] .pj-chat-composer .pj-chatbox:not(.is-launch) .pj-send.primary{gap:0}
 body[data-profile="phone"] .pj-tool-opt{display:inline-flex;align-items:center;gap:8px}
 body[data-profile="phone"] .pj-tool-opt input{width:18px;height:18px;margin:0}
+
+/* ====== CO-158 · Audit mobile complet ====== */
+/* Projets · en-tête du projet : identité sur sa ligne, puis les boutons, qui se partagent toute la largeur (« Préparer le repo » et
+   « Rétro » étaient poussés à droite, « Projet et contexte » seul à gauche). Même hauteur et même écart dans Déploiement. */
+body[data-profile="phone"][data-theme="instrument"] .pj-ctx-head{gap:8px}
+body[data-profile="phone"][data-theme="instrument"] .pj-ctx-head>h2,body[data-profile="phone"][data-theme="instrument"] .pj-ctx-head>.pj-status{margin-right:4px}
+body[data-profile="phone"][data-theme="instrument"] .pj-ctx-head>.pj-grow{flex:1 0 100%;height:0;margin-top:-8px}
+body[data-profile="phone"][data-theme="instrument"] .pj-ctx-head>.button{flex:1 1 auto;justify-content:center;min-height:40px;margin:0;padding:0 8px;white-space:nowrap}
+body[data-profile="phone"][data-theme="instrument"] .pj-ctx-deploy .pj-repo:last-child{gap:8px}
+body[data-profile="phone"][data-theme="instrument"] .pj-ctx-deploy .pj-repo:last-child .button{padding:0 8px}
+/* Tableau : toutes les colonnes ont la même hauteur, vides comprises (chacune suivait la longueur de son nom) ; une colonne vide
+   et une colonne ouverte tiennent ensemble dans l'écran ; la dernière garde la marge de 10 px au lieu de toucher le bord. */
+body[data-profile="phone"][data-theme="instrument"] .pj-board{align-items:stretch;width:max-content;min-width:100%;min-height:200px}
+body[data-profile="phone"][data-theme="instrument"] .pj-col:not(.is-folded){flex:0 0 calc(min(100vw,560px) - 90px)}
+/* « + » d'une colonne : il n'apparaissait qu'au survol, donc jamais au doigt. */
+body[data-profile="phone"][data-theme="instrument"] .pj-col-head .icon-button{width:32px;height:32px;margin:-4px 0;color:var(--text-dim);opacity:1}
+body[data-profile="phone"][data-theme="instrument"] .pj-col.is-folded .pj-col-head .icon-button{margin:0}
+/* Quota Claude illisible : le message passe à la ligne au lieu d'élargir toute la page. */
+body[data-profile="phone"] .pj-filters>.pj-usage.is-off{height:auto;min-height:36px;padding-top:6px;padding-bottom:6px;white-space:normal}
+body[data-profile="phone"] .pj-filters>.pj-usage.is-off .pj-help{flex:1 1 0;min-width:0}
+/* Boutons d'un même groupe : même largeur, sans bouton seul à gauche. */
+body[data-profile="phone"] .pj-pcard footer>.button,body[data-profile="phone"] .pj-quick-actions>.button,body[data-profile="phone"] .pj-form-actions>.button{flex:1 1 0;justify-content:center;min-height:40px;padding:0 8px;white-space:nowrap}
+body[data-profile="phone"] .pj-form-actions>.button{min-height:44px}
+body[data-profile="phone"] .pj-pcard{border-radius:8px}
+body[data-profile="phone"] .pj-quick select,body[data-profile="phone"] .pj-side-proj select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:10px 6px;background-position:right 12px center;padding-right:30px}
+/* Liste des tâches (☰) : rubriques et tâches sur le même bord, un seul filet autour du choix du projet. */
+body[data-profile="phone"] .pj-side-group h2{padding:0 12px}
+body[data-profile="phone"] .pj-side-proj{border-color:transparent}
+/* Tâche : barre Review / Verify, conversation et saisie sur les mêmes marges de 14 px (16 et 24 px auparavant). */
+body[data-profile="phone"][data-theme="instrument"] .pj-chat-composer{padding-left:14px;padding-right:14px}
+body[data-profile="phone"] .pj-task-tools{padding-left:14px;padding-right:14px}
+/* Nouvelle tâche : les icônes « Résultat attendu », « Adresses utiles » et le trombone partagent le même axe. */
+body[data-profile="phone"] .pj-compose-top,body[data-profile="phone"] .pj-compose .pj-pending{padding-left:12px;padding-right:12px}
+body[data-profile="phone"] .pj-compose-more{padding:0 12px}
+body[data-profile="phone"] .pj-compose-more>summary{padding:0 12px}
+/* Formulaires : cases au doigt, et de l'air sous l'aide du statut. */
+body[data-profile="phone"] .pj-check>input[type=checkbox],body[data-profile="phone"] .pj-check>input[type=radio],body[data-profile="phone"] .pj-sched-opt>input[type=checkbox],body[data-profile="phone"] .pj-sched-opt>input[type=radio]{flex:none;width:20px;height:20px;margin:0}
+body[data-profile="phone"] .pj-panel-bar+.pj-form{margin-top:14px}
+body[data-profile="phone"] .connection-form>.button[type=submit],body[data-profile="phone"] .connection-form>.button.primary{width:100%;min-height:44px}
+body[data-profile="phone"] .room-pref>.button{width:36px;min-height:36px;padding:0}
+body[data-profile="phone"] dialog .dialog-heading>.icon-button{flex:none;width:40px;height:40px}
+/* Couleurs d'un module : deux rangées pleines, d'un bord à l'autre. */
+body[data-profile="phone"] .module-settings-dialog .row.wrap:has(>.tone){display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:12px 0;flex:1 1 100%}
+
+/* Un seul arrondi (8 px) pour les boutons : « Fermer », « Enregistrer » et « Terminé » étaient ronds à côté de boutons carrés. */
+body[data-profile="phone"] dialog .dialog-heading>button,body[data-profile="phone"] dialog .modal-foot>.btn-solid,body[data-profile="phone"] dialog .modal-foot>.btn-glass,body[data-profile="phone"] .native-home-panel .page-head .btn-solid{border-radius:8px!important}
+/* Programmer : le rond est à la hauteur de son titre. */
+body[data-profile="phone"] .pj-sched-opt>input[type=radio]{margin-top:-3px}
+
+/* Paramètres : fenêtre sans filet au bord de l'écran, sections décollées du titre, boutons sur toute la largeur de leur carte. */
+body[data-profile="phone"] dialog.settings-dialog[open]{border:0;border-radius:0}
+body[data-profile="phone"] .settings-dialog .dialog-body{padding-top:12px}
+body[data-profile="phone"] .settings-dialog .settings-card>.settings-pill{width:100%;justify-content:center;min-height:40px}
+body[data-profile="phone"] .settings-dialog .settings-buttons>.button,body[data-profile="phone"] .settings-dialog .settings-pills>.button{flex:1 1 auto;justify-content:center;min-height:40px}
+body[data-profile="phone"] .settings-dialog .accent-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-profile="phone"] .settings-dialog .accent-pick{height:40px}
+body[data-profile="phone"] .notif-check input{margin:0}
+
+/* Titres de page : une seule taille (Pièces 24, Projets 26, Système 28 px). */
+body[data-profile="phone"] .native-home-panel .page-head h1:not(.home-date),body[data-profile="phone"] .pj-head h1{font-size:28px;font-weight:600;line-height:1.15}
+/* En-tête du bureau : l'heure est centrée sous la date (une largeur minimale invisible la poussait à gauche). */
+body[data-profile="phone"] .native-home-panel .page-head.is-home>.hz-center>.hitem{min-width:0}
+/* Horloge : la carte ajoutait sa marge à celle du contenu, qui n'avait plus la place : la date et le soleil se chevauchaient. */
+body[data-profile="phone"] .mods>.mod.type-clock{padding:0!important}
+body[data-profile="phone"] .clock-mod{padding:16px}
+body[data-profile="phone"] .native-home-panel.is-editing .mods>.mod.type-clock:not(.add-tile){height:calc(var(--h,2)*88px + 40px)}
+/* Thermostat : cadran et boutons au centre du module. */
+body[data-profile="phone"] .type-climate .mod-body>.dial{align-self:center}
+body[data-profile="phone"] .type-climate .mod-body>.dial-btns{justify-content:center}
+body[data-profile="phone"] .type-climate .dial-btns>.round-btn{width:44px;height:44px}
+/* Jeux : même police que le reste de l'application. */
+body[data-profile="phone"] .gm-root{font-family:var(--font,Inter,system-ui,sans-serif)}

@@ -2,6 +2,10 @@
 
 Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les codes `CO-xx` sont ceux des tâches Cockpit correspondantes.
 
+## 2026-12-30
+
+- **CO-158** · Audit complet de la version téléphone. **Projets** : les boutons de l'en-tête partagent une même ligne, toutes les colonnes du tableau ont la même hauteur, le « + » d'une colonne est visible au doigt, un quota illisible n'élargit plus la page. **Modules** : la date et le soleil de l'Horloge ne se chevauchent plus, le Thermostat et l'heure de l'en-tête sont centrés. **Dock** : l'onglet affiché n'est plus sous le dégradé du bord. **Fenêtres et Paramètres** : poignée toujours visible à l'ouverture, bouton Fermer de 40 px, boutons d'un groupe alignés d'un bord à l'autre, un seul arrondi. Titres et marges de page identiques partout. L'audit d'alignement contrôle aussi la page Projets remplie (`projects@tableau`, `projects@grille`).
+
 ## 2026-12-25
 
 - **CO-157** · Nouveau module **YouTube** (bibliothèque, « Quotidien ») : collez un lien, choisissez MP4 ou MP3 et la qualité (celles de la vidéo, ou 128 à 320 kbit/s), le fichier s'enregistre sur l'appareil. Il repose sur un service compagnon (`deploy/youtube`, yt-dlp et ffmpeg) à déployer une fois ; les fichiers y sont effacés après une heure.

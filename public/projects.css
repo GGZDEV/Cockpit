@@ -588,3 +588,6 @@ body.pj-resizing{cursor:col-resize;user-select:none}
 .pj-md-table table{border-collapse:collapse;font-size:.95em}
 .pj-md-table :is(th,td){padding:6px 10px;border:1px solid var(--ui-line,#2a2a2e);text-align:left;vertical-align:top}
 .pj-md-table th{font-weight:600}
+/* CO-158 : la légende et les cadres de champs partent du même bord que les autres champs (2 px de marge du navigateur). */
+.pj-colors legend{padding:0}
+.pj-form fieldset{margin-left:0;margin-right:0}

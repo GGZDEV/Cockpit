@@ -68,7 +68,7 @@ export function projectThreadUI({
   function pipelineFields(p) {
     if (!st.capabilities.checkGate) return '';
     const d = { ...(st.capabilities.directDefaults || {}), ...(p.direct || {}) }, on = d.check !== false, retries = d.stopRetries ?? 2;
-    return `<div class="pj-two"><label class="pj-check"><input type="checkbox" name="checkGate" ${on ? 'checked' : ''}> Check obligatoire : une tâche ne quitte « À valider » que si <code>scripts/check.sh</code> passe</label>
+    return `<div class="pj-two"><label class="pj-check"><input type="checkbox" name="checkGate" ${on ? 'checked' : ''}><span>Check obligatoire : une tâche ne quitte « À valider » que si <code>scripts/check.sh</code> passe</span></label>
       <label class="pj-check"><input type="checkbox" name="sensitive" ${d.sensitive ? 'checked' : ''}> Projet sensible (prod, homelab) : mode auto de Claude Code et déploiement sur votre clic</label></div>
       <label>Essais de correction avant Bloqué (hook Stop du dépôt)<select name="stopRetries">${[[0, 'Aucun · aucun jeton de plus'], [1, '1 essai'], [2, '2 essais']].map(([v, l]) => `<option value="${v}" ${retries === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="pj-help">Le check est lancé par Cockpit, sans agent ni jeton. Le mode auto et chaque essai de correction consomment des jetons : comparez avec le compteur de chaque tâche.</p>`;

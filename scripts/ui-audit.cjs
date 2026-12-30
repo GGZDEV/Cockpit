@@ -17,9 +17,11 @@ const { devtools, launch, stopTree, freePort, respond, memAvailableMb } = requir
 
 const ROOT = path.join(__dirname, '..');
 const BASELINE = path.join(ROOT, 'tests', 'fixtures', 'ui-align-baseline.json');
-const { homeScript, HOME_READY } = require('./ui-audit-home.cjs');
+const { homeScript, HOME_READY, projectsScript, PROJECTS_READY } = require('./ui-audit-home.cjs');
 // « @maison » (CO-148) : la même page avec une maison Home Assistant connectée (pièces, lampes, capteurs… de démonstration, ui-audit-home.cjs).
-const PAGES = ['overview', 'agents', 'projects', 'home', 'news', 'tv', 'games', 'system', 'overview@maison', 'home@maison', 'system@maison', 'system@maison2'];
+const PAGES = ['overview', 'agents', 'projects', 'home', 'news', 'tv', 'games', 'system', 'overview@maison', 'home@maison', 'system@maison', 'system@maison2', 'projects@tableau', 'projects@grille'];
+// « @tableau » et « @grille » (CO-158) : la page Projets avec des projets et une tâche de démonstration, sur téléphone seulement.
+const PROJECT_VIEWS = { tableau: 'board', grille: 'grid' };
 const VIEWS = {
   phone: { width: 390, height: 844, mobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' },
   tablet: { width: 1180, height: 820, mobile: true },
@@ -73,7 +75,7 @@ const prelude = (page, theme) => (([name, home]) => `(() => {
   const Real = Date, start = Real.now(), shift = ${FROZEN} - start;
   class Frozen extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); } static now() { return Real.now() + shift; } }
   globalThis.Date = Frozen;
-})();${home ? homeScript(home === 'maison2') : ''}`)(page.split('@'));
+})();${PROJECT_VIEWS[home] ? projectsScript(PROJECT_VIEWS[home]) : home ? homeScript(home === 'maison2') : ''}`)(page.split('@'));
 
 async function auditAll(options, { chromium, env = process.env, log = () => {} } = {}) {
   const source = fs.readFileSync(path.join(ROOT, 'public', 'align-audit.js'), 'utf8');
@@ -133,6 +135,7 @@ async function auditAll(options, { chromium, env = process.env, log = () => {} }
           await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: view.mobile });
           await cdp.send('Emulation.setUserAgentOverride', { userAgent: view.userAgent || userAgent }).catch(() => {});
           for (const pageId of options.pages) {
+            if (viewName !== 'phone' && PROJECT_VIEWS[pageId.split('@')[1]]) continue;
             const mb = memAvailableMb();
             if (mb !== null && mb < 300) throw new Error(`Mémoire disponible insuffisante (${mb} Mo).`);
             if (script) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
@@ -143,7 +146,7 @@ async function auditAll(options, { chromium, env = process.env, log = () => {} }
             await evaluate('document.fonts ? document.fonts.ready.then(() => true) : true');
             await sleep(options.settle);
             // Maison de démonstration : mesurée une fois connectée et ses listes arrivées, même sur une machine chargée.
-            if (pageId.includes('@')) for (const end = Date.now() + 15000; !await evaluate(HOME_READY); await sleep(200)) if (Date.now() > end) throw new Error(`${pageId} : la maison de démonstration ne s’est pas chargée.`);
+            if (pageId.includes('@')) for (const end = Date.now() + 15000; !await evaluate(PROJECT_VIEWS[pageId.split('@')[1]] ? PROJECTS_READY : HOME_READY); await sleep(200)) if (Date.now() > end) throw new Error(`${pageId} : la démonstration ne s’est pas chargée.`);
             // Les animations figées à leur état final : on mesure la page posée, pas une transition.
             await evaluate(`(() => { const s = document.createElement('style'); s.setAttribute('data-align-ignore', ''); s.textContent = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;caret-color:transparent!important}'; document.head.append(s); })()`);
             await sleep(150);

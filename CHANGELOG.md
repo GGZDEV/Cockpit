@@ -4,6 +4,7 @@ Résumé des évolutions notables, tiré de l’historique Git (`git log`). Les 
 
 ## 2026-12-30
 
+- **CO-159** · Module **Éclairage** : 13 teintes au lieu de 4 (bougie, trois blancs, rouge, orange, jaune, vert, turquoise, bleu, violet, magenta, rose) et une pastille « + » pour choisir n'importe quelle couleur. La pastille entourée correspond à la couleur réelle de la lampe ; une couleur libre s'affiche « Couleur personnalisée ». Seules les teintes gérées par les lampes sont proposées.
 - **CO-158** · Audit complet de la version téléphone. **Projets** : les boutons de l'en-tête partagent une même ligne, toutes les colonnes du tableau ont la même hauteur, le « + » d'une colonne est visible au doigt, un quota illisible n'élargit plus la page. **Modules** : la date et le soleil de l'Horloge ne se chevauchent plus, le Thermostat et l'heure de l'en-tête sont centrés. **Dock** : l'onglet affiché n'est plus sous le dégradé du bord. **Fenêtres et Paramètres** : poignée toujours visible à l'ouverture, bouton Fermer de 40 px, boutons d'un groupe alignés d'un bord à l'autre, un seul arrondi. Titres et marges de page identiques partout. L'audit d'alignement contrôle aussi la page Projets remplie (`projects@tableau`, `projects@grille`).
 
 ## 2026-12-25

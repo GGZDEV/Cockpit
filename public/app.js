@@ -908,10 +908,11 @@ async function originalControl(element) {
     if (state && Number.isFinite(value)) await sources.action('climate', 'set_temperature', state.entity_id, { temperature: value + Number(arg) });
   } else if (act === 'mode') {
     const state = selected('climate')[0]; if (state) await sources.action('climate', 'set_hvac_mode', state.entity_id, { hvac_mode: arg });
-  } else if (act === 'lights-toggle' || act === 'bri' || act === 'tone') {
+  } else if (act === 'lights-toggle' || act === 'bri' || act === 'tone' || act === 'tone-custom') {
     const ids = selected('light').map(s => s.entity_id); if (!ids.length) return;
     if (act === 'lights-toggle') await sources.action('light', selected('light').some(s => s.state === 'on') ? 'turn_off' : 'turn_on', ids);
     else if (act === 'bri') await sources.action('light', 'turn_on', ids, { brightness_pct: Number(element.value) });
+    else if (act === 'tone-custom') { if (/^#[0-9a-f]{6}$/i.test(element.value)) await sources.action('light', 'turn_on', ids, { rgb_color: [1, 3, 5].map(i => parseInt(element.value.slice(i, i + 2), 16)) }); }
     else { const tone = HD.Modules.TONES.find(t => t.id === arg); if (tone) await sources.action('light', 'turn_on', ids, tone.kelvin ? { color_temp_kelvin: tone.kelvin } : { rgb_color: tone.rgb }); }
   } else if (act === 'scene' || act === 'script' || act === 'auto-toggle') {
     const domain = act === 'scene' ? 'scene' : act === 'script' ? 'script' : 'automation';

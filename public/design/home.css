@@ -302,10 +302,13 @@ h2 { font-size: 17px; font-weight: 600; }
 .slider-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--solid); border-radius: 22px; }
 .range { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .slider:has(.range:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
-.tones { gap: 10px; }
-.tone { width: 44px; height: 44px; border-radius: 22px; border: none; padding: 0; background: transparent; display: flex; align-items: center; justify-content: center; }
+/* CO-159 : les pastilles passent à la ligne ; dans un module bas, elles défilent. */
+.tones { gap: 10px; flex-wrap: wrap; flex: 0 1 auto; min-height: 44px; overflow-y: auto; scrollbar-width: none; }
+.tones::-webkit-scrollbar { display: none; }
+.tone { flex: none; width: 44px; height: 44px; border-radius: 22px; border: none; padding: 0; background: transparent; display: flex; align-items: center; justify-content: center; }
 .tone span { width: 32px; height: 32px; border-radius: 16px; }
 .tone.is-on { box-shadow: inset 0 0 0 2px #fff; }
+.tones .tone:has(:focus-visible) { outline: 2px solid #fff; outline-offset: -2px; }
 
 /* Scenes */
 .t-scenes .mod-body { gap: 10px; }

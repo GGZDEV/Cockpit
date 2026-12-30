@@ -9,7 +9,7 @@ const e = (area, entity_id, state, friendly_name, more = {}) => ({ area, entity_
 const temp = { device_class: 'temperature', unit_of_measurement: '°C' }, hum = { device_class: 'humidity', unit_of_measurement: '%' };
 const dim = { supported_color_modes: ['brightness'], color_mode: 'brightness' };
 const ENTITIES = [
-  e('salon', 'light.salon_plafonnier', 'on', 'Salon Plafonnier', { ...dim, brightness: 178 }), e('salon', 'light.salon_lampadaire', 'on', 'Salon Lampadaire à côté du canapé', { ...dim, brightness: 90 }),
+  e('salon', 'light.salon_plafonnier', 'on', 'Salon Plafonnier', { supported_color_modes: ['color_temp', 'hs'], color_mode: 'hs', rgb_color: [255, 143, 177], brightness: 178 }), e('salon', 'light.salon_lampadaire', 'on', 'Salon Lampadaire à côté du canapé', { ...dim, brightness: 90 }),
   e('salon', 'light.salon_ruban', 'off', 'Salon Ruban', dim), e('cuisine', 'light.cuisine', 'on', 'Cuisine', { ...dim, brightness: 230 }), e('chambre', 'light.chambre', 'off', 'Chevet', dim),
   e('sdb', 'light.miroir', 'unavailable', 'Miroir'), e('bureau', 'light.bureau', 'on', 'Bureau', { ...dim, brightness: 255 }),
   e('salon', 'sensor.salon_temperature', '21.4', 'Salon Température', temp), e('salon', 'sensor.salon_humidite', '48', 'Salon Humidité', hum),

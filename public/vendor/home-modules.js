@@ -17,11 +17,38 @@ window.HD = window.HD || {};
   HD.UI = { esc, icon, plural, head, avg };
 
   const TONES = [
+    { id: 'bougie', name: 'Bougie', color: '#FFA54F', label: 'Bougie · 2200 K', kelvin: 2200 },
     { id: 'chaud', name: 'Blanc chaud', color: '#FFC27A', label: 'Blanc chaud · 2700 K', kelvin: 2700 },
     { id: 'neutre', name: 'Blanc neutre', color: '#FFF1DC', label: 'Blanc neutre · 4000 K', kelvin: 4000 },
     { id: 'froid', name: 'Blanc froid', color: '#DCEBFF', label: 'Blanc froid · 6500 K', kelvin: 6500 },
+    { id: 'rouge', name: 'Rouge', color: '#FF3B30', label: 'Couleur · Rouge', rgb: [255, 0, 0] },
+    { id: 'orange', name: 'Orange', color: '#FF7A00', label: 'Couleur · Orange', rgb: [255, 100, 0] },
+    { id: 'jaune', name: 'Jaune', color: '#FFD60A', label: 'Couleur · Jaune', rgb: [255, 210, 0] },
+    { id: 'vert', name: 'Vert', color: '#30D158', label: 'Couleur · Vert', rgb: [0, 255, 60] },
+    { id: 'turquoise', name: 'Turquoise', color: '#2EE6D6', label: 'Couleur · Turquoise', rgb: [0, 255, 220] },
+    { id: 'bleu', name: 'Bleu', color: '#2F6BFF', label: 'Couleur · Bleu', rgb: [0, 60, 255] },
+    { id: 'violet', name: 'Violet', color: '#A24BFF', label: 'Couleur · Violet', rgb: [140, 0, 255] },
+    { id: 'magenta', name: 'Magenta', color: '#FF2FD0', label: 'Couleur · Magenta', rgb: [255, 0, 200] },
     { id: 'rose', name: 'Ambiance rose', color: '#FF8FB1', label: 'Couleur · Rose', rgb: [255, 143, 177] }
   ];
+
+  // Teinte (0-360) et saturation (0-100) d'une couleur RVB.
+  function hueSat([r, g, b]) {
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    if (!d) return [0, 0];
+    const h = max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h * 60 + 360) % 360, d / max * 100];
+  }
+  // Pastille correspondant à la couleur d'une lampe ; null si aucune n'est assez proche (couleur libre).
+  // Une lampe ne restitue pas exactement la valeur demandée, d'où la tolérance.
+  function nearestTone(rgb, tones) {
+    const [h, s] = hueSat(rgb);
+    const best = tones.filter((t) => t.rgb).map((t) => {
+      const [th, ts] = hueSat(t.rgb), dh = Math.abs(h - th);
+      return { t, dh: Math.min(dh, 360 - dh), ds: Math.abs(s - ts) };
+    }).filter((x) => x.dh <= 10 && x.ds <= 18).sort((x, y) => x.dh + x.ds / 2 - y.dh - y.ds / 2)[0];
+    return best ? best.t : null;
+  }
 
   const ACCENTS = ['#F5C542', '#FF9F0A', '#0A84FF', '#30D158', '#BF5AF2', '#FF375F', '#64D2FF', '#AC8E68'];
 
@@ -101,22 +128,26 @@ window.HD = window.HD || {};
     const bri = on.length ? Math.round(on.reduce((s, l) => s + (l.attributes.brightness || 255), 0) / on.length / 2.55) : 0;
     const caps = lights.map(M.lightCaps);
     const tones = TONES.filter((t) => (t.kelvin ? caps.some((x) => x.ct) : caps.some((x) => x.color)));
-    let tone = null;
+    let tone = null, custom = '';
     const ref = on[0];
     if (ref) {
       const a = ref.attributes;
       if (a.color_mode === 'color_temp' && a.color_temp_kelvin) {
         tone = tones.filter((t) => t.kelvin).sort((x, y) => Math.abs(x.kelvin - a.color_temp_kelvin) - Math.abs(y.kelvin - a.color_temp_kelvin))[0] || null;
       } else if (a.color_mode && !['brightness', 'onoff', 'color_temp'].includes(a.color_mode)) {
-        tone = tones.find((t) => t.rgb) || null;
+        const rgb = Array.isArray(a.rgb_color) && a.rgb_color.length === 3 ? a.rgb_color.map(Number) : null;
+        if (rgb && rgb.every((v) => v >= 0 && v <= 255)) {
+          tone = nearestTone(rgb, tones);
+          if (!tone) custom = '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+        }
       }
     }
-    return { on, bri, tones, tone };
+    return { on, bri, tones, tone, custom, color: caps.some((x) => x.color) };
   }
 
   function lights(m, list, c) {
     const ls = lightState(list);
-    const sub = !ls.on.length ? 'Éteint' : ls.tone ? ls.tone.label : plural(ls.on.length, 'lampe allumée', 'lampes allumées');
+    const sub = !ls.on.length ? 'Éteint' : ls.tone ? ls.tone.label : ls.custom ? 'Couleur personnalisée' : plural(ls.on.length, 'lampe allumée', 'lampes allumées');
     const title = m.title || (list.length > 1 ? `Éclairage · ${list.length} lampes` : M.shortName(list[0], c.roomName));
     return `
     <div class="row-between">
@@ -132,6 +163,7 @@ window.HD = window.HD || {};
     </label>
     ${ls.tones.length && m.h > 1 ? `<div class="row tones">
       ${ls.tones.map((t) => `<button class="tone${ls.tone && ls.tone.id === t.id ? ' is-on' : ''}" aria-label="${t.name}" aria-pressed="${!!(ls.tone && ls.tone.id === t.id)}" data-act="tone" data-arg="${t.id}" data-key="${m.id}:tone:${t.id}"><span style="background: ${t.color}"></span></button>`).join('')}
+      ${ls.color ? `<label class="tone tone-custom${ls.custom ? ' is-on' : ''}" title="Autre couleur"><span${ls.custom ? ` style="background: ${ls.custom}"` : ''}>${ls.custom ? '' : '+'}</span><input type="color" value="${ls.custom || '#ff8fb1'}" data-act="tone-custom" data-key="${m.id}:tone:custom" aria-label="Choisir une autre couleur"></label>` : ''}
     </div>` : ''}`;
   }
 

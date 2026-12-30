@@ -83,12 +83,12 @@ export function projectChatUI({
   // Téléphone : la liste des tâches devient un tiroir ouvert par ce bouton (masqué sur grand écran, où la liste reste à gauche).
   const menuButton = `<button type="button" class="icon-button pj-chat-menu" data-pj="drawer" aria-label="Liste des tâches" title="Liste des tâches">${G.menu}</button>`;
   // Compositeur : modèle et effort de la tâche ; la première option rappelle le réglage du projet.
-  const claudeModels = () => st.capabilities.claudeModels?.models || [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6' }, { id: 'claude-opus-5-6', name: 'Opus 5.6' }];
+  const claudeModels = () => st.capabilities.claudeModels?.models || [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6' }, { id: 'claude-opus-5-6', name: 'Opus 5.6' }, { id: 'claude-fable-5-2', name: 'Fable 5.2' }];
   // Ancien identifiant enregistré : le serveur lance déjà son successeur (direct-harness.cjs), l'interface l'affiche aussi.
   const projectModel = p => {
     const id = p.direct?.model || st.capabilities.directDefaults?.model || 'claude-sonnet-5-6', models = claudeModels();
     if (models.some(m => m.id === id) || !/^claude-(opus|sonnet|haiku|fable|mythos)-/.test(id)) return id;
-    return models.find(m => (/^claude-(opus|fable|mythos)-/.test(id) ? /opus/ : /sonnet/).test(m.id))?.id || id;
+    return models.find(m => (/^claude-fable-/.test(id) ? /fable/ : /^claude-(opus|mythos)-/.test(id) ? /opus/ : /sonnet/).test(m.id))?.id || id;
   };
   function composeModel(p) {
     const models = claudeModels(), current = projectModel(p);

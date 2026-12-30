@@ -2,8 +2,8 @@
 // Native model picker metadata, without a model request or API credential.
 const {spawn}=require('node:child_process'), os=require('node:os');
 const h=require('./direct-harness.cjs');
-const FALLBACK=[['claude-sonnet-5-6','Sonnet 5.6'],['claude-opus-5-6','Opus 5.6']].map(([id,name])=>({id,name}));
-// Claude Code liste aussi Fable, Haiku… : seuls les modèles retenus par Cockpit restent au choix.
+const FALLBACK=[['claude-sonnet-5-6','Sonnet 5.6'],['claude-opus-5-6','Opus 5.6'],['claude-fable-5-2','Fable 5.2']].map(([id,name])=>({id,name}));
+// Claude Code liste aussi Haiku… : seuls les modèles retenus par Cockpit restent au choix.
 const label=id=>id.replace(/^claude-(\w+)-(\d+)-(\d+)$/,(_,f,a,b)=>f[0].toUpperCase()+f.slice(1)+' '+a+'.'+b);
 function normalize(models){
  const seen=new Set();return (Array.isArray(models)?models:[]).filter(m=>m.value!=='default').flatMap(m=>{

@@ -517,3 +517,31 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 }
 body .mod.type-clock.card.mod{background:linear-gradient(160deg,color-mix(in srgb,var(--accent,#30d158) 9%,transparent),transparent 70%),var(--card,#131315)}
 body .mod.type-clock.card.mod{border-color:color-mix(in srgb,var(--accent,#30d158) 22%,var(--border,#232327))}
+
+/* =====================================================================================
+   CO-160 : une seule marge interne pour tous les modules (18 px en haut et en bas, 20 px sur les côtés), quelle que
+   soit leur taille : titres sur la même ligne d'un module à l'autre, contenus sur les mêmes bords gauche et droit.
+   Le téléphone garde ses propres marges (phone.css).
+   ===================================================================================== */
+body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .native-widget.mod.card.h1{padding:18px 20px}
+body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .mod.card.w1.h1 .mod-body{gap:14px}
+body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .type-clock .clock-mod{padding:18px 20px}
+@media (max-width:1100px){body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .type-clock .clock-mod{padding:15px}}
+/* Libellé à droite d'un titre : l'espacement après la dernière lettre ne le décale plus du bord. */
+body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .mod-head>.muted.small:last-child{margin-right:-.14em}
+/* Pièces : la moyenne finit au bord des tuiles (la pastille masquée gardait sa colonne) et ne descend plus le titre. */
+body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .rm-head{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"title avg"}
+body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .rm-head .rm-avg{line-height:16px;margin-block:-2px;padding-block:2px}
+/* Lecteur : barre, durées et icônes partent des bords de la pochette ; le curseur reste dans la barre. */
+body[data-theme="instrument"] .native-widget .media-layout .media-progress{padding-left:0;padding-right:0}
+body[data-theme="instrument"] .mp-bar i{min-width:12px}
+body[data-theme="instrument"] .mp-bar i::after{right:0}
+body[data-theme="instrument"] .ml-deck-vol>.media-ic:first-child{justify-content:flex-start}
+body[data-theme="instrument"] .ml-deck-vol .media-vol>.media-ic:last-child{justify-content:flex-end}
+/* Radio : icônes de droite et étoiles sur le bord du module, stations sur le bord de la recherche. */
+body[data-theme="instrument"] .radio-mod .sp-vol-icon{display:flex;align-items:center}
+body[data-theme="instrument"] .radio-mod :is(.sp-row,.radio-search)>.player-btn:last-child{justify-content:flex-end}
+body[data-theme="instrument"] .radio-mod .radio-search{gap:8px}
+body[data-theme="instrument"] .radio-mod .player-volume{margin-inline:0}
+body[data-theme="instrument"] .radio-mod .radio-pick{padding-left:0}
+body[data-theme="instrument"] .radio-mod .radio-star{padding-right:0;padding-left:12px}

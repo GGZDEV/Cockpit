@@ -39,6 +39,11 @@ function safeSelector(value) {
   if (!s || s.length > 300 || /[{}<;@\\]|\/\*|\*\/|url\s*\(|expression/i.test(s)) return '';
   return s;
 }
+// CO-160 : la grille seule place et dimensionne les modules ; mêmes règles que liveProps() de public/ui-overrides.js.
+const gridOwned = selector => selector.split(',').some(s => /\.(native-widget|mods)(?![\w-])/.test(s.trim().split(/[\s>+~]+/).pop()));
+const GRID_PROPS = /^(translate|width|height|min-width|min-height|gap|margin-.+|padding-.+|align-self|justify-self|display)$/;
+const RETIRED = ['span.mp-bar:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(2)|0px 5px'];
+const isLive = (selector, k, v) => !(GRID_PROPS.test(k) && gridOwned(selector)) && !(k === 'translate' && RETIRED.includes(selector + '|' + v));
 function sanitize(rules) {
   if (!Array.isArray(rules)) throw bad('Liste de réglages attendue.');
   if (rules.length > MAX_RULES) throw bad(`${MAX_RULES} réglages au plus.`);
@@ -51,7 +56,7 @@ function sanitize(rules) {
       const value = String(raw).trim();
       if (!PROPS[key]) throw bad(`Réglage ${n + 1} : propriété inconnue (${key}).`);
       if (!PROPS[key](value)) throw bad(`Réglage ${n + 1} : valeur refusée pour ${key} (${value.slice(0, 40)}).`);
-      props[key] = value;
+      if (isLive(selector, key, value)) props[key] = value;
     }
     if (!Object.keys(props).length) return null;
     return {

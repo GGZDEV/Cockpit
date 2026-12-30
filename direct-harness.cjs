@@ -20,10 +20,10 @@ function engineEffort(engine, value) {
 }
 // Modèle par défaut de Claude Code : réglable par projet et par tâche.
 const DEFAULT_MODEL = 'claude-sonnet-5-6';
-// Seuls Opus 5.6 et Sonnet 5.6 sont proposés : un ancien identifiant Anthropic enregistré (projet, tâche) passe à son successeur.
-const CURRENT_MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6'];
+// Seuls Opus 5.6, Fable 5.2 et Sonnet 5.6 sont proposés : un ancien identifiant Anthropic enregistré (projet, tâche) passe à son successeur.
+const CURRENT_MODELS = ['claude-opus-5-6', 'claude-fable-5-2', 'claude-sonnet-5-6'];
 const currentModel = id => !/^claude-(opus|sonnet|haiku|fable|mythos)-/.test(id) || CURRENT_MODELS.includes(id) ? id
-  : /^claude-(opus|fable|mythos)-/.test(id) ? 'claude-opus-5-6' : 'claude-sonnet-5-6';
+  : /^claude-fable-/.test(id) ? 'claude-fable-5-2' : /^claude-(opus|mythos)-/.test(id) ? 'claude-opus-5-6' : 'claude-sonnet-5-6';
 // Commandes que Claude peut lancer sans demander (préfixes). « * » : toutes, comme Claude Code sur le poste de l'utilisateur ;
 // les interdits (pousser, publier, se connecter ailleurs) restent appliqués par-dessus dans chaque moteur.
 const DEFAULT_BASH = ['*'];

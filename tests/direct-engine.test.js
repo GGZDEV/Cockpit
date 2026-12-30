@@ -320,8 +320,8 @@ test('directSettings, redact, verdict and fallback decision', () => {
   const s = harness.directSettings({ model: '--bad', effort: 'nope', fallback: 'openclaw', allowedBash: 'git status\n\nnpm test' });
   assert.equal(s.model, 'claude-sonnet-5-6'); assert.equal(s.effort, ''); assert.equal(s.fallback, ''); assert.deepEqual(s.allowedBash, ['git status', 'npm test']);
   const legacy = m => harness.directSettings({ model: m }).model;
-  assert.deepEqual(['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6', 'opus', 'gpt-5.6-sol'].map(legacy),
-    ['claude-opus-5-6', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-6', 'claude-opus-5-6', 'opus', 'gpt-5.6-sol'], 'old Anthropic IDs move to their 5.6 successor');
+  assert.deepEqual(['claude-opus-5-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6', 'opus', 'gpt-5.6-sol'].map(legacy),
+    ['claude-opus-5-6', 'claude-fable-5-2', 'claude-fable-5-2', 'claude-sonnet-5-6', 'claude-sonnet-5-6', 'claude-opus-5-6', 'opus', 'gpt-5.6-sol'], 'old Anthropic IDs move to their current successor');
   assert.equal(harness.redact('Authorization: Bearer abcdefghijklmnop and sk-ant-abcdefghijk'), 'Authorization: Bearer *** and sk-ant-***');
   assert.deepEqual(harness.verdict('Voilà\nSTATUT: TERMINÉ'), { status: 'done', body: 'Voilà' });
   assert.deepEqual(harness.verdict('Pas de marqueur'), { status: '', body: 'Pas de marqueur' });

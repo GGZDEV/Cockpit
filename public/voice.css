@@ -172,7 +172,7 @@ body.voice-open{overflow:hidden}
 .ast-send{width:40px;height:40px;border-radius:50%;background:var(--ast-green);color:var(--primary-ink,#06140d)}
 .ast-send:hover{background:var(--ast-green);color:var(--primary-ink,#06140d);filter:brightness(1.08)}
 .ast-mic:hover{color:var(--ast-green)}
-.ast-compose .ast-icon{margin-bottom:2px}.ast-compose .ast-send{margin-bottom:0}
+.ast-compose .ast-icon{margin-bottom:0}
 
 /* Historique dans le panneau */
 .ast-history{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;padding:12px}

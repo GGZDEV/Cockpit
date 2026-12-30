@@ -80,4 +80,24 @@ const homeScript = (second = false) => `(${browser})(${[ORIGIN, REPLIES, FORECAS
 // Vrai une fois la connexion faite et plus aucun module en attente.
 const HOME_READY = `globalThis.__maison === true && !/Chargement…/.test(document.querySelector('#app')?.innerText || '')`;
 
-module.exports = { homeScript, HOME_READY, ENTITIES };
+// CO-158 · Projets de démonstration (« projects@tableau », « projects@grille ») : l'audit ne voyait qu'une page Projets vide. Un projet dont une seule
+// colonne est remplie, comme sur la capture d'origine : les colonnes vides doivent garder la même hauteur, les boutons la même ligne.
+const PROJECT = { id: 'p1', key: 'SO', name: 'SoiréeJeux', description: 'Jeux en famille sur TV', status: 'prep', color: '#22d3ee', engine: 'claude', archived: false, createdAt: day(-3, 9), updatedAt: day(-1, 9),
+  context: { repository: 'https://github.com/exemple/Soiree-jeux' }, workspace: { status: 'ready', path: '/srv/soiree-jeux' }, deployment: { url: 'https://jeux.exemple.invalid', auto: true, branch: 'main' }, deployState: {} };
+const task = (n, status, title) => ({ id: 't' + n, code: 'SO-' + n, projectId: 'p1', status, title, runs: [], comments: [], attachments: [], createdAt: day(-2, 8), updatedAt: day(-1, 8 + n) });
+const BOARD = {
+  state: { projects: [PROJECT, { ...PROJECT, id: 'p2', key: 'MM', name: 'Un projet au nom nettement plus long', status: 'active' }], tasks: [task(1, 'doing', 'Mise en ligne automatique de jeux.exemple.invalid')],
+    engineByTask: {}, deployInfo: { p1: { missing: 'À compléter : la recette de déploiement de ce projet (à préparer une seule fois dans Deployer).' } },
+    capabilities: { checkGate: true, direct: true, engines: { claude: true, codex: false, openclaw: false }, deploy: { configured: true } } },
+  usage: { plan: 'Max', windows: [{ id: 'session', label: 'Session', percent: 42, resetsAt: day(0, 12) }, { id: 'weekly', label: 'Semaine', percent: 78, resetsAt: day(3, 9) }] }
+};
+function browserProjects(board, mode) {
+  localStorage.setItem('mb.projects.mode', JSON.stringify(mode)); localStorage.setItem('mb.projects.filter', JSON.stringify('p1'));
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (url, options) => { const name = /\/api\/projects\/(state|usage)\b/.exec(String(url?.url || url))?.[1];
+    return name ? Promise.resolve(new Response(JSON.stringify(board[name]), { headers: { 'Content-Type': 'application/json' } })) : realFetch(url, options); };
+}
+const projectsScript = mode => `(${browserProjects})(${JSON.stringify(BOARD)}, ${JSON.stringify(mode)});`;
+const PROJECTS_READY = `!!document.querySelector('.pj-col,.pj-pcard') && !/Lecture du quota/.test(document.querySelector('#app')?.innerText || '')`;
+
+module.exports = { homeScript, HOME_READY, ENTITIES, projectsScript, PROJECTS_READY };

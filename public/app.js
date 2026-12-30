@@ -335,8 +335,10 @@ function revealActiveTab() {
   const rail = $app.querySelector('.rail'), on = rail?.querySelector('.rail-tool.is-on') || rail?.querySelector('.rail-btn.is-on'); // en personnalisation : « Terminer »
   if (!on || rail.scrollWidth <= rail.clientWidth) return;
   const box = rail.getBoundingClientRect(), tab = on.getBoundingClientRect(), edge = 28;
-  if (tab.left < box.left + edge) rail.scrollLeft -= box.left + edge - tab.left;
-  else if (tab.right > box.right - edge) rail.scrollLeft += tab.right - box.right + edge;
+  // CO-158 : on vise un cran du carrousel. Une position intermédiaire était ramenée au cran voisin, et l'onglet repassait sous le dégradé.
+  const stops = [...rail.querySelectorAll('.rail-btn')].map(b => b.getBoundingClientRect().left - box.left - 8 + rail.scrollLeft);
+  if (tab.left < box.left + edge) { const to = rail.scrollLeft - (box.left + edge - tab.left); rail.scrollLeft = stops.filter(x => x <= to).at(-1) ?? 0; }
+  else if (tab.right > box.right - edge) { const to = rail.scrollLeft + tab.right - box.right + edge; rail.scrollLeft = stops.find(x => x >= to) ?? rail.scrollWidth; }
 }
 window.addEventListener('resize', fitHomeGrid);
 ['fullscreenchange','webkitfullscreenchange'].forEach(type => document.addEventListener(type, () => { render(true); requestAnimationFrame(fitHomeGrid); }));

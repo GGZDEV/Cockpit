@@ -560,3 +560,24 @@ test('stop during a native question invalidates its pending answer',async t=>{
  assert.equal(done.runs[0].interactions,undefined);
  assert.equal((await ui('tasks/'+task.id+'/respond','POST',{requestId:'native-1',behavior:'allow',answers:{'Quelle branche ?':'main'}})).status,409);
 });
+
+test('CO-161 · the run summary only counts the work of the task, even after production was merged into its branch', async t => {
+  const { engine, root, dir } = await setup(t), base = { id: 'abcdef12-0000', workspace: { status: 'ready', path: path.join(root, 'alpha') } };
+  const cp = require('node:child_process'), repo = path.join(root, 'alpha'), origin = path.join(dir, 'origin-alpha.git');
+  const at = (cwd, ...args) => cp.execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@localhost', ...args], { encoding: 'utf8' }).trim();
+  const write = (cwd, name, text, message) => { fs.writeFileSync(path.join(cwd, name), text); at(cwd, 'add', '-A'); at(cwd, 'commit', '-q', '-m', message); };
+  cp.execFileSync('git', ['clone', '-q', '--bare', repo, origin]); at(repo, 'remote', 'add', 'origin', origin); at(repo, 'fetch', '-q', 'origin');
+  const prod = at(repo, 'rev-parse', '--abbrev-ref', 'HEAD'), wt = await engine.worktree(base, { id: '161161-uuid', code: 'AL-9' }, repo);
+  const publish = (branch, subject) => { at(repo, 'merge', '-q', '--no-ff', '-m', subject, branch); at(repo, 'push', '-q', 'origin', prod); };
+  const other = (name, code) => { at(repo, 'checkout', '-q', '-b', 'autre-' + code); write(repo, name, name, code + ' · autre travail'); at(repo, 'checkout', '-q', prod); publish('autre-' + code, code + ' · Autre'); };
+  const read = async () => { const s = await engine.summary({ cwd: wt.path, baseSha: wt.baseSha, prod, code: 'AL-9' }); return { files: s.files, commits: s.commits.map(c => c.replace(/^\w+ /, '')) }; };
+
+  write(wt.path, 'mien.txt', '1', 'Mon ajout'); other('autre.txt', 'AL-10');
+  at(wt.path, 'merge', '-q', '--no-ff', '-m', 'Fusion de main', 'origin/' + prod);
+  assert.deepEqual(await read(), { files: ['A\tmien.txt'], commits: ['Fusion de main', 'Mon ajout'] }, 'before any publication');
+
+  // Publiée, puis la production (avec une autre tâche) revient dans la branche en avance rapide : le travail publié compte toujours.
+  publish(wt.branch, 'AL-9 · Ma tâche'); other('autre2.txt', 'AL-11'); at(wt.path, 'merge', '-q', '--ff-only', 'origin/' + prod);
+  write(wt.path, 'mien.txt', '2', 'Ma retouche');
+  assert.deepEqual(await read(), { files: ['A\tmien.txt'], commits: ['Ma retouche', 'Fusion de main', 'Mon ajout'] });
+});

@@ -1,6 +1,6 @@
 // Onglet Projets : projets personnels, tableau Kanban et tâches confiées à Claude Code, Codex ou aux agents OpenClaw.
 // L'état réel (projets, tâches, exécutions) vit sur le serveur Cockpit : /api/projects/*.
-import { VIEWS, ENGINE, G, TZ, parisWhen, parisTime, openRun, awaitingDeploy, lastRun, OPEN, isClosed, today, fmtDay, deployFailed, fmtTime, PROJECT_STATUS, COLUMNS, colOf, COL_LIMIT, parisLocalInput, fmtSize, MAX_FILE, ACCEPT, TASK_EFFORTS, PALETTE, linksText, parseLinks, DROPPABLE, sideWidth, SIDE_W } from './projects-common.js';
+import { CHAT_GROUPS, needsYou, fmtAge, liveSince, VIEWS, ENGINE, G, TZ, parisWhen, parisTime, openRun, awaitingDeploy, lastRun, OPEN, isClosed, today, fmtDay, deployFailed, fmtTime, PROJECT_STATUS, COLUMNS, colOf, COL_LIMIT, parisLocalInput, fmtSize, MAX_FILE, ACCEPT, TASK_EFFORTS, PALETTE, linksText, parseLinks, DROPPABLE, sideWidth, SIDE_W } from './projects-common.js';
 import { read, esc, icon, timeoutSignal, uid, write } from './core.js';
 import { windowsAppApi, windowsBuildCard } from './windows-app.js';
 import { projectChatUI } from './projects-chat.js';
@@ -12,7 +12,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const st = { loaded: false, loading: false, error: '', projects: [], tasks: [], engines: {}, capabilities: {}, agents: null, agentsError: '',
     view: VIEWS.includes(read('mb.projects.mode', 'chat')) ? read('mb.projects.mode', 'chat') : 'chat', project: read('mb.projects.filter', 'all'), search: '',
     deployInfo: {}, deployConfig: null, deployChecked: new Set(), projectStatus: 'all', archived: false, filters: false, drawer: false, quickAdd: null, expanded: new Set(), panel: null, launching: new Set(), dragging: null,
-    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allDone: false, usage: null, usageOpen: false, winapp: null };
+    chat: null, drafts: {}, newFiles: [], chatFiles: {}, allOf: new Set(), folded: new Set(read('mb.projects.folded', [])), menu: null, usage: null, usageOpen: false, winapp: null };
   let pollTimer;
   const pending = new WeakMap(); // formulaire -> fichiers choisis ou collés, envoyés à l'enregistrement
 
@@ -267,8 +267,8 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   const { renderChat, dotKind, metaHTML, chatHTML, claudeModels, projectModel } = projectChatUI({
     render, pendingAsk, assignee, askLabel, st, matches, visibleProjects, usageButton, usagePop, deployOf: (...a) => deployOf(...a),
-    docsDate: (...a) => docsDate(...a), docsButton: (...a) => docsButton(...a), pendingHTML, closeButtons: (...a) => closeButtons(...a), attachmentsHTML,
-    isDirect, projectOf, closeHTML: (...a) => closeHTML(...a), threadHTML: (...a) => threadHTML(...a), composerHTML: (...a) => composerHTML(...a)
+    docsDate: (...a) => docsDate(...a), docsButton: (...a) => docsButton(...a), pendingHTML, attachmentsHTML,
+    isDirect, projectOf, headerActions: (...a) => headerActions(...a), threadHTML: (...a) => threadHTML(...a), composerHTML: (...a) => composerHTML(...a)
   });
 
   async function taskDetails(taskId) {
@@ -278,6 +278,23 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         <span class="pj-help">Changer le statut ne lance ni n’arrête aucun agent.</span></div>
       <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}" data-project="${esc(task.projectId || '')}">${taskFields(task)}<p class="form-status pj-help" role="status"></p>
         <div class="pj-form-actions"><button class="button primary" type="submit">Enregistrer</button><button class="button pj-danger" type="button" data-pj="delete-task" data-id="${esc(task.id)}">Supprimer</button></div></form>`, 'pj-task-edit', true);
+  }
+
+  // CO-161 · Menu « ⋯ » de la tâche ouverte : ouvert ou fermé sans redessiner la page.
+  function toggleMenu(taskId) {
+    st.menu = taskId;
+    const menu = document.querySelector('#pj-task-menu'); if (menu) menu.hidden = !taskId;
+    document.querySelector('[data-pj=task-menu]')?.setAttribute('aria-expanded', String(!!taskId));
+  }
+  // Clore plusieurs tâches déployées d'un coup : celles en ligne depuis plus de 7 jours sont cochées, sauf si elles ont changé depuis.
+  function bulkCloseDialog() {
+    const group = CHAT_GROUPS.find(g => g.id === 'deployed'), since = liveSince;
+    const list = st.tasks.filter(t => matches(t) && !needsYou(t) && !openRun(t) && group.has(t)).sort((a, b) => String(since(a)).localeCompare(String(since(b))));
+    showModal('Clore des tâches déployées', 'Cochées d’avance : en ligne depuis plus de 7 jours. Clore ne publie et ne retire rien ; une tâche se rouvre à tout moment.', `<form class="pj-form" data-pj-form="bulk-close">
+      <div class="pj-bulk">${list.map(t => { const { behind } = publication(t), old = Date.now() - Date.parse(since(t)) > 7 * 864e5;
+        return `<label><input type="checkbox" name="task" value="${esc(t.id)}" ${old && !behind ? 'checked' : ''}><span><b>${esc(t.title)}</b><small>${esc(t.code)} · ${esc(projectOf(t)?.name || '')}${behind ? ' · modifiée depuis son déploiement' : ''}</small></span><time>${fmtAge(since(t))}</time></label>`; }).join('')}</div>
+      <p class="form-status pj-help" role="status"></p>
+      <div class="pj-form-actions"><button class="button primary" type="submit">${icon('check')} Clore les tâches cochées</button><button class="button" type="button" data-pj="bulk-all">Tout cocher ou décocher</button></div></form>`, 'pj-bulk-close');
   }
 
   // Programmer : au reset de la session de 5 h, au reset hebdomadaire, ou à une heure choisie (heure de Paris).
@@ -472,7 +489,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
 
   // ----- Panneau de tâche : une conversation avec l'agent -----------------------------------
-  const { taskUsage, usageText, fmtTokens, weekUsage, closeButtons, closeHTML, threadHTML, composerHTML, pipelineFields } = projectThreadUI({
+  const { taskUsage, usageText, fmtTokens, weekUsage, publication, headerActions, threadHTML, composerHTML, pipelineFields } = projectThreadUI({
     projectOf, deployOf, deployActive, st, assignee, loadTask, isDirect, pendingHTML
   });
 
@@ -546,7 +563,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   document.addEventListener('click', async event => {
     // Clic en dehors du panneau d’utilisation : il se referme.
     if (st.usageOpen && !event.target.closest?.('.pj-usage-pop,[data-pj-usage-btn]')) toggleUsage(false);
-    const el = event.target.closest('[data-pj]'); if (!el || el.disabled) return;
+    const el = event.target.closest('[data-pj]');
+    if (st.menu && el?.dataset.pj !== 'task-menu') toggleMenu(null); // un choix ou un clic ailleurs referme le menu « ⋯ »
+    if (!el || el.disabled) return;
     event.preventDefault();
     const idv = el.dataset.id;
     try {
@@ -556,7 +575,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'view-set': st.view = VIEWS.includes(idv) ? idv : 'chat'; st.drawer = false; write('mb.projects.mode', st.view); renderChat(true); break;
         case 'drawer': st.drawer = !st.drawer; document.querySelector('.pj-root.is-chat')?.classList.toggle('is-drawer', st.drawer); break;
         case 'chat-new': st.chat = null; st.drawer = false; render(); globalThis.requestAnimationFrame?.(() => document.querySelector('#pj-new-input')?.focus()); break;
-        case 'all-done': st.allDone = true; render(); break;
+        case 'group-more': st.allOf.has(idv) ? st.allOf.delete(idv) : st.allOf.add(idv); render(); break;
+        case 'group-fold': st.folded.has(idv) ? st.folded.delete(idv) : st.folded.add(idv); write('mb.projects.folded', [...st.folded]); render(); break;
+        case 'task-menu': toggleMenu(st.menu === idv ? null : idv); break;
+        case 'bulk-close': bulkCloseDialog(); break;
+        case 'bulk-all': { const boxes = [...el.closest('form').querySelectorAll('[name=task]')], on = !boxes.every(b => b.checked); boxes.forEach(b => { b.checked = on; }); break; }
         case 'usage-refresh': await loadUsage(true); break;
         case 'usage-toggle': toggleUsage(); break;
         case 'schedule-task': await scheduleDialog(idv); break;
@@ -611,7 +634,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'rollback-task': {
           const t = st.tasks.find(x => x.id === idv), p = t && st.projects.find(x => x.id === t.projectId), dp = p ? deployOf(p) : { branch: 'main' };
           const manual = p && !dp.auto && dp.url;
-          if (!t || !confirm(`Annuler « ${t.title} » ?\n\nTout ce que cette tâche a fusionné dans ${dp.branch} sera retiré par un commit d’annulation, envoyé sur GitHub${dp.auto ? ' puis déployé automatiquement' : manual ? `, puis ${dp.url} sera redéployé` : ''}.\nLa tâche repasse « À faire », au statut « Annulé » ; sa branche ${t.direct?.branch} est conservée.`)) break;
+          if (!t || !confirm(`Retirer « ${t.title} » de la production ?\n\nTout ce que cette tâche a fusionné dans ${dp.branch} sera retiré par un commit d’annulation, envoyé sur GitHub${dp.auto ? ' puis déployé automatiquement' : manual ? `, puis ${dp.url} sera redéployé` : ''}.\nLa tâche repasse « À faire », au statut « Annulé » ; sa branche ${t.direct?.branch} est conservée.`)) break;
           el.disabled = true;
           const saved = await publishing('tasks/' + idv + '/rollback'); upsert(saved);
           toast(`Tâche annulée : son travail est retiré de ${saved.rolledBack.branch} (${saved.rolledBack.commit.slice(0, 7)}).${dp.auto ? ' Déploiement automatique d’ici une minute.' : manual ? ' Déploiement lancé.' : ''}`);
@@ -669,7 +692,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'quick-continue': await launch(idv, 'reprise', 'Oui, continue.', el); break;
         case 'split': { upsert(await api('tasks/' + idv + '/split', 'POST', {})); toast('Découpage demandé : la proposition s’affichera dans la conversation.'); refresh(); break; }
         case 'review': { upsert(await api('tasks/' + idv + '/review', 'POST', {})); toast('Relecture lancée dans une nouvelle session.'); refresh(); break; }
-        case 'verify': { const cap = !!document.querySelector(`[data-pj-capture="${CSS.escape(idv)}"]`)?.checked; upsert(await api('tasks/' + idv + '/verify', 'POST', { capture: cap })); toast('Vérification lancée' + (cap ? ' avec captures.' : '.')); refresh(); break; }
+        case 'verify': { const cap = el.dataset.capture === '1'; upsert(await api('tasks/' + idv + '/verify', 'POST', { capture: cap })); toast('Vérification lancée' + (cap ? ' avec captures.' : '.')); refresh(); break; }
         case 'split-accept': {
           const box = el.closest('[data-pj-split]'), t = st.tasks.find(x => x.id === idv); if (!box || !t?.split) break;
           const items = [...box.querySelectorAll('[data-split-item]')].filter(r => r.querySelector('input[type=checkbox]').checked).map(r => ({ title: r.querySelector('input[type=text]').value, instructions: t.split.items[Number(r.dataset.splitItem)]?.instructions || '' }));
@@ -708,6 +731,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
     }
   });
   document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && st.menu) { toggleMenu(null); document.querySelector('[data-pj=task-menu]')?.focus(); return; }
     if (event.key !== 'Escape' || !st.usageOpen) return;
     toggleUsage(false); document.querySelector('[data-pj-usage-btn]')?.focus();
   });
@@ -760,6 +784,14 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         const saved = await api('tasks/' + form.dataset.id + '/schedule', 'POST', { mode: fd.get('mode'), at: fd.get('at'), note: String(fd.get('note') || '') });
         upsert(saved); modal.close(); render();
         toast(`${saved.code} sera lancée ${parisWhen(saved.schedule.at)} (heure de Paris). Cockpit doit rester démarré.`);
+      } else if (kind === 'bulk-close') {
+        const ids = fd.getAll('task'), failed = []; if (!ids.length) throw new Error('Cochez au moins une tâche.');
+        for (const [i, id] of ids.entries()) {
+          if (status) status.textContent = `Clôture ${i + 1} sur ${ids.length}…`;
+          try { upsert(await api('tasks/' + id + '/accept', 'POST', { publish: false })); } catch (e) { failed.push((st.tasks.find(t => t.id === id)?.code || id) + ' : ' + e.message); }
+        }
+        const done = ids.length - failed.length;
+        modal.close(); render(); toast(`${done} tâche${done > 1 ? 's' : ''} close${done > 1 ? 's' : ''}.${failed.length ? ' Non closes — ' + failed.join(' ; ') : ''}`);
       } else if (kind === 'quick') {
         const projectId = String(fd.get('projectId') || ''); if (!projectId) throw new Error('Créez d’abord un projet.');
         upsert(await api('tasks', 'POST', { projectId, title: fd.get('title'), status: form.dataset.status })); st.quickAdd = null; render();

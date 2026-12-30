@@ -257,12 +257,34 @@ function createHarness({ adapter, detached = null, enabled = false, command, pre
   }
 
   // Faits Git relevés par Cockpit après l'exécution (aucun jeton) : branche, commits, fichiers, changements non commités.
-  async function summary({ cwd, baseSha }) {
+  // prod et code : la branche a pu récupérer la production entre-temps ; le travail des autres tâches n'est pas compté (CO-161).
+  async function summary({ cwd, baseSha, prod = '', code = '' }) {
     const g = args => git(['-C', cwd, ...args]).then(out => out.trim(), () => '');
-    const range = baseSha ? baseSha + '..HEAD' : 'HEAD~0..HEAD';
-    const [branch, head, log, files, dirty] = await Promise.all([g(['rev-parse', '--abbrev-ref', 'HEAD']), g(['rev-parse', 'HEAD']), g(['log', '--format=%h %s', '-n', '50', range]), g(['diff', '--name-status', range]), g(['status', '--porcelain'])]);
     const list = value => value ? value.split('\n').filter(Boolean) : [];
-    return { at: new Date().toISOString(), branch, baseSha: baseSha || '', head, commits: list(log).map(l => redact(clip(l, 200))), files: list(files).slice(0, 200), uncommitted: list(dirty).slice(0, 100) };
+    const own = baseSha && prod ? await ownWork(g, list, { baseSha, ref: 'refs/remotes/origin/' + prod, code }) : null;
+    const range = baseSha ? baseSha + '..HEAD' : 'HEAD~0..HEAD';
+    const [branch, head, log, files, dirty] = await Promise.all([g(['rev-parse', '--abbrev-ref', 'HEAD']), g(['rev-parse', 'HEAD']), own ? own.commits : g(['log', '--format=%h %s', '-n', '50', range]).then(list), own ? own.files : g(['diff', '--name-status', range]).then(list), g(['status', '--porcelain'])]);
+    return { at: new Date().toISOString(), branch, baseSha: baseSha || '', head, commits: log.slice(0, 50).map(l => redact(clip(l, 200))), files: files.slice(0, 200), uncommitted: list(dirty).slice(0, 100) };
+  }
+  // Travail propre à la tâche : ce que sa branche a de plus que la production, et ce que ses publications (« CODE · … ») y ont déjà apporté.
+  // null si la production n'est pas connue ici (dépôt sans GitHub) : la comparaison se fait alors avec le point de départ.
+  async function ownWork(g, list, { baseSha, ref, code }) {
+    const common = await g(['merge-base', ref, 'HEAD']); if (!common) return null;
+    const start = await g(['merge-base', baseSha, common]) === common ? baseSha : common;
+    const parts = [{ log: ['HEAD', '^' + start, '^' + ref], diff: [start, 'HEAD'] }]; // du plus récent au plus ancien
+    for (const line of list(await g(['log', '--first-parent', '--merges', '--format=%H %P%x09%s', baseSha + '..' + ref]))) {
+      const [ids, subject = ''] = line.split('\t'), [sha, first, second] = ids.split(' ');
+      if (!code || !subject.startsWith(code + ' · ') || await g(['merge-base', second, 'HEAD']) !== second) continue;
+      parts.push({ log: [second, '^' + first], diff: [first, sha] });
+    }
+    const commits = [], files = new Map();
+    for (const part of parts) commits.push(...list(await g(['log', '--format=%h %s', '-n', '50', ...part.log])));
+    for (const part of parts.reverse()) for (const line of list(await g(['diff', '--name-status', ...part.diff]))) {
+      const cells = line.split('\t'), name = cells.at(-1), added = files.get(name)?.startsWith('A');
+      if (added && cells[0] === 'D') files.delete(name); // créé puis supprimé par la tâche
+      else files.set(name, added ? 'A\t' + name : line);
+    }
+    return { commits, files: [...files.values()] };
   }
 
   return { name: adapter.name, enabled: !!enabled, repository, worktree, gitState, run, respond: (runId, requestId, response) => active.get(runId)?.cockpitRespond?.(requestId, response) || false, summary, active, maxParallel, worktreeRoot, detached,

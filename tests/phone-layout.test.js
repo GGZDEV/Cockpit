@@ -149,8 +149,6 @@ test('on the phone the dock is opaque, settings cards fill the width and task bu
   const css = rules(read('phone.css')), find = re => css.find(r => re.test(r)) || '';
   assert.match(find(/ \.rail\{position:fixed/), /background:#0e0e10;[^}]*backdrop-filter:none/, 'le contenu ne transparaît plus sous les onglets');
   assert.match(read('settings.css'), /@media\(max-width:760px\)\{\.settings-grid,\.settings-grid:has\([^{]*\{grid-template-columns:minmax\(0,1fr\)\}/, 'une section à deux cartes passe aussi sur une colonne');
-  assert.match(find(/\.pj-review>\.pj-panel-actions\{/), /flex-wrap:wrap/);
-  assert.match(find(/\.pj-review>\.pj-panel-actions>\.pj-help\{/), /flex:1 0 100%/);
 });
 
 test('CO-158 : colonnes de même hauteur, boutons du projet sur une ligne pleine, Horloge sans double marge', () => {

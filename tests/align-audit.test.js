@@ -71,6 +71,13 @@ test('Réglages de la Règle : validation stricte, CSS produit, enregistrement d
   assert.deepEqual(clean, [{ selector: '.tabs', theme: 'instrument', profile: 'desktop', props: { 'margin-left': '2px', translate: '0px -1px', 'align-items': 'center', 'line-height': '1.2' } }, { selector: '.y', props: { width: 'auto' } }]);
   assert.equal(toCss(clean), 'body[data-theme="instrument"][data-profile="desktop"] .tabs { margin-left: 2px !important; translate: 0px -1px !important; align-items: center !important; line-height: 1.2 !important; }\nbody .y { width: auto !important; }');
 
+  // CO-160 : place, taille et marges d'un module appartiennent à la grille ; l'intérieur d'un module reste réglable. Serveur et page d'accord.
+  const page = await import('../public/ui-overrides.js');
+  const grid = [{ selector: 'section.widget.native-widget:nth-of-type(9)', props: { translate: '0px -6px', height: '222.7px', 'border-radius': '4px' } }, { selector: 'div.dashboard.mods', props: { translate: '0px -2px' } },
+    { selector: 'span.mp-bar:nth-of-type(1)', props: { translate: '0px 10px' } }, { selector: 'section.native-widget > div.x', props: { translate: '0px 1px' } }];
+  assert.deepEqual(sanitize(grid), [{ selector: grid[0].selector, props: { 'border-radius': '4px' } }, grid[3]]);
+  assert.equal(page.toCss(grid), toCss(grid));
+
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'regle-')); t.after(() => fs.rmSync(state, { recursive: true, force: true }));
   const service = createUiOverrides({ stateDir: state });
   const call = async (method, pathname, body) => {

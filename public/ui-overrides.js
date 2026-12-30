@@ -8,9 +8,17 @@ const ROUTE = 'api/ui-overrides';
 
 // Même refus que le serveur : rien qui puisse sortir de la règle CSS.
 export const safeSelector = value => { const s = typeof value === 'string' ? value.trim() : ''; return s && s.length <= 300 && !/[{}<;@\\]|\/\*|\*\/|url\s*\(|expression/i.test(s) ? s : ''; };
+// CO-160 : la grille seule place et dimensionne les modules (même règle que ui-overrides.cjs). Un réglage de la Règle posé sur un module
+// (« le 9e de la page ») cassait les écarts, et passait à un autre module dès que la disposition changeait.
+export const gridOwned = selector => String(selector || '').split(',').some(s => /\.(native-widget|mods)(?![\w-])/.test(s.trim().split(/[\s>+~]+/).pop()));
+const GRID_PROPS = /^(translate|width|height|min-width|min-height|gap|margin-.+|padding-.+|align-self|justify-self|display)$/;
+// Compensations d'anciens défauts du lecteur, corrigés dans instrument.css : ignorées à cette valeur exacte seulement.
+const RETIRED = ['span.mp-bar:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(2)|0px 5px'];
+export const liveProps = (selector, props) => Object.fromEntries(Object.entries(props).filter(([k, v]) => !(GRID_PROPS.test(k) && gridOwned(selector)) && !(k === 'translate' && RETIRED.includes(selector + '|' + v))));
 const THEMES = ['instrument', 'feedme', 'home'], PROFILES = ['desktop', 'tablet', 'phone', 'compact'];
 function cleanList(list) {
-  return (Array.isArray(list) ? list : []).filter(r => r && safeSelector(r.selector) && r.props && typeof r.props === 'object' && Object.keys(r.props).length)
+  return (Array.isArray(list) ? list : []).filter(r => r && safeSelector(r.selector) && r.props && typeof r.props === 'object')
+    .map(r => ({ ...r, props: liveProps(r.selector.trim(), r.props) })).filter(r => Object.keys(r.props).length)
     .map(({ theme, profile, ...r }) => ({ ...r, ...(THEMES.includes(theme) ? { theme } : {}), ...(PROFILES.includes(profile) ? { profile } : {}) }));
 }
 

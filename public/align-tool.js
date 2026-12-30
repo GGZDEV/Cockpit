@@ -10,7 +10,7 @@
 //   - Réglages : la liste de tout ce qui a été changé, à retirer ou à copier en CSS.
 // Ouverture : Paramètres › Apparence › Règle d'alignement, Alt+Maj+R, ou ?regle dans l'adresse. Rien de la Règle n'est audité.
 import { esc } from './core.js';
-import { overrides, saveOverrides, previewOverrides, toCss, savedRemotely, safeSelector } from './ui-overrides.js';
+import { overrides, saveOverrides, previewOverrides, toCss, savedRemotely, safeSelector, liveProps } from './ui-overrides.js';
 
 const NUMERIC = [
   ['Décalage', [['translate-x', 'X'], ['translate-y', 'Y']]],
@@ -176,10 +176,10 @@ function currentScope() {
 const sameRule = (r, s) => r.selector === s.selector && (r.theme || undefined) === s.theme && (r.profile || undefined) === s.profile;
 function ruleProps() { const s = currentScope(); return overrides().find(r => sameRule(r, s))?.props || {}; }
 function translateParts(props) { const [x = '0px', y = '0px'] = String(props.translate || '').split(/\s+/); return { 'translate-x': parseFloat(x) || 0, 'translate-y': parseFloat(y) || 0 }; }
+const GRID_NOTE = 'Place, taille et marges d’un module suivent la grille : utilisez Personnaliser.';
 let saveTimer = 0;
 function setProps(change) {
   const s = currentScope(); if (!s.selector) return;
-  remember();
   const list = overrides(), i = list.findIndex(r => sameRule(r, s));
   const props = { ...(i >= 0 ? list[i].props : {}) };
   for (const [k, v] of Object.entries(change)) {
@@ -188,6 +188,10 @@ function setProps(change) {
       if (!t['translate-x'] && !t['translate-y']) delete props.translate; else props.translate = `${px(t['translate-x'])}px ${px(t['translate-y'])}px`;
     } else if (v === '' || v == null) delete props[k]; else props[k] = v;
   }
+  // Un module garde la place et la taille que lui donne la grille (CO-160) : rien à enregistrer, on dit où les changer.
+  const refused = Object.keys(liveProps(s.selector, props)).length < Object.keys(props).length;
+  if (refused) { status(GRID_NOTE); requestAnimationFrame(() => { draw(); refreshMeasures(); }); return false; }
+  remember();
   const rule = { selector: s.selector, ...(s.theme ? { theme: s.theme } : {}), ...(s.profile ? { profile: s.profile } : {}), props };
   if (i >= 0) { if (Object.keys(props).length) list[i] = rule; else list.splice(i, 1); } else if (Object.keys(props).length) list.push(rule);
   previewOverrides(list);
@@ -430,13 +434,12 @@ function endGesture() {
   if (!d.live) { state.drag = null; draw(); return; } // simple clic : sélection seulement
   clearLive(d);
   state.drag = null;
-  remember();
   const change = { 'translate-x': String(px(d.tx0 + d.dx)), 'translate-y': String(px(d.ty0 + d.dy)) };
   if (d.kind === 'resize') { if (d.w != null) change.width = px(d.w) + 'px'; if (d.h != null) change.height = px(d.h) + 'px'; }
   if (d.inline) change.display = 'inline-block';
-  setProps(change);
+  const placed = setProps(change) !== false;
   if (state.tab === 'element') renderBody();
-  status('Posé. Ctrl+Z pour annuler.');
+  status(placed ? 'Posé. Ctrl+Z pour annuler.' : GRID_NOTE);
   setTimeout(runAudit, 120);
 }
 

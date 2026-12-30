@@ -37,7 +37,7 @@ Les captures ont été prises sur une instance locale avec un projet fictif, san
 - Chaque tâche est une conversation avec son agent, exécutée dans **sa propre branche et son propre worktree Git** (`cockpit/<code>-…`).
 - Moteurs : Claude Code (choix du modèle et de l’effort), Codex, OpenClaw (mode local uniquement). Lancement programmé, pièces jointes, questions/autorisations de Claude relayées dans l’interface.
 - Colonnes **À faire → En cours → À valider → Déployé → Terminé**, glisser-déposer.
-- **Déployer** (fusion + push vers la branche de production, puis Deployer), **Clore**, **Annuler** (rollback par un commit d’annulation), **Revenir ici**.
+- **Déployer** (fusion + push vers la branche de production, puis Deployer), **Clore**, **Retirer de la production** (rollback par un commit d’annulation), **Revenir ici**.
 - Quota de l’abonnement Claude affiché en tête des projets.
 - Bouton « Documenter sur GitHub » qui prépare une tâche de documentation.
 - Accès des agents (API `/agent/v1/` et serveur MCP `mcp/cockpit-projets.cjs`).

@@ -136,9 +136,9 @@ body[data-profile="phone"] .native-home-panel .page-head .page-title{margin:0;mi
 body[data-profile="phone"] .pj-chat-head:has(>.pj-chat-title){flex-wrap:wrap;justify-content:flex-start;align-items:center;row-gap:8px}
 body[data-profile="phone"] .pj-chat-head>.pj-chat-title{order:1;flex:1 1 0;min-width:0}
 body[data-profile="phone"] .pj-chat-head:has(>.pj-chat-title)>.pj-panel-actions{display:contents}
-body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.icon-button{order:2;flex:none}
-body[data-profile="phone"] .pj-chat-head:has(>.pj-panel-actions>:not(.icon-button):not(.pj-closed))::after{content:"";order:3;flex-basis:100%;height:0}
-body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>:not(.icon-button){order:4}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.icon-button,body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.pj-menu-wrap{order:2;flex:none}
+body[data-profile="phone"] .pj-chat-head:has(>.pj-panel-actions>:not(.icon-button):not(.pj-menu-wrap))::after{content:"";order:3;flex-basis:100%;height:0}
+body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>:not(.icon-button):not(.pj-menu-wrap){order:4}
 body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.pj-help{flex:1 1 0;min-width:0;max-width:none;font-size:12px;line-height:1.25;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.pj-sched{flex:1 1 auto;min-width:0}
 body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.button{flex:none}
@@ -199,10 +199,6 @@ body[data-profile="phone"] .pj-root.is-chat .pj-chat-head{padding:10px 14px}
 /* L'explication (« Déployée pour essai »…) a sa ligne ; les boutons se partagent la suivante. */
 body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.pj-help{flex:1 0 100%}
 body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.button{flex:1 1 0;white-space:nowrap}
-body[data-profile="phone"] .pj-review>.pj-panel-actions{flex:1 1 100%;flex-wrap:wrap;min-width:0}
-body[data-profile="phone"] .pj-review>.pj-panel-actions>.pj-help{flex:1 0 100%}
-body[data-profile="phone"] .pj-review>.pj-panel-actions>.button{flex:1 1 auto;padding-left:8px;padding-right:8px;white-space:nowrap}
-body[data-profile="phone"] .pj-review>.button{flex:1 1 100%}
 body[data-profile="phone"] .pj-sys .pj-chip{flex:none;height:auto;min-height:32px;white-space:nowrap}
 body[data-profile="phone"] .pj-sys-deploy{flex-wrap:wrap;justify-content:center;max-width:100%;box-sizing:border-box;border-radius:14px}
 body[data-profile="phone"] .pj-run-summary{margin-top:8px;overflow-wrap:anywhere}
@@ -263,7 +259,6 @@ body[data-profile="phone"] .pj-side-group h2{padding:0 12px}
 body[data-profile="phone"] .pj-side-proj{border-color:transparent}
 /* Tâche : barre Review / Verify, conversation et saisie sur les mêmes marges de 14 px (16 et 24 px auparavant). */
 body[data-profile="phone"][data-theme="instrument"] .pj-chat-composer{padding-left:14px;padding-right:14px}
-body[data-profile="phone"] .pj-task-tools{padding-left:14px;padding-right:14px}
 /* Nouvelle tâche : les icônes « Résultat attendu », « Adresses utiles » et le trombone partagent le même axe. */
 body[data-profile="phone"] .pj-compose-top,body[data-profile="phone"] .pj-compose .pj-pending{padding-left:12px;padding-right:12px}
 body[data-profile="phone"] .pj-compose-more{padding:0 12px}

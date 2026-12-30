@@ -35,7 +35,7 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
   (même dépôt GitHub) et Cockpit la reprend telle quelle, contrôle de santé compris. Sans recette, le projet reste « à compléter ».
 - **« Déployer » (bouton de la tâche)** : si la branche de la tâche (`cockpit/<code>-…`) a des commits, Cockpit (un programme, sans agent) la fusionne dans la
   branche de production de la copie locale puis la pousse sur GitHub, **sans clore la tâche** : on vérifie le résultat en production, puis on clique
-  **« Clore »** (qui ne publie rien de plus) ou **« Annuler »**. « Redéployer » envoie les commits ajoutés depuis. Seuls les commits partent : une modification non committée du worktree
+  **« Clore »** (qui ne publie rien de plus) ou **« Retirer de la production »** (menu « ⋯ »). « Redéployer » envoie les commits ajoutés depuis. Seuls les commits partent : une modification non committée du worktree
   (souvent un fichier réécrit par les tests) est laissée de côté et signalée. Refusé sans rien toucher si la copie locale a des modifications
   non committées, si `main` a divergé de GitHub ou en cas de conflit. Le déploiement suit ensuite : automatique, ou bouton « Déployer ».
 - **Repères dans la conversation** : chaque « Déployer » ajoute un repère après l'échange déployé (« Envoyé sur GitHub · abc1234 · déploiement
@@ -49,7 +49,7 @@ du service est dans `/etc/deployer/api-token` sur le CT 113 ; ne le copiez pas d
   puis redéployé. Code : la branche de la tâche revient au commit déployé (`git reset --hard` dans son worktree) ; l'état abandonné, modifications
   non committées comprises, reste dans `refs/cockpit/retours/CODE-<horodatage>`. Conversation : les échanges suivants restent visibles, grisés,
   et l'agent repart d'une **nouvelle session** prévenue du retour (il ne se souvient pas de ce qui a été abandonné).
-- **« Annuler » (rollback)** : visible dès que la tâche a été envoyée sur GitHub, close ou non. Cockpit retrouve les fusions `CODE · …` de la tâche
+- **« Retirer de la production » (rollback)** : visible dès que la tâche a été envoyée sur GitHub, close ou non. Cockpit retrouve les fusions `CODE · …` de la tâche
   dans la branche de production, les annule par **un seul commit** « Annulation de CODE · … » (jamais de réécriture d'historique), le pousse, puis le
   déploiement suit (automatique, ou lancé par l'interface en mode manuel). La tâche repasse « À faire » ; sa branche est conservée et la redéployer
   annule l'annulation. Refusé sans rien toucher en cas de conflit (une tâche plus récente modifie les mêmes lignes).
@@ -87,9 +87,9 @@ Ce qui vérifie, autorise et bloque vit dans le code et dans le dépôt, pas dan
 - **Jetons** : chaque carte affiche les jetons de la tâche (entrée + sortie + écriture de cache ; la relecture du cache et le coût estimé au prix
   de l'API sont dans l'infobulle), chaque projet son total sur 7 jours glissants. Calculé sur les exécutions déjà enregistrées : rétroactif.
 - **Boutons manuels** (une session Claude Code Sonnet neuve, seulement au clic ; ses jetons comptent dans la tâche) :
-  - **Review** : relecteur en lecture seule qui n'a pas vu le travail ; il reçoit le diff et le `REVIEW.md` du dépôt et ne corrige jamais. S'il relève
+  - **Review** (« Relire le code », menu « ⋯ ») : relecteur en lecture seule qui n'a pas vu le travail ; il reçoit le diff et le `REVIEW.md` du dépôt et ne corrige jamais. S'il relève
     un problème « Important », l'agent de la tâche reçoit la liste et corrige (une seule ronde) ; des remarques mineures seules ne relancent rien.
-  - **Verify** : le skill `verify` du dépôt, dans le dossier de la tâche ; texte par défaut, captures jointes si « avec capture » est coché.
+  - **Verify** (« Vérifier que ça marche ») : le skill `verify` du dépôt, dans le dossier de la tâche ; texte par défaut, captures jointes avec « Vérifier avec captures ».
     S'il modifie un fichier, la publication attend un nouveau check.
   - **Découper** (brouillon jamais lancé) : proposition de sous-tâches en lecture seule ; vous cochez et renommez, « Créer les tâches » les met
     dans « À faire » sans rien lancer, et le brouillon d'origine passe « Découpée ».

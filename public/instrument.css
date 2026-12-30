@@ -348,22 +348,16 @@ body[data-theme="instrument"] .pj-side-group h2{display:flex;align-items:center;
 body[data-theme="instrument"] .pj-side-group h2 .pj-side-count{margin-left:auto;font-family:var(--num);font-size:15px;letter-spacing:0;color:var(--text-dim);background:none}
 body[data-theme="instrument"] .pj-side-item{padding:10px 12px;border-radius:6px}
 body[data-theme="instrument"] .pj-side-item .pj-dot{display:none}
-body[data-theme="instrument"] .pj-side-item.is-active{background:var(--surface-2);box-shadow:none}
+body[data-theme="instrument"] .pj-side-item.is-active{background:var(--surface-3);box-shadow:inset 2px 0 0 var(--accent)}
 body[data-theme="instrument"] .pj-side-title{font-size:15px;color:var(--text-strong)}
 body[data-theme="instrument"] .pj-side-meta{font-size:12px;color:var(--text-dim)}
 body[data-theme="instrument"] .pj-side-more{padding:0 12px;border:0;background:none;color:var(--text-strong);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--text-faint)}
 body[data-theme="instrument"] .pj-chat-head{padding:18px 24px;border-bottom:1px solid var(--border)}
 body[data-theme="instrument"] .pj-chat-title h1{font:600 24px/1.2 var(--font);color:var(--text-strong)}
-body[data-theme="instrument"] .pj-chat-title .pj-pill{display:none}
-body[data-theme="instrument"] .pj-steps{gap:8px;font-size:14px;color:var(--text-dim)}
-body[data-theme="instrument"] .pj-steps li.is-now{color:var(--text-strong);font-weight:600}
-body[data-theme="instrument"] .pj-steps li.is-now i{background:var(--accent);border-color:var(--accent)}
-body[data-theme="instrument"] .pj-steps li.is-past{color:var(--text-soft)}
-body[data-theme="instrument"] .pj-steps li.is-past svg{color:var(--ok)}
-body[data-theme="instrument"] .pj-step-sep{width:24px;height:1px;background:var(--border-strong)}
 body[data-theme="instrument"] .pj-panel-actions .button.primary,body[data-theme="instrument"] .pj-chat-head .button.primary{background:var(--accent);color:var(--ink)}
 body[data-theme="instrument"] .pj-msg.is-user .pj-bubble,body[data-theme="instrument"] .pj-chat-thread .pj-msg.is-user .pj-bubble{background:var(--surface-2);border:0;border-radius:8px;color:var(--text-strong);font-size:15px;line-height:1.5;padding:12px 16px}
 body[data-theme="instrument"] .pj-msg.is-agent .pj-msg-meta{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+body[data-theme="instrument"] .pj-msg.is-agent .pj-msg-meta time{font-weight:400;letter-spacing:0;text-transform:none}
 body[data-theme="instrument"] .pj-msg.is-agent .pj-bubble{background:none;border:0;padding:0;font-size:15px;line-height:1.6;color:var(--text-strong)}
 body[data-theme="instrument"] .pj-msg .pj-av{display:none}
 body[data-theme="instrument"] .pj-bubble code{font:400 13px var(--mono);padding:2px 6px;border-radius:4px;background:var(--surface-2)}

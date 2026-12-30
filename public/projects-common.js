@@ -26,6 +26,20 @@ export const isGithub = value => /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z
 
 export const fmtDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 export const fmtTime = iso => iso ? new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+// CO-161 : âge court (« 5 min », « 3 h », « 8 j ») pour la liste, date relative pour le fil ; la date complète reste dans l'infobulle.
+export function fmtAge(iso) {
+  const min = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)); if (!Number.isFinite(min)) return '';
+  return min < 60 ? Math.max(1, min) + ' min' : min < 1440 ? Math.floor(min / 60) + ' h' : min < 43200 ? Math.floor(min / 1440) + ' j' : Math.floor(min / 43200) + ' mois';
+}
+export function fmtAgo(iso) {
+  const d = new Date(iso), ms = Date.now() - d.getTime(); if (!Number.isFinite(ms)) return '';
+  if (ms < 60000) return 'à l’instant';
+  if (ms < 3600000 || d.toDateString() === new Date().toDateString()) return 'il y a ' + fmtAge(iso);
+  return d.toDateString() === new Date(Date.now() - 864e5).toDateString() ? 'hier, ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : fmtTime(iso);
+}
+export const timeTag = iso => { const d = new Date(iso); return iso && Number.isFinite(d.getTime()) ? `<time datetime="${d.toISOString()}" title="${d.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}">${fmtAgo(iso)}</time>` : ''; };
+// Depuis quand le travail de la tâche est parti en production ; « deployedAt » avance à chaque déploiement du projet, même pour une autre tâche.
+export const liveSince = t => (t.deploys || []).filter(x => !x.rewound && !x.undone).at(-1)?.at || t.published?.at || t.deployedAt || t.updatedAt;
 export const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 export const lastRun = task => task.runs?.findLast(r => !r.rewound && !r.aux); // les échanges annulés par un retour arrière ne comptent plus ; les sessions auxiliaires (CO-129) non plus
 export const openRun = task => task.runs?.find(r => OPEN.includes(r.status));
@@ -34,6 +48,7 @@ export const parseLinks = value => String(value || '').split('\n').map(line => l
 export const glyph = d => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const G = {
   filter: glyph('<path d="M4 5h16l-6 7.5V19l-4 1.5v-8Z"/>'),
+  chevron: glyph('<path d="m9 6 6 6-6 6"/>'),
   menu: glyph('<path d="M4 7h16M4 12h11M4 17h16"/>'),
   compose: glyph('<path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="m17 3 4 4-8 8H9v-4z"/>'),
   board: glyph('<rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="16.5" y="4" width="4" height="7" rx="1.5"/>'),
@@ -61,21 +76,24 @@ export const VIEWS = ['chat', 'board', 'grid'];
 // Tableau : chaque colonne montre les tâches les plus récentes d’abord, 10 au plus ; le bouton + affiche le reste.
 export const COL_LIMIT = 10;
 // CO-89 : chaque groupe reprend la LED (couleur et forme) de sa colonne du tableau.
+// CO-161 : « À vous de jouer » réunit tout ce qui attend une décision (question, blocage, échec, résultat à valider) ; une tâche va dans le premier groupe qui l'accepte.
+const failedRun = t => ['failed', 'interrupted'].includes(lastRun(t)?.status);
+export const needsYou = t => openRun(t) ? !!openRun(t).interactions?.length : t.status !== 'done' && !isCancelled(t) && (['review', 'blocked'].includes(t.status) || deployFailed(t) || failedRun(t));
 export const CHAT_GROUPS = [
-  { id: 'run', label: 'En cours', col: 'doing', drop: 'doing', has: t => ['doing', 'blocked'].includes(t.status) || (t.status === 'todo' && !!openRun(t)) },
-  { id: 'review', label: 'À valider', col: 'review', drop: 'review', has: t => t.status === 'review' },
-  { id: 'deployed', label: 'Déployés · à vérifier', col: 'deployed', has: t => t.status === 'deployed' && !openRun(t) },
-  { id: 'todo', label: 'Brouillons', col: 'todo', drop: 'todo', has: t => t.status === 'todo' && !openRun(t) && !isCancelled(t) },
-  { id: 'done', label: 'Terminés', col: 'done', drop: 'done', has: t => t.status === 'done' || isCancelled(t) },
+  { id: 'me', label: 'À vous de jouer', col: 'review', drop: 'review', dropLabel: 'Déposer ici : à valider', has: needsYou },
+  { id: 'run', label: 'En cours', col: 'doing', drop: 'doing', has: t => t.status === 'doing' || !!openRun(t) },
+  { id: 'deployed', label: 'Déployés · à vérifier', col: 'deployed', limit: 5, has: t => t.status === 'deployed' },
+  { id: 'todo', label: 'Brouillons', col: 'todo', drop: 'todo', has: t => t.status === 'todo' && !isCancelled(t) },
+  { id: 'done', label: 'Terminés', col: 'done', drop: 'done', limit: 5, has: () => true },
 ];
 // Glisser-déposer : « Déployé » se remplit seul après un déploiement réussi, on n'y dépose rien à la main.
 export const DROPPABLE = ['todo', 'doing', 'review', 'done'];
-export const TASK_PILL = { todo: ['Brouillon', 'is-draft'], doing: ['En cours', 'is-run'], blocked: ['Bloqué', 'is-block'], review: ['À valider', 'is-review'], done: ['Terminé', 'is-done'], deployed: ['Déployé', 'is-done'] };
+export const TASK_PILL = { todo: ['Brouillon', 'is-draft'], doing: ['En cours', 'is-run'], blocked: ['Bloqué', 'is-block'], review: ['À valider', 'is-review'], done: ['Terminé', 'is-done'], deployed: ['Déployé', 'is-live'] };
 export const STEPS = ['Brouillon', 'En cours', 'À valider', 'Déployé', 'Terminé'];
 export const STEP_OF = { todo: 0, doing: 1, blocked: 1, review: 2, deployed: 3, done: 4 };
 // Close : Terminé (dernière étape, après Déployé). Déploiement échoué : la tâche reste dans sa colonne, bordée de rouge.
 export const isClosed = t => t.status === 'done';
-// Annulée (« Annuler » a retiré son travail de la production) : revenue « À faire », tant qu'aucun échange n'a été relancé depuis.
+// Annulée (« Retirer de la production » a retiré son travail de la production) : revenue « À faire », tant qu'aucun échange n'a été relancé depuis.
 export const isCancelled = t => t.status === 'todo' && !!t.rolledBack && !openRun(t) && !t.runs?.some(r => !r.rewound && String(r.createdAt || '') > String(t.rolledBack.at || ''));
 // Largeur de la liste des tâches (vue conversations), réglable à la souris et mémorisée.
 export const SIDE_W = 272, SIDE_MIN = 200, SIDE_MAX = 560;

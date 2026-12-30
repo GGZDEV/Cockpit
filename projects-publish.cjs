@@ -175,7 +175,7 @@ module.exports = function createPublish({
     return { at: now(), branch: prod, commit, head, ...(leftOut.length ? { leftOut } : {}), ...(recipeError ? { recipeError } : {}) };
   }
   // « Déployer » : publie la branche de la tâche (fusion, GitHub) sans la clore, pour vérifier le résultat en production.
-  // La tâche passe en « Déployé » quand un déploiement réussi la contient ; « Clore » la passe ensuite en Terminé, « Annuler » retire son travail.
+  // La tâche passe en « Déployé » quand un déploiement réussi la contient ; « Clore » la passe ensuite en Terminé, « Retirer de la production » retire son travail.
   // Chaque envoi est noté dans la conversation (task.deploys) : repère « déployé ici », point de retour possible (« Revenir ici »).
   // CO-147 : publier Cockpit lui-même redémarre ce service, donc coupe les exécutions en cours des autres tâches.
   // On refuse en les nommant ; { force: true } (confirmation de l'utilisateur) passe outre.

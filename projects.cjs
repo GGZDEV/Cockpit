@@ -760,7 +760,7 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
       return fail(task, run, 'failed', harness.redact(text(why, 2000)) + tail);
     }
     const reply = harness.redact(out.text);
-    run.summary = await engine.summary({ cwd: d.cwd, baseSha: d.baseSha }).catch(() => null);
+    run.summary = await engine.summary(summaryOf(task)).catch(() => null);
     const { status, body } = run.engine === 'claude' ? { status: '', body: reply } : harness.verdict(reply);
     if (run.mode === 'plan' && !status) {
       const plan = text(harness.redact(result.collector.state.plan) || body, REPLY_MAX);
@@ -788,10 +788,11 @@ function createProjects({ dataDir = path.join(__dirname, 'data'), discover, fetc
     }
     if (s.check || PR_KINDS.has(task.kind)) await runCheck(task, run, s);
   }
+  const summaryOf = task => ({ cwd: task.direct.cwd, baseSha: task.direct.baseSha, code: task.code, prod: deploy.settingsOf(store.projects.find(p => p.id === task.projectId)).branch || 'main' });
   async function runCheck(task, run, s, { deploy: autoDeploy = true } = {}) {
     const cwd = task.direct?.cwd;
     if (!checker.has(cwd)) { event(run, 'check', 'Pas de scripts/check.sh dans ce dépôt : aucun contrôle automatique (« Préparer le repo » l’ajoutera)'); save(); return null; }
-    const sum = run.summary || await engines[run.engine]?.summary({ cwd, baseSha: task.direct.baseSha }).catch(() => null);
+    const sum = run.summary || await engines[run.engine]?.summary(summaryOf(task)).catch(() => null);
     if (sum && !sum.commits.length && !sum.files.length && !sum.uncommitted.length) { event(run, 'check', 'Aucune modification du code : rien à vérifier ni à déployer'); save(); return null; }
     task.checking = { at: now(), runId: run.id }; event(run, 'check', 'Check en cours · scripts/check.sh'); save();
     let r;

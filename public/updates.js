@@ -1,8 +1,12 @@
 (function () {
   const current = window.MB_ASSET_VERSION;
   if (!current) return;
+  // CO-163 : ce qui serait coupé net passe d'abord (radio, TV, film, conversation, personnalisation, saisie). La mise à jour se
+  // fait au passage suivant, deux minutes plus tard.
+  const busy = () => document.hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')
+    || !!document.querySelector('dialog[open],.voice-overlay,.ast,.is-editing,.stream-frame') || [...document.querySelectorAll('audio,video')].some(m => !m.paused);
   async function check() {
-    if (document.hidden || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || new URLSearchParams(location.search).has('code')) return;
+    if (busy() || new URLSearchParams(location.search).has('code')) return;
     try {
       const response = await fetch(new URL('version.json?t=' + Date.now(), location.href), { cache: 'no-store' });
       const next = await response.json();

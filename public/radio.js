@@ -14,7 +14,8 @@ export const playable = s => !!s && (!s.hls || hlsOk());
 
 function player() {
   if (audio) return audio;
-  audio = new Audio(); audio.preload = 'none'; audio.volume = Math.max(0, Math.min(1, read(VOLUME, 0.8)));
+  audio = new Audio(); document.body.append(audio); audio.preload = 'none'; // dans la page : updates.js voit qu'elle joue
+  audio.volume = Math.max(0, Math.min(1, read(VOLUME, 0.8)));
   audio.addEventListener('playing', () => { state.playing = true; state.loading = false; state.error = ''; update(); });
   audio.addEventListener('waiting', () => { state.loading = true; update(); });
   audio.addEventListener('pause', () => { state.playing = false; state.loading = false; update(); });

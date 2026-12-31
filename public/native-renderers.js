@@ -249,7 +249,7 @@ function metrics(c) {
     const history = c.sources.metricHistory?.[id] || [];
     return `<div class="mon-card"><span class="mon-label">${label}</span><span class="mon-value" style="color:${tint}">${num(value)}<span class="mon-unit">%</span></span>${spark(history,'currentColor',false).replace('class="spark"',`class="spark mon-spark" style="color:${tint}"`)}<div class="mon-meta" title="${esc(sub)}">${esc(sub || (value == null ? 'Non disponible' : ''))}</div></div>`;
   }).join('');
-  const disks = c.widget.showDisks !== false ? `<div class="metric-list">${(m.disks || []).map(d => `<div class="metric-row"><strong>${esc(d.name || 'Disque')}</strong><div class="meter"><div class="meter-fill" style="width:${Math.max(0,Math.min(100,Number(d.usedPercent)||0))}%;background:var(--accent)"></div></div><span>${num(d.usedPercent)}%</span></div>`).join('')}</div>` : '';
+  const disks = c.widget.showDisks !== false ? `<div class="metric-list">${(m.disks || []).map(d => `<div class="metric-row"><strong>${esc(d.name || 'Disque')}</strong><div class="meter"><div class="meter-fill" style="width:${Math.max(0,Math.min(100,Number(d.usedPercent)||0))}%;background:var(--accent)"></div></div><span>${num(d.usedPercent)} %</span></div>`).join('')}</div>` : '';
   return `<div class="mon-grid">${cards}</div>${disks}`;
 }
 function quotas(c) {
@@ -258,7 +258,7 @@ function quotas(c) {
   const reset = value => { const d = new Date(value); if (!Number.isFinite(d.valueOf())) return ''; const time = d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString('fr-FR',{weekday:'short'}).replace('.','')+' '+time; };
   const accounts = providers.map(p => `<article class="usage-account"><strong class="usage-name">${esc(p.name.split(' / ')[0])}</strong><div class="usage-windows">${(p.windows || []).map(w => {
     const left = Math.max(0,Math.min(100,w.remainingPercent ?? 100-w.usedPercent)), used = Math.max(0,Math.min(100,w.usedPercent ?? 100-left));
-    return `<div class="usage-window usage-${left>66 ? 'ok' : left>33 ? 'mid' : 'low'}" title="${esc(w.label || '')}"><div class="usage-window-head mono"><strong>${num(left)}%</strong><span>${esc(w.resetAt ? reset(w.resetAt) : w.label || '')}</span></div><div class="usage-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><span class="usage-meter-fill" style="width:${used}%"></span></div></div>`;
+    return `<div class="usage-window usage-${left>66 ? 'ok' : left>33 ? 'mid' : 'low'}" title="${esc(w.label || '')}"><div class="usage-window-head"><strong>${num(left)} %</strong><span>${esc(w.resetAt ? reset(w.resetAt) : w.label || '')}</span></div><div class="usage-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><span class="usage-meter-fill" style="width:${used}%"></span></div></div>`;
   }).join('')}</div>${p.error ? `<p class="usage-account-note">${esc(p.error)}</p>` : ''}</article>`).join('');
   const warnings = [...new Set([data?.error,...(data?.sources || []).map(s => s.error)].filter(Boolean))];
   return accounts + warnings.map(w => `<p class="usage-warning">${esc(w)}</p>`).join('');
@@ -297,14 +297,14 @@ export function nativeContent(c, fallback) {
     const state=selected(c,c.sources.states('todo'))[0]; if (!state) return top(c.widget.title || 'Courses')+(houseNote(c.sources) ? away(houseNote(c.sources)) : `<div class="mod-empty"><p>Choisissez une liste Home Assistant.</p><button class="btn-glass" data-act="mod-config">Choisir une liste</button></div>`);
     const slot=c.sources.todoFor(state); const listTitle=c.widget.title || 'Courses'; return top(listTitle,name(state) === listTitle ? '' : esc(name(state)))+`<div class="native-todos"><div class="todo-list">${slot.items.map(it=>`<label class="todo-row ${it.status === 'completed' ? 'done' : ''}"><input type="checkbox" data-ha-todo="${esc(state.entity_id)}" data-item="${esc(it.uid)}" ${it.status === 'completed' ? 'checked' : ''}><span>${esc(it.summary)}</span></label>`).join('')}${slot.error ? `<p>${esc(slot.error)}</p>` : slot.loading && !slot.items.length ? '<p>Chargement…</p>' : ''}</div>${!slot.items.length && !slot.loading && !slot.error ? listEmpty : ''}${clearDone(slot.items.filter(it=>it.status === 'completed').length,'ha-todo-clear',state.entity_id)}<form data-form="ha-todo" data-entity="${esc(state.entity_id)}" class="inline-add"><input name="title" maxlength="300" placeholder="Ajouter un article…" aria-label="Nouvel article"><button class="button primary" aria-label="Ajouter à la liste Home Assistant">${icon('plus')}</button></form></div>`;
   }
-  // CO-128 : tuile serveur alimentée par l'API Proxmox (serveur Cockpit) ; repli sur le rendu Home Assistant, badge « données HA ».
+  // CO-128 : tuile serveur alimentée par l'API Proxmox (serveur Cockpit) ; repli sur le rendu Home Assistant, badge « via HA ».
   if (type === 'server' && !c.pveFallback) {
     const pve = proxmoxApiView(c);
     if (pve.html) return (home && !c.detail ? head(c.widget.title || title) : '') + pve.html;
     const haEmpty = !proxmoxModel(c.sources).nodes.length;
     if (pve.loading && haEmpty) return (home && !c.detail ? head(c.widget.title || title) : '') + '<div class="pvx"><div class="inbox-empty"><span class="inbox-spin"></span><span>Chargement…</span></div></div>';
     const html = withHaBadge(nativeContent({ ...c, pveFallback: true }, fallback), pve.reason);
-    return haEmpty && pve.reason ? html + `<p class="pvx-reason">${esc(pve.reason)}</p><button type="button" class="inbox-all pvx-config" data-action="settings" data-id="services">Régler Proxmox dans les paramètres${icon('arrow')}</button>` : html;
+    return haEmpty && pve.reason ? html + `<p class="pvx-reason">${esc(pve.reason)}</p><button type="button" class="inbox-all pvx-config" data-action="settings" data-id="services">Régler Proxmox${icon('arrow')}</button>` : html;
   }
   const originalType={sensors:'sensor','ha-media':'media',cameras:'camera',server:'pve-node',guests:'pve-guests'}[type] || type;
   if (type === 'ha-media' && !home) {

@@ -88,7 +88,7 @@
 .tv-controls{display:flex;align-items:center;gap:4px}
 .tv-time{font-size:13px;color:var(--tv-sub);margin-left:8px}
 .tv-spacer{flex:1}
-.tv-volume{--v:35%;-webkit-appearance:none;appearance:none;width:96px;height:4px;border-radius:2px;margin:0 12px 0 0;background:linear-gradient(var(--tv-fg),var(--tv-fg)) 0/var(--v) 100% no-repeat,var(--tv-track);cursor:pointer}
+.tv-volume{--v:35%;-webkit-appearance:none;appearance:none;flex:0 1 96px;min-width:48px;height:4px;border-radius:2px;margin:0 12px 0 0;background:linear-gradient(var(--tv-fg),var(--tv-fg)) 0/var(--v) 100% no-repeat,var(--tv-track);cursor:pointer}
 .tv-volume::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--tv-fg);border:0}
 .tv-volume::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--tv-fg);border:0}
 .tv-player:fullscreen{position:relative;border-radius:0;border:0;background:#000}

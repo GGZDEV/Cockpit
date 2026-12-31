@@ -1179,9 +1179,9 @@ body[data-profile="phone"] .trn.is-compact:nth-child(n+4) { display: none; }
 /* ---------- Proxmox ---------- */
 .pve-nodes { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 16px; }
 .pve-node { display: flex; flex-direction: column; gap: 14px; }
-.pve-node-head { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-.pve-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(48, 209, 88, 0.18); }
-.pve-dot.is-off { background: #FF453A; box-shadow: 0 0 0 4px rgba(255, 69, 58, 0.18); }
+.pve-node-head { display: flex; align-items: center; gap: 6px; font-size: 16px; }
+.pve-dot { flex: none; box-sizing: border-box; width: 17px; height: 17px; border: 4px solid rgba(48, 209, 88, 0.18); border-radius: 50%; background: var(--ok) padding-box; }
+.pve-dot.is-off { background-color: #FF453A; border-color: rgba(255, 69, 58, 0.18); }
 .rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ring { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .ring svg { display: block; width: 100%; max-width: 128px; transform: rotate(-90deg); }

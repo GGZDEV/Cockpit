@@ -1040,7 +1040,7 @@ window.HD = window.HD || {};
       <span class="pve-acts">${acts(g)}</span>
     </li>`;
     const running = guests.filter((g) => g.running).length;
-    return head(m.title || (filter === 'lxc' ? 'Conteneurs' : filter === 'qemu' ? 'Machines virtuelles' : 'VM et conteneurs'), guests.length ? running + ' / ' + guests.length + ' en marche' : '') +
+    return head(m.title || (filter === 'lxc' ? 'Conteneurs' : filter === 'qemu' ? 'Machines virtuelles' : 'VM et conteneurs'), guests.length ? running + '/' + guests.length + ' actifs' : '') +
       (guests.length ? `<ul class="pve-guests" data-scroll="${m.id}">${guests.map(row).join('')}</ul>` : '<div class="mod-empty"><p class="muted small">Aucune VM ni conteneur.</p></div>');
   }
 

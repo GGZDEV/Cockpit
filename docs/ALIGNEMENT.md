@@ -18,7 +18,7 @@ Les deux utilisent le même moteur, `public/align-audit.js`.
 | Chevauchement | deux éléments voisins qui se recouvrent |
 | Texte coupé sans « … » | un titre tronqué net au bord |
 
-« Presque » veut dire un écart de plus de 0,5 px et d’au plus 4 px : en dessous, c’est un arrondi ; au-delà, un choix de mise en page. Ne sont comparés que des éléments proches (moins de 48 px), dans un même cadre ou deux cadres imbriqués. Le moteur ignore les textes réservés aux lecteurs d’écran, le contenu des blocs repliés, les logos, les zones qui défilent sur leur axe de défilement, et tout ce qui porte l’attribut `data-align-ignore`.
+« Presque » veut dire un écart de plus de 0,5 px et d’au plus 4 px : en dessous, c’est un arrondi ; au-delà, un choix de mise en page. Ne sont comparés que des éléments proches (moins de 48 px), dans un même cadre ou deux cadres imbriqués. Un gros caractère (32 px et plus, comme l’heure) peut être calé sur le dessin de sa première lettre, en retrait de 3 à 5 px de sa boîte : c’est ce bord que l’œil voit. Le moteur ignore les textes réservés aux lecteurs d’écran, le contenu des blocs repliés, les logos, les zones qui défilent sur leur axe de défilement, et tout ce qui porte l’attribut `data-align-ignore`.
 
 ## La Règle (dans Cockpit)
 

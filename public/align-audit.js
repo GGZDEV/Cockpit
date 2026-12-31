@@ -25,7 +25,8 @@
   // ----- Géométrie pure ------------------------------------------------------------------------------
   // Un item : { id, sel, kind: 'box'|'text'|'atom', rect, parent (id de l'item conteneur ou null), ancestors (Set d'ids),
   //   layer (id du calque flottant), frame (id de la boîte visible englobante), clipFrame (true si ce cadre coupe),
-  //   container (id DOM du parent direct), flow ('row'|'column'|null), lines (texte : nombre de lignes), font (taille) }.
+  //   container (id DOM du parent direct), flow ('row'|'column'|null), lines (texte : nombre de lignes), font (taille),
+  //   ink (gros texte : bord gauche du dessin de la première lettre), sign (signe isolé) }.
   function analyze(items, options = {}) {
     const o = { ...DEFAULTS, ...options };
     const out = [], byId = new Map(items.map(i => [i.id, i]));
@@ -54,7 +55,7 @@
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
         if (a.layer !== b.layer || related(a, b) || !neighbours(a, b)) continue;
-        if ((a.kind === 'text' && a.rect.width < 12) || (b.kind === 'text' && b.rect.width < 12)) continue; // un signe isolé (« : », « · »)
+        if ((a.kind === 'text' && (a.sign || a.rect.width < 12)) || (b.kind === 'text' && (b.sign || b.rect.width < 12))) continue; // un signe isolé (« : », « · »)
         const A = a.rect, B = b.rect;
         const hOver = Math.min(A.right, B.right) - Math.max(A.left, B.left);
         const vOver = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
@@ -74,8 +75,10 @@
           // Centrés l'un sur l'autre : voulu pour de petites pièces, des largeurs franchement différentes, ou un texte dans une
           // mise en page centrée. Deux cadres de largeurs voisines (4 px d'écart) restent un défaut : on voit leurs bords.
           const centred = dc <= 1 && (Math.min(A.width, B.width) < 40 || Math.abs(A.width - B.width) > 2 * o.near || (text && (same || (a.centred && b.centred))));
+          // CO-163 : gros caractères, l'œil voit le dessin de la lettre, en retrait de sa boîte (3 à 5 px sur l'heure) : l'un ou l'autre calé suffit.
+          const inked = canL && (a.ink != null || b.ink != null) && Math.abs((a.ink ?? A.left) - (b.ink ?? B.left)) <= 1;
           let hit = null;
-          if (centred || (canL && dl <= textEps) || (canR && dr <= o.eps)) hit = null; // un bord commun (ou un axe commun) suffit
+          if (centred || inked || (canL && dl <= textEps) || (canR && dr <= o.eps)) hit = null; // un bord commun (ou un axe commun) suffit
           else if (canL && dl <= o.near) hit = ['left', dl];
           else if (canR && dr <= o.near) hit = ['right', dr];
           // Axes centraux : entre deux blocs (64 px et plus), chacun centré dans son conteneur (sinon la proximité est fortuite).
@@ -178,6 +181,13 @@
     let next = 0;
     const idOf = el => { if (!ids.has(el)) ids.set(el, ++next); return ids.get(el); };
     const toRect = r => box({ left: r.left + sx, top: r.top + sy, right: r.right + sx, bottom: r.bottom + sy });
+    // Retrait du dessin de la première lettre dans sa boîte, mesuré à 1000 px pour garder les décimales.
+    let pen = null;
+    function bearing(cs, letter) {
+      const size = parseFloat(cs.fontSize) || 0; if (size < 32 || !(pen ||= doc.createElement('canvas').getContext('2d'))) return null;
+      pen.font = `${cs.fontWeight} 1000px ${cs.fontFamily}`;
+      return -pen.measureText(cs.textTransform === 'uppercase' ? letter.toUpperCase() : letter).actualBoundingBoxLeft * size / 1000;
+    }
     function walk(el, ctx) {
       const tag = el.tagName.toLowerCase();
       if (SKIP.has(tag) || el.hasAttribute('data-align-ignore') || el.hidden) return;
@@ -223,8 +233,8 @@
           // Texte rogné par son propre élément (points de suspension, -webkit-line-clamp) : seule la partie visible compte.
           if (ownClip) { L = Math.max(L, r.left); T = Math.max(T, r.top); R = Math.min(R, r.right); B = Math.min(B, r.bottom); }
           if (R - L > 0.5 && B - T > 0.5) {
-            const textId = 'text:' + idOf(el);
-            items.push({ id: textId, el, sel: selectorOf(el, rootEl.parentElement) + '::texte', kind: 'text', rect: toRect({ left: L, top: T, right: R, bottom: B }), lines, wraps: lines > 1 && cs.display === 'inline', font: parseFloat(cs.fontSize) || 0,
+            const textId = 'text:' + idOf(el), words = texts.map(t => t.textContent).join('').trim(), inset = lines === 1 ? bearing(cs, words[0]) : null;
+            items.push({ id: textId, el, sel: selectorOf(el, rootEl.parentElement) + '::texte', kind: 'text', rect: toRect({ left: L, top: T, right: R, bottom: B }), lines, wraps: lines > 1 && cs.display === 'inline', font: parseFloat(cs.fontSize) || 0, sign: /^[:·•]$/.test(words), ...(inset == null ? {} : { ink: L + sx + inset }),
               direct: false, ...base, ancestors: new Set([...ancestors, idOf(el)]), ...(selfItem && selfItem.kind === 'box' ? { frame: selfItem.id, scope: selfItem.id, clipFrame: /hidden|clip/.test(cs.overflowX + ' ' + cs.overflowY) } : {}) });
           }
           // Texte coupé net : débordement caché sans points de suspension.

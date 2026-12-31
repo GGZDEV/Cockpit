@@ -73,7 +73,7 @@ Tout se règle dans **Paramètres › Serveur Proxmox** : adresse, identifiant e
 - Routes lues : `/cluster/resources`, `/nodes/<n>/status`, `/nodes/<n>/disks/{zfs,list,smart}`, `/nodes/<n>/tasks?typefilter=vzdump`, `/nodes/<n>/apt/update`, `/nodes/<n>/storage/<s>/content?content=backup`. Une route refusée n’empêche pas l’affichage : elle est listée sous « Données partielles » dans le détail.
 - Alertes : nœud hors ligne, datastore au-delà du seuil réglé (85 % par défaut ; > 95 % critique), pool ZFS ≠ ONLINE, disque SMART FAILED, sauvegarde absente, en échec ou plus ancienne que le nombre de jours réglé (7 par défaut), sauf VM/CT ignorés.
 - Température du nœud : l’API Proxmox ne la fournit pas ; affichée si Home Assistant expose un capteur de température du nœud.
-- API absente ou injoignable : rendu Home Assistant d’origine avec le badge « données HA » (raison au survol).
+- API absente ou injoignable : rendu Home Assistant d’origine avec le badge « via HA » (raison au survol).
 
 ## Module « À venir » (CO-127)
 

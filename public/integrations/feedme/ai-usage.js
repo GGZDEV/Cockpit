@@ -32,7 +32,7 @@ function renderUsageWindow(w) {
   const label = [w.groupLabel, w.label === 'Week' ? 'Semaine' : w.label].filter(Boolean).join(' · ');
   const left = Math.round(w.remainingPercent);
   const title = `${label} : ${left} % restants, ${Math.round(used)} % consommés${w.resetAt ? ' · remise à zéro le ' + usageDate(w.resetAt) : ''}`;
-  return `<div class="usage-window usage-${tone}" title="${escAttr(title)}"><div class="usage-window-head mono"><strong>${left}%</strong>${w.resetAt ? `<span>${esc(usageReset(w.resetAt))}</span>` : ''}</div><div class="usage-meter" role="progressbar" aria-label="${escAttr(label)} : quota consommé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}" aria-valuetext="${Math.round(used)} % consommés, ${left} % restants"><span class="usage-meter-fill" style="width:${used}%"></span></div></div>`;
+  return `<div class="usage-window usage-${tone}" title="${escAttr(title)}"><div class="usage-window-head"><strong>${left} %</strong>${w.resetAt ? `<span>${esc(usageReset(w.resetAt))}</span>` : ''}</div><div class="usage-meter" role="progressbar" aria-label="${escAttr(label)} : quota consommé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}" aria-valuetext="${Math.round(used)} % consommés, ${left} % restants"><span class="usage-meter-fill" style="width:${used}%"></span></div></div>`;
 }
 async function loadUsageSettings() {
   const area = document.getElementById('usage-settings-sources');

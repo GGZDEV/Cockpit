@@ -57,7 +57,12 @@ body.embedded-dialog-open .sheet-overlay.open>.sheet{position:relative;inset:aut
   .widget[data-type="rss"] .rss-search{flex-basis:100%}
   .widget[data-type="rss"] .rss-search .kbd{display:none}
 }
-@media(max-width:380px){.rss-search .kbd{display:none}.sp-top{flex-wrap:wrap}.sp-main{min-width:120px}.sp-controls{margin-left:auto}.usage-account{grid-template-columns:1fr;gap:6px}.usage-window-head{gap:4px}}
+@media(max-width:380px){.rss-search .kbd{display:none}.sp-top{flex-wrap:wrap}.sp-main{min-width:120px}.sp-controls{margin-left:auto}.usage-account{grid-template-columns:1fr;gap:6px;padding:0}.usage-window-head{gap:4px}}
+/* CO-163 : quotas dans une tuile étroite : une limite par ligne, l'heure de remise à zéro reste entière ; à une colonne, les réglages suffisent (l'actualisation est automatique). */
+@media(max-width:200px) and (min-height:200px){.usage-windows{grid-template-columns:1fr;row-gap:8px}}
+html:not([data-compact]) .usage-empty{padding:0}
+@media(max-height:170px){.usage-empty p{display:none}.usage-empty .btn{margin-top:12px}}
+@media(max-width:130px){.usage-refresh{display:none}html:not([data-compact]) .widget:not([data-type="rss"]) .widget-head{gap:0}}
 @media(max-width:300px){.sp-reauth{flex-wrap:wrap}.sp-reauth .btn{margin-left:auto}}
 /* Écran tactile : aucun raccourci clavier à afficher. */
 @media(hover:none) and (pointer:coarse){.kbd,.messenger-search kbd{display:none}}

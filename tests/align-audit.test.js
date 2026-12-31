@@ -133,6 +133,15 @@ test('Deux lignes de gros chiffres à interligne serré ne « se chevauchent » 
   assert.deepEqual(analyze([{ ...a, wraps: true }, b]).filter(i => i.rule === 'overlap'), [], 'texte en gras à cheval sur deux lignes d’un même paragraphe');
 });
 
+test('Gros caractères : calés sur leur dessin ou sur leur boîte, les deux conviennent ; un signe isolé ne compte pas', () => {
+  const line = () => item('p::texte', rect(20, 60, 90, 16), { kind: 'text', lines: 1, font: 13 }), hour = (left, extra) => item('.hm::texte', rect(left, 0, 70, 58), { kind: 'text', lines: 1, font: 58, ...extra });
+  assert.deepEqual(analyze([hour(17.5, { ink: 20 }), line()]), [], 'le chiffre dessiné tombe au bord du texte');
+  assert.deepEqual(analyze([hour(20, { ink: 22.5 }), line()]), [], 'boîte calée : rien ne change');
+  assert.deepEqual(rules(analyze([hour(17, { ink: 22 }), line()])), ['edge:left:3'], 'ni l’un ni l’autre');
+  assert.deepEqual(rules(analyze([hour(17.5), line()])), ['edge:left:2.5'], 'sans mesure du dessin, la boîte compte');
+  assert.deepEqual(analyze([item('.sep::texte', rect(17, 0, 19, 58), { kind: 'text', lines: 1, font: 58, sign: true }), line()]), []);
+});
+
 test('Deux cadres centrés de largeurs voisines (barre d’onglets 18→1422, modules 20→1420) : défaut, même centrés', () => {
   assert.deepEqual(rules(analyze([item('.tabs', rect(18, 90, 1404, 44), { centred: true }), item('.widget', rect(20, 148, 1400, 200), { centred: true })])), ['edge:left:2']);
   // Mise en page centrée avec du texte (état vide) : les départs diffèrent forcément, ce n'est pas un défaut.

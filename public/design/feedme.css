@@ -376,7 +376,7 @@ header {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0 12px 16px;
+  padding: 0 16px 16px; /* CO-163 : à toute largeur, les modules s'alignent sur l'en-tête et la barre d'onglets. */
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2218,8 +2218,6 @@ body.dragging-widget { cursor: grabbing; user-select: none; -webkit-user-select:
    ════════════════════════════════════════ */
 @media (min-width: 580px) {
   header { padding: 14px 20px; }
-  /* CO-141 : 16 px comme l'en-tête et la barre d'onglets — les modules s'alignent sur leurs bords. */
-  .dashboard { padding: 0 16px 20px; }
   /* Mode tablette : la colonne s'élargit, les articles passent en deux colonnes. */
   .articles-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
   .sheet { max-width: 640px; left: 50%; right: auto; transform: translate(-50%, 100%); border: 1px solid var(--border-strong); border-bottom: none; }

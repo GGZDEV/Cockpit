@@ -397,6 +397,8 @@ body[data-theme="instrument"] .ml-vert .media-vol{max-width:none;gap:12px}
 /* CO-163 : Spotify, Lecture en cours et Radio ont la même barre. Cinq touches d'un bord à l'autre du module (groupées au centre
    s'il est large), puis le volume, dont les deux icônes finissent sur les mêmes bords. */
 body[data-theme="instrument"] .ml-vert .media-ctrls{width:100%;max-width:420px;margin-inline:auto;justify-content:space-between;gap:8px}
+/* CO-163 : téléphone couché, les boutons s'arrêtent sous les bouts de la barre de volume (icône 32 px + espace 12 px). */
+@media(min-width:560px){body[data-theme="instrument"][data-profile="phone"] .ml-vert .media-ctrls{max-width:calc(100% - 88px)}}
 body[data-theme="instrument"] .ml-vert .media-vol .media-ic{flex:none;width:32px}
 body[data-theme="instrument"] :is(.ml-vert,.ml-horiz) .media-vol>.media-ic:first-child{justify-content:flex-start}
 body[data-theme="instrument"] :is(.ml-vert,.ml-horiz) .media-vol>.media-ic:last-child{justify-content:flex-end}
@@ -477,11 +479,12 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 .clock-mod .mod-head h2::first-letter{text-transform:uppercase}
 .clock-mod .cm-main{flex:1;display:grid;grid-template-columns:auto 1fr;column-gap:6px;align-items:baseline;align-content:center;min-height:0}
 .clock-mod .cm-time{display:flex;align-items:baseline;font-variant-numeric:tabular-nums;line-height:1}
-.clock-mod .cm-hm{font-size:clamp(40px,calc(var(--h,2) * 34px),88px);font-weight:700;letter-spacing:-.01em;color:var(--text-strong,#fff)}
+.clock-mod .cm-hm{font-size:clamp(40px,calc(var(--h,2) * 34px),88px);font-weight:700;letter-spacing:-.01em;margin-left:-.04em;color:var(--text-strong,#fff)}
 .clock-mod .cm-hm .clock-sep{color:var(--accent,#30d158)}
 .clock-mod .cm-secs{display:flex;align-items:baseline}
 .clock-mod .cm-sec{font-size:clamp(16px,calc(var(--h,2) * 11px),28px);font-weight:700;color:var(--accent,#30d158);font-variant-numeric:tabular-nums}
 .clock-mod .cm-date{grid-column:1/-1;margin:8px 0 0;font-size:clamp(15px,calc(var(--h,2) * 8px),20px);color:var(--text-soft,#c9c9ce)}
+.clock-mod .cm-sun>span{white-space:nowrap}
 .clock-mod .cm-sun{margin:0;font-size:12px;color:var(--text-dim,#8f8f97)}
 .clock-mod .cm-bar{display:none;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
 .clock-mod .cm-bar>i{display:block;height:100%;border-radius:2px;background:var(--accent,#30d158)}
@@ -496,7 +499,7 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
   .clock-mod .mod-head :is(h2,span){margin:0;padding:0;font-size:13px;line-height:16px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--text-dim,#a9b2b0);white-space:nowrap}
   .clock-mod .mod-head h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
   .clock-mod .mod-head>span{flex:none;text-align:right}
-  .clock-mod .cm-main{display:flex;flex-direction:column;justify-content:center;gap:16px}
+  .clock-mod .cm-main{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:16px}
   .clock-mod .cm-time{flex-direction:column;align-items:flex-start;font-size:clamp(64px,min(84cqi,30cqh),220px);line-height:.85;letter-spacing:-.03em;font-weight:700;margin-left:-.04em}
   .clock-mod .cm-hm{display:contents;font:inherit;letter-spacing:inherit}
   .clock-mod .cm-hm .clock-sep,.clock-mod .cm-sun-sep{display:none}
@@ -507,6 +510,8 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
   .clock-mod .cm-date{margin:0;font-size:clamp(14px,8cqi,22px);line-height:1.2;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .clock-mod .cm-sun{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;font-size:clamp(11px,6.5cqi,13px);line-height:1.2;white-space:nowrap;color:var(--text-dim,#a9b2b0);border-top:1px solid rgba(255,255,255,.1);padding-top:14px}
 }
+@container clock-mod (max-aspect-ratio: 2/3) and (max-height:260px){.clock-mod .cm-time{font-size:min(84cqi,30cqh)}.clock-mod .cm-secs{display:none}}
+@container clock-mod (max-width:200px) and (max-height:260px){.clock-mod .cm-sun{display:none}}
 body .mod.type-clock.card.mod{background:linear-gradient(160deg,color-mix(in srgb,var(--accent,#30d158) 9%,transparent),transparent 70%),var(--card,#131315)}
 body .mod.type-clock.card.mod{border-color:color-mix(in srgb,var(--accent,#30d158) 22%,var(--border,#232327))}
 
@@ -542,3 +547,104 @@ body[data-theme="instrument"] .radio-mod .radio-search{gap:8px}
 body[data-theme="instrument"] .radio-mod .radio-search input{height:44px;padding:0 12px;border:0;background:var(--well);font-size:15px}
 body[data-theme="instrument"] .radio-mod .radio-pick{padding-left:0}
 body[data-theme="instrument"] .radio-mod .radio-star{padding-right:0;padding-left:12px}
+
+/* =====================================================================================
+   CO-163 : module étroit. Une colonne de la grille fait 123 px sur la tablette et 215 px sur un écran de 1920 px ; deux
+   colonnes font 189 px dans une fenêtre de 900 px. Le contenu suit la vraie largeur du module, jamais celle de l'écran :
+   le nom passe au-dessus de la valeur, les boutons sous le texte ; rien n'est coupé ni recouvert.
+   ===================================================================================== */
+.mods>.mod:is(.type-lights,.type-climate,.type-temperature,.type-energy,.type-scenes,.type-automations,.type-ha-media,.type-spotify,.type-calendar,.type-transit,.type-updates,.type-server,.type-guests,.type-ha-todos,.type-todos,.type-rss)>.mod-body{container:module / inline-size}
+body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel :is(.native-widget.mod.card:not(.type-clock,.type-bookmark),.type-clock .clock-mod){padding-inline:round(down,min(20px,10%),1px)}
+.dial{width:min(200px,100%);height:auto;aspect-ratio:1}.dial svg{display:block;width:100%;height:100%}
+body[data-theme="instrument"] .rm-head .rm-avg{margin-left:0;text-align:right}
+.ag-rows{gap:4px}.ag-row{min-height:36px}
+@container module (max-width:230px){
+  .auto-list .scene-ic,.upd-list .upd-ic{display:none}
+  .upd-list .upd.is-pending{flex-wrap:wrap}.upd-list .upd.is-pending>.upd-main{flex:1 0 100%}.upd-list .upd.is-pending>:is(.btn-solid,.upd-state){flex:1}
+  .upd-list .upd:not(.is-pending,.is-busy){padding-inline:0}
+  body[data-theme="instrument"] .ml-vert .ml-body{grid-template-columns:min(104px,46%) minmax(0,1fr);column-gap:14px}
+  body[data-theme="instrument"] .ml-vert .ml-art-box{width:100%;height:auto;min-height:0}
+  .ml-vert .media-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;font-size:17px;line-height:21px}
+  .type-rss .rss-controls{overflow-x:clip}.type-rss .rss-tools{flex:1 0 calc(100% + 16px);justify-content:space-between;gap:0;margin:0 -8px}
+  .type-rss .article-foot>:is(.cat-pill,.spacer){display:none}.type-rss .article-actions{flex:1;min-width:0;justify-content:flex-end}.type-rss .article-actions .action-btn{min-width:0}
+}
+@container module (max-width:200px){
+  .type-lights .row-between{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}.type-lights .row-between>.row{display:contents}
+  .type-lights .light-icon{grid-area:1/1}.type-lights .big-num{grid-area:1/2;justify-self:end}.type-lights .row-between .stack{grid-area:2/1/auto/-1}
+  .type-climate .segmented{gap:2px}.type-climate .segmented button{padding:0}
+  .type-climate:not(.h1) .climate-compact{flex-wrap:wrap;gap:10px}.type-climate:not(.h1) .climate-compact>.stack{flex:1 0 100%;flex-flow:row wrap;align-items:baseline;gap:2px 10px}
+  .type-climate:not(.h1) .climate-compact>.dial-btns{flex:1 0 100%}.type-climate:not(.h1) .climate-compact .round-btn{flex:1;width:auto}
+  .type-energy .energy-row{padding:12px}.type-energy .energy-row .row-between{flex-direction:column;align-items:flex-start;gap:2px}.type-energy .energy-row .tile-name{white-space:normal}
+  .auto-list .list-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 12px}.auto-list .list-item>.stack{display:contents}.auto-list .list-item>.stack>:first-child{grid-column:1/-1}
+  .ml-vert .media-ctrls :is([data-arg="shuffle"],[data-arg="repeat"]){display:none}
+  body[data-theme="instrument"] .ml-vert .media-ctrls>button{flex:1;width:auto!important;min-width:0}body[data-theme="instrument"] .ml-vert .media-ctrls>.media-play{flex:1.4}
+  .mod-head .upd-head>.muted,:is(.type-climate,.type-temperature,.type-guests) .mod-head>.muted,.mod-head>.pvx-ha{display:none}
+  .upd-list .upd-name{white-space:normal}
+  .type-rss .article-thumb{display:none}
+}
+@container module (max-width:130px){
+  .mod-head>:not(h2){display:none}
+  .type-lights .big-num{font-size:22px;letter-spacing:0}
+  .type-energy .energy-row{padding:10px}.type-energy .energy-row .tile-name{font-size:13px}
+  .type-climate .segmented{grid-template-columns:minmax(0,1fr)!important}.type-climate .segmented button{height:36px}.type-climate.h1 .segmented{display:none}.type-climate.h1 .climate-compact{flex-direction:column;align-items:stretch;gap:10px}.type-climate.h1 .round-btn{flex:1}
+  .type-temperature .temp-row{grid-template-columns:minmax(0,1fr);gap:0;padding:8px 10px}.type-temperature .temp-val{text-align:left}
+  .type-scenes .scene-btn{padding:8px 10px;overflow-wrap:anywhere}.type-scenes .scene-ic{display:none}
+  .auto-list .list-item{padding:10px}.auto-list .list-item>.stack>.muted{visibility:hidden;height:0}
+  body[data-theme="instrument"] .mods .todo-row{gap:8px;padding:8px 10px;font-size:14px;overflow-wrap:anywhere}
+  .ag-row{gap:8px;padding-right:8px}.ag-row :is(.ag-libre,.ag-chip-title){display:none}.ag-pdots>button{width:20px}
+  .pve-guest>.pve-gic{display:none}.pvx-fact{flex-direction:column;gap:0}.type-server .pbar-top{gap:6px}.type-rss :is(.rss-tools,.article-meta .source){display:none}
+  body[data-theme="instrument"] .ml-vert .ml-body{grid-template-columns:minmax(0,1fr);row-gap:10px}
+  .ml-vert .media-vol>[data-act="media-browse"]{display:none}
+  .type-rss .articles-grid{overflow-x:hidden}.type-rss .articles-grid .article{padding-inline:0}.type-rss .article-actions>:is([data-action="copy-article"],[data-action="hide-source"]){display:none}
+}
+@container devices (max-width:130px){
+  body:not([data-profile="phone"]) .devices{grid-auto-rows:auto}
+  body:not([data-profile="phone"]) .devices .tile{flex-direction:column;align-items:flex-start;gap:8px;padding:10px}
+  .devices .tile-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}
+}
+@container radio (max-width:200px){
+  .radio-mod .sp-controls>:is([data-radio="fav-current"],[data-radio="random"]){display:none}
+  body[data-theme="instrument"] .radio-mod .sp-controls>.player-btn{flex:1;min-width:0}body[data-theme="instrument"] .radio-mod .sp-controls>.player-btn.play{flex:1.4}
+}
+@container radio (max-width:130px){.radio-mod :is(.radio-ico,.sp-art){display:none}body[data-theme="instrument"] .radio-mod .sp-controls{gap:4px}}
+/* Radio basse : le lecteur seul ; la recherche et la liste s'ouvrent avec le bouton d'agrandissement. */
+body:not([data-profile="phone"]) .mod.h1.type-radio>.mod-body{container:radio-bas / size}
+@container radio-bas (max-height:180px){.radio-mod>:is(.radio-search,.radio-list,.settings-help){display:none}.radio-mod .sp-row>.player-btn{height:24px}}
+@container youtube (max-width:130px){.yt-form select,.yt-go{flex:1 1 100%}}
+/* Module bas : le message « à connecter » perd son icône, pour garder son bouton entier. */
+.mod.h1 .empty.compact{gap:6px;padding:0}.mod.h1 .empty.compact>.icon{display:none}
+.mods .mod-empty{min-height:0}
+.mod.h1 .radio-mod{gap:6px}.mod.h1 .radio-mod .sp-art{width:40px;height:40px}body[data-theme="instrument"] .mod.h1 .radio-mod .sp-controls>.player-btn{height:36px}body[data-theme="instrument"] .mod.h1 .radio-mod .radio-search>:is(input,.player-btn){height:36px}
+.mod.h1 .todo-clear{display:none}
+/* Thermostat sans cadran : la consigne au milieu, entre le titre et les modes. */
+.climate-compact{margin-block:auto}.climate-compact+.segmented{margin-top:0}
+.wh-tiny{gap:8px}
+@container (max-height:170px){.wh-tiny{flex-flow:row wrap;align-content:center;gap:4px 8px}.wh-tiny>:nth-child(n+3){flex:1 0 100%}}
+/* Pièces : sous 200 px, le nom au-dessus de la température, l'ampoule à droite ; sous 130 px, l'ampoule rejoint la température. */
+@container (max-width:200px){
+  .rm-grid{grid-auto-rows:minmax(68px,1fr)}
+  body[data-theme="instrument"] .rt{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"open bulb" "vals bulb";gap:2px 8px;padding:8px 12px}
+  .rt-open{align-self:end}.rt-vals{flex-direction:row;align-items:baseline;align-self:start;justify-content:flex-start;gap:6px}.rt-temp.is-none{align-self:center}
+  body[data-theme="instrument"] .rt .bulb{width:40px;height:40px}
+}
+@container (max-width:130px){
+  .rm-avg,.wt-upd{display:none}
+  body[data-theme="instrument"] .rt{grid-template-areas:"open open" "vals bulb";align-items:center;padding:8px 10px}.rt-vals{align-self:center}.rt-hum{display:none}
+  body[data-theme="instrument"] .rt .bulb{width:32px;height:32px}
+}
+/* À traiter, À venir : la gravité se lit au point de couleur, l'épisode passe sous le titre. */
+@container (max-width:200px){.upc-foot .inbox-urgent{display:none}.upc-mod:not(.is-full) .upc-line{flex-direction:column;align-items:stretch;gap:0}}
+/* Météo : l'état du ciel et les extrêmes sous la température, une pastille par ligne. */
+@container (max-width:200px){
+  body[data-theme="instrument"] .wt-main{flex-wrap:wrap;gap:10px 12px}
+  body[data-theme="instrument"] .wt-side{flex:1 0 100%;flex-flow:row wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin:0;text-align:left}
+  body[data-theme="instrument"] .wt-range{gap:10px}
+  .wt-chips{grid-auto-flow:row}
+  body[data-theme="instrument"] .wt-chips .wt-chip{justify-content:flex-start;gap:10px;padding:6px 12px}body[data-theme="instrument"] .wt-chips .wt-chip b{margin-left:auto}
+}
+@container (min-width:130.02px) and (max-width:200px){body[data-theme="instrument"] .wt-chips .wt-chip .muted{display:inline}}
+@container (max-width:130px){
+  body[data-theme="instrument"] .wh-hours.is-boxed>.wh-hr:nth-child(n+4){display:none}
+  .inbox-row{grid-template-columns:8px minmax(0,1fr)}.inbox-row>:is(.inbox-src,.inbox-age){display:none}.inbox-row>.inbox-acts{grid-column:1/-1}.upc-date{overflow:hidden;text-overflow:ellipsis}
+  .ml-deck-vol [data-act="media-browse"]{display:none}
+}

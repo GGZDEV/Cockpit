@@ -31,7 +31,7 @@ function geminiLive(session, on) {
     }
     if (m.toolCall?.functionCalls?.length) on.onToolCalls(m.toolCall.functionCalls.map(f => ({ id: f.id, name: f.name, args: f.args || {} })));
     if (m.toolCallCancellation?.ids) on.onToolCancel(m.toolCallCancellation.ids);
-    if (m.goAway) on.onClose('La session arrive à son terme : touchez « Reprendre » pour continuer.');
+    if (m.goAway) { closedByUs = true; try { ws.close(1000); } catch {} on.onClose('La session arrive à son terme : touchez « Reprendre » pour continuer.'); }
   };
   ws.onerror = () => { if (!ready) on.onError('Connexion à Gemini impossible.'); };
   ws.onclose = event => {

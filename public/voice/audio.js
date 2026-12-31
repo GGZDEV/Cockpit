@@ -28,25 +28,26 @@ export function createAudio() {
   analyser.fftSize = 512; out.connect(analyser); analyser.connect(ctx.destination);
   const samples = new Float32Array(analyser.fftSize), spectrum = new Uint8Array(analyser.frequencyBinCount);
   let micAnalyser = null;
-  let next = 0, playing = new Set(), mic = null, micLevel = 0, onDrain = null;
+  let next = 0, playing = new Set(), mic = null, micLevel = 0;
 
   return {
-    ctx,
-    output: out,   // sortie analysée (visualiseur) : le jeu caché CO-100 y branche ses sons
     resume: () => ctx.state === 'suspended' ? ctx.resume() : Promise.resolve(),
     async startMic(rate, onChunk) {
       if (!globalThis.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('insecure'), { name: 'SecurityError' });
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      await ctx.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url));
-      const source = ctx.createMediaStreamSource(stream);
-      const node = new AudioWorkletNode(ctx, 'cockpit-mic', { processorOptions: { rate } });
-      // Le nœud doit être relié à la sortie pour être cadencé ; gain nul pour ne rien entendre.
-      const mute = ctx.createGain(); mute.gain.value = 0;
-      source.connect(node); node.connect(mute); mute.connect(ctx.destination);
-      // Analyseur du micro (sans sortie) pour le visualiseur de la vue vocale.
-      micAnalyser = ctx.createAnalyser(); micAnalyser.fftSize = 512; micAnalyser.smoothingTimeConstant = 0.6; source.connect(micAnalyser);
-      mic = { stream, node, source, mute, enabled: true };
-      node.port.onmessage = ({ data }) => { micLevel = mic?.enabled ? data.level : 0; if (mic?.enabled) onChunk(data.pcm); };
+      try {
+        await ctx.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url));
+        if (ctx.state === 'closed') throw new Error('vue refermée');
+        const source = ctx.createMediaStreamSource(stream);
+        const node = new AudioWorkletNode(ctx, 'cockpit-mic', { processorOptions: { rate } });
+        // Le nœud doit être relié à la sortie pour être cadencé ; gain nul pour ne rien entendre.
+        const mute = ctx.createGain(); mute.gain.value = 0;
+        source.connect(node); node.connect(mute); mute.connect(ctx.destination);
+        // Analyseur du micro (sans sortie) pour le visualiseur de la vue vocale.
+        micAnalyser = ctx.createAnalyser(); micAnalyser.fftSize = 512; micAnalyser.smoothingTimeConstant = 0.6; source.connect(micAnalyser);
+        mic = { stream, node, source, mute, enabled: true };
+        node.port.onmessage = ({ data }) => { micLevel = mic?.enabled ? data.level : 0; if (mic?.enabled) onChunk(data.pcm); };
+      } catch (error) { for (const t of stream.getTracks()) t.stop(); throw error; } // CO-163 : vue refermée avant la réponse du micro : il ne reste pas allumé
     },
     setMic(enabled) { if (mic) { mic.enabled = enabled; for (const t of mic.stream.getAudioTracks()) t.enabled = enabled; } },
     hasMic: () => !!mic,
@@ -57,19 +58,18 @@ export function createAudio() {
       const node = ctx.createBufferSource(); node.buffer = audio; node.connect(out);
       next = Math.max(next, ctx.currentTime + 0.03); node.start(next); next += audio.duration;
       playing.add(node);
-      node.onended = () => { playing.delete(node); if (!playing.size) onDrain?.(); };
+      node.onended = () => playing.delete(node);
     },
     // Réponse audio encodée (WAV, MP3…) d’un service de synthèse vocale.
     async playEncoded(buffer) {
       const decoded = await ctx.decodeAudioData(buffer.slice(0));
       const node = ctx.createBufferSource(); node.buffer = decoded; node.connect(out);
       next = Math.max(next, ctx.currentTime + 0.03); node.start(next); next += decoded.duration;
-      playing.add(node); node.onended = () => { playing.delete(node); if (!playing.size) onDrain?.(); };
+      playing.add(node); node.onended = () => playing.delete(node);
     },
     // Interruption : on coupe immédiatement tout ce qui reste à dire.
     flush() { for (const node of playing) { node.onended = null; try { node.stop(); } catch {} } playing.clear(); next = 0; },
     speaking: () => playing.size > 0,
-    onDrain(fn) { onDrain = fn; },
     levels() {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0; for (const v of samples) sum += v * v;

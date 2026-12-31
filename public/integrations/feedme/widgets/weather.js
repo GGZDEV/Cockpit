@@ -173,7 +173,7 @@ Dashboard.register({
                 <span class="wx-hour-time">${esc(hour)}</span>
                 <span class="wx-hour-icon">${e}</span>
                 <span class="wx-hour-temp">${Math.round(h.temp)}°</span>
-                <span class="wx-hour-rain${h.rain >= 40 ? ' wet' : ''}">${h.rain != null ? `${h.rain}%` : ''}</span>
+                <span class="wx-hour-rain${h.rain >= 40 ? ' wet' : ''}">${h.rain != null ? `${h.rain} %` : ''}</span>
               </div>`;
           }).join('')}
         </div>
@@ -188,7 +188,7 @@ Dashboard.register({
                 <div class="wx-day">
                   <span class="wx-day-name">${esc(day)}</span>
                   <span class="wx-day-icon" title="${escAttr(l)}">${e}</span>
-                  <span class="wx-day-rain${d.rain >= 40 ? ' wet' : ''}">${d.rain != null ? `${d.rain}%` : ''}</span>
+                  <span class="wx-day-rain${d.rain >= 40 ? ' wet' : ''}">${d.rain != null ? `${d.rain} %` : ''}</span>
                   <span class="wx-day-temp"><strong>${Math.round(d.max)}°</strong> ${Math.round(d.min)}°</span>
                 </div>`;
             }).join('')}

@@ -4,7 +4,7 @@ import { roomModel } from './rooms.js';
   function fmtDur(sec) {
     if (sec == null || !isFinite(sec) || sec < 0) return '';
     const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), mn = Math.floor((sec % 3600) / 60);
-    return d ? d + ' j ' + h + ' h' : h ? h + ' h ' + mn + ' min' : mn + ' min';
+    return d ? d + ' j' + (h ? ' ' + h + ' h' : '') : h ? h + ' h ' + mn + ' min' : mn + ' min';
   }
 export function proxmoxModel(sources) {
     const model=roomModel(sources), app={index:model.index,states:model.states}, M=HD.Model;
@@ -83,7 +83,7 @@ export function proxmoxModel(sources) {
 
 // ===== CO-128 : données directes de l'API Proxmox (GET /api/proxmox, proxmox.cjs) ==================================
 // Le serveur garde l'instantané 30 s ; la tuile le relit toutes les 45 s tant qu'elle est affichée (onglet visible).
-// Si l'API n'est pas configurée ou ne répond pas, la tuile reprend le rendu Home Assistant avec le badge « données HA ».
+// Si l'API n'est pas configurée ou ne répond pas, la tuile reprend le rendu Home Assistant avec le badge « via HA ».
 const REFRESH = 45000;
 const api = { at: 0, loading: false, seen: 0, timer: 0, promise: null };
 
@@ -144,17 +144,17 @@ export function proxmoxSummary(data, { device = '' } = {}) {
 
 const bar = (label, v, sub = '', lv = level(v)) => `<div class="pvx-bar${lv}"><span class="pvx-bar-top"><span>${esc(label)}</span><b>${fmtPct(v)}</b></span><span class="pvx-track"><i style="width:${Math.max(0, Math.min(100, v || 0))}%"></i></span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
 const refreshBtn = `<button type="button" class="inbox-refresh" data-action="proxmox-refresh" aria-label="Actualiser le serveur Proxmox" title="Actualiser">${icon('refresh')}</button>`;
-function statusLine(sum, data) {
+function statusLine(sum, data, detail = true) {
   const allOn = sum.online === sum.total;
-  return '<div class="pvx-status">' + (data.access === 'none' ? '' : `<span class="pvx-pill ${allOn ? 'is-ok' : 'is-crit'}"><i></i>${sum.online}/${sum.total} nœud${sum.total > 1 ? 's' : ''} en ligne</span>`)
+  return '<div class="pvx-status">' + (data.access === 'none' ? '' : `<span class="pvx-pill ${allOn ? 'is-ok' : 'is-crit'}"><i></i>${sum.online}/${sum.total} nœud${sum.total > 1 ? 's' : ''}${detail ? ' en ligne' : ''}</span>`)
     + (sum.critical ? `<span class="pvx-pill is-crit">${sum.critical} critique${sum.critical > 1 ? 's' : ''}</span>` : '')
     + (sum.warning ? `<span class="pvx-pill is-warn">${sum.warning} alerte${sum.warning > 1 ? 's' : ''}</span>` : '')
     + (data.access === 'none' ? '<span class="pvx-pill is-warn">Droits manquants</span>' : data.access === 'partial' ? '<span class="pvx-pill is-warn" title="Certaines données sont refusées au jeton de Cockpit : voir Détails">Partiel</span>' : !sum.critical && !sum.warning ? '<span class="pvx-pill is-ok">Aucune alerte</span>' : '')
-    + `<span class="inbox-grow"></span><span class="pvx-src" title="Données de l’API Proxmox, ${esc(fmtDate(data.generatedAt))}">API</span>${refreshBtn}</div>`;
+    + (detail ? `<span class="inbox-grow"></span><span class="pvx-src" title="Données de l’API Proxmox, ${esc(fmtDate(data.generatedAt))}">API</span>${refreshBtn}` : '') + '</div>';
 }
 
 // CO-149 : jeton sans droit de lecture. Rien n'est lisible : le dire, au lieu de jauges vides et de « Aucune alerte ».
-const noRights = (data, sum) => `<div class="pvx">${statusLine(sum, data)}<p class="pvx-reason">${esc(data.error || 'Droits de lecture manquants.')}</p><button type="button" class="inbox-all pvx-config" data-action="settings">Régler Proxmox dans les paramètres${icon('arrow')}</button></div>`;
+const noRights = (data, sum) => `<div class="pvx">${statusLine(sum, data)}<p class="pvx-reason">${esc(data.error || 'Droits de lecture manquants.')}</p><button type="button" class="inbox-all pvx-config" data-action="settings" data-id="services">Régler Proxmox${icon('arrow')}</button></div>`;
 // Module « VM et conteneurs » : l'API Proxmox d'abord (Paramètres › Serveur Proxmox), sinon les entités Home Assistant.
 // Les boutons (démarrer, éteindre…) n'existent que dans Home Assistant : repris par numéro de VM quand il les connaît.
 export function proxmoxGuests(c) {
@@ -175,14 +175,14 @@ function compact(c, data, sum, now = Date.now()) {
     + (x.online ? `<div class="pvx-bars">${bar('CPU', x.cpu)}${bar('RAM', x.mem, w > 1 && h > 1 ? fmtBytes(x.memUsed) + ' / ' + fmtBytes(x.memTotal) : '')}</div>` : '') + '</div>').join('');
   const s = sum.storage, o = sum.oldest;
   const facts = [
-    s ? `<div class="pvx-fact${level(s.pct, data.thresholds?.storageWarn ?? 85, data.thresholds?.storageCrit ?? 95)}"><span>Stockage le plus plein</span><b>${esc(s.name)} · ${fmtPct(s.pct)}</b></div>` : '',
+    s ? `<div class="pvx-fact${level(s.pct, data.thresholds?.storageWarn ?? 85, data.thresholds?.storageCrit ?? 95)}"><span title="Stockage le plus plein">Stockage</span><b>${esc(s.name)} · ${fmtPct(s.pct)}</b></div>` : '',
     sum.pool ? `<div class="pvx-fact is-crit"><span>Pool ZFS</span><b>${esc(sum.pool.name)} · ${esc(sum.pool.health)}</b></div>` : '',
-    o ? `<div class="pvx-fact${sum.backupLate ? ' is-warn' : ''}"><span>Sauvegarde la plus ancienne</span><b>${esc(guestLabel(o))} · ${o.lastBackup ? esc(fmtAge(o.lastBackup, now)) : 'aucune'}</b></div>` : '',
+    o ? `<div class="pvx-fact${sum.backupLate ? ' is-warn' : ''}"><span title="Sauvegarde la plus ancienne">Sauvegarde</span><b>${esc(guestLabel(o))} · ${o.lastBackup ? esc(fmtAge(o.lastBackup, now)) : 'aucune'}</b></div>` : '',
   ].filter(Boolean).join('');
   const room = h >= 3 ? 4 : h >= 2 ? 2 : 1;
   const alerts = sum.alerts.length ? `<ul class="pvx-alerts">${sum.alerts.slice(0, room).map(a => `<li class="is-${a.level === 'critical' ? 'crit' : 'warn'}">${esc(a.text)}</li>`).join('')}${sum.alerts.length > room ? `<li class="is-more">+ ${sum.alerts.length - room}</li>` : ''}</ul>` : '';
-  return `<div class="pvx is-compact pvx-w${Math.min(w, 4)} pvx-h${Math.min(h, 4)}">${statusLine(sum, data)}<div class="pvx-nodes">${nodes}</div>${facts ? `<div class="pvx-facts">${facts}</div>` : ''}${alerts}`
-    + `<button type="button" class="inbox-all" data-action="detail" data-id="${esc(c.widget.id)}">Détails${icon('arrow')}</button></div>`;
+  return `<div class="pvx is-compact pvx-w${Math.min(w, 4)} pvx-h${Math.min(h, 4)}">${statusLine(sum, data, false)}<div class="pvx-nodes">${nodes}</div>${facts ? `<div class="pvx-facts">${facts}</div>` : ''}${alerts}`
+    + `<div class="upc-foot"><button type="button" class="inbox-all" data-action="detail" data-id="${esc(c.widget.id)}">Détails${icon('arrow')}</button><span class="inbox-grow"></span>${refreshBtn}</div></div>`;
 }
 
 function table(cls, head, rows, empty) {
@@ -248,8 +248,8 @@ export function proxmoxView(c, data, now = Date.now()) {
   return c.detail ? detailView(c, data, sum, now) : compact(c, data, sum, now);
 }
 
-// Repli Home Assistant : badge « données HA » à côté du titre (ou en tête si le rendu n'a pas de titre).
+// Repli Home Assistant : badge « via HA » à côté du titre (ou en tête si le rendu n'a pas de titre).
 export function withHaBadge(html, reason) {
-  const badge = `<span class="pvx-ha" title="${esc(reason || 'Données Home Assistant')}">données HA</span>`;
+  const badge = `<span class="pvx-ha" title="${esc(reason || 'Données Home Assistant')}">via HA</span>`;
   return /<\/h2>/.test(html) ? html.replace('</h2>', '</h2>' + badge) : `<div class="pvx-ha-row">${badge}</div>` + html;
 }

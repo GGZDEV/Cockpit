@@ -32,8 +32,7 @@ Chaque notification a un identifiant stable (le même événement revu ne crée 
 Tout se règle dans l’interface ; aucune variable d’environnement ni commande :
 
 - **Familles** : tâches, déploiements, serveur, streaming, maison, réservations. Une famille coupée n’ajoute plus rien au journal (et ne rejoue pas le passé une fois réactivée).
-- **Sévérités système** : celles qui déclenchent une notification système (par défaut Urgent et Attention).
-- **Notifications du bureau Windows** : bulles système de l’application Windows pour ces sévérités, et pour les messages des agents. Ce réglage remplace l’ancien bouton « Notifications des agents » de la carte Fenêtre Windows (qui ne sert plus que de repli avec un serveur ancien). Désactivées par défaut. L’application doit être à jour (bouton « Reconstruire l’exe »).
+- **Notifications du bureau Windows** : bulles système de l’application Windows pour les messages des agents et pour les sévérités cochées juste dessous (par défaut Urgent et Attention). Ce groupe n’est pas proposé sur téléphone. Ce réglage remplace l’ancien bouton « Notifications des agents » de la carte Fenêtre Windows (qui ne sert plus que de repli avec un serveur ancien). Désactivées par défaut. L’application doit être à jour (bouton « Reconstruire l’exe »).
 
 ## Fonctionnement côté serveur
 

@@ -16,7 +16,10 @@ test('page Veille : liste, tri et filtres reliés aux réglages de la page, sans
   const html = newsPageHTML(context({ data: { articles: [article] } }));
   assert.match(html, /^<div class="news-page" data-widget="veille">/);
   assert.match(html, /Titre &lt;b&gt;/);
-  assert.match(html, /aria-pressed="true" data-action="rss-sort" data-widget-id="veille" data-id="date"/);
+  // CO-163 : « Tendances » ne changeait rien, aucun flux ne donnant de popularité. Le choix n'apparaît que s'il sert.
+  assert.doesNotMatch(html, /data-action="rss-sort"/);
+  assert.match(newsPageHTML(context({ data: { articles: [{ ...article, popularity: 3 }] } })), /aria-pressed="true" data-action="rss-sort" data-widget-id="veille" data-id="date"/);
+  assert.match(html, /data-action="news-refresh"/);
   assert.match(html, /data-action="rss-category" data-widget-id="veille" data-id="__saved"/);
   assert.doesNotMatch(html, /data-action="(detail|configure|rss-saved)"|rss-reader/);
   const open = newsPageHTML(context({ data: { articles: [article] } }, { reader: { widgetId: 'veille', id: 'a1', article, status: 'ready', data: null } }));

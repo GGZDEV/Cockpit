@@ -55,8 +55,9 @@ export function compactItems(items, rows) {
   const late = items.filter(i => i.late), next = items.filter(i => !i.late);
   return [...late.slice(0, next.length ? 1 : rows), ...next].slice(0, rows);
 }
-// Lignes visibles sur la tuile selon sa hauteur (3 à 4) ; tuile agrandie (≥ 4 × 4) : vue complète groupée.
-export const compactRows = widget => Math.min(4, Math.max(3, (Number(widget?.height) || 2) + 1));
+// Lignes rendues sur la tuile selon sa hauteur ; celles qui n'y tiennent pas entières ne s'affichent pas (styles.css,
+// « lignes entières »). Tuile agrandie (≥ 4 × 4) : vue complète groupée.
+export const compactRows = widget => Math.max(1, Number(widget?.height) || 2) * 7;
 const span = w => Number(w?.width) || (w?.size === 'full' ? 8 : w?.size === 'wide' ? 4 : 2);
 export const expanded = widget => span(widget) >= 4 && (Number(widget?.height) || 0) >= 4;
 
@@ -71,7 +72,7 @@ function row(item, now, full) {
   const copy = `<span class="upc-line">${title}${item.late ? '<span class="upc-late">en retard</span>' : ''}</span>${sub ? `<small>${esc(sub)}</small>` : ''}`;
   return `<li class="upc-row${item.late ? ' is-late' : ''}"><span class="upc-date">${esc(dateLabel(item))}</span>`
     + `<span class="upc-kind k-${esc(item.kind)}" title="${esc(KIND[item.kind] || '')}">${icon(item.kind === 'movie' ? 'film' : 'monitor')}<span>${esc(KIND[item.kind] || '')}</span></span>`
-    + (main ? link(main, 'upc-copy', copy) : `<span class="upc-copy">${copy}</span>`)
+    + (main ? link(main, 'upc-main', copy) : `<span class="upc-main">${copy}</span>`)
     + `<span class="upc-links">${links.map(l => link(l, 'upc-btn')).join('')}</span></li>`;
 }
 
@@ -89,7 +90,7 @@ export function upcomingView(c, now = Date.now()) {
   // Pied : « Tout voir » ou les sources à gauche, retards et pannes, puis Actualiser à droite.
   const foot = left => `<div class="upc-foot">${left}${lateNote}${warnNote}<span class="inbox-grow"></span>${refresh}</div>`;
   const sourcesList = c.detail ? `<details class="inbox-sources"><summary>Sources</summary><ul>${sources.map(s => `<li><b>${esc(s.label)}</b><span>${s.ok ? `${s.count} élément${s.count > 1 ? 's' : ''}${s.note ? ' · ' + esc(s.note) : ''}` : s.configured ? 'en panne · ' + esc(s.error || '') : 'non configurée'}</span></li>`).join('')}</ul><p><button type="button" class="text-button" data-action="media-settings">Paramètres › Médias ${icon('arrow')}</button></p><p>Sonarr (tous les serveurs déclarés dans Seerr) : 30 jours à venir et épisodes manquants des 30 derniers jours. Seerr : demandes et watchlist dont la sortie est future.</p></details>` : '';
-  if (none) return `<div class="upc-mod"><div class="inbox-empty">${icon('calendar')}<strong>Seerr non configuré</strong><span>Renseignez la clé de Seerr dans les Paramètres : ses serveurs Sonarr sont retrouvés automatiquement.</span><button type="button" class="text-button" data-action="media-settings">Configurer Seerr ${icon('arrow')}</button></div>${sourcesList}</div>`;
+  if (none) return `<div class="upc-mod"><div class="inbox-empty">${icon('calendar')}<strong>Seerr non configuré</strong><span>Vos prochains épisodes s’afficheront ici.</span><button type="button" class="text-button" data-action="media-settings">Configurer Seerr ${icon('arrow')}</button></div>${sourcesList}</div>`;
   if (!items.length) return `<div class="upc-mod${c.detail ? ' is-detail' : ''}"><div class="inbox-empty is-clear">${icon('calendar')}<strong>Rien de prévu</strong><span>Aucune sortie attendue dans les 30 prochains jours.</span></div>${foot(sourcesList)}</div>`;
   if (full) {
     const groups = GROUPS.map(g => [g, items.filter(i => groupOf(i, now) === g)]).filter(([, list]) => list.length);
@@ -97,5 +98,5 @@ export function upcomingView(c, now = Date.now()) {
   }
   const shown = compactItems(items, compactRows(c.widget));
   return `<div class="upc-mod"><ul class="upc-list">${shown.map(i => row(i, now, false)).join('')}</ul>`
-    + foot(`<button type="button" class="inbox-all" data-action="detail" data-id="${wid}">${items.length > shown.length ? `Tout voir (${items.length})` : 'Tout voir'}${icon('arrow')}</button>`) + '</div>';
+    + foot(`<button type="button" class="inbox-all" data-action="detail" data-id="${wid}">Tout voir (${items.length})${icon('arrow')}</button>`) + '</div>';
 }

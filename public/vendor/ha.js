@@ -17,6 +17,7 @@ HD.HAConnection = class HAConnection {
     this.closedByUser = false;
     this.retry = 0;
     this.pingTimer = null;
+    this.heard = 0; // messages reçus : sert à reconnaître une liaison morte (probe)
   }
 
   static normalizeUrl(url) {
@@ -50,8 +51,11 @@ HD.HAConnection = class HAConnection {
         return;
       }
       this.ws = ws;
+      // CO-163 : un réseau qui n'aboutit jamais laissait la connexion en attente plus d'une minute.
+      const late = setTimeout(() => { if (!settled && this.ws === ws) { done(new Error('Home Assistant ne répond pas.')); this.drop(ws); } }, 12000);
 
       ws.onmessage = (ev) => {
+        this.heard++;
         let msg;
         try { msg = JSON.parse(ev.data); } catch (e) { return; }
         const batch = Array.isArray(msg) ? msg : [msg];
@@ -59,8 +63,8 @@ HD.HAConnection = class HAConnection {
       };
       ws.onerror = () => done(new Error('Impossible de joindre Home Assistant (' + this.wsUrl + ').'));
       ws.onclose = () => {
-        clearInterval(this.pingTimer);
-        for (const p of this.pending.values()) p.reject(new Error('Connexion fermée'));
+        clearInterval(this.pingTimer); clearTimeout(late);
+        for (const p of this.pending.values()) p.reject(Object.assign(new Error('Home Assistant ne répond plus.'), { lost: true }));
         this.pending.clear();
         done(new Error('Connexion fermée par Home Assistant.'));
         if (this.closedByUser || this.authFailed) return;
@@ -97,7 +101,7 @@ HD.HAConnection = class HAConnection {
       try {
         await this.subscribe('state_changed', (ev) => this.emit('state', ev.data));
       } catch (e) { /* keep going: data still loads */ }
-      this.pingTimer = setInterval(() => this.send({ type: 'ping' }).catch(() => {}), 30000);
+      this.pingTimer = setInterval(() => this.probe(8000), 30000);
       this.emit('status', 'connected');
       this.emit('ready');
       done();
@@ -146,8 +150,25 @@ HD.HAConnection = class HAConnection {
     return this.send({ type: 'update/release_notes', entity_id: entityId });
   }
 
+  // CO-163 : une liaison peut être morte sans se fermer (téléphone réveillé, réseau changé) : ce qui part se perd, sans erreur.
+  // Un « ping » tranche : si rien n'arrive, la liaison est fermée ici et rouverte aussitôt.
+  probe(wait = 2500) {
+    const ws = this.ws, before = this.heard;
+    if (this.closedByUser || this.probing || !ws || ws.readyState !== WebSocket.OPEN) return;
+    this.probing = true; this.send({ type: 'ping' }).catch(() => {});
+    setTimeout(() => { this.probing = false; if (this.ws === ws && this.heard === before) this.drop(ws); }, wait);
+  }
+  // Sans attendre la fermeture par le navigateur, qui peut prendre une minute sur un réseau disparu.
+  drop(ws) {
+    const closed = ws.onclose; ws.onmessage = ws.onerror = ws.onclose = null;
+    try { ws.close(); } catch (e) { /* déjà fermée */ }
+    if (closed) closed();
+    if (this.retry <= 1) this.retryNow();
+  }
+
   // Try again right away (button of the "connection lost" dialog, network back, screen woken up).
   retryNow() {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) return this.probe();
     if (this.closedByUser || this.authFailed || !this.reconTimer || !this.nextTry) return;
     clearTimeout(this.reconTimer);
     this.nextTry = 0;
@@ -156,6 +177,8 @@ HD.HAConnection = class HAConnection {
   }
 
   callService(domain, service, entityIds, data = {}) {
+    const before = this.heard;
+    setTimeout(() => { if (this.heard === before) this.probe(); }, 1500);
     return this.send({
       type: 'call_service',
       domain,

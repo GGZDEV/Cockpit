@@ -4,7 +4,7 @@ window.HD = window.HD || {};
 
 (function () {
   // Elements that keep their identity across renders (modules, header items, keyed buttons).
-  const keyOf = (n) => (n.nodeType === 1 ? n.getAttribute('data-widget') || n.getAttribute('data-mod') || n.getAttribute('data-hitem') || n.id || null : null);
+  const keyOf = (n) => (n.nodeType === 1 ? n.getAttribute('data-widget') || n.getAttribute('data-mod') || n.getAttribute('data-hitem') || n.getAttribute('data-morph-key') || (n.nodeName === 'DETAILS' && n.getAttribute('data-key')) || n.id || null : null);
 
   function syncAttrs(a, b) {
     const old = a.attributes;
@@ -16,6 +16,7 @@ window.HD = window.HD || {};
     const neu = b.attributes;
     for (let i = 0; i < neu.length; i++) {
       const { name, value } = neu[i];
+      if (name === 'open' && a.nodeName === 'DETAILS') continue; // et refermé, il le reste
       if (a.getAttribute(name) !== value) a.setAttribute(name, value);
     }
   }
@@ -27,12 +28,14 @@ window.HD = window.HD || {};
     }
     // Contenu géré par son propre module (lecteur TV…) : le rendu ne le touche pas.
     if (a.hasAttribute('data-morph-keep') && b.hasAttribute('data-morph-keep')) return;
+    if (b.hasAttribute('data-same')) return; // même contenu qu'au rendu précédent (app.js, widgetOut)
     syncAttrs(a, b);
     const tag = a.nodeName;
     const focused = a === document.activeElement;
     if (tag === 'INPUT') {
       if (a.type === 'checkbox' || a.type === 'radio') a.checked = b.hasAttribute('checked');
-      else if (!focused) { const v = b.getAttribute('value') || ''; if (a.value !== v) a.value = v; }
+      // CO-163 : un champ rendu sans « value » appartient à la personne qui tape ; le rafraîchissement ne l'efface plus.
+      else if (!focused && b.hasAttribute('value')) { const v = b.getAttribute('value'); if (a.value !== v) a.value = v; }
       return;
     }
     if (tag === 'TEXTAREA') {

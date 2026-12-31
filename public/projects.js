@@ -1,7 +1,8 @@
 // Onglet Projets : projets personnels, tableau Kanban et tâches confiées à Claude Code, Codex ou aux agents OpenClaw.
 // L'état réel (projets, tâches, exécutions) vit sur le serveur Cockpit : /api/projects/*.
-import { CHAT_GROUPS, needsYou, fmtAge, liveSince, VIEWS, ENGINE, G, TZ, parisWhen, parisTime, openRun, awaitingDeploy, lastRun, OPEN, isClosed, today, fmtDay, deployFailed, fmtTime, PROJECT_STATUS, COLUMNS, colOf, COL_LIMIT, parisLocalInput, fmtSize, MAX_FILE, ACCEPT, TASK_EFFORTS, PALETTE, linksText, parseLinks, DROPPABLE, sideWidth, SIDE_W } from './projects-common.js';
+import { CHAT_GROUPS, needsYou, fmtAge, liveSince, VIEWS, ENGINE, G, TZ, parisWhen, parisTime, openRun, awaitingDeploy, lastRun, OPEN, isClosed, today, fmtDay, deployFailed, fmtTime, PROJECT_STATUS, COLUMNS, colOf, COL_LIMIT, parisLocalInput, fmtSize, MAX_FILE, ACCEPT, TASK_EFFORTS, PALETTE, linksText, parseLinks, DROPPABLE, sideWidth, SIDE_W, onPhone } from './projects-common.js';
 import { read, esc, icon, timeoutSignal, uid, write } from './core.js';
+import { openLayer, closeLayer } from './layers.js';
 import { windowsAppApi, windowsBuildCard } from './windows-app.js';
 import { projectChatUI } from './projects-chat.js';
 import { projectDeployUI } from './projects-deploy.js';
@@ -11,7 +12,7 @@ import { blockedNote, buildFailureNote, conflictNote } from './task-chat.js';
 export function createProjectsUI({ sources, modal, showModal, toast, render, isActive }) {
   const st = { loaded: false, loading: false, error: '', projects: [], tasks: [], engines: {}, capabilities: {}, agents: null, agentsError: '',
     view: VIEWS.includes(read('mb.projects.mode', 'chat')) ? read('mb.projects.mode', 'chat') : 'chat', project: read('mb.projects.filter', 'all'), search: '',
-    deployInfo: {}, deployConfig: null, deployChecked: new Set(), projectStatus: 'all', archived: false, filters: false, drawer: false, quickAdd: null, expanded: new Set(), panel: null, launching: new Set(), dragging: null,
+    deployInfo: {}, deployConfig: null, deployChecked: new Set(), projectStatus: 'all', archived: false, drawer: false, quickAdd: null, expanded: new Set(), panel: null, launching: new Set(), dragging: null,
     chat: null, drafts: {}, newFiles: [], chatFiles: {}, allOf: new Set(), folded: new Set(read('mb.projects.folded', [])), menu: null, usage: null, usageOpen: false, winapp: null };
   let pollTimer;
   const pending = new WeakMap(); // formulaire -> fichiers choisis ou collés, envoyés à l'enregistrement
@@ -29,7 +30,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   const isDirect = task => engineOf(task) !== 'openclaw';
   const assignee = task => isDirect(task) ? { name: ENGINE[engineOf(task)] } : task.agent;
   const visibleProjects = () => st.projects.filter(p => !p.archived);
-  function upsert(task) { if (task.engine) delete st.engines[task.id]; const i = st.tasks.findIndex(t => t.id === task.id); if (i >= 0) st.tasks[i] = task; else st.tasks.push(task); }
+  // CO-163 : ce qui change ici pendant une lecture de l'état est plus récent qu'elle : elle est refaite, sinon la carte reculait.
+  let changes = 0; const moving = new Map(), sending = new WeakSet();
+  function upsert(task) { changes++; if (task.engine) delete st.engines[task.id]; const i = st.tasks.findIndex(t => t.id === task.id); if (i >= 0) st.tasks[i] = task; else st.tasks.push(task); }
 
   // CO-147 : /state n'envoie le contenu des échanges que pour la conversation et le panneau ouverts ; une autre tâche est lue
   // en entier à son ouverture (threadHTML). Échec : nouvel essai au rafraîchissement suivant.
@@ -54,8 +57,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (st.loading) return; st.loading = true;
     const before = new Map(st.tasks.flatMap(t => (t.deploys || []).map(x => [x.id, x.status])));
     const publishing = new Set(st.tasks.filter(t => t.publishing).map(t => t.id));
-    try { const data = await api('state?slim=1&full=' + openIds().join(',')); Object.assign(st, { projects: data.projects, tasks: data.tasks.map(keepFull), deployInfo: data.deployInfo || {}, engines: data.engineByTask || {}, capabilities: data.capabilities || {}, error: '', loaded: true }); }
-    catch (e) { st.error = e.message; if (!quiet) toast(e.message); }
+    try {
+      let data, seen; do { seen = changes; data = await api('state?slim=1&full=' + openIds().join(',')); } while (seen !== changes);
+      Object.assign(st, { projects: data.projects, tasks: data.tasks.map(keepFull).map(t => moving.has(t.id) ? { ...t, status: moving.get(t.id) } : t), deployInfo: data.deployInfo || {}, engines: data.engineByTask || {}, capabilities: data.capabilities || {}, error: '', loaded: true });
+    } catch (e) { st.error = e.message; if (!quiet) toast(e.message); }
     finally { st.loading = false; }
     // Prévient quand un déploiement de tâche aboutit : réussi (avec l'adresse) ou échoué.
     for (const t of st.tasks) for (const x of t.deploys || []) if (before.get(x.id) === 'sent' && ['deployed', 'failed'].includes(x.status)) {
@@ -178,9 +183,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const u = taskUsage(task); if (!u.runs) return '';
     return `<span class="pj-tokens" title="${esc(usageText(u) + ' · ' + u.runs + ' exécution' + (u.runs > 1 ? 's' : ''))}">${fmtTokens(u.work)}</span>`;
   }
-  function weekHTML(p) {
+  function weekHTML(p, brief = false) {
     const u = weekUsage(p.id); if (!u.runs) return '';
-    return `<p class="pj-help pj-week">Cette semaine : ${esc(usageText(u))} · ${u.runs} exécution${u.runs > 1 ? 's' : ''}</p>`;
+    const all = usageText(u) + ' · ' + u.runs + ' exécution' + (u.runs > 1 ? 's' : '');
+    return `<p class="pj-help pj-week" ${brief ? `title="${esc(all)}"` : ''}>Cette semaine : ${esc(brief ? usageText({ ...u, cache: 0 }) : all)}</p>`;
   }
   function dueChip(due, done) {
     if (!due) return '';
@@ -202,7 +208,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const choose = st.project === 'all' || !projects.some(p => p.id === st.project);
     return `<form class="pj-quick" data-pj-form="quick" data-status="${colId}">
       <label class="sr-only" for="pj-quick-title">Titre de la nouvelle tâche</label>
-      <input id="pj-quick-title" name="title" maxlength="200" placeholder="Titre de la tâche…" required autocomplete="off">
+      <input id="pj-quick-title" name="title" maxlength="200" placeholder="Titre de la tâche…" autocomplete="off">
       ${choose ? `<select name="projectId" aria-label="Projet">${projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>` : `<input type="hidden" name="projectId" value="${esc(st.project)}">`}
       <div class="pj-quick-actions"><button class="button primary" type="submit">Ajouter</button><button class="button" type="button" data-pj="quick-cancel">Annuler</button></div>
     </form>`;
@@ -213,17 +219,21 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     // Contexte du projet : identité et dépôt à gauche, déploiement dans son propre panneau à droite.
     const deploy = project ? deployHTML(project) : '';
     const foot = project ? weekHTML(project) + (isCockpitProject(project) ? windowsBuildCard(st.winapp) : '') : '';
-    const context = project ? `<section class="pj-context ${deploy ? 'has-deploy' : ''}" aria-label="Contexte du projet">
-        <div class="pj-ctx-main"><header class="pj-ctx-head"><h2>${esc(project.name)}</h2><span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span>${project.context?.repository ? `<span class="pj-repo pj-ctx-repo">${repoLink(project)}</span>` : ''}<span class="pj-grow"></span>
+    // CO-163 · Téléphone : la fiche (boutons, semaine, déploiement) repoussait le tableau sous l'écran. Elle tient sur une ligne, un appui
+    // l'ouvre ; un déploiement en cours ou raté se voit sans l'ouvrir.
+    const fold = onPhone(), last = project?.deployState?.last, tag = fold ? 'details' : 'section';
+    const title = project ? `<h2>${esc(project.name)}</h2>${fold && last && last.status !== 'succeeded' ? deployPill(last) : `<span class="pj-status s-${project.status}">${PROJECT_STATUS[project.status]}</span>`}` : '';
+    const context = project ? `<${tag} class="pj-context ${deploy ? 'has-deploy' : ''}" ${fold ? `data-key="fiche-${esc(project.id)}"` : 'aria-label="Contexte du projet"'}>${fold ? `<summary>${title}${icon('down')}</summary>` : ''}
+        <div class="pj-ctx-main"><header class="pj-ctx-head">${fold ? '' : title}${project.context?.repository ? `<span class="pj-repo pj-ctx-repo">${repoLink(project)}</span>` : ''}<span class="pj-grow"></span>
           ${deploy ? '' : docsButton(project)}${repoTools(project)}<button class="button" data-pj="edit-project" data-id="${esc(project.id)}">${icon('edit')} Projet et contexte</button></header>
         ${project.description ? `<p>${esc(project.description)}</p>` : ''}${project.context?.objective ? `<p class="muted"><b>Objectif :</b> ${esc(project.context.objective)}</p>` : ''}
         ${project.agent || project.agentRequest ? agentLine(project) : ''}
         <div class="pj-ctx-facts">${workspaceHTML(project, true)}${bootstrapHTML(project)}${foot ? `<div class="pj-ctx-foot">${foot}</div>` : ''}</div></div>
-        ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</section>` : '';
+        ${deploy ? `<div class="pj-ctx-deploy">${deploy}</div>` : ''}</${tag}>` : '';
     // Colonnes vides repliées en bandeau vertical (on peut toujours y déposer une carte) ; « Terminé » en liste compacte.
     // CO-81 : en-tête fixe, seules les cartes défilent (.pj-col-body), comme les lignes de « Terminé » (.pj-rows).
-    const row = t => `<button type="button" class="pj-row" data-pj="open-task" data-id="${esc(t.id)}" draggable="true" data-pj-task="${esc(t.id)}"><span class="pj-code">${esc(t.code)}</span><span class="pj-row-title">${esc(t.title)}</span><span class="pj-row-date">${fmtTime(t.updatedAt || t.createdAt)}</span></button>`;
-    const ROW_LIMIT = 40; // la colonne défile dans sa hauteur ; au-delà, lien « Voir les N tâches »
+    const row = t => `<button type="button" class="pj-row" data-pj="open-task" data-id="${esc(t.id)}" draggable="true" data-pj-task="${esc(t.id)}"><span class="pj-code">${esc(t.code)}</span><span class="pj-row-title">${esc(t.title)}</span><span class="pj-row-date" title="${fmtTime(t.updatedAt || t.createdAt)}">${new Date(t.updatedAt || t.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span></button>`;
+    const ROW_LIMIT = onPhone() ? 12 : 40; // la colonne défile dans sa hauteur ; au-delà, lien « Voir les N tâches »
     return `${context}<div class="pj-board-scroll"><div class="pj-board">${COLUMNS.map(col => {
       const tasks = list.filter(t => colOf(t) === col.id), folded = !tasks.length && st.quickAdd !== col.id, rows = col.id === 'done';
       const limit = rows ? ROW_LIMIT : COL_LIMIT, shown = st.expanded.has(col.id) ? tasks : tasks.slice(0, limit);
@@ -241,16 +251,17 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function projectCard(p) {
     const tasks = st.tasks.filter(t => t.projectId === p.id), done = tasks.filter(isClosed).length;
     const pct = tasks.length ? Math.round(done / tasks.length * 100) : 0;
-    const count = s => tasks.filter(t => t.status === s).length;
+    const count = (s, one, many = one, cls = '') => { const n = tasks.filter(t => t.status === s).length; return n ? `<span class="${cls}">${n} ${n > 1 ? many : one}</span>` : ''; };
+    const due = dueChip(p.due, p.status === 'done');
     return `<article class="pj-pcard ${p.archived ? 'is-archived' : ''}" style="--pc:${esc(p.color || '#3dd68c')}">
       <header><span class="pj-pdot"></span><h3><button class="pj-link" data-pj="open-project" data-id="${esc(p.id)}">${esc(p.name)}</button></h3><span class="pj-status s-${p.status}">${PROJECT_STATUS[p.status]}</span></header>
-      <p class="pj-pdesc">${esc(p.description || 'Pas de description')}</p>
-      <div class="pj-pmeta">${dueChip(p.due, p.status === 'done')}<span class="muted">${esc(p.key)}</span></div>
+      ${p.description ? `<p class="pj-pdesc">${esc(p.description)}</p>` : ''}
+      ${due ? `<div class="pj-pmeta">${due}</div>` : ''}
       ${deploySummary(p)}
-      <div class="pj-progress" role="progressbar" aria-label="Progression" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
-      <div class="pj-pstats"><span>${done}/${tasks.length} terminées · ${pct} %</span><span class="pj-grow"></span>
-        <span title="En cours">${count('doing')} en cours</span><span class="${count('blocked') ? 'is-bad' : ''}">${count('blocked')} bloquée${count('blocked') > 1 ? 's' : ''}</span><span class="${count('review') ? 'is-ok' : ''}">${count('review')} à valider</span></div>
-      ${weekHTML(p)}
+      ${tasks.length ? `<div class="pj-progress" role="progressbar" aria-label="Progression" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+      <div class="pj-pstats"><span>${done}/${tasks.length} terminée${tasks.length > 1 ? 's' : ''} · ${pct} %</span><span class="pj-grow"></span>
+        ${count('doing', 'en cours')}${count('blocked', 'bloquée', 'bloquées', 'is-bad')}${count('review', 'à valider', 'à valider', 'is-review')}</div>` : '<div class="pj-pstats">Aucune tâche</div>'}
+      ${weekHTML(p, true)}
       <footer><button class="button" data-pj="open-project" data-id="${esc(p.id)}">${G.board} Tableau</button><button class="button" data-pj="edit-project" data-id="${esc(p.id)}">${icon('edit')} Modifier</button>
         <button class="button" data-pj="archive-project" data-id="${esc(p.id)}">${G.archive} ${p.archived ? 'Restaurer' : 'Archiver'}</button></footer>
     </article>`;
@@ -267,15 +278,15 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   }
   const { renderChat, dotKind, metaHTML, chatHTML, claudeModels, projectModel } = projectChatUI({
     render, pendingAsk, assignee, askLabel, st, matches, visibleProjects, usageButton, usagePop, deployOf: (...a) => deployOf(...a),
-    docsDate: (...a) => docsDate(...a), docsButton: (...a) => docsButton(...a), pendingHTML, attachmentsHTML,
+    docsButton: (...a) => docsButton(...a), pendingHTML, attachmentsHTML,
     isDirect, projectOf, headerActions: (...a) => headerActions(...a), threadHTML: (...a) => threadHTML(...a), composerHTML: (...a) => composerHTML(...a)
   });
 
   async function taskDetails(taskId) {
     const task = st.tasks.find(t => t.id === taskId); if (!task) return;
     await loadAgents();
-    showModal(task.code + ' · ' + task.title, 'Consignes, pièces jointes et moteur. Enregistrer ne lance rien.', `<div class="pj-panel-bar"><label>Statut<select data-pj-move="${esc(task.id)}">${COLUMNS.map(c => `<option value="${c.id}" ${colOf(task) === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
-        <span class="pj-help">Changer le statut ne lance ni n’arrête aucun agent.</span></div>
+    showModal(task.code + ' · ' + task.title, '', `<div class="pj-panel-bar"><label>Statut<select data-pj-move="${esc(task.id)}">${COLUMNS.map(c => `<option value="${c.id}" ${colOf(task) === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
+        <span class="pj-help">Ni le statut ni « Enregistrer » ne lancent l’agent.</span></div>
       <form class="pj-form" data-pj-form="edit-task" data-id="${esc(task.id)}" data-project="${esc(task.projectId || '')}">${taskFields(task)}<p class="form-status pj-help" role="status"></p>
         <div class="pj-form-actions"><button class="button primary" type="submit">Enregistrer</button><button class="button pj-danger" type="button" data-pj="delete-task" data-id="${esc(task.id)}">Supprimer</button></div></form>`, 'pj-task-edit', true);
   }
@@ -290,7 +301,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   function bulkCloseDialog() {
     const group = CHAT_GROUPS.find(g => g.id === 'deployed'), since = liveSince;
     const list = st.tasks.filter(t => matches(t) && !needsYou(t) && !openRun(t) && group.has(t)).sort((a, b) => String(since(a)).localeCompare(String(since(b))));
-    showModal('Clore des tâches déployées', 'Cochées d’avance : en ligne depuis plus de 7 jours. Clore ne publie et ne retire rien ; une tâche se rouvre à tout moment.', `<form class="pj-form" data-pj-form="bulk-close">
+    showModal('Clore des tâches déployées', 'Cochées d’avance : en ligne depuis plus de 7 jours. Une tâche close se rouvre à tout moment.', `<form class="pj-form" data-pj-form="bulk-close">
       <div class="pj-bulk">${list.map(t => { const { behind } = publication(t), old = Date.now() - Date.parse(since(t)) > 7 * 864e5;
         return `<label><input type="checkbox" name="task" value="${esc(t.id)}" ${old && !behind ? 'checked' : ''}><span><b>${esc(t.title)}</b><small>${esc(t.code)} · ${esc(projectOf(t)?.name || '')}${behind ? ' · modifiée depuis son déploiement' : ''}</small></span><time>${fmtAge(since(t))}</time></label>`; }).join('')}</div>
       <p class="form-status pj-help" role="status"></p>
@@ -305,9 +316,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const next = new Date(Math.ceil((Date.now() + 3600000) / 3600000) * 3600000);
     const option = (id, label) => { const w = win(id), ok = !!w?.resetsAt;
       return `<label class="pj-sched-opt ${ok ? '' : 'is-off'}"><input type="radio" name="mode" value="${id}" ${mode === id && ok ? 'checked' : ''} ${ok ? '' : 'disabled'}><span><b>${label}</b><small>${ok ? `${Math.round(w.percent)} % utilisés · reset ${esc(parisWhen(w.resetsAt))} → lancement 2 min après` : esc(w ? 'Aucune fenêtre en cours : le quota est disponible.' : u?.error || 'Quota indisponible.')}</small></span></label>`; };
-    showModal('Programmer ' + task.code, 'Cockpit lancera la tâche lui-même à l’heure dite (heure de Paris), comme le bouton « Lancer ».', `<form class="pj-form" data-pj-form="schedule" data-id="${esc(task.id)}">
+    showModal('Programmer ' + task.code, 'Cockpit la lancera tout seul, à l’heure de Paris.', `<form class="pj-form" data-pj-form="schedule" data-id="${esc(task.id)}">
         <fieldset class="pj-sched-opts"><legend class="sr-only">Quand lancer</legend>${option('session', 'Au reset de la session (5 h)')}${option('weekly', 'Au reset hebdomadaire')}
-          <label class="pj-sched-opt"><input type="radio" name="mode" value="time" ${mode === 'time' ? 'checked' : ''}><span><b>À une heure précise</b><small>Heure de Paris</small>
+          <label class="pj-sched-opt"><input type="radio" name="mode" value="time" ${mode === 'time' ? 'checked' : ''}><span><b>À une heure précise</b>
             <input type="datetime-local" name="at" value="${esc(s?.mode === 'time' ? parisLocalInput(new Date(s.at)) : parisLocalInput(next))}" min="${esc(parisLocalInput(new Date()))}"></span></label></fieldset>
         ${task.runs?.length ? `<label>Consigne de reprise (facultatif)<textarea name="note" rows="3" maxlength="8000" placeholder="Laisser vide pour relancer la tâche telle quelle">${esc(s?.note || '')}</textarea></label>` : ''}
         <p class="form-status pj-help" role="status"></p>
@@ -319,7 +330,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     if (!st.loaded && !st.error) { if (!st.loading) refresh(); return '<div class="pj-root"><p class="pj-loading" role="status">Chargement des projets…</p></div>'; }
     if (st.view === 'chat') return chatHTML(st.error ? `<div class="pj-banner is-bad" role="alert">${G.alert}<span>${esc(st.error)}</span><button class="button" data-pj="reload">Réessayer</button></div>` : '');
     const active = st.tasks.filter(t => matches(t) && t.status !== 'done');
-    const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const doing = active.filter(t => t.status === 'doing').length, wide = !onPhone() && document.body?.dataset?.design === 'home';
     const visible = visibleProjects();
     // Les projets sans tâche se rangent dans un menu « N projets sans tâche » (sauf celui sélectionné).
     const countOf = p => st.tasks.filter(t => t.projectId === p.id).length;
@@ -328,17 +339,17 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const chips = [{ id: 'all', name: 'Tous' }, ...visible.filter(p => !idleMenu || !idle.includes(p))].map(p => `<button class="pj-chip" data-pj="project" data-id="${esc(p.id)}" aria-pressed="${st.project === p.id}">${esc(p.name)}<span>${st.tasks.filter(t => (p.id === 'all' ? projectOf(t) && !projectOf(t).archived : t.projectId === p.id)).length}</span></button>`).join('');
     const error = st.error ? `<div class="pj-banner is-bad" role="alert">${G.alert}<span>${esc(st.error)}</span><button class="button" data-pj="reload">Réessayer</button></div>` : '';
     const body = st.view === 'grid' ? grid() : !visible.length ? `<div class="pj-empty"><h2>Commencez par un projet</h2><p>Créez un projet (avec son dépôt GitHub), écrivez une tâche puis cliquez sur « Lancer » : Claude Code la traite sur le serveur Cockpit. Rien ne démarre sans ce clic.</p><button class="button primary" data-pj="new-project">${icon('plus')} Créer un projet</button></div>`
-      : `<div class="pj-filters"><div class="pj-chips" role="group" aria-label="Projet">${chips}${idleMenu}</div>${usageHTML()}</div>${board()}`;
+      : `<div class="pj-filters"><div class="pj-chips" role="group" aria-label="Projet">${chips}${idleMenu}</div>${wide ? '' : usageHTML()}</div>${board()}`;
     return `<div class="pj-root" data-scroll="page:projects">
-      <header class="pj-head"><div><h1>Projets</h1><p>${esc(date.charAt(0).toUpperCase() + date.slice(1))} · ${active.length} tâche${active.length > 1 ? 's' : ''} · ${active.filter(t => t.status === 'doing').length} en cours</p></div>
-        <div class="pj-actions"><label class="pj-search">${icon('search')}<span class="sr-only">Rechercher</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
+      <header class="pj-head"><div><h1>Projets</h1><p>${active.length ? `${active.length} tâche${active.length > 1 ? 's' : ''} ouverte${active.length > 1 ? 's' : ''}` : 'Aucune tâche ouverte'}${doing ? ` · ${doing} en cours` : ''}</p></div>
+        ${wide && st.view !== 'grid' && visible.length ? usageHTML() : ''}<div class="pj-actions"><label class="pj-search">${icon('search')}<span class="sr-only">Rechercher</span><input type="search" id="pj-search" placeholder="Rechercher…" value="${esc(st.search)}" autocomplete="off"></label>
           <button class="pj-round" data-pj="view-set" data-id="chat" aria-label="Afficher les conversations" title="Conversations">${G.chat}</button>
           <button class="pj-round" data-pj="view" aria-label="${st.view === 'grid' ? 'Afficher le tableau' : 'Afficher les projets'}" title="${st.view === 'grid' ? 'Tableau des tâches' : 'Vue des projets'}">${st.view === 'grid' ? G.board : G.cards}</button>
           ${st.view === 'grid' || !visible.length ? `<button class="pj-cta" data-pj="new-project">${icon('plus')} Nouveau projet</button>` : `<button class="pj-round" data-pj="new-project" aria-label="Nouveau projet" title="Nouveau projet">${icon('folder')}</button><button class="pj-cta" data-pj="new-task">${icon('plus')} Nouvelle tâche</button>`}</div></header>
       ${error}${body}</div>`;
   }
 
-  const { deployOf, refreshDeploys, deployActive, bootstrapBusy, deployHTML, docsButton, agentLine, repoLink, workspaceHTML, bootstrapHTML, deploySummary, docsDate, showGithubStatus, newRepoFields, deployFields, setProject } = projectDeployUI({
+  const { deployOf, refreshDeploys, deployActive, bootstrapBusy, deployHTML, deployPill, docsButton, agentLine, repoLink, workspaceHTML, bootstrapHTML, deploySummary, showGithubStatus, newRepoFields, deployFields, setProject } = projectDeployUI({
     st, api, modal, render
   });
 
@@ -360,11 +371,11 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       box = document.createElement('dialog'); box.id = 'pj-lightbox'; box.className = 'pj-lightbox';
       box.innerHTML = '<button type="button" class="pj-lightbox-close" aria-label="Fermer l’aperçu">×</button><img alt="">';
       box.addEventListener('click', () => box.close());
-      box.addEventListener('close', () => { box.querySelector('img').removeAttribute('src'); });
+      box.addEventListener('close', () => { closeLayer('apercu'); box.querySelector('img').removeAttribute('src'); });
       document.body.append(box);
     }
     const img = box.querySelector('img'); img.src = src; img.alt = name || 'Aperçu';
-    box.showModal();
+    box.showModal(); openLayer('apercu', () => box.close());
   }
   function pendingHTML(list) {
     return list.map((f, i) => isImage(f) ? `<li class="pj-thumb"><button type="button" class="pj-thumb-img" data-pj="view-file" data-id="${i}" title="${esc(f.name)} · ${fmtSize(f.size)} · cliquer pour agrandir"><img src="${previewOf(f)}" alt="${esc(f.name)}"></button><button type="button" class="pj-thumb-x" data-pj="drop-file" data-id="${i}" aria-label="Ne pas joindre ${esc(f.name)}">×</button></li>` : `<li><span class="pj-att is-new">${G.clip}<span>${esc(f.name)}</span><small>${fmtSize(f.size)} · à envoyer</small></span><button type="button" class="icon-button" data-pj="drop-file" data-id="${i}" aria-label="Ne pas joindre ${esc(f.name)}">${G.trash}</button></li>`).join('');
@@ -439,7 +450,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <label>Titre<input name="title" maxlength="200" required value="${esc(task.title || '')}"></label>
       <label>Description de la tâche<textarea name="instructions" rows="5" maxlength="20000" placeholder="Ce qu’il faut faire. Le contexte du projet et son dépôt sont joints automatiquement.">${esc(task.instructions || '')}</textarea></label>
       <label>Résultat attendu<textarea name="expected" rows="2" maxlength="4000" placeholder="Une PR, un rapport, un fichier…">${esc(task.expected || '')}</textarea></label>
-      <div class="pj-files"><span class="pj-files-head">${G.clip} Pièces jointes <small>captures (collez-les avec Ctrl+V), PDF, zip, textes · 10 Mo max</small></span>
+      <div class="pj-files"><span class="pj-files-head">${G.clip} Pièces jointes <small>captures<span class="pj-paste"> (collez-les avec Ctrl+V)</span>, PDF, zip, textes · 10 Mo max</small></span>
         <div data-pj-atts="${esc(task.id || '')}">${task.id ? attachmentsHTML(task) : ''}</div><ul class="pj-atts pj-pending"></ul>
         <label class="button pj-pick">${icon('plus')} Ajouter des fichiers<input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label></div>
       <label class="pj-check"><input type="checkbox" name="planFirst" ${task.planFirst ? 'checked' : ''}> Plan d’abord (lecture seule)</label>
@@ -459,7 +470,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     await loadAgents();
     if (!p.id) showGithubStatus();
     const c = p.context || {};
-    showModal(p.id ? 'Modifier le projet' : 'Nouveau projet', 'Le contexte est transmis aux agents lorsqu’une tâche le demande. Les secrets n’ont rien à faire ici.', `<form class="pj-form" data-pj-form="project" data-id="${esc(p.id || '')}">
+    showModal(p.id ? 'Modifier le projet' : 'Nouveau projet', 'Transmis aux agents avec chaque tâche : n’y mettez aucun secret.', `<form class="pj-form" data-pj-form="project" data-id="${esc(p.id || '')}">
       <label>Nom<input name="name" required maxlength="120" value="${esc(p.name || '')}"></label>
       <label>Courte description<input name="description" maxlength="600" value="${esc(p.description || '')}"></label>
       <label>Statut<select name="status">${Object.entries(PROJECT_STATUS).map(([v, l]) => `<option value="${v}" ${(p.status || 'prep') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -469,22 +480,22 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       <label>Liens (un par ligne, « libellé | adresse » possible)<textarea name="links" rows="3">${esc(linksText(c.links))}</textarea></label>
       ${p.id ? '' : newRepoFields()}
       <div class="pj-two"><label>Dépôt GitHub<input name="repository" maxlength="600" value="${esc(c.repository || '')}" placeholder="https://github.com/compte/depot"></label>${st.capabilities.engines?.openclaw !== false ? `<label>Agent du projet<select name="agent">${agentOptions(p.agent)}</select></label>` : ''}</div>
-      <p class="pj-help">Une adresse GitHub est clonée dans l’espace de travail du serveur Cockpit : Claude Code peut y travailler tout de suite. Un dossier existant n’est jamais écrasé.</p>
+      <p class="pj-help">Le dépôt est cloné sur le serveur ; un dossier existant n’est jamais écrasé.</p>
       ${p.id ? (st.capabilities.engines?.openclaw !== false ? agentLine(p) : '') + workspaceHTML(p) + bootstrapHTML(p) : ''}
-      <div class="pj-three"><label>Moteur des tâches<select name="engine">${Object.entries(ENGINE).map(([v, l]) => `<option value="${v}" ${(p.engine || 'claude') === v ? 'selected' : ''}${st.capabilities.engines?.[v] === false ? ' disabled' : ''}>${l}${st.capabilities.engines?.[v] === false ? ' (indisponible sur ce serveur)' : ''}${v === 'claude' ? ' · recommandé' : ''}</option>`).join('')}</select></label>
+      <div class="pj-two"><label>Moteur des tâches<select name="engine">${Object.entries(ENGINE).map(([v, l]) => `<option value="${v}" ${(p.engine || 'claude') === v ? 'selected' : ''}${st.capabilities.engines?.[v] === false ? ' disabled' : ''}>${l}${st.capabilities.engines?.[v] === false ? ' (indisponible sur ce serveur)' : ''}${v === 'claude' && st.capabilities.engines?.[v] !== false ? ' · recommandé' : ''}</option>`).join('')}</select></label>
         <label>Modèle Claude Code<select name="model">${(() => { const selected=projectModel(p); const models=st.capabilities.claudeModels?.models || [{id:'claude-sonnet-5-6',name:'Sonnet 5.6'},{id:'claude-opus-5-6',name:'Opus 5.6'},{id:'claude-fable-5-2',name:'Fable 5.2'}]; return [...(models.some(m=>m.id===selected)?[]:[{id:selected,name:selected}]),...models].map(m=>`<option value="${esc(m.id)}" ${selected===m.id?'selected':''}>${esc(m.name)}${m.id==='claude-sonnet-5-6'?' · recommandé':''}</option>`).join(''); })()}</select></label>
+        <label>Effort de réflexion<select name="effort">${[['','Défaut de Claude'],['low','Faible'],['medium','Moyen'],['high','Élevé'],['xhigh','Très élevé'],['max','Maximum']].map(([v,l]) => `<option value="${v}" ${(p.direct?.effort || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Secours automatique<select name="fallback"><option value="">Aucun</option>${['claude', 'codex'].map(v => `<option value="${v}" ${p.direct?.fallback === v ? 'selected' : ''}>${ENGINE[v]}</option>`).join('')}</select></label></div>
-      <p class="pj-help">Claude Code (ou Codex) reçoit chaque tâche directement, dans une seule session reprise à chaque message. ${st.capabilities.engines?.openclaw === false ? 'Le moteur OpenClaw desktop est désactivé dans ce mode serveur.' : 'OpenClaw reste possible : il garde son agent et sa conversation.'} Le secours ne se déclenche que si le moteur échoue avant d’avoir touché au dossier.</p>
+      <p class="pj-help">Le secours ne prend la main que si le moteur échoue avant d’avoir touché au dossier.</p>
       ${pipelineFields(p)}
-      <label>Effort de réflexion<select name="effort">${[['','Défaut de Claude'],['low','Faible'],['medium','Moyen'],['high','Élevé'],['xhigh','Très élevé'],['max','Maximum']].map(([v,l]) => `<option value="${v}" ${(p.direct?.effort || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      ${deployFields(p)}${p.id ? deployHTML(p) : ''}${isCockpitProject(p) ? windowsBuildCard(st.winapp) : ''}
+      ${deployFields(p)}${p.id ? deployHTML(p, true) : ''}${isCockpitProject(p) ? windowsBuildCard(st.winapp) : ''}
       <p class="form-status pj-help" role="status"></p>
       <div class="pj-form-actions"><button class="button primary" type="submit">${p.id ? 'Enregistrer' : 'Créer le projet'}</button><button class="button" type="button" data-action="close-modal">Annuler</button></div></form>`, 'pj-project', true);
   }
   async function taskForm() {
     await loadAgents();
     const project = st.projects.find(p => p.id === st.project) || visibleProjects()[0];
-    showModal('Nouvelle tâche', 'Créer ou assigner une tâche ne lance rien : l’agent démarre uniquement avec le bouton « Lancer ».', `<form class="pj-form" data-pj-form="task">${taskFields({ projectId: project?.id, agent: project?.agent || null }, { withProject: true })}
+    showModal('Nouvelle tâche', 'Rien ne démarre avant « Lancer ».', `<form class="pj-form" data-pj-form="task">${taskFields({ projectId: project?.id, agent: project?.agent || null }, { withProject: true })}
       <p class="form-status pj-help" role="status"></p><div class="pj-form-actions"><button class="button primary" type="submit">Créer la tâche</button><button class="button" type="button" data-action="close-modal">Annuler</button></div></form>`, 'pj-task-new', true);
   }
 
@@ -513,12 +524,13 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   // Remplace une partie du panneau sans perdre la saisie en cours, le focus ni les détails ouverts.
   function patch(el, next) {
     if (!el || el.dataset.html === next) return false;
+    const picked = document.getSelection?.(); if (picked && !picked.isCollapsed && el.contains(picked.anchorNode)) return false; // texte en cours de sélection : au prochain rafraîchissement
     const kept = {}; el.querySelectorAll('[data-keep]').forEach(x => { kept[x.dataset.keep] = x.value; });
-    const open = new Set([...el.querySelectorAll('details[open]')].map(d => d.dataset.key || ''));
+    const folds = new Map([...el.querySelectorAll('details[data-key]')].map(d => [d.dataset.key, d.open]));
     const focused = el.contains(document.activeElement) ? document.activeElement.dataset?.keep : undefined;
     el.innerHTML = next; el.dataset.html = next;
     el.querySelectorAll('[data-keep]').forEach(x => { if (kept[x.dataset.keep]) x.value = kept[x.dataset.keep]; if (focused && focused === x.dataset.keep) x.focus(); });
-    el.querySelectorAll('details').forEach(d => { if (open.has(d.dataset.key || '')) d.open = true; });
+    el.querySelectorAll('details[data-key]').forEach(d => { if (folds.has(d.dataset.key)) d.open = folds.get(d.dataset.key); });
     return true;
   }
   function updatePanel() {
@@ -529,9 +541,31 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const grew = patch(part('thread'), threadHTML(task));
     patch(part('composer'), composerHTML(task));
     if (grew && nearEnd) modal.scrollTop = modal.scrollHeight;
-    const select = panel.querySelector('[data-pj-move]'); if (select && document.activeElement !== select) select.value = task.status;
+    const select = panel.querySelector('[data-pj-move]'); if (select && document.activeElement !== select) select.value = colOf(task);
     const subtitle = modal.querySelector('.dialog-heading p'); if (subtitle) subtitle.textContent = (projectOf(task)?.name || '') + ' · ' + ((task.status === 'blocked' ? 'Bloqué' : COLUMNS.find(c => c.id === task.status)?.label) || '');
   }
+
+  // CO-163 · Téléphone : la tâche ouverte et la liste (☰) sont des couches ; le geste « retour » ramène à la liste, puis à la page.
+  function drawer(on) {
+    st.drawer = on; document.querySelector('.pj-root.is-chat')?.classList.toggle('is-drawer', on);
+    if (on && onPhone()) openLayer('taches', () => drawer(false)); else closeLayer('taches');
+  }
+  function showTask(taskId) {
+    st.chat = taskId; drawer(false); renderChat(true);
+    if (onPhone()) openLayer('tache', () => drawer(true));
+  }
+
+  // CO-163 · Téléphone : le tableau a la hauteur de la colonne affichée, au moins le reste de l'écran. Sous une colonne courte, on ne
+  // descend plus dans le vide laissé par la plus longue.
+  function fitBoard() {
+    const box = onPhone() && document.querySelector('.pj-board-scroll'); if (!box) return;
+    const page = document.documentElement, { left, right, top, bottom } = box.getBoundingClientRect();
+    const seen = [...box.querySelectorAll('.pj-col')].map(c => c.getBoundingClientRect()).filter(r => Math.min(r.right, right) - Math.max(r.left, left) > r.width / 2);
+    const below = page.scrollHeight - bottom - scrollY; // ce qui suit le tableau : marge et dock
+    box.style.height = Math.ceil(Math.max(innerHeight - below - top - scrollY, ...seen.map(r => r.height + 6))) + 'px';
+  }
+  let fitTimer;
+  document.addEventListener('scroll', event => { if (event.target.classList?.contains('pj-board-scroll')) { clearTimeout(fitTimer); fitTimer = setTimeout(fitBoard, 120); } }, true);
 
   // ----- Actions ------------------------------------------------------------------------
   async function launch(taskId, kind, note, button, extra = {}) {
@@ -554,9 +588,10 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
   async function move(taskId, status) {
     // Une tâche bloquée est affichée « En cours » : l'y redéposer ne la débloque pas.
     const task = st.tasks.find(t => t.id === taskId); if (!task || colOf(task) === status) return;
-    const previous = task.status; task.status = status; render(); updatePanel();
+    const previous = task.status; task.status = status; changes++; moving.set(taskId, status); render(); updatePanel();
     try { upsert(await api('tasks/' + taskId, 'PATCH', { status })); if (openRun(task)) toast('Carte déplacée. L’agent continue son exécution : son résultat replacera la tâche.'); }
     catch (e) { task.status = previous; toast(e.message); }
+    finally { moving.delete(taskId); }
     render(); updatePanel();
   }
 
@@ -572,9 +607,9 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
       switch (el.dataset.pj) {
         case 'project': st.project = idv; write('mb.projects.filter', idv); st.quickAdd = null; render(); break;
         case 'view': st.view = st.view === 'grid' ? 'board' : 'grid'; write('mb.projects.mode', st.view); render(); break;
-        case 'view-set': st.view = VIEWS.includes(idv) ? idv : 'chat'; st.drawer = false; write('mb.projects.mode', st.view); renderChat(true); break;
-        case 'drawer': st.drawer = !st.drawer; document.querySelector('.pj-root.is-chat')?.classList.toggle('is-drawer', st.drawer); break;
-        case 'chat-new': st.chat = null; st.drawer = false; render(); globalThis.requestAnimationFrame?.(() => document.querySelector('#pj-new-input')?.focus()); break;
+        case 'view-set': st.view = VIEWS.includes(idv) ? idv : 'chat'; drawer(false); closeLayer('tache'); write('mb.projects.mode', st.view); renderChat(true); break;
+        case 'drawer': drawer(!st.drawer); break;
+        case 'chat-new': st.chat = null; drawer(false); closeLayer('tache'); render(); globalThis.requestAnimationFrame?.(() => document.querySelector('#pj-new-input')?.focus()); break;
         case 'group-more': st.allOf.has(idv) ? st.allOf.delete(idv) : st.allOf.add(idv); render(); break;
         case 'group-fold': st.folded.has(idv) ? st.folded.delete(idv) : st.folded.add(idv); write('mb.projects.folded', [...st.folded]); render(); break;
         case 'task-menu': toggleMenu(st.menu === idv ? null : idv); break;
@@ -596,7 +631,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
         case 'quick-add': st.quickAdd = idv; render(); requestAnimationFrame(() => document.querySelector('#pj-quick-title')?.focus()); break;
         case 'quick-cancel': st.quickAdd = null; render(); break;
         case 'col-more': st.expanded.add(idv); render(); break;
-        case 'open-task': if (st.view === 'chat') { st.chat = idv; st.drawer = false; renderChat(true); } else await openPanel(idv); break;
+        case 'open-task': if (st.view === 'chat') showTask(idv); else await openPanel(idv); break;
         // Clore : accepte le résultat en attente s'il y en a un, puis passe la tâche en Terminé.
         // Une tâche avec une branche de travail est fusionnée dans la branche de production et poussée sur GitHub par Cockpit (sans agent).
         // « Clore » (data-publish="0") : ni fusion, ni envoi, ni déploiement ; le déploiement se fait avant, avec « Déployer » (deploy-task).
@@ -724,6 +759,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         case 'delete-task': { const t = st.tasks.find(t => t.id === idv); if (!t || !confirm(`Supprimer définitivement « ${t.title} » et son historique ?`)) break; await api('tasks/' + idv, 'DELETE'); st.tasks = st.tasks.filter(x => x.id !== idv); if (st.chat === idv) st.chat = null; modal.close(); render(); break; }
       }
     } catch (e) {
+      if (el.isConnected) el.disabled = false; // refus ou erreur : le bouton reste utilisable
       // Conflit de publication : noté dans la conversation de la tâche, avec le bouton pour relancer l'agent.
       if (e.code === 'merge-conflict') { toast('Conflit avec la branche de production : rien n’a été publié. Voir la conversation de la tâche.'); refresh(); }
       else if (e.code === 'build-failed') { toast('La version fusionnée ne se construit pas : rien n’a été publié, la production est inchangée. Voir la conversation de la tâche.'); refresh(); }
@@ -771,6 +807,8 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
     event.preventDefault();
     const fd = new FormData(form), kind = form.dataset.pjForm, submit = form.querySelector('[type=submit]');
     const status = form.querySelector('.form-status');
+    if (kind === 'quick' && !String(fd.get('title')).trim()) return form.elements.title.focus();
+    if (sending.has(form)) return; sending.add(form); // un double clic ne crée ni deux tâches, ni deux exécutions
     if (submit) submit.disabled = true;
     try {
       if (kind === 'interaction') {
@@ -779,6 +817,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         if (!item) throw new Error('Cette demande n’est plus en attente.');
         const answers = Object.fromEntries((item.request.input?.questions || []).map((q,i) => [q.question, [...fd.getAll('choice' + i).filter(Boolean), String(fd.get('answer' + i) || '').trim()].filter(Boolean).join(', ')]));
         upsert(await api('tasks/' + task.id + '/respond', 'POST', { requestId: item.requestId, behavior: event.submitter?.value === 'deny' ? 'deny' : 'allow', answers }));
+        for (const key of Object.keys(st.drafts)) if (key.startsWith(item.requestId)) delete st.drafts[key];
         render(); updatePanel();
       } else if (kind === 'schedule') {
         const saved = await api('tasks/' + form.dataset.id + '/schedule', 'POST', { mode: fd.get('mode'), at: fd.get('at'), note: String(fd.get('note') || '') });
@@ -806,10 +845,13 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         const projectId = String(fd.get('projectId') || ''), project = st.projects.find(p => p.id === projectId); if (!project) throw new Error('Créez d’abord un projet.');
         const line = instructions.split('\n').find(l => l.trim()).trim().replace(/^#+\s*/, ''), title = line.length > 80 ? line.slice(0, 79).trimEnd() + '…' : line;
         const task = await api('tasks', 'POST', { projectId, title, instructions, expected: String(fd.get('expected') || ''), links: parseLinks(fd.get('links')), engine: fd.get('engine') || '', model: String(fd.get('model') || ''), effort: String(fd.get('effort') || ''), agent: project.agent || null }); upsert(task);
+        // Fichier refusé : rien n'est lancé sans lui. La tâche s'ouvre en brouillon, avec les fichiers encore à envoyer.
+        let refused = null;
         try { const withFiles = await uploadPending(form, task.id); if (withFiles) upsert(withFiles); }
-        catch (e) { toast('Tâche créée, mais ' + e.message); }
+        catch (e) { refused = e; st.chatFiles[task.id] = st.newFiles.splice(0); }
         for (const key of ['new', 'new-expected', 'new-links']) delete st.drafts[key];
-        st.chat = task.id; renderChat(true);
+        showTask(task.id);
+        if (refused) throw new Error('Tâche enregistrée en brouillon, non lancée. ' + refused.message);
         if (event.submitter?.name === 'draft') toast('Brouillon enregistré. Rien n’a été lancé.');
         else if (event.submitter?.name === 'schedule') await scheduleDialog(task.id);
         else await launch(task.id, 'initial', '');
@@ -847,7 +889,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
           delete st.chatFiles[taskId];
         }
         // Le message quitte la zone de saisie dès l'envoi ; il y revient si l'envoi échoue.
-        const box = () => (modal.open && modal.querySelector('[data-pj-form=chat] [name=note]')) || document.querySelector?.('.pj-chat-composer [name=note]');
+        const box = () => document.querySelector(`[data-pj-form=chat][data-id="${CSS.escape(taskId)}"] [name=note]`);
         if (box()) box().value = ''; delete st.drafts[taskId];
         // Deuxième bouton (ex. « Réviser le plan ») : son type de lancement remplace celui du formulaire, le message est alors obligatoire.
         const kind = event.submitter?.name === 'alt' ? event.submitter.value : form.dataset.kind;
@@ -855,7 +897,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
         if (!await launch(taskId, kind, sets ? '' : note, submit) && !sets && box() && !box().value) { box().value = note; st.drafts[taskId] = note; }
       }
     } catch (e) { if (status) status.textContent = e.message; toast(e.message); }
-    finally { if (submit?.isConnected) submit.disabled = false; }
+    finally { sending.delete(form); if (submit?.isConnected) submit.disabled = false; }
   });
 
   // Glisser-déposer : change uniquement la colonne (tableau) ou la rubrique (liste des conversations).
@@ -892,12 +934,12 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
   async function openTask(taskId) {
     await loaded();
     if (!st.tasks.some(t => t.id === taskId)) return toast('Cette tâche n’est plus au tableau.');
-    if (st.view === 'chat') { st.chat = taskId; st.drawer = false; renderChat(true); } else await openPanel(taskId); // comme un clic sur la carte
+    if (st.view === 'chat') showTask(taskId); else await openPanel(taskId); // comme un clic sur la carte
   }
   async function showProject(projectId) {
     st.project = projectId; st.view = 'board'; write('mb.projects.filter', projectId); write('mb.projects.mode', 'board');
     await loaded(); render();
     document.querySelector('.pj-ctx-deploy')?.scrollIntoView({ block: 'nearest' });
   }
-  return { html, enter: () => { refresh(); loadAgents(true); }, leave: () => clearTimeout(pollTimer), openTask, showProject };
+  return { html, drawn: fitBoard, enter: () => { refresh(); loadAgents(true); }, leave: () => { clearTimeout(pollTimer); drawer(false); closeLayer('tache'); }, openTask, showProject };
 }

@@ -69,9 +69,10 @@ test('the phone layout keeps titles, task actions and the active tab on screen',
   assert.match(css, /\.page-head\.is-home:not\(\.is-editing\):not\(:has\(\.hitem\)\):not\(:has\(\.page-title\)\)\{display:none\}/, 'en-tête vide masqué');
   assert.match(css, /\.pj-chat-head:has\(>\.pj-chat-title\)>\.pj-panel-actions\{display:contents\}/, 'actions de la tâche sur une 2e ligne');
   assert.match(css, /dialog\[open\]:not\(\.settings-dialog\):not\(\.pj-lightbox\)\{position:fixed;inset:auto 0 0 0/, 'feuilles en bas de l’écran');
-  assert.match(read('app.js'), /if \(profile === 'phone'\) revealActiveTab\(\);/);
-  assert.match(read('settings.js'), /tabNames = \{[^}]*tv:'Streaming'/, 'la ligne Streaming des onglets a un nom');
-  assert.match(read('instrument.css'), /\.settings-dialog input\[type="checkbox"\]:not\(\.settings-switch,\.settings-switch input\)/, 'les interrupteurs gardent leur forme');
+  assert.match(read('app.js'), /if \(profile === 'phone'\) revealActiveTab\(\); revealPill\(\);/, 'l’onglet et la pièce choisis restent à l’écran');
+  // CO-163 : une seule liste de noms, celle des pages ; les réglages d’onglets la lisent.
+  assert.match(read('app.js'), /tv: \['Streaming', 'x:tv'\]/); assert.match(read('settings.js'), /esc\(pages\[id\]\[0\]\)/, 'la ligne Streaming des onglets a un nom');
+  assert.match(read('instrument.css'), /input\[type="checkbox"\]:where\(:not\(\.settings-switch\)\)/, 'les interrupteurs gardent leur forme');
 });
 
 test('the « Programme » choice of the phone category menu survives HTML parsing (no NUL in its value)', () => {

@@ -169,6 +169,7 @@ function createGamesMeta({ stateDir, fetch: fetchImpl = globalThis.fetch, now = 
     }
     return Object.fromEntries(ids.filter(id => c.steam[id] && !c.steam[id].missing).map(id => [id, c.steam[id]]));
   }
+  const seenAt = appid => load().steam[String(appid)]?.at || 0; // dernière réponse du magasin pour ce jeu
   const cached = appid => { const s = load().steam[String(appid)]; return s && !s.missing ? s : null; };
 
   // Détails (Metacritic, genres, description longue) et logo vérifié : à l'ouverture d'une fiche.
@@ -217,6 +218,6 @@ function createGamesMeta({ stateDir, fetch: fetchImpl = globalThis.fetch, now = 
   }
   const backloggdCached = title => { const h = load().backloggd[normName(title).slice(0, 120)]; return h?.slug ? h : null; };
 
-  return { search, items, cached, details, backloggd, backloggdCached, flush: () => save(false) };
+  return { search, items, cached, seenAt, details, backloggd, backloggdCached, flush: () => save(false) };
 }
 module.exports = { createGamesMeta, normName, similarity, bestMatch, storeItem, appDetails, backloggdPage, stripHtml };

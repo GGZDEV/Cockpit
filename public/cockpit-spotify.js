@@ -34,7 +34,7 @@ export function haState(player, devices = []) {
 
 export function createCockpitSpotify({ emit = () => {}, toast = () => {}, showModal = () => {}, fetchStatus = true } = {}) {
   const s = { status: null, player: null, devices: [], saved: {}, asked: {}, playlists: null, muted: 0 };
-  let timer = 0, devicesAt = 0, lastKey = '';
+  let timer = 0, devicesAt = 0, lastKey = '', commands = 0; // une lecture partie avant une commande ne remet plus l'ancien état
 
   const key = p => JSON.stringify(p && [p.active, p.playing, p.track?.uri, p.device?.id, p.device?.volume, p.shuffle, p.repeat, s.devices.map(d => d.id + d.active)]);
   function setPlayer(p, force = false) {
@@ -51,13 +51,13 @@ export function createCockpitSpotify({ emit = () => {}, toast = () => {}, showMo
     if (!document.hidden) {
       try {
         if (Date.now() - devicesAt > DEVICES_EVERY) { devicesAt = Date.now(); s.devices = (await spotifyApi('devices')).devices || []; }
-        setPlayer(await spotifyApi('player' + (fresh ? '?fresh=1' : '')));
+        const before = commands, player = await spotifyApi('player' + (fresh ? '?fresh=1' : '')); if (before === commands) setPlayer(player);
       } catch (e) { if (e.code === 'NOT_LINKED' || e.status === 409 && /relié/.test(e.message)) return refreshStatus(); }
     }
     timer = setTimeout(poll, s.player?.playing ? FAST : SLOW);
   }
   async function refreshStatus() {
-    try { s.status = await spotifyApi('status'); } catch { s.status = null; }
+    try { s.status = await spotifyApi('status'); } catch { s.status = null; } s.asked = true;
     if (s.status?.linked) poll(); else { clearTimeout(timer); s.player = null; }
     emit();
     return s.status;
@@ -67,10 +67,12 @@ export function createCockpitSpotify({ emit = () => {}, toast = () => {}, showMo
 
   const deviceId = () => s.player?.device?.id || s.devices.find(d => d.active)?.id || s.devices[0]?.id || '';
   async function cmd(name, body = {}, optimistic) {
+    commands++; clearTimeout(timer);
     if (optimistic && s.player) { setPlayer({ ...s.player, ...optimistic(s.player) }, true); }
+    let done = true;
     try { await spotifyApi('player/' + name, { method: 'POST', body: { deviceId: deviceId(), ...body } }); }
-    catch (e) { toast(e.message); }
-    setTimeout(() => poll(true), 700);
+    catch (e) { toast(e.message); done = false; }
+    setTimeout(() => poll(true), 700); return done;
   }
   function saved(id) {
     if (!id || s.saved[id] !== undefined || s.asked[id]) return s.saved[id];
@@ -116,19 +118,19 @@ export function createCockpitSpotify({ emit = () => {}, toast = () => {}, showMo
 
   // Bibliothèque : vos playlists, lancées sur l'appareil en cours (ou le premier disponible).
   async function browse() {
-    showModal('Vos playlists', 'Spotify', '<p class="settings-help">Lecture de vos playlists…</p>', 'media', true);
+    const opening = showModal('Vos playlists', '', s.playlists ? '' : '<p class="settings-help">Lecture de vos playlists…</p>', 'media', true);
     try { s.playlists ||= (await spotifyApi('playlists')).playlists || []; }
-    catch (e) { return showModal('Vos playlists', 'Spotify', `<p>${esc(e.message)}</p>`, 'media'); }
-    showModal('Vos playlists', 'Spotify', `<div class="media-lib">${s.playlists.map(pl => `<button class="media-item hov" data-spotify-play="${esc(pl.uri)}"><span class="media-thumb">${pl.art ? `<img src="${esc(pl.art)}" alt="" loading="lazy">` : icon('music')}</span><span class="media-item-name">${esc(pl.title)}</span></button>`).join('') || '<p>Aucune playlist.</p>'}</div>`, 'media', true);
+    catch (e) { return opening.fill(`<p>${esc(e.message)}</p>`); }
+    opening.fill(`<div class="media-lib">${s.playlists.map(pl => `<button class="media-item hov" data-spotify-play="${esc(pl.uri)}"><span class="media-thumb">${pl.art ? `<img src="${esc(pl.art)}" alt="" loading="lazy">` : icon('music')}</span><span class="media-item-name">${esc(pl.title)}</span></button>`).join('') || '<p>Aucune playlist.</p>'}</div>`);
   }
   document.addEventListener('click', e => {
     const el = e.target.closest?.('[data-spotify-play]'); if (!el) return;
     e.preventDefault();
-    cmd('play', { contextUri: el.dataset.spotifyPlay }).then(() => { toast('Lecture lancée.'); el.closest('dialog')?.close?.(); });
+    cmd('play', { contextUri: el.dataset.spotifyPlay }).then(done => { if (done) { toast('Lecture lancée.'); el.closest('dialog')?.close?.(); } });
   });
 
   return {
-    linked: () => !!s.status?.linked, get status() { return s.status }, get player() { return s.player }, get devices() { return s.devices },
+    linked: () => !!s.status?.linked, get waiting() { return !s.asked }, get status() { return s.status }, get player() { return s.player }, get devices() { return s.devices },
     state: () => haState(s.player, s.devices), saved, control, refreshStatus, poll, browse,
   };
 }
@@ -136,15 +138,15 @@ export function createCockpitSpotify({ emit = () => {}, toast = () => {}, showMo
 // ——— Paramètres › Spotify ———
 export function spotifySettingsCard(sp) {
   const st = sp?.status, tag = (on, label) => `<span class="settings-status ${on ? 'is-on' : ''}">${label}</span>`;
-  const head = `<div class="settings-service"><span class="settings-service-icon">${icon('music')}</span><div><h4>Spotify</h4><p>Lecteur du tableau de bord, sans passer par Home Assistant.</p></div>${tag(!!st?.linked, !st ? 'Indisponible' : st.linked ? 'Relié' : st.configured ? 'À relier' : 'Non configuré')}</div>`;
+  const head = `<div class="settings-service"><span class="settings-service-icon">${icon('music')}</span><div><h4>Spotify</h4><p>Le lecteur du tableau de bord.</p></div>${tag(!!st?.linked, !st ? 'Indisponible' : st.linked ? 'Relié' : st.configured ? 'À relier' : 'Non configuré')}</div>`;
   if (!st) return `<section class="settings-card">${head}<p class="settings-help">Le serveur Cockpit ne répond pas pour Spotify.</p></section>`;
   const redirect = `<label class="settings-field">Adresse de redirection à déclarer dans l’appli Spotify<span class="voice-model-row"><input value="${esc(st.redirectUri)}" readonly data-spotify-redirect><button type="button" class="button settings-pill" data-spotify-act="copy">Copier</button></span></label>`;
-  const appForm = `<form data-spotify-form="config" class="settings-list" autocomplete="off">
-    <p class="settings-help">Reprenez l’appli Spotify utilisée par Home Assistant (ou créez-en une sur <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">developer.spotify.com</a>, API « Web API ») et ajoutez-y l’adresse de redirection ci-dessous.</p>
-    ${redirect}
+  const appForm = `<form data-spotify-form="config" class="settings-ha-form" autocomplete="off">
+    <p class="settings-help">Reprenez l’appli Spotify de Home Assistant, ou créez-en une sur <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">developer.spotify.com</a> (« Web API »), et ajoutez-y l’adresse de redirection.</p>
+    <div class="settings-list">${redirect}
     <label class="settings-field">Client ID<input name="clientId" placeholder="${esc(st.clientId || '32 caractères')}" spellcheck="false"></label>
-    <label class="settings-field">Client secret<input name="clientSecret" type="password" autocomplete="new-password" placeholder="${st.configured ? 'Enregistré · coller pour remplacer' : '32 caractères'}"></label>
-    <div class="settings-buttons"><button class="button settings-pill">${st.configured ? 'Remplacer la clé' : 'Enregistrer'}</button>${st.configured ? '<button type="button" class="button settings-pill" data-spotify-act="forget">Tout oublier</button>' : ''}</div></form>`;
+    <label class="settings-field">Client secret<input name="clientSecret" type="password" autocomplete="new-password" placeholder="${st.configured ? 'Enregistré · coller pour remplacer' : '32 caractères'}"></label></div>
+    <div class="settings-buttons"><button class="button ${st.configured ? '' : 'primary '}settings-pill">${st.configured ? 'Remplacer la clé' : 'Enregistrer'}</button>${st.configured ? '<button type="button" class="button settings-pill" data-spotify-act="forget">Tout oublier</button>' : ''}</div></form>`;
   if (!st.configured) return `<section class="settings-card">${head}${appForm}</section>`;
   const account = st.linked
     ? `<div class="settings-row"><span><span>Compte</span><small>${esc(st.user?.name || 'Compte Spotify')}${st.missingScopes?.length ? ' · autorisations à mettre à jour' : ''}</small></span><span class="settings-buttons">${st.missingScopes?.length ? '<a class="button settings-pill" href="/api/spotify/authorize">Relier de nouveau</a>' : ''}<button type="button" class="button settings-pill" data-spotify-act="unlink">Délier</button></span></div>`

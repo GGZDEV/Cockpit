@@ -186,12 +186,12 @@ test('Tuile : compact (état, CPU/RAM, stockage critique, sauvegarde la plus anc
   assert.equal(proxmoxSummary(data, { device: 'ancien-id-ha' }).nodes.length, 2, 'un ancien choix Home Assistant ne masque pas tout');
 
   const compact = proxmoxView({ widget: { id: 'w9', width: 2, height: 3 }, sources }, data, NOW);
-  assert.match(compact, /1\/2 nœuds en ligne/);
+  assert.match(compact, /1\/2 nœuds</);
   assert.match(compact, /pvx-pill is-crit">3 critiques/); assert.match(compact, /pvx-pill is-warn">4 alertes/);
   assert.match(compact, /<span>CPU<\/span><b>15 %<\/b>/); assert.match(compact, /<span>RAM<\/span><b>75 %<\/b>/);
-  assert.match(compact, /pvx-fact is-warn"><span>Stockage le plus plein<\/span><b>local-zfs · 90 %/);
+  assert.match(compact, /pvx-fact is-warn"><span title="Stockage le plus plein">Stockage<\/span><b>local-zfs · 90 %/);
   assert.match(compact, /pvx-fact is-crit"><span>Pool ZFS<\/span><b>rpool · DEGRADED/);
-  assert.match(compact, /pvx-fact is-warn"><span>Sauvegarde la plus ancienne<\/span><b>CT 113 · application · aucune/);
+  assert.match(compact, /pvx-fact is-warn"><span title="Sauvegarde la plus ancienne">Sauvegarde<\/span><b>CT 113 · application · aucune/);
   assert.match(compact, /hors ligne/);
   assert.match(compact, /data-action="detail" data-id="w9"/);
   assert.match(compact, /data-action="proxmox-refresh"/);
@@ -210,7 +210,7 @@ test('Tuile : compact (état, CPU/RAM, stockage critique, sauvegarde la plus anc
   assert.match(detail, /pve-manager<\/b> <small>8\.3\.1 → 8\.3\.2/);
   assert.match(detail, /data-kind="url" data-url="https:\/\/192\.168\.1\.253:8006">Ouvrir Proxmox/);
 
-  assert.match(withHaBadge('<div class="mod-head"><h2>Serveur</h2></div>', 'API Proxmox : injoignable'), /<\/h2><span class="pvx-ha" title="API Proxmox : injoignable">données HA<\/span>/);
+  assert.match(withHaBadge('<div class="mod-head"><h2>Serveur</h2></div>', 'API Proxmox : injoignable'), /<\/h2><span class="pvx-ha" title="API Proxmox : injoignable">via HA<\/span>/);
   assert.match(withHaBadge('<div>x</div>', ''), /^<div class="pvx-ha-row">/);
   assert.equal(fmtBytes(1.5 * GB), '1,5 Go'); assert.equal(fmtBytes(2 * 1024 ** 4), '2 To');
   assert.equal(fmtAge(new Date(NOW - 3 * 3600000).toISOString(), NOW), 'il y a 3 h');

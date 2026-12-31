@@ -18,7 +18,7 @@ Les deux utilisent le même moteur, `public/align-audit.js`.
 | Chevauchement | deux éléments voisins qui se recouvrent |
 | Texte coupé sans « … » | un titre tronqué net au bord |
 
-« Presque » veut dire un écart de plus de 0,5 px et d’au plus 4 px : en dessous, c’est un arrondi ; au-delà, un choix de mise en page. Ne sont comparés que des éléments proches (moins de 48 px), dans un même cadre ou deux cadres imbriqués. Le moteur ignore les textes réservés aux lecteurs d’écran, les logos, les zones qui défilent sur leur axe de défilement, et tout ce qui porte l’attribut `data-align-ignore`.
+« Presque » veut dire un écart de plus de 0,5 px et d’au plus 4 px : en dessous, c’est un arrondi ; au-delà, un choix de mise en page. Ne sont comparés que des éléments proches (moins de 48 px), dans un même cadre ou deux cadres imbriqués. Un gros caractère (32 px et plus, comme l’heure) peut être calé sur le dessin de sa première lettre, en retrait de 3 à 5 px de sa boîte : c’est ce bord que l’œil voit. Le moteur ignore les textes réservés aux lecteurs d’écran, le contenu des blocs repliés, les logos, les zones qui défilent sur leur axe de défilement, et tout ce qui porte l’attribut `data-align-ignore`.
 
 ## La Règle (dans Cockpit)
 
@@ -43,7 +43,7 @@ Ouverture : **Paramètres › Apparence › Règle d’alignement**, le raccourc
   La cible se choisit : **cet élément seulement**, **ses semblables** (même composant au même endroit) ou **partout**. Par défaut, un réglage ne vaut que pour le thème et l’écran (bureau, tablette, téléphone) affichés ; décochez pour l’étendre.
 - **Réglages** : tout ce qui a été changé, à modifier, retirer, ou **copier en CSS**.
 
-Les réglages s’appliquent dès la saisie et sont enregistrés dans Cockpit, communs à tous les appareils (`<dossier d’état>/ui-overrides.json`, routes `GET`/`PUT /api/ui-overrides`, feuille produite : `GET /api/ui-overrides.css`). Si le serveur ne répond pas (tablette servie par Home Assistant), ils restent sur l’appareil. Seules des propriétés de mise en page connues sont acceptées, avec des valeurs vérifiées : un réglage ne peut ni masquer ni injecter quoi que ce soit.
+Les réglages s’appliquent dès la saisie et sont enregistrés dans Cockpit, communs à tous les appareils (`<dossier d’état>/ui-overrides.json`, routes `GET`/`PUT /api/ui-overrides`, feuille produite : `GET /api/ui-overrides.css`). Si le serveur ne répond pas (tablette servie par Home Assistant), ils restent sur l’appareil. Seules des propriétés de mise en page connues sont acceptées, avec des valeurs vérifiées : un réglage ne peut ni masquer ni injecter quoi que ce soit. Un réglage dont la cible n’a ni classe ni identifiant est ignoré : il toucherait n’importe quelle page.
 
 Pour les rendre définitifs dans le code : demandez à une tâche « intègre les réglages de la Règle » — elle lit `/api/ui-overrides.css`, reporte chaque réglage dans la feuille de style du composant, puis les retire de la Règle.
 

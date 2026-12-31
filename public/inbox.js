@@ -32,22 +32,24 @@ export function ageLabel(item, now = Date.now()) {
   return min < 1 ? 'à l’instant' : min < 60 ? min + ' min' : min < 1440 ? Math.floor(min / 60) + ' h' : Math.floor(min / 1440) + ' j';
 }
 
-// Un bouton par action : « open » mène à l'endroit exact (data-*), « run » agit via une route du serveur.
-function actionButton(action, item, primary) {
-  const cls = `inbox-btn${primary ? ' primary' : ''}`;
-  if (action.kind === 'run' && /^\/api\//.test(action.url || '')) return `<button type="button" class="${cls}" data-action="inbox-run" data-url="${esc(action.url)}" data-method="${esc(action.method || 'POST')}" data-confirm="${esc(action.confirm || '')}" data-label="${esc(item.title)}">${esc(action.label)}</button>`;
-  const t = action.target || {};
-  return `<button type="button" class="${cls}" data-action="inbox-open" data-kind="${esc(t.type || 'url')}" data-id="${esc(t.id || t.widget || t.entity || '')}" data-url="${esc(t.url || '')}" data-query="${esc(t.query || '')}">${esc(action.label)}</button>`;
+// « open » mène à l'endroit exact (data-*), « run » agit via une route du serveur.
+const openAttrs = action => { const t = action.target || {}; return `data-action="inbox-open" data-kind="${esc(t.type || 'url')}" data-id="${esc(t.id || t.widget || t.entity || '')}" data-url="${esc(t.url || '')}" data-query="${esc(t.query || '')}"`; };
+function actionButton(action, item) {
+  if (action.kind === 'run' && /^\/api\//.test(action.url || '')) return `<button type="button" class="inbox-btn" data-action="inbox-run" data-url="${esc(action.url)}" data-method="${esc(action.method || 'POST')}" data-confirm="${esc(action.confirm || '')}" data-label="${esc(item.title)}">${esc(action.label)}</button>`;
+  return `<button type="button" class="inbox-btn" ${openAttrs(action)}>${esc(action.label)}</button>`;
 }
+// CO-163 : toucher le titre ouvre l'endroit exact ; sur la tuile, seul ce qui agit vraiment (« Relancer »…) garde un bouton.
 function row(item, now, detail) {
-  const actions = item.actions || [], shown = detail ? actions : actions.slice(0, 2);
+  const actions = item.actions || [], main = actions.find(a => a.kind !== 'run'), shown = detail ? actions : actions.filter(a => a.kind === 'run').slice(0, 1);
+  const copy = `<span class="inbox-title">${esc(item.title)}</span>${detail && item.detail ? `<small>${esc(item.detail)}</small>` : ''}`;
   return `<li class="inbox-row sev-${esc(item.severity)}"><i class="inbox-dot" title="${esc(DOT[item.severity] || '')}" aria-label="${esc(DOT[item.severity] || '')}"></i>`
     + `<span class="inbox-src" title="${esc(item.sourceLabel || '')}">${icon(GLYPH[item.source] || 'bolt')}<span>${esc(item.sourceLabel || '')}</span></span>`
-    + `<span class="inbox-copy"><span class="inbox-title">${esc(item.title)}</span>${detail && item.detail ? `<small>${esc(item.detail)}</small>` : ''}</span>`
-    + `<span class="inbox-age">${esc(ageLabel(item, now))}</span><span class="inbox-acts">${shown.map((a, i) => actionButton(a, item, i === 0)).join('')}</span></li>`;
+    + (main ? `<button type="button" class="inbox-copy" ${openAttrs(main)} title="${esc(main.label)}">${copy}</button>` : `<span class="inbox-copy">${copy}</span>`)
+    + (shown.length ? `<span class="inbox-acts">${shown.map(a => actionButton(a, item)).join('')}</span>` : '')
+    + `<span class="inbox-age">${esc(ageLabel(item, now))}</span></li>`;
 }
-// Lignes visibles en mode compact selon la hauteur de la tuile (3 à 5).
-export const compactRows = widget => Math.min(5, Math.max(3, (Number(widget?.height) || 2) + 1));
+// Lignes rendues sur la tuile selon sa hauteur ; celles qui n'y tiennent pas entières ne s'affichent pas (styles.css, « lignes entières »).
+export const compactRows = widget => Math.max(1, Number(widget?.height) || 2) * 7;
 
 export function inboxView(c, now = Date.now()) {
   if (!c.sources.demo) loadInbox(c.sources);
@@ -56,10 +58,11 @@ export function inboxView(c, now = Date.now()) {
   if (!data) return `<div class="inbox-mod"><div class="inbox-empty">${error ? `${icon('link')}<strong>File indisponible</strong><span>${esc(error)}</span>${refresh}` : `<span class="inbox-spin"></span><span>Chargement…</span>`}</div></div>`;
   const items = Array.isArray(data.items) ? data.items : [], broken = (data.sources || []).filter(s => s.configured && !s.ok);
   const urgent = items.filter(i => ['critical', 'high'].includes(i.severity)).length;
-  const head = `<div class="inbox-head"><strong>${items.length}</strong><span>${items.length > 1 ? 'éléments' : 'élément'}</span>${urgent ? `<span class="inbox-urgent">${urgent} important${urgent > 1 ? 's' : ''}</span>` : ''}${broken.length ? `<span class="inbox-warn" title="${esc(broken.map(s => s.label + ' : ' + s.error).join(' · '))}">${broken.length} source${broken.length > 1 ? 's' : ''} en panne</span>` : ''}<span class="inbox-grow"></span>${refresh}</div>`;
+  // Même pied que « À venir » (CO-154) : « Tout voir » ou les sources, l'essentiel à savoir, puis Actualiser à droite.
+  const foot = left => `<div class="upc-foot">${left}${urgent && !c.detail ? `<span class="inbox-urgent">${urgent} important${urgent > 1 ? 's' : ''}</span>` : ''}${broken.length ? `<span class="inbox-warn" title="${esc(broken.map(s => s.label + ' : ' + s.error).join(' · '))}">${broken.length} source${broken.length > 1 ? 's' : ''} en panne</span>` : ''}<span class="inbox-grow"></span>${refresh}</div>`;
   const sourcesList = c.detail ? `<details class="inbox-sources"><summary>Sources</summary><ul>${(data.sources || []).map(s => `<li><b>${esc(s.label)}</b><span>${s.ok ? `${s.count} élément${s.count > 1 ? 's' : ''}` : s.configured ? 'en panne · ' + esc(s.error || '') : 'non configurée sur le serveur'}</span></li>`).join('')}</ul><p>Mis à jour ${esc(ageLabel({ since: data.generatedAt }, now))}${error ? ' · ' + esc(error) : ''}.</p></details>` : '';
-  if (!items.length) return `<div class="inbox-mod">${head}<div class="inbox-empty is-clear">${icon('check')}<strong>Rien à traiter</strong><span>Tout est en ordre pour le moment.</span></div>${sourcesList}</div>`;
-  const limit = c.detail ? items.length : compactRows(c.widget), more = items.length - limit; // « Tout voir » : toujours là, détails et sources dans le panneau
-  return `<div class="inbox-mod${c.detail ? ' is-detail' : ''}">${head}<ul class="inbox-list">${items.slice(0, limit).map(i => row(i, now, c.detail)).join('')}</ul>`
-    + (!c.detail ? `<button type="button" class="inbox-all" data-action="detail" data-id="${wid}">${more > 0 ? `Tout voir (${items.length})` : 'Tout voir'}${icon('arrow')}</button>` : '') + sourcesList + '</div>';
+  if (!items.length) return `<div class="inbox-mod${c.detail ? ' is-detail' : ''}"><div class="inbox-empty is-clear">${icon('check')}<strong>Rien à traiter</strong></div>${foot(sourcesList)}</div>`;
+  const shown = c.detail ? items : items.slice(0, compactRows(c.widget));
+  return `<div class="inbox-mod${c.detail ? ' is-detail' : ''}"><ul class="inbox-list">${shown.map(i => row(i, now, c.detail)).join('')}</ul>`
+    + foot(c.detail ? sourcesList : `<button type="button" class="inbox-all" data-action="detail" data-id="${wid}">Tout voir (${items.length})${icon('arrow')}</button>`) + '</div>';
 }

@@ -7,6 +7,26 @@
   const modelCatalogs = new Map();
   // Messages typed while the agent works: sent in order once it is free.
   const queues = new Map(), flushing = new Set();
+  // CO-163 : brouillons et messages en attente survivent à un changement de page ou à un rechargement, qui recréent ce cadre.
+  const KEPT = 'cockpit.agents.drafts';
+  const keep = () => {
+    try {
+      sessionStorage.setItem(KEPT, JSON.stringify({
+        drafts: [...drafts].filter(([, text]) => text),
+        queues: [...queues].filter(([, items]) => items.length).map(([id, items]) => [id, items.map(({ text, reply, files }) => ({ text, reply, files: files?.length || 0 }))]),
+      }));
+    } catch { /* stockage indisponible : la saisie reste à l'écran */ }
+  };
+  // Message non parti : il revient dans la saisie, devant ce qui y a été écrit entre-temps.
+  const giveBack = (id, text) => { if (text) { drafts.set(id, [text, drafts.get(id)].filter(Boolean).join('\n\n')); keep(); } };
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(KEPT)) || {};
+    for (const [id, text] of kept.drafts || []) drafts.set(id, text);
+    for (const [id, items] of kept.queues || []) for (const { text, reply, files } of items) {
+      // Pièces jointes perdues avec le cadre : le texte seul ne part pas sans elles.
+      if (files) giveBack(id, text); else queues.set(id, [...(queues.get(id) || []), { text, reply, files: [] }]);
+    }
+  } catch { /* rien de gardé */ }
   // Files waiting in the composer, per thread: { fileName, mimeType, size, content (base64), preview }.
   const pendingFiles = new Map();
   const MAX_FILES = 4, MAX_FILE_BYTES = 10 * 1024 * 1024, MAX_TOTAL_BYTES = 25 * 1024 * 1024;
@@ -18,6 +38,7 @@
   let richText = null;
   const richReady = import('../../task-chat.js').then(module => { richText = module.richText; }).catch(() => {}); // sans lui : texte brut
   const LAST = 'cockpit.agents.last', wide = () => matchMedia('(min-width:800px)').matches;
+  const fingers = matchMedia('(hover:none) and (pointer:coarse)'); // clavier à l'écran : Entrée va à la ligne, le bouton envoie
   const loading = () => !!state.thread?.loadingHistory;
   const request = (url, options) => api('/api/agents' + url, options);
   const element = selector => root.querySelector(selector);
@@ -255,7 +276,7 @@
     element('[data-composer-hint]').textContent = working ? 'Sera envoyé à la fin de l’étape' : 'Maj + Entrée : nouvelle ligne';
     element('.messenger-chat-header .messenger-presence').hidden = !working;
   }
-  const fileSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+  const fileSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1).replace('.', ',').replace(',0', '')} Mo` : `${Math.max(1, Math.round(bytes / 1024))} Ko`;
   const readDataUrl = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Lecture du fichier impossible.')); reader.readAsDataURL(blob); });
   // Draws an image into a JPEG no larger than `side` pixels.
   async function shrinkImage(file, side, quality) {
@@ -312,16 +333,16 @@
     const queue = queues.get(thread.id) || [];
     panel.hidden = !queue.length;
     panel.innerHTML = queue.map((item, index) => `<div class="agent-queued-item"><span><strong>En attente</strong>${esc([item.files?.length ? `${item.files.length} pièce${item.files.length > 1 ? 's' : ''} jointe${item.files.length > 1 ? 's' : ''}` : '', item.text.slice(0, 150)].filter(Boolean).join(' · '))}</span><button type="button" class="ghost-btn" data-unqueue="${index}" aria-label="Retirer ce message de la file">${icon('i-x', 'ic-sm')}</button></div>`).join('');
-    panel.querySelectorAll('[data-unqueue]').forEach(button => button.addEventListener('click', () => { queue.splice(Number(button.dataset.unqueue), 1); renderQueued(); }));
+    panel.querySelectorAll('[data-unqueue]').forEach(button => button.addEventListener('click', () => { queue.splice(Number(button.dataset.unqueue), 1); keep(); renderQueued(); }));
   }
   function enqueue(thread, item) {
     if (!queues.has(thread.id)) queues.set(thread.id, []);
-    queues.get(thread.id).push(item); renderQueued();
+    queues.get(thread.id).push(item); keep(); renderQueued();
   }
   async function flushQueue() {
     const thread = state.thread;
     if (!thread || busy(thread) || loading() || thread.readOnly || flushing.has(thread.id)) return;
-    const item = queues.get(thread.id)?.shift(); if (!item) return;
+    const item = queues.get(thread.id)?.shift(); if (!item) return; keep();
     flushing.add(thread.id); renderQueued();
     try {
       await send(null, item.text, item.reply, item.files);
@@ -382,7 +403,7 @@
   }
   function rememberDraft() {
     if (!state.thread || !element('[data-prompt]')) return;
-    drafts.set(state.thread.id, element('[data-prompt]').value);
+    drafts.set(state.thread.id, element('[data-prompt]').value); keep();
     const list = element('[data-messages]');
     if (view.placed) { if (view.follow) places.delete(state.thread.id); else places.set(state.thread.id, { top: list.scrollTop, count: state.thread.messages.length }); }
   }
@@ -459,8 +480,13 @@
     const label = element('[data-session-open] span'); if (label) label.textContent = sessionTitle(known);
     box.textContent = thread.sessionView && !isBlank(known) ? [sourceLabel(sessionSource(known)), known.updatedAt ? when(known.updatedAt) : ''].filter(Boolean).join(' · ') : '';
   }
+  function leaveThread() { rememberDraft(); openToken++; state.thread = null; render(); }
+  // Téléphone, page entière : le geste « retour » referme la conversation, comme le bouton (layers.js de l'application autour).
+  const layers = () => { try { return document.documentElement.dataset.page === '1' && parent.MetaBoardLayers; } catch { return null; } };
+  addEventListener('pagehide', () => layers()?.closeLayer('agents'));
   function render() {
     const selected = connection(), thread = state.thread, gateway = selected?.gateway;
+    if (thread && !wide()) layers()?.openLayer('agents', leaveThread); else layers()?.closeLayer('agents');
     const connected = selected?.kind !== 'openclaw' || gateway?.state === 'connected';
     const kept = element('[data-messages]'), keptTop = kept?.dataset.thread === thread?.id && view.placed ? kept.scrollTop : null, sideTop = element('[data-chat-list]')?.scrollTop || 0;
     root.className = 'agent-space messenger' + (thread ? ' has-thread' : ''); menuAnchor = null;
@@ -491,7 +517,7 @@
     element('[data-new-here]')?.addEventListener('click', safely(() => newSession(agentId(state.thread))));
     element('[data-search]').addEventListener('input', event => { search = event.target.value; renderList(); });
     element('[data-connection]')?.addEventListener('change', safely(async event => { rememberDraft(); openToken++; state.selected = event.target.value; state.thread = null; search = ''; await refresh(); render(); }));
-    element('[data-back]')?.addEventListener('click', () => { rememberDraft(); openToken++; state.thread = null; render(); });
+    element('[data-back]')?.addEventListener('click', leaveThread);
     element('[data-profile]')?.addEventListener('click', () => openProfile(agentId(state.thread)));
     element('[data-add]').addEventListener('click', () => openSettings(null)); element('[data-settings]')?.addEventListener('click', () => openSettings(selected));
     element('[data-connect]')?.addEventListener('click', safely(async event => { await connect(selected, event.currentTarget); }));
@@ -509,15 +535,15 @@
         renderModels(); loadModels(thread).catch(() => {});
       }
       const prompt = element('[data-prompt]'); prompt.value = drafts.get(thread.id) || '';
-      prompt.addEventListener('input', () => { drafts.set(thread.id, prompt.value); renderComposerState(); });
-      prompt.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!element('[data-send]').disabled) element('[data-composer]').requestSubmit(); } });
+      prompt.addEventListener('input', () => { drafts.set(thread.id, prompt.value); keep(); renderComposerState(); });
+      prompt.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !fingers.matches) { event.preventDefault(); if (!element('[data-send]').disabled) element('[data-composer]').requestSubmit(); } });
       element('[data-stop]').addEventListener('click', () => streams.get(state.thread?.id)?.controller.abort());
       element('[data-composer]').addEventListener('submit', safely(async event => {
         event.preventDefault();
         if (!busy(state.thread)) return send(event);
         const text = prompt.value.trim(), files = pendingFiles.get(state.thread.id) || []; if (!text && !files.length) return;
         enqueue(state.thread, { text, reply: replies.get(state.thread.id), files });
-        replies.delete(state.thread.id); drafts.delete(state.thread.id); pendingFiles.delete(state.thread.id); prompt.value = ''; renderReply(); renderPendingFiles();
+        replies.delete(state.thread.id); drafts.delete(state.thread.id); pendingFiles.delete(state.thread.id); keep(); prompt.value = ''; renderReply(); renderPendingFiles();
       }));
       // Attachments: paperclip, pasted images (Ctrl+V) and files dropped on the conversation.
       const picker = element('[data-file-input]');
@@ -612,7 +638,7 @@
     rememberDraft(); const panel = element('[data-setup]'); panel.hidden = false;
     let current = selected;
     const isOpenclaw = () => form.elements.kind.value === 'openclaw';
-    panel.innerHTML = `<form data-config><div class="agent-setup-title"><h3>${selected ? 'Connexion aux agents' : 'Ajouter une connexion'}</h3><button type="button" class="ghost-btn" data-close aria-label="Fermer les réglages">✕</button></div><label>Service<select name="kind"><option value="openclaw">OpenClaw</option><option value="hermes">Hermes</option><option value="compatible">API compatible</option></select></label><label>Nom<input name="name" required maxlength="80" value="${escAttr(selected?.name || 'OpenClaw')}"></label><label>Adresse du serveur<input name="endpoint" type="url" required value="${escAttr(selected?.endpoint || '')}" placeholder="ws://192.168.1.x:18789 ou wss://votre-serveur"></label><label data-auth-mode>Accès à la passerelle<select name="authMode"><option value="password">Mot de passe (gateway.auth.mode = password)</option><option value="token">Jeton (gateway.auth.mode = token)</option></select></label><label>Mot de passe / jeton<input name="credential" type="password" autocomplete="new-password" placeholder="${selected?.hasToken ? 'Déjà enregistré · laisser vide pour le garder' : 'À saisir ici'}"></label><details><summary>Options avancées</summary><label>Modèle par défaut<input name="model" required value="${escAttr(selected?.model || 'default')}"></label></details><p class="agent-help">OpenClaw : Cockpit garde sa propre identité d’appareil et parle à vos agents comme Telegram, sans passer par le PC. Le premier accès doit être approuvé sur la passerelle (openclaw devices approve). Le mot de passe ne sert qu’à cet appairage ; il est chiffré sur le serveur Cockpit. Sur le réseau local, ws:// suffit ; ailleurs, utilisez wss://.</p><div class="agent-setup-status" data-settings-result role="status" hidden></div><div class="agent-config-actions"><button type="submit" class="btn primary" data-connection-save>Enregistrer et connecter</button></div></form>`;
+    panel.innerHTML = `<form data-config><div class="agent-setup-title"><h3>${selected ? 'Connexion aux agents' : 'Ajouter une connexion'}</h3><button type="button" class="ghost-btn" data-close aria-label="Fermer les réglages">✕</button></div><label>Service<select name="kind"><option value="openclaw">OpenClaw</option><option value="hermes">Hermes</option><option value="compatible">API compatible</option></select></label><label>Nom<input name="name" required maxlength="80" value="${escAttr(selected?.name || 'OpenClaw')}"></label><label>Adresse du serveur<input name="endpoint" type="url" required value="${escAttr(selected?.endpoint || '')}" placeholder="ws://192.168.1.x:18789 ou wss://votre-serveur"></label><label data-auth-mode>Accès à la passerelle<select name="authMode"><option value="password">Mot de passe</option><option value="token">Jeton</option></select></label><label>Mot de passe / jeton<input name="credential" type="password" autocomplete="new-password" placeholder="${selected?.hasToken ? 'Déjà enregistré · laisser vide pour le garder' : 'À saisir ici'}"></label><details><summary>Options avancées</summary><label>Modèle par défaut<input name="model" required value="${escAttr(selected?.model || 'default')}"></label></details><p class="agent-help">Au premier accès, approuvez Cockpit sur la passerelle (openclaw devices approve). Le mot de passe est chiffré sur le serveur Cockpit.</p><div class="agent-setup-status" data-settings-result role="status" hidden></div><div class="agent-config-actions"><button type="submit" class="btn primary" data-connection-save>Enregistrer et connecter</button></div></form>`;
     const form = panel.querySelector('form'); form.elements.kind.value = selected?.kind || 'openclaw'; form.elements.authMode.value = selected?.authMode === 'token' ? 'token' : 'password';
     const syncKind = () => { form.querySelector('[data-auth-mode]').hidden = !isOpenclaw(); }; syncKind();
     const saveButton = form.querySelector('[data-connection-save]'), statusBox = form.querySelector('[data-settings-result]');
@@ -620,6 +646,7 @@
     if (notice) setStatus(notice.tone, notice.text);
     form.elements.kind.addEventListener('change', () => { form.elements.model.value = form.elements.kind.value === 'hermes' ? 'hermes-agent' : 'default'; syncKind(); });
     element('[data-close]').addEventListener('click', () => { panel.hidden = true; });
+    panel.onkeydown = event => { if (event.key === 'Escape') panel.hidden = true; };
     // Un seul geste : enregistrer, puis essayer de se connecter. Le panneau
     // reste ouvert pendant l'essai et ne se ferme qu'en cas de succès, avec
     // les champs intacts en cas d'échec.
@@ -651,20 +678,17 @@
     const files = command !== undefined ? queuedFiles || [] : pendingFiles.get(thread?.id) || [];
     if ((!text && !files.length) || !thread || thread.readOnly || thread.active || streams.has(thread.id)) return;
     const reply = command !== undefined ? queuedReply || null : replies.get(thread.id), destination = reply?.conversationId || thread.id;
-    if (command === undefined) { replies.delete(thread.id); renderReply(); drafts.delete(thread.id); input.value = ''; pendingFiles.delete(thread.id); renderPendingFiles(); }
+    if (command === undefined) { replies.delete(thread.id); renderReply(); drafts.delete(thread.id); keep(); input.value = ''; pendingFiles.delete(thread.id); renderPendingFiles(); }
     const controller = new AbortController(); streams.set(thread.id, { controller, thread, startedAt: Date.now() });
     const createdAt = new Date().toISOString(), answer = { role: 'assistant', content: '', status: 'streaming', createdAt, conversationId: destination };
     const sent = { role: 'user', content: text, status: 'complete', createdAt, conversationId: destination, ...(files.length ? { attachments: files.map(({ fileName, mimeType, size, preview }) => ({ name: fileName, mimeType, size, preview })) } : {}) };
     thread.messages.push(sent, answer); view.newFrom = ''; view.follow = true; renderMessages();
-    let receivedDone = false;
+    let receivedDone = false, accepted = false;
     try {
       const body = { text, ...(files.length ? { attachments: files.map(({ fileName, mimeType, content, preview }) => ({ fileName, mimeType, content, preview })) } : {}) };
       const response = await fetch('/api/agents/conversations/' + destination + '/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
-      if (!response.ok) {
-        // Refused before anything was sent (size, type…): give the files back.
-        if (files.length && !pendingFiles.get(thread.id)?.length) { pendingFiles.set(thread.id, files); thread.messages.splice(thread.messages.indexOf(sent), 1); renderPendingFiles(); }
-        throw new Error((await response.json().catch(() => ({}))).error || (response.status === 413 ? 'Pièces jointes trop volumineuses.' : 'Envoi impossible.'));
-      }
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || (response.status === 413 ? 'Pièces jointes trop volumineuses.' : 'Envoi impossible.'));
+      accepted = true;
       const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
       while (true) {
         const { value, done } = await reader.read(); buffer += done ? decoder.decode() : decoder.decode(value, { stream: true }); let boundary;
@@ -681,7 +705,16 @@
       if (!receivedDone) throw new Error('La réception a été interrompue. Le message ne sera pas renvoyé automatiquement.');
     } catch (error) {
       if (controller.signal.aborted) { answer.status = 'interrupted'; answer.error = 'Réception arrêtée. L’agent distant peut continuer ses actions.'; }
-      else { answer.status = 'failed'; answer.error = error.message; showToast(error.message, 'error'); }
+      else { answer.status = 'failed'; answer.error = error instanceof TypeError ? 'Cockpit ne répond pas : message non envoyé.' : error.message; showToast(answer.error, 'error'); }
+      if (!accepted && !controller.signal.aborted && !text.startsWith('/model ')) {
+        // Rien n'est parti (refus, réseau) : textes et fichiers reviennent dans la saisie, avec ceux qui attendaient derrière.
+        const waiting = queues.get(thread.id) || []; queues.delete(thread.id);
+        thread.messages.splice(thread.messages.indexOf(sent), 1);
+        giveBack(thread.id, [text, ...waiting.map(item => item.text)].filter(Boolean).join('\n\n'));
+        const returned = [...files, ...waiting.flatMap(item => item.files || []), ...(pendingFiles.get(thread.id) || [])].slice(0, MAX_FILES);
+        if (returned.length) pendingFiles.set(thread.id, returned);
+        if (state.thread?.id === thread.id) { element('[data-prompt]').value = drafts.get(thread.id) || ''; renderPendingFiles(); }
+      }
     }
     finally {
       streams.delete(thread.id);
@@ -731,7 +764,6 @@
   })));
   const events = new EventSource('/api/agents/events');
   events.addEventListener('inbox', () => { refreshTimer ||= setTimeout(() => { refreshTimer = 0; syncVisible().catch(() => {}); }, 300); });
-  window.widget?.onAgentInbox?.(safely(async target => { await showAgents(); if (target?.connectionId && target.sessionKey) { state.selected = target.connectionId; await refresh(); const known = state.conversations.find(c => c.connectionId === target.connectionId && c.remote?.sessionKey === target.sessionKey); await (known ? openSession(known.id) : openAgent(target.agentId)); } }));
   document.addEventListener('visibilitychange', () => { if (isOpen()) syncVisible().catch(() => {}); });
   setInterval(() => { if (isOpen() && state.thread?.active && !streams.has(state.thread.id)) syncVisible().catch(() => {}); }, 4000);
   setInterval(() => { const clockNode = element('[data-elapsed]'); if (clockNode && isOpen()) clockNode.textContent = elapsed(Number(clockNode.dataset.elapsed)); }, 1000);

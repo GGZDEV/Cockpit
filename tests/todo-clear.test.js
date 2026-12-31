@@ -23,6 +23,7 @@ test('Local shopping list offers to clear checked items',()=>{
 });
 test('Clear actions call HA remove_completed_items and drop local done items',()=>{
  const app=fs.readFileSync('public/app.js','utf8');
- assert.match(app,/case 'ha-todo-clear':[^\n]*sources\.action\('todo', 'remove_completed_items', id\)/);
- assert.match(app,/case 'todo-clear': todos = todos\.filter\(t => !t\.done\)/);
+ // CO-163 : la liste change aussitôt, puis Home Assistant confirme ; côté Cockpit, « Annuler » remet les articles.
+ assert.match(app,/case 'ha-todo-clear':[^\n]*haTodoChange\(id, items => items\.filter\(it => it\.status !== 'completed'\), 'remove_completed_items'\)/);
+ assert.match(app,/case 'todo-clear':[^\n]*saveTodos\(todos\.filter\(t => !t\.done\)\);[^\n]*putBack\(todos, before, gone\)/);
 });

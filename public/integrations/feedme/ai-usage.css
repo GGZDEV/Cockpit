@@ -1,6 +1,7 @@
 .usage-empty { padding: 16px 8px; color: var(--text-muted, #999); line-height: 1.6; }
 .usage-empty strong { color: var(--text, #eee); font-size: 15px; }
 .usage-empty p { margin: 7px 0 15px; }
+.usage-empty .btn { max-width: 100%; height: auto; min-height: 34px; padding-block: 8px; white-space: normal; }
 .usage-account { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 14px; padding: 2px 0; }
 .usage-account + .usage-account { margin-top: 16px; }
 .usage-name { font-weight: 600; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -8,7 +9,7 @@
 .usage-none { font-size: 11px; color: var(--text-faint); }
 .usage-account-note { grid-column: 1 / -1; margin: 0; font-size: 11px; line-height: 1.45; color: var(--warn); }
 .usage-window { display: flex; flex-direction: column; gap: 5px; }
-.usage-window-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px; }
+.usage-window-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; line-height: 14px; }
 .usage-window-head strong { font-weight: 400; color: var(--quota-text); }
 .usage-window-head span { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .usage-meter { height: 3px; border-radius: 2px; background: var(--border-strong); overflow: hidden; }

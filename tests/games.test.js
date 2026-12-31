@@ -204,7 +204,7 @@ test('page: helpers for play time, dates, search, sort and Steam ids', async () 
 
 test('page: Jeux is a full page of the dock, with its styles', () => {
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  assert.match(read('public/app.js'), /games: \['Jeux', [^\]]+'x:gamepad'\]/);
+  assert.match(read('public/app.js'), /games: \['Jeux', 'x:gamepad'\]/);
   assert.match(read('public/app.js'), /if \(page === 'games'\) gamesUI\.enter\(\); else gamesUI\.leave\(\);/);
   assert.match(read('public/shell.js'), /page === 'games' && home/);
   assert.match(read('public/index.html'), /href="games\.css"/);

@@ -66,7 +66,7 @@ function parseFeed(xml, feed) {
 const BLOCK = /<(p|h2|h3|h4|li|blockquote|pre)\b[^>]*>([\s\S]*?)<\/\1\s*>|<img\b([^>]*)>/gi;
 const attr = (attrs, name) => decode((attrs.match(new RegExp(`\\s${name}\\s*=\\s*["']([^"']+)["']`, 'i')) || [])[1] || '');
 const meta = (html, prop) => { const m = html.match(new RegExp(`<meta\\b[^>]*(?:property|name)=["']${prop}["'][^>]*>`, 'i')); return m ? attr(m[0], 'content') : ''; };
-function absolute(value, base) { try { const u = new URL(value, base); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } }
+function absolute(value, base) { if (!value) return ''; try { const u = new URL(value, base); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } }
 function readable(html, base) {
   html = String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|svg|iframe|form|nav|header|footer|aside|button|select|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
   const pick = tagName => [...html.matchAll(new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\/${tagName}\\s*>`, 'gi'))].map(m => m[1]).sort((a, b) => b.length - a.length)[0];
@@ -186,7 +186,9 @@ function createRss({ dataDir = path.join(__dirname, 'data'), fetchImpl = fetch, 
       const reason = error.reason || 'Le site n’a pas pu être lu (' + (error.name === 'TimeoutError' ? 'délai dépassé' : error.message || 'injoignable') + ').';
       value = feedBlocks.length ? { ...base, notice: reason + ' Texte fourni par le flux RSS.' } : { ...base, error: reason };
     }
-    if (value.image && value.blocks[0]?.src === value.image) value.blocks = value.blocks.slice(1);
+    // CO-163 : la même photo arrive souvent recadrée (autre adresse, même nom de fichier) dans les premiers blocs.
+    const photo = src => (String(src || '').split(/[?#]/)[0].split('/').pop() || '').replace(/-\d+x\d+(?=\.\w+$)/, '');
+    if (value.image) value.blocks = value.blocks.filter((b, i) => !(i < 4 && b.type === 'img' && (b.src === value.image || photo(b.src).length > 8 && photo(b.src) === photo(value.image))));
     if (contents.size >= 60) contents.delete(contents.keys().next().value);
     contents.set(id, { at: Date.now(), value });
     return value;

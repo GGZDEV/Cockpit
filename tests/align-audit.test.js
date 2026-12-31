@@ -77,6 +77,10 @@ test('Réglages de la Règle : validation stricte, CSS produit, enregistrement d
     { selector: 'span.mp-bar:nth-of-type(1)', props: { translate: '0px 10px' } }, { selector: 'section.native-widget > div.x', props: { translate: '0px 1px' } }];
   assert.deepEqual(sanitize(grid), [{ selector: grid[0].selector, props: { 'border-radius': '4px' } }, grid[3]]);
   assert.equal(page.toCss(grid), toCss(grid));
+  // CO-163 : « le 2e champ » de n'importe quelle page n'est pas un réglage ; le bandeau de projet élargi à la main non plus.
+  const loose = [{ selector: 'input:nth-of-type(2)', props: { translate: '-41px -70.5px' } }, { selector: '.a, button', props: { gap: '4px' } }, { selector: 'section.pj-context', props: { translate: '0px -2.6px', width: '1752.6px', gap: '4px' } }];
+  assert.deepEqual(sanitize(loose), [{ selector: 'section.pj-context', props: { gap: '4px' } }]);
+  assert.equal(page.toCss(loose), toCss(loose));
 
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'regle-')); t.after(() => fs.rmSync(state, { recursive: true, force: true }));
   const service = createUiOverrides({ stateDir: state });
@@ -126,6 +130,16 @@ test('Deux lignes de gros chiffres à interligne serré ne « se chevauchent » 
   assert.deepEqual(analyze([hh, mm]).filter(i => i.rule === 'overlap'), []);
   const a = item('.a::texte', rect(0, 0, 100, 20), { kind: 'text', container: 4 }), b = item('.b::texte', rect(50, 2, 100, 20), { kind: 'text', container: 4 });
   assert.equal(analyze([a, b]).filter(i => i.rule === 'overlap').length, 1, 'deux textes sur la même ligne qui se marchent dessus');
+  assert.deepEqual(analyze([{ ...a, wraps: true }, b]).filter(i => i.rule === 'overlap'), [], 'texte en gras à cheval sur deux lignes d’un même paragraphe');
+});
+
+test('Gros caractères : calés sur leur dessin ou sur leur boîte, les deux conviennent ; un signe isolé ne compte pas', () => {
+  const line = () => item('p::texte', rect(20, 60, 90, 16), { kind: 'text', lines: 1, font: 13 }), hour = (left, extra) => item('.hm::texte', rect(left, 0, 70, 58), { kind: 'text', lines: 1, font: 58, ...extra });
+  assert.deepEqual(analyze([hour(17.5, { ink: 20 }), line()]), [], 'le chiffre dessiné tombe au bord du texte');
+  assert.deepEqual(analyze([hour(20, { ink: 22.5 }), line()]), [], 'boîte calée : rien ne change');
+  assert.deepEqual(rules(analyze([hour(17, { ink: 22 }), line()])), ['edge:left:3'], 'ni l’un ni l’autre');
+  assert.deepEqual(rules(analyze([hour(17.5), line()])), ['edge:left:2.5'], 'sans mesure du dessin, la boîte compte');
+  assert.deepEqual(analyze([item('.sep::texte', rect(17, 0, 19, 58), { kind: 'text', lines: 1, font: 58, sign: true }), line()]), []);
 });
 
 test('Deux cadres centrés de largeurs voisines (barre d’onglets 18→1422, modules 20→1420) : défaut, même centrés', () => {

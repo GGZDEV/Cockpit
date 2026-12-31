@@ -13,6 +13,7 @@ const extra = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   tv: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4M8 22h8"/>',
+  satellite: '<path d="M13 7 9 3 5 7l4 4m8 0 4 4-4 4-4-4M8 12l4 4 6-6-4-4zm8-4 3-3M9 21a6 6 0 0 0-6-6"/>',
   radio: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 10-5M6 12h4m-4 4h4"/><circle cx="15" cy="14" r="3"/>',
   headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
@@ -114,10 +115,10 @@ export function dockIcon(ref) {
 
 // Liens d’origine du rail, présents seulement quand Cockpit est servi par son serveur.
 export const builtinLinks = {
-  godseye: { label: 'God’s Eye View', href: '/godseye.html', icon: 'e:🌐', newTab: false },
-  worldmonitor: { label: 'World Monitor', href: '/worldmonitor.html', icon: 'e:🛰️', newTab: false },
-  radio: { label: 'OpenRadio', href: '/openradio.html', icon: 'e:📻', newTab: false },
-  excalidraw: { label: 'Excalidraw', href: '/excalidraw.html', icon: 'e:✏️', newTab: false },
+  godseye: { label: 'God’s Eye View', href: '/godseye.html', icon: 'x:globe', newTab: false },
+  worldmonitor: { label: 'World Monitor', href: '/worldmonitor.html', icon: 'x:satellite', newTab: false },
+  radio: { label: 'OpenRadio', href: '/openradio.html', icon: 'x:radio', newTab: false },
+  excalidraw: { label: 'Excalidraw', href: '/excalidraw.html', icon: 'edit', newTab: false },
 };
 // Liens d’origine déjà connus de tout dock enregistré ; les suivants y sont proposés une seule fois.
 const initialLinks = ['godseye', 'worldmonitor', 'radio'];

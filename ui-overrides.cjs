@@ -42,8 +42,10 @@ function safeSelector(value) {
 // CO-160 : la grille seule place et dimensionne les modules ; mêmes règles que liveProps() de public/ui-overrides.js.
 const gridOwned = selector => selector.split(',').some(s => /\.(native-widget|mods)(?![\w-])/.test(s.trim().split(/[\s>+~]+/).pop()));
 const GRID_PROPS = /^(translate|width|height|min-width|min-height|gap|margin-.+|padding-.+|align-self|justify-self|display)$/;
-const RETIRED = ['span.mp-bar:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(2)|0px 5px'];
-const isLive = (selector, k, v) => !(GRID_PROPS.test(k) && gridOwned(selector)) && !(k === 'translate' && RETIRED.includes(selector + '|' + v));
+const RETIRED = ['span.mp-bar:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(2)|0px 5px', 'section.pj-context|0px -2.6px', 'section.pj-context|1752.6px'];
+// CO-163 : un sélecteur sans classe ni identifiant toucherait n'importe quelle page.
+const precise = selector => selector.split(',').every(s => /[.#]/.test(s));
+const isLive = (selector, k, v) => precise(selector) && !(GRID_PROPS.test(k) && gridOwned(selector)) && !RETIRED.includes(selector + '|' + v);
 function sanitize(rules) {
   if (!Array.isArray(rules)) throw bad('Liste de réglages attendue.');
   if (rules.length > MAX_RULES) throw bad(`${MAX_RULES} réglages au plus.`);

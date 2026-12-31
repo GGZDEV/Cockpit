@@ -11,9 +11,9 @@ Page « TV » du dock (et onglet TV en profil Bureau), d'après la maquette « A
 - **guide** en carte : titre et résumé du programme choisi, « revenir au direct », jour précédent/suivant, puis grille de
   4 h (chaîne en cours puis les suivantes de la liste, 12 lignes) avec repère « maintenant » ; ←/→ sur la grille décale
   d'une heure, un clic sur une chaîne la lance, un clic sur un programme affiche son résumé.
-Neutres de la maquette (`#0B0D0C`, `#131615`, `#1F2422`…), Inter et JetBrains Mono ; l'accent suit celui du thème
-Cockpit (le vert de la maquette correspond à l'accent « Menthe »). Sous 1300 px les catégories deviennent un menu ; sur
-téléphone, lecteur puis chaînes, sans grille. `public/tv.js` + `public/tv.css` ; `#tv-root` porte `data-morph-keep`.
+Couleurs, police et accent du thème Cockpit ; seules les heures sont en JetBrains Mono, pour garder la même largeur d'une
+ligne à l'autre. Sous 1300 px les catégories deviennent un menu ; sur
+téléphone, lecteur puis chaînes (à côté du lecteur en paysage), sans grille. `public/tv.js` + `public/tv.css` ; `#tv-root` porte `data-morph-keep`.
 L'ancienne adresse `/iptv.html` ouvre cette page.
 
 **Sources** (bouton réglages de la barre latérale) :
@@ -21,6 +21,7 @@ L'ancienne adresse `/iptv.html` ouvre cette page.
 - compte **Xtream Codes** (serveur, identifiant, mot de passe). Une liste `…/get.php?username=…&password=…` est reconnue
   comme Xtream : chaînes en direct, catégories, logos et guide viennent de l'API `player_api.php` (l'export M3U simple n'a
   ni groupes ni films/séries séparés). Si l'API ne répond pas, la liste M3U est lue telle quelle.
+La fenêtre se ferme comme les autres (bouton, geste « retour », toucher à côté) et demande avant de jeter une saisie.
 
 **Guide des programmes** : heures XMLTV avec leur fuseau (`+0100`), affichées dans celui du navigateur. Les fournisseurs
 relient souvent une chaîne au guide d'une autre (ex. `FR:Canal+Foot.SD` → `Studio_Comedy.fr`). `repairGuideIds` donne à
@@ -40,6 +41,9 @@ trouver son guide par son nom. `?from=…&to=…` (≤ 48 h, 40 chaînes) renvoi
 - Lecture : MPEG-TS par `public/vendor/mpegts.min.js` (mpegts.js 1.8.2), HLS par `public/vendor/hls.min.js` (hls.js 1.7.4),
   fichiers par le lecteur natif ; bibliothèques Apache-2.0 chargées à la demande. Xtream : flux `.ts`, puis `.m3u8` si échec,
   puis l'autre lecteur. L'adresse passée à mpegts.js est absolue (il lit depuis un worker).
+- Direct coupé : sans image ni donnée depuis 12 s, ou flux terminé, la chaîne qui jouait est rappelée toute seule (aussitôt,
+  puis après 2, 4, 8 et 15 s) ; 10 s de lecture remettent le compte à zéro. Une chaîne qui n'a jamais démarré passe
+  directement à l'adresse ou au lecteur suivant.
 - Fournisseurs limités à une connexion : pendant un zapping, la chaîne précédente reste comptée quelques instants ; le relais
   réessaie alors (jusqu'à 4 fois, 1 s d'écart) sur une réponse 429/456/458/503/509.
 

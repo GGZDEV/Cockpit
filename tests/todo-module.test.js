@@ -49,11 +49,15 @@ test('due labels are relative to today', async () => {
 });
 
 test('the view shows counts, late badge, filters and escapes titles', async () => {
-  const { tasksView } = await load();
+  const { tasksView, tasksMeta } = await load();
   const html = tasksView({ widget: { id: 'w1', options: {} }, tasks: [...tasks, { id: 'f', title: '<b>x</b>', done: false }] }, today);
-  assert.match(html, /<strong>5<\/strong> à faire<span class="tasks-late">1 en retard/);
+  // CO-163 : le nombre à faire se lit sur le premier filtre, les retards à droite du titre du module.
+  assert.match(html, /data-id="active" aria-pressed="true">À faire<span class="chip-count">5/);
+  assert.doesNotMatch(html, /<\/strong> à faire/);
+  assert.match(tasksMeta(tasks, today), /1 en retard/);
+  assert.equal(tasksMeta([], today), '');
   assert.match(html, /data-action="task-filter" data-widget-id="w1" data-id="today" aria-pressed="false">Aujourd’hui<span class="chip-count">3/);
-  assert.match(html, /En retard · /);
+  assert.match(html, /En retard · <\/span>/);
   assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
   assert.doesNotMatch(html, /Finie/);
   assert.match(html, /data-form="task"/);
@@ -62,7 +66,7 @@ test('the view shows counts, late badge, filters and escapes titles', async () =
   assert.match(doneView, /data-action="task-clear">.*Effacer les tâches terminées \(1\)/);
   const empty = tasksView({ widget: { id: 'w1', options: { filter: 'today' } }, tasks: [] }, today);
   assert.match(empty, /Journée dégagée/);
-  assert.match(empty, new RegExp(`type="date"[^>]*value="${today}"`));
+  assert.match(empty, new RegExp(`class="task-when is-set"[^>]*data-morph-keep.*Aujourd’hui</span><input name="due" type="date"[^>]*value="${today}"`));
 });
 
 test('the To-do module is registered and wired into the dashboard', async () => {

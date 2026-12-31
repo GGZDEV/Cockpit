@@ -1,10 +1,10 @@
 // Onglet Projets : vue « conversations » (liste des tâches, nouvelle tâche, tâche ouverte).
 // Partie de projects.js (CO-147), qui lui passe son état (st) et ses fonctions.
-import { lastRun, openRun, deployFailed, isClosed, isCancelled, parisWhen, CHAT_GROUPS, COLUMNS, G, isGithub, WORKSPACE, fmtAge, liveSince,  TASK_EFFORTS, ENGINE, PROJECT_STATUS, ACCEPT, TASK_PILL, STEP_OF, STEPS, TZ, SCHEDULE_MODE, sideWidth, SIDE_W, SIDE_MIN, SIDE_MAX } from './projects-common.js';
+import { lastRun, openRun, deployFailed, isClosed, isCancelled, parisWhen, CHAT_GROUPS, COLUMNS, G, isGithub, WORKSPACE, fmtAge, liveSince,  TASK_EFFORTS, ENGINE, PROJECT_STATUS, ACCEPT, TASK_PILL, STEP_OF, STEPS, TZ, SCHEDULE_MODE, sideWidth, SIDE_W, SIDE_MIN, SIDE_MAX, onPhone } from './projects-common.js';
 import { esc, icon, safeUrl, read } from './core.js';
 
 export function projectChatUI({
-  render, pendingAsk, assignee, askLabel, st, matches, visibleProjects, usageButton, usagePop, deployOf, docsDate, docsButton, pendingHTML,
+  render, pendingAsk, assignee, askLabel, st, matches, visibleProjects, usageButton, usagePop, deployOf, docsButton, pendingHTML,
   attachmentsHTML, isDirect, projectOf, headerActions, threadHTML, composerHTML
 }) {
   // ----- Vue « conversations » ------------------------------------------------------------
@@ -72,13 +72,13 @@ export function projectChatUI({
         <button type="button" class="icon-button" data-pj="view-set" data-id="grid" aria-label="Afficher les projets" title="Vue des projets">${G.cards}</button>
         <span class="pj-grow"></span>${usageButton()}<button type="button" class="icon-button" data-pj="new-project" aria-label="Nouveau projet" title="Nouveau projet">${icon('folder')}</button>${usagePop()}</footer></nav>`;
   }
+  // Seulement ce qui sert à la tâche : dépôt, adresse déployée, et ce qui n'est pas prêt (copie locale, documentation).
   function projectChips(p) {
     const repo = p.context?.repository, w = p.workspace, d = deployOf(p);
     return [repo ? `<span class="pj-mini">${G.repo}${esc(isGithub(repo) ? repo.replace(/^https:\/\/github\.com\//i, '').replace(/(\.git)?\/?$/, '') : repo)}</span>` : '<span class="pj-mini">Aucun dépôt</span>',
-      w ? `<span class="pj-mini ${w.status === 'ready' ? 'is-ok' : w.status === 'failed' ? 'is-bad' : ''}"><i></i>${WORKSPACE[w.status] || ''}</span>` : '',
-      p.claudeMd ? '<span class="pj-mini is-ok">CLAUDE.md à jour</span>' : '',
-      p.docs?.running ? '<span class="pj-mini"><i></i>Documentation en cours</span>' : p.docs?.error ? `<span class="pj-mini is-bad" title="${esc(p.docs.error)}">Documentation non publiée</span>` : p.docs?.last ? `<span class="pj-mini is-ok">Doc à jour au ${esc(docsDate(p.docs.last.at))}</span>` : '',
-      d.url ? `<span class="pj-mini">Déploiement ${d.auto ? 'auto' : 'manuel'} → ${esc(d.url.replace(/^https:\/\//, ''))}</span>` : ''].join('');
+      w && w.status !== 'ready' ? `<span class="pj-mini ${w.status === 'failed' ? 'is-bad' : ''}"><i></i>${WORKSPACE[w.status] || ''}</span>` : '',
+      p.docs?.running ? '<span class="pj-mini"><i></i>Documentation en cours</span>' : p.docs?.error ? `<span class="pj-mini is-bad" title="${esc(p.docs.error)}">Documentation non publiée</span>` : '',
+      d.url ? `<span class="pj-mini" title="Déploiement ${d.auto ? 'automatique' : 'manuel'}">${icon('globe')}${esc(d.url.replace(/^https:\/\//, ''))}</span>` : ''].join('');
   }
   // Téléphone : la liste des tâches devient un tiroir ouvert par ce bouton (masqué sur grand écran, où la liste reste à gauche).
   const menuButton = `<button type="button" class="icon-button pj-chat-menu" data-pj="drawer" aria-label="Liste des tâches" title="Liste des tâches">${G.menu}</button>`;
@@ -109,16 +109,16 @@ export function projectChatUI({
         <span class="pj-head-actions">${docsButton(p, 'button pj-edit-project')}<button class="button pj-edit-project" data-pj="edit-project" data-id="${esc(p.id)}" title="Projet et contexte">${icon('edit')} <span>Projet et contexte</span></button></span></header>
       <div class="pj-chat-scroll"><div class="pj-new">
         <div class="pj-new-hero"><span class="pj-new-mark" aria-hidden="true">${G.prompt}</span><h1>Que doit faire ${esc(engine)} sur ${esc(p.name)} ?</h1>
-          <p>Écrivez la tâche comme un message. Elle reste en brouillon tant que vous n’avez pas cliqué sur « Lancer ».</p></div>
+</div>
         <form class="pj-compose" data-pj-form="new-chat" id="pj-new-chat">
           <div class="pj-compose-top"><label class="pj-pick-chip"><i style="background:${esc(p.color || '#888')}"></i><span class="sr-only">Projet</span><select name="projectId" data-pj-pick="project">${visible.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
             <label class="pj-pick-chip pj-pick-engine" title="Moteur (par défaut : celui du projet)"><span class="sr-only">Moteur</span><select name="engine"><option value="">${esc(engine)}</option>${Object.entries(ENGINE).filter(([v]) => v !== (p.engine || 'claude')).map(([v, l]) => `<option value="${v}" ${caps[v] === false ? 'disabled' : ''}>${l}</option>`).join('')}</select></label>
             ${composeModel(p)}${composeEffort(p)}</div>
           <label class="sr-only" for="pj-new-input">Message à ${esc(engine)}</label>
-          <textarea id="pj-new-input" name="instructions" rows="5" maxlength="20000" data-pj-draft="new" placeholder="Décrivez ce qu’il faut faire… Le contexte du projet et son dépôt sont joints automatiquement. Collez des captures avec Ctrl+V.">${esc(st.drafts.new || '')}</textarea>
+          <textarea id="pj-new-input" name="instructions" rows="5" maxlength="20000" data-pj-draft="new" placeholder="Décrivez ce qu’il faut faire… Le contexte du projet et son dépôt sont joints automatiquement.${onPhone() ? '' : ' Collez des captures avec Ctrl+V.'}">${esc(st.drafts.new || '')}</textarea>
           <ul class="pj-atts pj-pending">${pendingHTML(st.newFiles)}</ul>
-          <details class="pj-compose-more" data-key="new-expected" ${st.drafts['new-expected'] ? 'open' : ''}><summary>${G.target} Résultat attendu</summary><textarea name="expected" rows="2" maxlength="4000" data-pj-draft="new-expected" placeholder="Une PR, un rapport, un fichier…">${esc(st.drafts['new-expected'] || '')}</textarea></details>
-          <details class="pj-compose-more" data-key="new-links" ${st.drafts['new-links'] ? 'open' : ''}><summary>${G.links} Adresses utiles</summary><textarea name="links" rows="2" data-pj-draft="new-links" placeholder="Une par ligne, « libellé | adresse » possible">${esc(st.drafts['new-links'] || '')}</textarea></details>
+          <div class="pj-compose-extras"><details class="pj-compose-more" data-key="new-expected" ${st.drafts['new-expected'] ? 'open' : ''}><summary>${G.target} Résultat attendu</summary><textarea name="expected" rows="2" maxlength="4000" data-pj-draft="new-expected" placeholder="Une PR, un rapport, un fichier…">${esc(st.drafts['new-expected'] || '')}</textarea></details>
+          <details class="pj-compose-more" data-key="new-links" ${st.drafts['new-links'] ? 'open' : ''}><summary>${G.links} Adresses utiles</summary><textarea name="links" rows="2" data-pj-draft="new-links" placeholder="Une par ligne, « libellé | adresse » possible">${esc(st.drafts['new-links'] || '')}</textarea></details></div>
           <div class="pj-compose-foot"><label class="icon-button pj-attach" title="Joindre des fichiers (captures, PDF, zip, textes · 10 Mo max)">${G.clip}<span class="sr-only">Joindre des fichiers</span><input type="file" name="files" multiple accept="${ACCEPT}" class="sr-only"></label>
             <span class="pj-grow"></span><button class="button" type="submit" name="draft" value="1">Garder en brouillon</button><button class="button" type="submit" name="schedule" value="1" title="Lancer plus tard : au reset du quota Claude ou à une heure choisie">${G.clock} Programmer…</button><button class="button primary pj-launch" type="submit">Lancer ${G.up}</button></div>
         </form>

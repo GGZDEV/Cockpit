@@ -151,9 +151,10 @@ test('on the phone the dock is opaque, settings cards fill the width and task bu
   assert.match(read('settings.css'), /@media\(max-width:760px\)\{\.settings-grid,\.settings-grid:has\([^{]*\{grid-template-columns:minmax\(0,1fr\)\}/, 'une section à deux cartes passe aussi sur une colonne');
 });
 
-test('CO-158 : colonnes de même hauteur, boutons du projet sur une ligne pleine, Horloge sans double marge', () => {
+test('CO-158, CO-163 : colonnes à la hauteur de leurs cartes, boutons du projet sur une ligne pleine, Horloge sans double marge', () => {
   const css = rules(read('phone.css')), find = re => css.filter(r => re.test(r)).at(-1) || '';
-  assert.match(find(/\.pj-board\{/), /align-items:stretch/, 'une colonne vide ne suit plus la longueur de son nom');
+  assert.match(find(/\.pj-board\{/), /align-items:flex-start/, 'une colonne ne s’étire plus jusqu’à la plus longue');
+  assert.match(find(/\.pj-col\{/), /min-height:200px/, 'une colonne vide ne suit plus la longueur de son nom');
   assert.match(find(/\.pj-ctx-head>\.pj-grow\{/), /flex:1 0 100%/, 'les boutons commencent toujours sur leur propre ligne');
   assert.match(find(/\.pj-ctx-head>\.button\{/), /flex:1 1 auto/);
   assert.match(find(/\.mod\.type-clock\{/), /padding:0!important/);

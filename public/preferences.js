@@ -31,7 +31,9 @@ export function sanitizeTabs(value) {
 export const maxHeight = profile => profile === 'phone' || profile === 'tablet' ? 8 : 4;
 // Première ouverture du téléphone : on repart des modules de la tablette, ramenés à une colonne (mêmes notes).
 // Une hauteur de la grille fine (demi-rangées) redevient une hauteur du téléphone.
-export const phoneWidgets = list => JSON.parse(JSON.stringify(list || [])).map(({ half, x, y, ...w }) => ({ ...w, width: 1, size: 'normal', ...(half && w.height ? { height: Math.max(1, Math.ceil(w.height / 2)) } : {}) }));
+// CO-163 : scènes et températures grandissent avec leur contenu ; les quatre rangs de la tablette laissaient un grand vide.
+export const phoneHeight = (type, height) => ['scenes', 'temperature'].includes(type) ? Math.min(2, height) : height;
+export const phoneWidgets = list => JSON.parse(JSON.stringify(list || [])).map(({ half, x, y, ...w }) => ({ ...w, width: 1, size: 'normal', ...(w.height ? { height: phoneHeight(w.type, half ? Math.max(1, Math.ceil(w.height / 2)) : w.height) } : {}) }));
 export let tabPreferences = sanitizeTabs(read('mb.tabs.v1', null));
 // L'onglet Projets apparaît une fois sur le bureau et la tablette, même avec des choix déjà enregistrés.
 if (!read('mb.tabs.projects', false)) { for (const screen of ['desktop','tablet']) if (!tabPreferences[screen].includes('projects')) tabPreferences[screen] = pageOrder.filter(id => [...tabPreferences[screen],'projects'].includes(id)); write('mb.tabs.v1', tabPreferences); write('mb.tabs.projects', true); }

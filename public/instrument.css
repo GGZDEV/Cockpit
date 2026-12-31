@@ -53,7 +53,15 @@ body[data-theme="instrument"] .workspace-tabs button.active{background:var(--sur
 :where(body[data-theme="instrument"]) input:where(:not([type="checkbox"],[type="radio"],[type="range"],[type="color"])),:where(body[data-theme="instrument"]) select,:where(body[data-theme="instrument"]) textarea{background:var(--field);border:1px solid var(--border-strong);border-radius:6px;color:var(--text-strong)}
 body[data-theme="instrument"] :is(input,select,textarea):focus{border-color:var(--accent);outline:none}
 body[data-theme="instrument"] :is(input,textarea)::placeholder{color:var(--text-faint)}
-body[data-theme="instrument"] :is(input[type="range"],input[type="checkbox"],input[type="radio"],progress){accent-color:var(--accent)}
+body[data-theme="instrument"] input:placeholder-shown{text-overflow:ellipsis}
+body[data-theme="instrument"] :is(input[type="range"],input[type="radio"],progress){accent-color:var(--accent)}
+/* CO-163 : choix d'un fichier au dessin des autres boutons, sans cadre autour. */
+body[data-theme="instrument"] input[type="file"]{min-height:0;padding:0;border:0;background:none;color:var(--ui-muted);font-size:13px;font-weight:400}
+body[data-theme="instrument"] input[type="file"]::file-selector-button{min-height:36px;margin:0 12px 0 0;padding:0 14px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-2);color:#e4e4e7;font:600 13px/1 var(--font);cursor:pointer}
+/* CO-163 : une seule case à cocher partout ; hors des Paramètres, c'était celle du navigateur. */
+:where(body[data-theme="instrument"]) input[type="checkbox"]:where(:not(.settings-switch)){appearance:none;-webkit-appearance:none;flex:none;box-sizing:border-box;width:20px;height:20px;min-height:0;margin:0;padding:0;border:1px solid var(--border-strong);border-radius:5px;background:var(--surface-1);cursor:pointer}
+:where(body[data-theme="instrument"]) input[type="checkbox"]:where(:not(.settings-switch)):checked{background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0b' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/14px no-repeat;border-color:var(--accent)}
+:where(body[data-theme="instrument"]) input[type="checkbox"]:where(:not(.settings-switch)):disabled{opacity:.55;cursor:default}
 
 /* ---------- Rail ---------- */
 body[data-theme="instrument"] .rail{background:var(--card);border-color:var(--border)}
@@ -64,16 +72,13 @@ body[data-theme="instrument"] .rail-sep,body[data-theme="instrument"] .rail>.rai
 
 /* Écrans en grille (tablette) : logo en haut à gauche, rail compact centré verticalement, réglages après un filet. */
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) #app{padding:18px 28px 28px;gap:28px;box-sizing:border-box}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail{position:relative;width:62px;height:auto;align-self:center;margin:0;padding:8px 0;gap:6px;border:1px solid var(--border);border-radius:10px;background:var(--card);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail{position:relative;width:62px;height:auto;align-self:center;margin:0;padding:8px 0;gap:6px;border:1px solid var(--border);border-radius:8px;background:var(--card);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.cockpit-rail-brand{position:fixed;z-index:2;top:45px;left:28px;width:63px;height:60px;margin:0;color:var(--text-strong)}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.cockpit-rail-brand>svg{width:63px;height:60px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail-btn{width:44px;height:44px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.rail-spacer{display:block;order:1;flex:none;width:28px;height:1px;margin:0}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.rail-btn:last-child{order:2}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail>.native-rail-mode{order:3;display:flex;margin-top:4px}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .native-rail-mode .source-mode{width:20px;height:20px;padding:0;gap:0;border:0;background:none;box-shadow:none;font-size:0;display:flex;align-items:center;justify-content:center}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .native-rail-mode .status-dot{display:block;width:6px;height:6px;margin:0;border-radius:50%;background:var(--text-faint)}
-[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .native-rail-mode .status-dot.connected{background:var(--ok)}
 
 /* En-tête : date en libellé au-dessus, grande heure condensée, deux-points à l’accent. */
 [data-theme="instrument"][data-design="home"] .panel{gap:12px}
@@ -105,15 +110,10 @@ body[data-theme="instrument"] .status.mono{font-family:var(--num);font-size:13px
 /* ---------- Projets et tâches ---------- */
 body[data-theme="instrument"] .pj-root{--pj-chip:#1a1a1d;--pj-card:#1a1a1d;--pj-line:#2c2c31;--pj-soft:#232327;--pj-muted:#8f8f97;--pj-text:#f1f1ef;--pj-off:#24242a;font-family:var(--font)}
 body[data-theme="instrument"] .pj-root.is-chat>.pj-side,body[data-theme="instrument"] .pj-chat-main{background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-body[data-theme="instrument"] .pj-side-new,body[data-theme="instrument"] .pj-side-search{border-radius:6px}
-body[data-theme="instrument"] .pj-side-search{background:var(--field);box-shadow:inset 0 0 0 1px var(--border-strong)}
 body[data-theme="instrument"] .pj-root.is-chat{gap:12px}
-body[data-theme="instrument"] .pj-side-item{border-radius:6px}
-body[data-theme="instrument"] .pj-side-item.is-active{background:var(--surface-3);box-shadow:inset 3px 0 0 var(--accent)}
 body[data-theme="instrument"] .pj-chat-thread .pj-msg.is-user .pj-bubble{background:var(--surface-3);color:var(--text-strong);border:1px solid var(--border-strong);border-radius:8px 8px 2px 8px}
 body[data-theme="instrument"] .pj-chatbox{border:1px solid var(--border-strong);border-radius:8px;background:var(--field);box-shadow:none}
 body[data-theme="instrument"] .pj-chatbox:focus-within{border-color:var(--accent)}
-body[data-theme="instrument"] .pj-send{border-radius:6px;background:var(--accent);color:var(--ink);box-shadow:none}
 
 /* ---------- Dialogues et réglages ---------- */
 body[data-theme="instrument"] dialog{background:var(--ui-modal);border:1px solid var(--border);border-radius:8px;color:var(--text);box-shadow:0 30px 80px rgba(0,0,0,.6)}
@@ -125,7 +125,7 @@ body[data-theme="instrument"] .settings-switch{accent-color:var(--accent)}
 .accent-pick i{width:18px;height:18px;border-radius:4px}
 .accent-pick.selected{color:var(--text-strong,#fff);border-color:var(--text-dim,#8f8f97);background:var(--surface-3,#24242a)}
 /* Champs posés dans une ligne de réglage : sans cadre, la ligne fait office de champ. */
-body[data-theme="instrument"] :is(.settings-list,.settings-row,.settings-field) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select){background:transparent;border-color:transparent}
+body[data-theme="instrument"] :is(.settings-list,.settings-row,.settings-field) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select){background-color:transparent;border-color:transparent}
 body[data-theme="instrument"] :is(.settings-list,.settings-row,.settings-field) :is(input,select):focus{border-color:transparent;box-shadow:inset 0 -2px 0 var(--accent)}
 
 /* =====================================================================================
@@ -145,7 +145,8 @@ body[data-theme="instrument"] :is(.settings-list,.settings-row,.settings-field) 
 /* Titres de module : même ligne de base que la maquette (libellé 12 px, 14 px sous le haut de carte). */
 body[data-theme="instrument"] .mod.card{padding:18px 20px;gap:14px}
 body[data-theme="instrument"] .mod-head{align-items:center;min-height:16px}
-body[data-theme="instrument"] .mod-head .muted.small{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
+/* CO-163 : ce qui accompagne le titre garde sa casse, sinon « 1,43 kW » devient « KW ». */
+body[data-theme="instrument"] .mod-head :is(.muted.small,.rm-avg,.media-dev){font:500 13px/16px var(--font);letter-spacing:0;color:var(--text-dim)}
 
 /* ---------- Météo ---------- */
 body[data-theme="instrument"] .hero-weather{gap:18px;--wx-cold:#8db7ff}
@@ -198,7 +199,7 @@ body[data-theme="instrument"] .ag-empty .muted{font-size:14px}
 body[data-theme="instrument"] .ag-ev{border-radius:6px}
 
 /* ---------- Pièces : tuiles plates, température condensée, ampoule carrée ---------- */
-body[data-theme="instrument"] .rm-head .rm-avg{margin-left:auto;font:400 16px var(--font);letter-spacing:0;text-transform:none;color:var(--text-strong)}
+body[data-theme="instrument"] .rm-head .rm-avg{margin-left:auto}
 body[data-theme="instrument"] .rm-head .rm-pill{display:none}
 body[data-theme="instrument"] .rm-head{padding:0} /* CO-148 : titre sur le bord des pièces */
 body[data-theme="instrument"] .rm-grid{gap:10px}
@@ -217,8 +218,9 @@ body[data-theme="instrument"] .rt .bulb:disabled{opacity:.35}
 
 /* ---------- Courses : ligne relevée, case ronde à l'accent, ajout carré à l'accent ---------- */
 body[data-theme="instrument"] .todo-row{gap:12px;padding:10px 12px;border-radius:6px;background:var(--surface-2);font-size:16px;font-weight:500}
-body[data-theme="instrument"] .todo-row input[type="checkbox"]{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;border-radius:50%;border:2px solid var(--accent);background:transparent;cursor:pointer}
-body[data-theme="instrument"] .todo-row input[type="checkbox"]:checked{background:var(--accent) radial-gradient(circle,var(--ink) 0 3px,transparent 3.5px)}
+body[data-theme="instrument"] :is(.todo-row,.task-row) input[type="checkbox"]{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:22px;height:22px;margin:0;border-radius:50%;border:2px solid var(--accent);background:transparent;cursor:pointer}
+body[data-theme="instrument"] :is(.todo-row,.task-row) input[type="checkbox"]:checked{background:var(--accent)}
+body[data-theme="instrument"] :is(.todo-row,.task-row) input[type="checkbox"]:checked::after{content:"";position:absolute;left:6px;top:2px;width:4px;height:9px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg)}
 body[data-theme="instrument"] .todo-row.done span{color:var(--text-dim);text-decoration-color:var(--text-faint)}
 body[data-theme="instrument"] .inline-add{gap:6px}
 body[data-theme="instrument"] .inline-add input{height:44px;border-radius:6px;padding:0 10px;font-size:15px}
@@ -229,7 +231,7 @@ body[data-theme="instrument"] textarea.note,body[data-theme="instrument"] .note-
 body[data-theme="instrument"] textarea.note:focus,body[data-theme="instrument"] .note-input:focus{box-shadow:inset 0 -2px 0 var(--accent)!important}
 
 /* ---------- Départs (RER) : bandeaux bleu nuit façon afficheur ---------- */
-body[data-theme="instrument"] .trn-line,body[data-theme="instrument"] .rer-card{border-radius:10px;background:#161b33;box-shadow:none}
+body[data-theme="instrument"] .trn-line,body[data-theme="instrument"] .rer-card{border-radius:6px;background:#161b33;box-shadow:none}
 
 /* =====================================================================================
    Projets — vue tableau
@@ -238,8 +240,7 @@ body[data-theme="instrument"] .trn-line,body[data-theme="instrument"] .rer-card{
 body[data-theme="instrument"] .pj-root:not(.is-chat){gap:12px}
 body[data-theme="instrument"] .pj-head h1{font:600 34px/1.1 var(--font);letter-spacing:0}
 body[data-theme="instrument"] .pj-head p{font-size:14px;color:var(--text-dim)}
-body[data-theme="instrument"] .pj-attn-text{padding:0;border:0;background:none;color:var(--text-strong);font:600 14px var(--font);text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:5px;cursor:pointer}
-body[data-theme="instrument"] .pj-search{height:44px;border-radius:6px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--border-strong);border:0;min-width:260px}
+body[data-theme="instrument"] .pj-search{height:44px;border-radius:6px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--border-strong);border:0;width:260px;min-width:0}
 body[data-theme="instrument"] .pj-round{width:44px;height:44px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-2);color:#e4e4e7}
 body[data-theme="instrument"] .pj-cta{height:44px;border-radius:6px;background:var(--accent);color:var(--ink);border:0;box-shadow:none;font-weight:600}
 body[data-theme="instrument"] .pj-filters{gap:8px;align-items:center}
@@ -284,7 +285,8 @@ body[data-theme="instrument"] .pj-ctx-facts .button .icon{display:none}
 }
 body[data-theme="instrument"][data-profile="phone"] .pj-context.has-deploy{grid-template-columns:minmax(0,1fr)}
 body[data-theme="instrument"][data-profile="phone"] .pj-context{padding:0}
-body[data-theme="instrument"][data-profile="phone"] :is(.pj-ctx-main,.pj-ctx-deploy){padding:14px 16px}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-main{padding:2px 16px 14px}
+body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy{padding:14px 16px}
 body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy{border-left:0;border-top:1px solid var(--border)}
 body[data-theme="instrument"][data-profile="phone"] .pj-ctx-head{flex-wrap:wrap;gap:8px 12px}
 body[data-theme="instrument"][data-profile="phone"] .pj-ctx-head h2{font-size:22px;min-width:0;overflow-wrap:anywhere}
@@ -293,18 +295,12 @@ body[data-theme="instrument"][data-profile="phone"] .pj-ctx-main>p{font-size:14p
 body[data-theme="instrument"][data-profile="phone"] .pj-ctx-foot .pj-winapp{margin-left:0}
 body[data-theme="instrument"][data-profile="phone"] .pj-context code{font-size:12px;overflow-wrap:anywhere;word-break:break-all}
 body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy .pj-repo{gap:6px 12px}
-body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy .pj-repo .pj-help{flex:1 1 100%;font-size:12px}
-body[data-theme="instrument"][data-profile="phone"] .pj-ctx-deploy .pj-repo:last-child .button{flex:1 1 auto;justify-content:center;min-height:40px;padding:0 12px;font-size:13px}
 
 /* Colonnes : en-tête « point + libellé + compte », vides repliées en bandeau vertical. */
 body[data-theme="instrument"] .pj-board{display:flex;gap:12px;align-items:stretch;min-height:420px}
 body[data-theme="instrument"] .pj-col{flex:1 1 0;min-width:240px;min-height:0;padding:14px;gap:10px;border-radius:8px;border:1px solid var(--border);background:var(--card)}
 body[data-theme="instrument"] .pj-col.is-rows{flex:1.2 1 0}
 body[data-theme="instrument"] .pj-col.is-folded{flex:0 0 58px;min-width:58px;padding:14px 0;align-items:center}
-/* CO-111 · Téléphone : une colonne par écran (la suivante dépasse pour inviter à glisser), chacune à la hauteur de ses cartes
-   au lieu de toutes s'étirer jusqu'à la plus longue (on descendait dans un grand cadre vide). */
-body[data-theme="instrument"][data-profile="phone"] .pj-board{align-items:flex-start;min-height:0}
-body[data-theme="instrument"][data-profile="phone"] .pj-col:not(.is-folded){flex:0 0 calc(min(100vw,560px) - 64px);min-width:0}
 body[data-theme="instrument"] .pj-col-head{gap:8px;min-height:24px}
 body[data-theme="instrument"] .pj-col-head h2{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-strong)}
 body[data-theme="instrument"] .pj-ring{width:7px;height:7px;border:0;border-radius:50%;background:var(--col)}
@@ -323,14 +319,13 @@ body[data-theme="instrument"] .pj-card:hover{border-color:#3a3a40}
 body[data-theme="instrument"] .pj-card.needs-me{border-color:var(--border-strong);box-shadow:inset 3px 0 0 var(--col,var(--accent))}
 body[data-theme="instrument"] .pj-card h3{font:600 17px/1.3 var(--font);color:var(--text-strong)}
 body[data-theme="instrument"] .pj-code{font:400 12px var(--mono);letter-spacing:.04em;color:var(--text-dim)}
-body[data-theme="instrument"] .pj-card-state{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-soft)}
 body[data-theme="instrument"] .pj-card-foot .pj-who{font-size:13px;color:var(--text-dim)}
 body[data-theme="instrument"] .pj-card.is-done{opacity:1}
 body[data-theme="instrument"] .pj-empty-col{border:0;background:none;color:var(--text-faint);font-size:14px}
 /* Colonne « Déployé » en lignes compactes */
-body[data-theme="instrument"] .pj-rows{display:flex;flex-direction:column}
-body[data-theme="instrument"] .pj-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:8px;padding:11px 4px;border:0;border-bottom:1px solid var(--divider);background:none;color:var(--text-strong);font:400 15px var(--font);text-align:left;cursor:pointer}
-body[data-theme="instrument"] .pj-row:hover{background:var(--surface-2)}
+body[data-theme="instrument"] .pj-rows{display:flex;flex-direction:column;margin-inline:-4px;padding-inline:4px}
+body[data-theme="instrument"] .pj-row{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:8px;padding:11px 0;border:0;border-bottom:1px solid var(--divider);background:none;color:var(--text-strong);font:400 15px var(--font);text-align:left;cursor:pointer}
+body[data-theme="instrument"] .pj-row:hover{background:var(--surface-2);box-shadow:-4px 0 0 var(--surface-2),4px 0 0 var(--surface-2)}
 body[data-theme="instrument"] .pj-row-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body[data-theme="instrument"] .pj-row-date{font-size:13px;color:var(--text-dim);white-space:nowrap}
 body[data-theme="instrument"] .pj-col-more{margin-top:auto;align-self:flex-start;padding:0;border:0;background:none;color:var(--text-strong);font:600 13px var(--font);text-decoration:underline;text-decoration-color:var(--text-faint);text-underline-offset:4px}
@@ -362,7 +357,8 @@ body[data-theme="instrument"] .pj-msg.is-agent .pj-bubble{background:none;border
 body[data-theme="instrument"] .pj-msg .pj-av{display:none}
 body[data-theme="instrument"] .pj-bubble code{font:400 13px var(--mono);padding:2px 6px;border-radius:4px;background:var(--surface-2)}
 body[data-theme="instrument"] .pj-chat-composer{padding:14px 24px 16px;border-top:1px solid var(--border)}
-body[data-theme="instrument"] .pj-send{min-height:40px;padding:0 14px;border-radius:6px;background:var(--accent);color:var(--ink);border:0;font-weight:600}
+body[data-theme="instrument"] .pj-send{min-height:40px;padding:0 14px;border-radius:6px;font-weight:600}
+body[data-theme="instrument"] .button.primary.pj-launch,body[data-theme="instrument"] .pj-chatbox.is-next .button.primary.pj-send{background:var(--accent);color:var(--ink);border:0}
 body[data-theme="instrument"] .pj-chat-aside{padding:22px 20px;border-left:1px solid var(--border);background:var(--card)}
 body[data-theme="instrument"] .pj-chat-aside>h2{font:600 12px/16px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--text-label)}
 body[data-theme="instrument"] .pj-chat-aside dt{font-size:13px;color:var(--text-dim)}
@@ -373,22 +369,19 @@ body[data-theme="instrument"] .pj-new-hero h1{font:600 30px/1.2 var(--font)}
 body[data-theme="instrument"] .pj-new-mark{border-radius:8px;background:var(--surface-2);color:var(--accent);box-shadow:none;border:1px solid var(--border-strong)}
 body[data-theme="instrument"] .pj-compose{border-radius:8px;background:var(--surface-1);border:1px solid var(--border-strong);box-shadow:none}
 body[data-theme="instrument"] .pj-mini{border-radius:6px;background:none;border:1px solid var(--border-strong);color:var(--text-dim)}
-body[data-theme="instrument"] .pj-mini.is-ok{color:var(--ok);border-color:rgba(61,214,140,.35)}
 body[data-theme="instrument"] .pj-mini.is-bad{color:var(--danger);border-color:rgba(255,107,94,.35)}
 body[data-theme="instrument"] .pj-pick-chip{border-radius:6px}
 
 /* =====================================================================================
    Veille et Réglages
    ===================================================================================== */
-body[data-theme="instrument"] .article{border-radius:6px}
+body[data-theme="instrument"] .article{border-radius:0}
 body[data-theme="instrument"] .article-title{font-weight:600;color:var(--text-strong)}
 body[data-theme="instrument"] .article .time{font-family:var(--num);font-weight:600;color:var(--text-dim)}
 body[data-theme="instrument"] .unread-dot{background:var(--accent)}
 body[data-theme="instrument"] .filters .chip.active{background:var(--surface-3);color:var(--text-strong);box-shadow:inset 0 0 0 1px #3a3a40}
 body[data-theme="instrument"] .chip-count{font-family:var(--num);font-weight:600;font-size:15px;background:none;color:inherit}
-body[data-theme="instrument"] .settings-dialog h2,body[data-theme="instrument"] dialog .dialog-head h2{font:600 34px/1.1 var(--font)}
-body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"],body[data-theme="instrument"] .settings-dialog input[type="checkbox"]:not(.settings-switch,.settings-switch input){appearance:none;-webkit-appearance:none;width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);background:var(--surface-1);cursor:pointer;display:inline-grid;place-content:center}
-body[data-theme="instrument"] .tab-screen-settings input[type="checkbox"]:checked,body[data-theme="instrument"] .settings-dialog input[type="checkbox"]:checked:not(.settings-switch,.settings-switch input){background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0b' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/14px no-repeat;border-color:var(--accent)}
+body[data-theme="instrument"] .settings-dialog h2{font:600 34px/1.1 var(--font)}
 
 /* ---------- Ajustements après comparaison sur la disposition réelle ---------- */
 /* Date au-dessus de l'heure, quel que soit l'ordre des éléments de l'en-tête. */
@@ -399,10 +392,16 @@ body[data-theme="instrument"] textarea.note{text-transform:none!important;letter
 /* Média (Spotify via Home Assistant) : pochette carrée à gauche, titre à droite, progression fine, commandes carrées. */
 body[data-theme="instrument"] .ml-vert .ml-body{display:grid;grid-template-columns:132px minmax(0,1fr);column-gap:18px;row-gap:14px;align-items:center;align-content:center}
 body[data-theme="instrument"] .ml-vert .ml-body>:not(.ml-art-box):not(.media-text):not(.media-meta){grid-column:1/-1}
-body[data-theme="instrument"] .media-like{border-radius:999px}
+body[data-theme="instrument"] .media-like{border-radius:8px}
 body[data-theme="instrument"] .ml-vert .media-vol{max-width:none;gap:12px}
-/* Haut-parleur et bibliothèque ont la largeur des boutons du dessus, qui rétrécissent dans une tuile étroite (même calcul : 64 px pour lecture, 4 × 12 px d’écart). */
-body[data-theme="instrument"] .ml-vert .media-vol .media-ic{flex:none;width:clamp(24px,calc((100% - 112px) / 4),44px)}
+/* CO-163 : Spotify, Lecture en cours et Radio ont la même barre. Cinq touches d'un bord à l'autre du module (groupées au centre
+   s'il est large), puis le volume, dont les deux icônes finissent sur les mêmes bords. */
+body[data-theme="instrument"] .ml-vert .media-ctrls{width:100%;max-width:420px;margin-inline:auto;justify-content:space-between;gap:8px}
+/* CO-163 : téléphone couché, les boutons s'arrêtent sous les bouts de la barre de volume (icône 32 px + espace 12 px). */
+@media(min-width:560px){body[data-theme="instrument"][data-profile="phone"] .ml-vert .media-ctrls{max-width:calc(100% - 88px)}}
+body[data-theme="instrument"] .ml-vert .media-vol .media-ic{flex:none;width:32px}
+body[data-theme="instrument"] :is(.ml-vert,.ml-horiz) .media-vol>.media-ic:first-child{justify-content:flex-start}
+body[data-theme="instrument"] :is(.ml-vert,.ml-horiz) .media-vol>.media-ic:last-child{justify-content:flex-end}
 body[data-theme="instrument"] .mp-bar.is-seekable:hover,body[data-theme="instrument"] .mp-bar.is-seekable:focus-within{height:5px;margin:-1px 0}
 body[data-theme="instrument"] .mp-bar.is-seekable:focus-within{outline-color:var(--accent)}
 body[data-theme="instrument"] .ml-vert .ml-art-box{width:132px;height:132px;max-width:none;aspect-ratio:1;border-radius:6px;background:var(--surface-2);border:1px solid #26262b;box-shadow:none;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--text-faint)}
@@ -416,7 +415,6 @@ body[data-theme="instrument"] .media-btn{width:44px;height:44px;border-radius:8p
 body[data-theme="instrument"] .media-play{width:64px!important;height:44px!important;border-radius:8px;background:var(--solid);color:var(--ink);box-shadow:none}
 body[data-theme="instrument"] .mp-bar{height:3px;border-radius:0;background:var(--border)}
 body[data-theme="instrument"] .mp-bar i,body[data-theme="instrument"] .mp-bar span{border-radius:0;background:var(--accent)}
-body[data-theme="instrument"] .mp-time{font-family:var(--num);font-weight:600;font-size:14px;color:var(--text-dim)}
 /* Petit lecteur (CO-140) : ses commandes suivent la taille de la tuile. */
 body[data-theme="instrument"] .ml-deck .media-play{width:calc(var(--b) * 1.4)!important;height:var(--b)!important}
 body[data-theme="instrument"] .media-layout.ml-deck .media-ctrls .media-btn{border-radius:8px;box-shadow:none}
@@ -460,6 +458,8 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.cockpit-rail-brand{position:static;flex:none;width:44px;height:44px;margin:0 0 6px;padding-bottom:14px;box-sizing:content-box;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:center}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.cockpit-rail-brand>svg{width:30px;height:30px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-push{display:block;flex:1 1 0;min-height:8px}
+/* CO-163 : dock plus long que l'écran (tablette) : les pages se resserrent, la cloche, l'assistant et les réglages restent entiers en bas. */
+[data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-btn:not(.rail-bell,.rail-voice,.rail-menu-btn){flex:0 1 44px;min-height:34px}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-tool+.rail-sep,
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools>.rail-spacer{display:none}
 [data-theme="instrument"][data-design="home"]:not([data-profile="phone"]) .rail.has-tools .rail-tool.is-on{color:var(--accent)}
@@ -479,11 +479,12 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
 .clock-mod .mod-head h2::first-letter{text-transform:uppercase}
 .clock-mod .cm-main{flex:1;display:grid;grid-template-columns:auto 1fr;column-gap:6px;align-items:baseline;align-content:center;min-height:0}
 .clock-mod .cm-time{display:flex;align-items:baseline;font-variant-numeric:tabular-nums;line-height:1}
-.clock-mod .cm-hm{font-size:clamp(40px,calc(var(--h,2) * 34px),88px);font-weight:700;letter-spacing:-.01em;color:var(--text-strong,#fff)}
+.clock-mod .cm-hm{font-size:clamp(40px,calc(var(--h,2) * 34px),88px);font-weight:700;letter-spacing:-.01em;margin-left:-.04em;color:var(--text-strong,#fff)}
 .clock-mod .cm-hm .clock-sep{color:var(--accent,#30d158)}
 .clock-mod .cm-secs{display:flex;align-items:baseline}
 .clock-mod .cm-sec{font-size:clamp(16px,calc(var(--h,2) * 11px),28px);font-weight:700;color:var(--accent,#30d158);font-variant-numeric:tabular-nums}
 .clock-mod .cm-date{grid-column:1/-1;margin:8px 0 0;font-size:clamp(15px,calc(var(--h,2) * 8px),20px);color:var(--text-soft,#c9c9ce)}
+.clock-mod .cm-sun>span{white-space:nowrap}
 .clock-mod .cm-sun{margin:0;font-size:12px;color:var(--text-dim,#8f8f97)}
 .clock-mod .cm-bar{display:none;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
 .clock-mod .cm-bar>i{display:block;height:100%;border-radius:2px;background:var(--accent,#30d158)}
@@ -498,7 +499,7 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
   .clock-mod .mod-head :is(h2,span){margin:0;padding:0;font-size:13px;line-height:16px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--text-dim,#a9b2b0);white-space:nowrap}
   .clock-mod .mod-head h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
   .clock-mod .mod-head>span{flex:none;text-align:right}
-  .clock-mod .cm-main{display:flex;flex-direction:column;justify-content:center;gap:16px}
+  .clock-mod .cm-main{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:16px}
   .clock-mod .cm-time{flex-direction:column;align-items:flex-start;font-size:clamp(64px,min(84cqi,30cqh),220px);line-height:.85;letter-spacing:-.03em;font-weight:700;margin-left:-.04em}
   .clock-mod .cm-hm{display:contents;font:inherit;letter-spacing:inherit}
   .clock-mod .cm-hm .clock-sep,.clock-mod .cm-sun-sep{display:none}
@@ -509,6 +510,8 @@ body[data-theme="instrument"] .temp-pill .icon{width:16px;height:16px}
   .clock-mod .cm-date{margin:0;font-size:clamp(14px,8cqi,22px);line-height:1.2;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .clock-mod .cm-sun{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;font-size:clamp(11px,6.5cqi,13px);line-height:1.2;white-space:nowrap;color:var(--text-dim,#a9b2b0);border-top:1px solid rgba(255,255,255,.1);padding-top:14px}
 }
+@container clock-mod (max-aspect-ratio: 2/3) and (max-height:260px){.clock-mod .cm-time{font-size:min(84cqi,30cqh)}.clock-mod .cm-secs{display:none}}
+@container clock-mod (max-width:200px) and (max-height:260px){.clock-mod .cm-sun{display:none}}
 body .mod.type-clock.card.mod{background:linear-gradient(160deg,color-mix(in srgb,var(--accent,#30d158) 9%,transparent),transparent 70%),var(--card,#131315)}
 body .mod.type-clock.card.mod{border-color:color-mix(in srgb,var(--accent,#30d158) 22%,var(--border,#232327))}
 
@@ -521,21 +524,127 @@ body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .na
 body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .mod.card.w1.h1 .mod-body{gap:14px}
 body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .type-clock .clock-mod{padding:18px 20px}
 @media (max-width:1100px){body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .type-clock .clock-mod{padding:15px}}
-/* Libellé à droite d'un titre : l'espacement après la dernière lettre ne le décale plus du bord. */
-body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .mod-head>.muted.small:last-child{margin-right:-.14em}
 /* Pièces : la moyenne finit au bord des tuiles (la pastille masquée gardait sa colonne) et ne descend plus le titre. */
 body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .rm-head{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"title avg"}
-body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel .rm-head .rm-avg{line-height:16px;margin-block:-2px;padding-block:2px}
 /* Lecteur : barre, durées et icônes partent des bords de la pochette ; le curseur reste dans la barre. */
 body[data-theme="instrument"] .native-widget .media-layout .media-progress{padding-left:0;padding-right:0}
 body[data-theme="instrument"] .mp-bar i{min-width:12px}
 body[data-theme="instrument"] .mp-bar i::after{right:0}
 body[data-theme="instrument"] .ml-deck-vol>.media-ic:first-child{justify-content:flex-start}
 body[data-theme="instrument"] .ml-deck-vol .media-vol>.media-ic:last-child{justify-content:flex-end}
-/* Radio : icônes de droite et étoiles sur le bord du module, stations sur le bord de la recherche. */
-body[data-theme="instrument"] .radio-mod .sp-vol-icon{display:flex;align-items:center}
-body[data-theme="instrument"] .radio-mod :is(.sp-row,.radio-search)>.player-btn:last-child{justify-content:flex-end}
+/* Radio : mêmes touches que Spotify ; icônes de droite et étoiles sur le bord du module, stations sur le bord de la recherche. */
+body[data-theme="instrument"] .radio-mod .sp-vol-icon{display:flex;align-items:center;flex:none;color:rgba(246,241,236,.8)}
+body[data-theme="instrument"] .radio-mod .sp-row>.player-btn:last-child{justify-content:flex-end;color:rgba(246,241,236,.8)}
+body[data-theme="instrument"] .radio-mod .sp-controls{gap:8px}
+body[data-theme="instrument"] .radio-mod :is(.sp-controls,.radio-search)>.player-btn{flex:0 1 44px;width:44px;min-width:32px;height:44px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-2);color:#e4e4e7;opacity:1}
+body[data-theme="instrument"] .radio-mod :is(.sp-controls,.radio-search)>.player-btn:hover{background:var(--surface-3)}
+body[data-theme="instrument"] .radio-mod .sp-controls>.player-btn:disabled{color:var(--text-faint)}
+body[data-theme="instrument"] .radio-mod .sp-controls>.player-btn.play{flex-basis:64px;width:64px;min-width:44px;border-color:transparent;background:var(--solid);color:var(--ink)}
+body[data-theme="instrument"] .radio-mod .sp-controls>.player-btn.play:disabled{background:var(--surface-3);color:var(--text-faint)}
+body[data-theme="instrument"] .radio-mod .sp-controls>[aria-pressed="true"]{color:var(--warn,#f5b83d)}
+@container radio (max-width:420px){body[data-theme="instrument"] .radio-mod .sp-controls{justify-content:space-between}}
 body[data-theme="instrument"] .radio-mod .radio-search{gap:8px}
-body[data-theme="instrument"] .radio-mod .player-volume{margin-inline:0}
+body[data-theme="instrument"] .radio-mod .radio-search input{height:44px;padding:0 12px;border:0;background:var(--well);font-size:15px}
 body[data-theme="instrument"] .radio-mod .radio-pick{padding-left:0}
 body[data-theme="instrument"] .radio-mod .radio-star{padding-right:0;padding-left:12px}
+
+/* =====================================================================================
+   CO-163 : module étroit. Une colonne de la grille fait 123 px sur la tablette et 215 px sur un écran de 1920 px ; deux
+   colonnes font 189 px dans une fenêtre de 900 px. Le contenu suit la vraie largeur du module, jamais celle de l'écran :
+   le nom passe au-dessus de la valeur, les boutons sous le texte ; rien n'est coupé ni recouvert.
+   ===================================================================================== */
+.mods>.mod:is(.type-lights,.type-climate,.type-temperature,.type-energy,.type-scenes,.type-automations,.type-ha-media,.type-spotify,.type-calendar,.type-transit,.type-updates,.type-server,.type-guests,.type-ha-todos,.type-todos,.type-rss)>.mod-body{container:module / inline-size}
+body[data-theme="instrument"]:not([data-profile="phone"]) .native-home-panel :is(.native-widget.mod.card:not(.type-clock,.type-bookmark),.type-clock .clock-mod){padding-inline:round(down,min(20px,10%),1px)}
+.dial{width:min(200px,100%);height:auto;aspect-ratio:1}.dial svg{display:block;width:100%;height:100%}
+body[data-theme="instrument"] .rm-head .rm-avg{margin-left:0;text-align:right}
+.ag-rows{gap:4px}.ag-row{min-height:36px}
+@container module (max-width:230px){
+  .auto-list .scene-ic,.upd-list .upd-ic{display:none}
+  .upd-list .upd.is-pending{flex-wrap:wrap}.upd-list .upd.is-pending>.upd-main{flex:1 0 100%}.upd-list .upd.is-pending>:is(.btn-solid,.upd-state){flex:1}
+  .upd-list .upd:not(.is-pending,.is-busy){padding-inline:0}
+  body[data-theme="instrument"] .ml-vert .ml-body{grid-template-columns:min(104px,46%) minmax(0,1fr);column-gap:14px}
+  body[data-theme="instrument"] .ml-vert .ml-art-box{width:100%;height:auto;min-height:0}
+  .ml-vert .media-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;font-size:17px;line-height:21px}
+  .type-rss .rss-controls{overflow-x:clip}.type-rss .rss-tools{flex:1 0 calc(100% + 16px);justify-content:space-between;gap:0;margin:0 -8px}
+  .type-rss .article-foot>:is(.cat-pill,.spacer){display:none}.type-rss .article-actions{flex:1;min-width:0;justify-content:flex-end}.type-rss .article-actions .action-btn{min-width:0}
+}
+@container module (max-width:200px){
+  .type-lights .row-between{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}.type-lights .row-between>.row{display:contents}
+  .type-lights .light-icon{grid-area:1/1}.type-lights .big-num{grid-area:1/2;justify-self:end}.type-lights .row-between .stack{grid-area:2/1/auto/-1}
+  .type-climate .segmented{gap:2px}.type-climate .segmented button{padding:0}
+  .type-climate:not(.h1) .climate-compact{flex-wrap:wrap;gap:10px}.type-climate:not(.h1) .climate-compact>.stack{flex:1 0 100%;flex-flow:row wrap;align-items:baseline;gap:2px 10px}
+  .type-climate:not(.h1) .climate-compact>.dial-btns{flex:1 0 100%}.type-climate:not(.h1) .climate-compact .round-btn{flex:1;width:auto}
+  .type-energy .energy-row{padding:12px}.type-energy .energy-row .row-between{flex-direction:column;align-items:flex-start;gap:2px}.type-energy .energy-row .tile-name{white-space:normal}
+  .auto-list .list-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 12px}.auto-list .list-item>.stack{display:contents}.auto-list .list-item>.stack>:first-child{grid-column:1/-1}
+  .ml-vert .media-ctrls :is([data-arg="shuffle"],[data-arg="repeat"]){display:none}
+  body[data-theme="instrument"] .ml-vert .media-ctrls>button{flex:1;width:auto!important;min-width:0}body[data-theme="instrument"] .ml-vert .media-ctrls>.media-play{flex:1.4}
+  .mod-head .upd-head>.muted,:is(.type-climate,.type-temperature,.type-guests) .mod-head>.muted,.mod-head>.pvx-ha{display:none}
+  .upd-list .upd-name{white-space:normal}
+  .type-rss .article-thumb{display:none}
+}
+@container module (max-width:130px){
+  .mod-head>:not(h2){display:none}
+  .type-lights .big-num{font-size:22px;letter-spacing:0}
+  .type-energy .energy-row{padding:10px}.type-energy .energy-row .tile-name{font-size:13px}
+  .type-climate .segmented{grid-template-columns:minmax(0,1fr)!important}.type-climate .segmented button{height:36px}.type-climate.h1 .segmented{display:none}.type-climate.h1 .climate-compact{flex-direction:column;align-items:stretch;gap:10px}.type-climate.h1 .round-btn{flex:1}
+  .type-temperature .temp-row{grid-template-columns:minmax(0,1fr);gap:0;padding:8px 10px}.type-temperature .temp-val{text-align:left}
+  .type-scenes .scene-btn{padding:8px 10px;overflow-wrap:anywhere}.type-scenes .scene-ic{display:none}
+  .auto-list .list-item{padding:10px}.auto-list .list-item>.stack>.muted{visibility:hidden;height:0}
+  body[data-theme="instrument"] .mods .todo-row{gap:8px;padding:8px 10px;font-size:14px;overflow-wrap:anywhere}
+  .ag-row{gap:8px;padding-right:8px}.ag-row :is(.ag-libre,.ag-chip-title){display:none}.ag-pdots>button{width:20px}
+  .pve-guest>.pve-gic{display:none}.pvx-fact{flex-direction:column;gap:0}.type-server .pbar-top{gap:6px}.type-rss :is(.rss-tools,.article-meta .source){display:none}
+  body[data-theme="instrument"] .ml-vert .ml-body{grid-template-columns:minmax(0,1fr);row-gap:10px}
+  .ml-vert .media-vol>[data-act="media-browse"]{display:none}
+  .type-rss .articles-grid{overflow-x:hidden}.type-rss .articles-grid .article{padding-inline:0}.type-rss .article-actions>:is([data-action="copy-article"],[data-action="hide-source"]){display:none}
+}
+@container devices (max-width:130px){
+  body:not([data-profile="phone"]) .devices{grid-auto-rows:auto}
+  body:not([data-profile="phone"]) .devices .tile{flex-direction:column;align-items:flex-start;gap:8px;padding:10px}
+  .devices .tile-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}
+}
+@container radio (max-width:200px){
+  .radio-mod .sp-controls>:is([data-radio="fav-current"],[data-radio="random"]){display:none}
+  body[data-theme="instrument"] .radio-mod .sp-controls>.player-btn{flex:1;min-width:0}body[data-theme="instrument"] .radio-mod .sp-controls>.player-btn.play{flex:1.4}
+}
+@container radio (max-width:130px){.radio-mod :is(.radio-ico,.sp-art){display:none}body[data-theme="instrument"] .radio-mod .sp-controls{gap:4px}}
+/* Radio basse : le lecteur seul ; la recherche et la liste s'ouvrent avec le bouton d'agrandissement. */
+body:not([data-profile="phone"]) .mod.h1.type-radio>.mod-body{container:radio-bas / size}
+@container radio-bas (max-height:180px){.radio-mod>:is(.radio-search,.radio-list,.settings-help){display:none}.radio-mod .sp-row>.player-btn{height:24px}}
+@container youtube (max-width:130px){.yt-form select,.yt-go{flex:1 1 100%}}
+/* Module bas : le message « à connecter » perd son icône, pour garder son bouton entier. */
+.mod.h1 .empty.compact{gap:6px;padding:0}.mod.h1 .empty.compact>.icon{display:none}
+.mods .mod-empty{min-height:0}
+.mod.h1 .radio-mod{gap:6px}.mod.h1 .radio-mod .sp-art{width:40px;height:40px}body[data-theme="instrument"] .mod.h1 .radio-mod .sp-controls>.player-btn{height:36px}body[data-theme="instrument"] .mod.h1 .radio-mod .radio-search>:is(input,.player-btn){height:36px}
+.mod.h1 .todo-clear{display:none}
+/* Thermostat sans cadran : la consigne au milieu, entre le titre et les modes. */
+.climate-compact{margin-block:auto}.climate-compact+.segmented{margin-top:0}
+.wh-tiny{gap:8px}
+@container (max-height:170px){.wh-tiny{flex-flow:row wrap;align-content:center;gap:4px 8px}.wh-tiny>:nth-child(n+3){flex:1 0 100%}}
+/* Pièces : sous 200 px, le nom au-dessus de la température, l'ampoule à droite ; sous 130 px, l'ampoule rejoint la température. */
+@container (max-width:200px){
+  .rm-grid{grid-auto-rows:minmax(68px,1fr)}
+  body[data-theme="instrument"] .rt{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"open bulb" "vals bulb";gap:2px 8px;padding:8px 12px}
+  .rt-open{align-self:end}.rt-vals{flex-direction:row;align-items:baseline;align-self:start;justify-content:flex-start;gap:6px}.rt-temp.is-none{align-self:center}
+  body[data-theme="instrument"] .rt .bulb{width:40px;height:40px}
+}
+@container (max-width:130px){
+  .rm-avg,.wt-upd{display:none}
+  body[data-theme="instrument"] .rt{grid-template-areas:"open open" "vals bulb";align-items:center;padding:8px 10px}.rt-vals{align-self:center}.rt-hum{display:none}
+  body[data-theme="instrument"] .rt .bulb{width:32px;height:32px}
+}
+/* À traiter, À venir : la gravité se lit au point de couleur, l'épisode passe sous le titre. */
+@container (max-width:200px){.upc-foot .inbox-urgent{display:none}.upc-mod:not(.is-full) .upc-line{flex-direction:column;align-items:stretch;gap:0}}
+/* Météo : l'état du ciel et les extrêmes sous la température, une pastille par ligne. */
+@container (max-width:200px){
+  body[data-theme="instrument"] .wt-main{flex-wrap:wrap;gap:10px 12px}
+  body[data-theme="instrument"] .wt-side{flex:1 0 100%;flex-flow:row wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin:0;text-align:left}
+  body[data-theme="instrument"] .wt-range{gap:10px}
+  .wt-chips{grid-auto-flow:row}
+  body[data-theme="instrument"] .wt-chips .wt-chip{justify-content:flex-start;gap:10px;padding:6px 12px}body[data-theme="instrument"] .wt-chips .wt-chip b{margin-left:auto}
+}
+@container (min-width:130.02px) and (max-width:200px){body[data-theme="instrument"] .wt-chips .wt-chip .muted{display:inline}}
+@container (max-width:130px){
+  body[data-theme="instrument"] .wh-hours.is-boxed>.wh-hr:nth-child(n+4){display:none}
+  .inbox-row{grid-template-columns:8px minmax(0,1fr)}.inbox-row>:is(.inbox-src,.inbox-age){display:none}.inbox-row>.inbox-acts{grid-column:1/-1}.upc-date{overflow:hidden;text-overflow:ellipsis}
+  .ml-deck-vol [data-act="media-browse"]{display:none}
+}

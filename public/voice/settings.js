@@ -13,7 +13,7 @@ async function api(method, path, body) {
 }
 
 export function voiceSettingsCard() {
-  return `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('sparkle')}</span><div><h4>Assistant</h4><p>Moteur, modèle, voix et clés de l’assistant écrit et vocal.</p></div></div><button type="button" class="button settings-pill" data-action="voice-settings">Configurer l’assistant ${icon('chevron')}</button></section>`;
+  return `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('sparkle')}</span><div><h4>Assistant</h4><p>Moteur, modèle, voix et clés.</p></div></div><button type="button" class="button settings-pill" data-action="voice-settings">Configurer l’assistant ${icon('chevron')}</button></section>`;
 }
 
 const field = (label, control, help = '') => `<label class="settings-field">${label}${control}${help ? `<small class="settings-help">${help}</small>` : ''}</label>`;
@@ -34,14 +34,14 @@ function render(data) {
   const synthVoices = (globalThis.speechSynthesis?.getVoices() || []).filter(v => v.lang?.slice(0, 2) === s.language.slice(0, 2));
   const browserVoice = localStorage.getItem(BROWSER_VOICE) || '';
   return `<form class="voice-settings" novalidate>
-<section class="settings-card"><h3>Conversation écrite</h3><p class="settings-help">Le chat de l’assistant (bouton en bas à droite). Le mode vocal se règle plus bas.</p><div class="settings-list">
+<section class="settings-card"><h3>Conversation écrite</h3><div class="settings-list">
 ${field('Moteur', select('text.engine', [['gemini', 'Gemini (clé Gemini ci-dessous)'], ['chat', 'Modèle texte compatible OpenAI (local ou en ligne, réglé plus bas)']], s.text.engine))}
 <div data-voice-text="gemini">${modelField('text', s.text.model)}</div>
 ${field('Langue', select('language', Object.entries(languages).map(([code, name]) => [code, name[0].toUpperCase() + name.slice(1)]), s.language))}
-${field('Projet par défaut des tâches', select('defaultProject', [['', 'Aucun (l’assistant demande le projet)'], ...(data.projects || []).map(p => [p.key, p.key + ' · ' + p.name]), ...(s.defaultProject && !(data.projects || []).some(p => p.key === s.defaultProject) ? [[s.defaultProject, s.defaultProject]] : [])], s.defaultProject || ''), 'Quand vous demandez une évolution, l’assistant propose des tâches dans ce projet, puis les crée et les lance après votre accord.')}
-${field('Consignes supplémentaires', `<textarea name="instructions" rows="3" maxlength="4000" placeholder="Ex. : tutoie-moi, sois bref, appelle-moi Guillaume.">${esc(s.instructions || '')}</textarea>`, 'Ajoutées aux consignes de base ; les confirmations des actions sensibles restent obligatoires.')}
+${field('Projet par défaut des tâches', select('defaultProject', [['', 'Aucun (l’assistant demande le projet)'], ...(data.projects || []).map(p => [p.key, p.key + ' · ' + p.name]), ...(s.defaultProject && !(data.projects || []).some(p => p.key === s.defaultProject) ? [[s.defaultProject, s.defaultProject]] : [])], s.defaultProject || ''), 'L’assistant y propose ses tâches, puis les crée et les lance après votre accord.')}
+${field('Consignes supplémentaires', `<textarea name="instructions" rows="3" maxlength="4000" placeholder="Ex. : tutoie-moi, sois bref, appelle-moi Guillaume.">${esc(s.instructions || '')}</textarea>`, 'Les confirmations des actions sensibles restent obligatoires.')}
 </div></section>
-<section class="settings-card"><h3>Recherche web</h3><p class="settings-help">Utilisée par l’assistant pour l’actualité et les faits récents. SearXNG auto-hébergé : sans clé ni compte. Si le moteur ne répond pas, Wikipédia prend le relais.</p><div class="settings-list">
+<section class="settings-card"><h3>Recherche web</h3><p class="settings-help">Pour l’actualité et les faits récents. Si le moteur ne répond pas, Wikipédia prend le relais.</p><div class="settings-list">
 ${field('Moteur', select('search.engine', Object.entries({ searxng: 'SearXNG (auto-hébergé)', brave: 'Brave Search (clé)', tavily: 'Tavily (clé)', gemini: 'Gemini · recherche Google (offre payante)', wikipedia: 'Wikipédia seulement', none: 'Désactivée' }), s.search.engine))}
 <div data-voice-search="searxng">${field('Adresse SearXNG', input('search.url', s.search.url, 'type="url" placeholder="http://192.168.1.236:3410"'))}</div>
 <div data-voice-search="brave tavily">${keyField('search', keys, 'Clé du moteur de recherche')}</div>
@@ -98,9 +98,9 @@ function collect(form) {
 }
 
 export async function openVoiceSettings({ showModal, modal, toast }) {
-  let data;
-  try { data = await api('GET', 'settings'); } catch (error) { toast(error.message); return; }
-  showModal('Assistant', 'Moteur, modèle, voix et clés', render(data), 'voice-settings', true);
+  const opening = showModal('Assistant', '', '<p class="settings-help">Lecture des réglages…</p>', 'voice-settings', true); let data;
+  try { data = await api('GET', 'settings'); } catch (error) { opening.fill(`<p class="settings-help">${esc(error.message)}</p>`); return; }
+  if (!opening.fill(render(data))) return;
   const form = modal.querySelector('form.voice-settings'), status = form.querySelector('.form-status');
   const sync = () => {
     const provider = form.provider.value, stt = form['chat.stt'].value, tts = form['chat.tts'].value;

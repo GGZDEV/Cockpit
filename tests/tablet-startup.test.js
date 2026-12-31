@@ -23,6 +23,17 @@ test('tablet entry point versions the startup loader and all static module impor
   assert.match(fs.readFileSync(root + '/startup.js', 'utf8'), /MB_ASSET_VERSION/);
 });
 
+test('the tablet update waits until playback, a conversation or typing is over', async () => {
+  const state = { open: false, media: [{ paused: false }], tag: 'BODY' }, replaced = [], settle = () => new Promise(r => setTimeout(r, 5));
+  const document = { hidden: false, get activeElement() { return { tagName: state.tag }; }, querySelector: () => state.open ? {} : null, querySelectorAll: () => state.media, addEventListener: (_type, fn) => { state.check = fn; } };
+  const location = { href: 'https://maison.invalid/local/cockpit/?v=1', search: '?v=1', replace: url => replaced.push(url) };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/updates.js'), 'utf8'), { window: { MB_ASSET_VERSION: '1' }, document, location, URL, URLSearchParams, setInterval() {}, fetch: async () => ({ ok: true, json: async () => ({ version: '2' }) }) });
+  await settle(); assert.deepEqual(replaced, [], 'la radio joue');
+  Object.assign(state, { media: [{ paused: true }], open: true }); state.check(); await settle(); assert.deepEqual(replaced, [], 'une fenêtre ou une conversation est ouverte');
+  Object.assign(state, { open: false, tag: 'TEXTAREA' }); state.check(); await settle(); assert.deepEqual(replaced, [], 'un texte est en cours');
+  state.tag = 'BODY'; state.check(); await settle(); assert.deepEqual(replaced, ['https://maison.invalid/local/cockpit/?v=2']);
+});
+
 test('startup guard reports a script failure and clears recovery after successful startup', () => {
   const listeners = {}, timers = [], nodes = Object.fromEntries(['boot-recovery','boot-error','boot-browser','boot-reload'].map(id => [id, { hidden: true }]));
   const attributes = {};
@@ -48,7 +59,7 @@ test('startup guard times out visibly even when no script error was delivered', 
 });
 
 test('application always starts with real empty sources even when a previous browser saved demo mode', () => {
-  const source = fs.readFileSync(require.resolve('../public/data.js'), 'utf8').replace(/^import .*;\r?\n/, '').replace(/export /g, '')+'\nthis.makeSources=()=>new Sources();';
+  const source = fs.readFileSync(require.resolve('../public/data.js'), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/export /g, '')+'\nthis.makeSources=()=>new Sources();';
   const saved=new Map([['mb.demo',true]]),context={EventTarget,read:(k,f)=>saved.has(k)?saved.get(k):f,write:(k,v)=>saved.set(k,v)};
   vm.runInNewContext(source,context); const first=context.makeSources();
   assert.equal(first.demo,false); assert.equal(first.data.states.length,0); assert.equal(saved.get('mb.demo'),false);

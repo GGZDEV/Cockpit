@@ -75,7 +75,7 @@ export function accountSync(sources, snapshot, apply, report) {
         queued=false;
         if (result.taken.length && !busy()) { adopt(result); sources.emit?.(); }
       } else schedule(50);
-    } catch(e) { sources.syncStatus='error'; report('La sauvegarde locale est conservée. Synchronisation HA : '+e.message); }
+    } catch(e) { sources.syncStatus='error'; if (!e.lost) report('La sauvegarde locale est conservée. Synchronisation HA : '+e.message); }
     finally { pushing=false; }
   }
   function save() {

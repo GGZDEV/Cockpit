@@ -50,8 +50,6 @@ window.HD = window.HD || {};
     return best ? best.t : null;
   }
 
-  const ACCENTS = ['#F5C542', '#FF9F0A', '#0A84FF', '#30D158', '#BF5AF2', '#FF375F', '#64D2FF', '#AC8E68'];
-
   // Temperature zones for thermometers: cold / comfort / warm / hot. Thresholds are per module.
   const ZONES = [
     { id: 'froid', name: 'Froid', color: '#64D2FF' },
@@ -73,10 +71,6 @@ window.HD = window.HD || {};
     return t < th.lo ? ZONES[0] : t <= th.hi ? ZONES[1] : t <= th.hot ? ZONES[2] : ZONES[3];
   }
 
-  function empty(msg) {
-    return `<div class="mod-empty"><p class="muted small">${esc(msg)}</p><button class="btn-glass sm" data-act="mod-config">Choisir des appareils</button></div>`;
-  }
-
   // ---------- Thermostat ----------
   function climate(m, list, c) {
     const st = list[0];
@@ -92,9 +86,10 @@ window.HD = window.HD || {};
       if (h) hum = h.state;
     }
     const modes = (a.hvac_modes || []).slice().sort((x, y) => (x === 'off') - (y === 'off')).slice(0, 4);
+    const step = Number(a.target_temp_step) || 1;
     const btns = (cls) => `
-      <button class="card hov round-btn ${cls}" aria-label="Baisser la température" data-act="temp" data-arg="-1" data-key="${m.id}:temp-" ${target == null ? 'disabled' : ''}>${icon(IC.minus, 20, 2.2)}</button>
-      <button class="card hov round-btn ${cls}" aria-label="Monter la température" data-act="temp" data-arg="1" data-key="${m.id}:temp+" ${target == null ? 'disabled' : ''}>${icon(IC.plus, 20, 2.2)}</button>`;
+      <button class="card hov round-btn ${cls}" aria-label="Baisser la température" data-act="temp" data-arg="-${step}" data-key="${m.id}:temp-" ${target == null ? 'disabled' : ''}>${icon(IC.minus, 20, 2.2)}</button>
+      <button class="card hov round-btn ${cls}" aria-label="Monter la température" data-act="temp" data-arg="${step}" data-key="${m.id}:temp+" ${target == null ? 'disabled' : ''}>${icon(IC.plus, 20, 2.2)}</button>`;
     const seg = modes.length ? `<div class="segmented" style="grid-template-columns: repeat(${modes.length}, minmax(0, 1fr))">
       ${modes.map((x) => `<button aria-pressed="${st.state === x}" class="${st.state === x ? 'is-on' : ''}" data-act="mode" data-arg="${esc(x)}" data-key="${m.id}:mode:${esc(x)}">${esc(M.HVAC[x] || x)}</button>`).join('')}
     </div>` : '';
@@ -163,7 +158,7 @@ window.HD = window.HD || {};
     </label>
     ${ls.tones.length && m.h > 1 ? `<div class="row tones">
       ${ls.tones.map((t) => `<button class="tone${ls.tone && ls.tone.id === t.id ? ' is-on' : ''}" aria-label="${t.name}" aria-pressed="${!!(ls.tone && ls.tone.id === t.id)}" data-act="tone" data-arg="${t.id}" data-key="${m.id}:tone:${t.id}"><span style="background: ${t.color}"></span></button>`).join('')}
-      ${ls.color ? `<label class="tone tone-custom${ls.custom ? ' is-on' : ''}" title="Autre couleur"><span${ls.custom ? ` style="background: ${ls.custom}"` : ''}>${ls.custom ? '' : '+'}</span><input type="color" value="${ls.custom || '#ff8fb1'}" data-act="tone-custom" data-key="${m.id}:tone:custom" aria-label="Choisir une autre couleur"></label>` : ''}
+      ${ls.color ? `<label class="tone tone-custom${ls.custom ? ' is-on' : ''}" title="Autre couleur"><span${ls.custom ? ` style="background: ${ls.custom}"` : ''}>${ls.custom ? '' : icon(IC.plus, 16, 2.2)}</span><input type="color" value="${ls.custom || '#ff8fb1'}" data-act="tone-custom" data-key="${m.id}:tone:custom" aria-label="Choisir une autre couleur"></label>` : ''}
     </div>` : ''}`;
   }
 
@@ -177,7 +172,7 @@ window.HD = window.HD || {};
       const when = M.relTime(s.state);
       return `<button class="scene-btn${sel ? ' is-on' : ''}" aria-pressed="${!!sel}" data-act="scene" data-arg="${esc(s.entity_id)}" data-key="${m.id}:${esc(s.entity_id)}">
         <span class="scene-ic">${icon(M.sceneIcon(name), 18, 1.9)}</span>
-        <span class="stack"><span>${esc(name)}</span><span class="scene-detail">${esc(when ? 'Activée ' + when : 'Jamais activée')}</span></span>
+        <span class="stack"><span>${esc(name)}</span>${when ? `<span class="scene-detail">Activée ${esc(when)}</span>` : ''}</span>
       </button>`;
     }).join('')}</div>`;
   }
@@ -197,7 +192,7 @@ window.HD = window.HD || {};
         ? `<button class="${cls}" aria-pressed="${d.on}" data-act="dev" data-arg="${esc(d.id)}" data-key="${m.id}:${esc(d.id)}">${inner}</button>`
         : `<div class="${cls}" role="group" aria-label="${esc(d.name)} : ${esc(d.status)}">${inner}</div>`;
     }).join('');
-    return (m.title ? head(m.title) : '') + `<div class="devices" data-scroll="${m.id}">${tiles}</div>`;
+    return head(m.title || 'Appareils') + `<div class="devices" data-scroll="${m.id}">${tiles}</div>`;
   }
 
   // ---------- Thermometers ----------
@@ -291,7 +286,7 @@ window.HD = window.HD || {};
     const total = list.filter((s) => s.attributes.device_class === 'energy' && M.isAvail(s));
     const maxW = Math.max(1, ...power.map(toW));
     const row = (s, bar) => `<li class="energy-row">
-      <span class="row-between"><span class="stack"><span class="tile-name">${esc(M.shortName(s))}</span><span class="muted small">${esc(M.roomOf(c.index, s.entity_id).name)}</span></span>
+      <span class="row-between"><span class="stack"><span class="tile-name">${esc(M.shortName(s))}</span>${M.roomOf(c.index, s.entity_id).id === '__autres' ? '' : `<span class="muted small">${esc(M.roomOf(c.index, s.entity_id).name)}</span>`}</span>
       <span class="big-num sm">${esc(M.fmtNum(s.state))}<small> ${esc(s.attributes.unit_of_measurement || '')}</small></span></span>
       ${bar ? `<span class="meter"><span style="width: ${Math.round((toW(s) / maxW) * 100)}%"></span></span>` : ''}
     </li>`;
@@ -331,44 +326,6 @@ window.HD = window.HD || {};
       byDay.set(k, g);
     }
     return [...byDay.values()];
-  }
-
-  function weather(m, list, c) {
-    const st = list[0];
-    const a = st.attributes;
-    const unit = a.temperature_unit || '°C';
-    const fc = c.forecast ? c.forecast(st) : null;
-    const days = dailyItems(fc);
-    const today = days[0];
-    const extra = [
-      today && today.templow != null ? `${M.fmtNum(today.templow, 0)}° / ${M.fmtNum(today.temperature, 0)}°` : '',
-      a.humidity != null ? 'Hum. ' + M.fmtNum(a.humidity, 0) + ' %' : '',
-      m.w > 1 && a.wind_speed != null ? 'Vent ' + M.fmtNum(a.wind_speed, 0) + ' ' + (a.wind_speed_unit || 'km/h') : ''
-    ].filter(Boolean).join(' · ');
-    const z = tempZone(Number(a.temperature), m.options);
-
-    // More room = more forecast: a row of days when wide, a list when tall.
-    let more = '';
-    if (days.length && m.w >= 2) {
-      const n = Math.min(days.length, m.w === 2 ? 5 : 7);
-      more = `<span class="fc-row" style="grid-template-columns: repeat(${n}, minmax(0, 1fr))">${days.slice(0, n).map((f, i) => `
-        <span class="fc-day"><span class="muted small">${esc(dayLabel(f.datetime, i))}</span>${icon(wxIcon(f.condition), 22, 1.7)}
-        <span class="fc-hi">${esc(M.fmtNum(f.temperature, 0))}°</span><span class="muted small">${f.templow != null ? esc(M.fmtNum(f.templow, 0)) + '°' : ''}</span></span>`).join('')}</span>`;
-    } else if (days.length && m.h >= 2) {
-      more = `<span class="fc-list">${days.slice(1, m.h === 2 ? 3 : m.h === 3 ? 4 : 6).map((f, i) => `
-        <span class="fc-line"><span class="fc-name">${esc(dayLabel(f.datetime, i + 1))}</span>${icon(wxIcon(f.condition), 18, 1.7)}
-        <span class="muted small">${f.templow != null ? esc(M.fmtNum(f.templow, 0)) + '°' : ''}</span><span class="fc-hi">${esc(M.fmtNum(f.temperature, 0))}°</span></span>`).join('')}</span>`;
-    }
-    const hint = fc && fc.items ?'<span class="fc-hint muted small">Touchez pour les prévisions détaillées</span>' : '';
-    return head(m.title || 'Météo', esc(M.shortName(st))) + `
-    <button class="weather-tap" data-act="weather-open" data-arg="${esc(st.entity_id)}" data-key="${m.id}:wx" aria-label="Prévisions détaillées ${esc(M.shortName(st))}">
-      <span class="weather">
-        <span class="weather-ic">${icon(wxIcon(st.state), 32, 1.6)}</span>
-        <span class="stack"><span class="dial-temp sm"${z ? ` style="color: ${z.color}"` : ''}>${esc(M.fmtNum(a.temperature, 0))}<small>${esc(unit)}</small></span>
-        <span class="muted small">${esc(M.WEATHER[st.state] || st.state)}${extra ? ' · ' + esc(extra) : ''}</span></span>
-      </span>
-      ${more}${m.h >= 2 && !more ? hint : ''}
-    </button>`;
   }
 
   // ---------- Calendar ----------
@@ -432,7 +389,7 @@ window.HD = window.HD || {};
 
   // Display modes (option "view"), from the densest to the most detailed. "Semaine" needs width 2+.
   const CAL_VIEWS = [['jours', 'Jours'], ['compact', 'Compact'], ['list', 'Liste'], ['detail', 'Détaillé'], ['week', 'Semaine']];
-  const cleanDesc = (s) => String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+  const cleanDesc = (s) => String(s || '').replace(/<br\s*\/?>|<\/(p|div|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   // Event list for a calendar module / the home agenda. o: { id, view, days, multi (several calendars), narrow (width 1) }
@@ -469,7 +426,7 @@ window.HD = window.HD || {};
       } else {
         const detail = view === 'detail';
         const sub = [whenLabel(ev), ev.location, o.multi && (detail || o.narrow) ? ev.calName : ''].filter(Boolean).map(esc).join(' · ');
-        const desc = detail ? cleanDesc(ev.description) : '';
+        const desc = detail ? cleanDesc(ev.description).replace(/\s+/g, ' ').slice(0, 220) : '';
         html += `<li><button class="cal-ev${detail ? ' is-detail' : ''}" ${open(i)} style="--cal: ${ev.color}"><span class="cal-bar" aria-hidden="true"></span>
           <span class="stack grow"><span class="cal-title">${esc(ev.title)}</span><span class="muted small">${sub}</span>${desc ? `<span class="cal-desc small">${esc(desc)}</span>` : ''}</span></button></li>`;
       }
@@ -568,8 +525,9 @@ window.HD = window.HD || {};
     }
     if (pages === 1) return { meta: meta(all[0]), html: body(all[0]) };
     // Side scroller: one page per week, snapped; the dots under it say which week is on screen.
-    const dots = all.map((pg) => `<button type="button" data-pg="${pg.p}" class="${pg.p === 0 ? 'is-on' : ''}" aria-label="${esc(pg.span)}"></button>`).join('');
-    return { meta: meta(all[0]), html: `<div class="ag-pager${h === 1 ? ' is-fill' : ''}" data-scroll="${esc(o.id)}:weeks" data-pager aria-label="Semaines : faire défiler sur le côté">${all.map((pg) =>
+    const at = Math.min(pages - 1, o.week || 0); // semaine à l'écran (app.js, showWeek)
+    const dots = all.map((pg) => `<button type="button" data-pg="${pg.p}" class="${pg.p === at ? 'is-on' : ''}" aria-label="${esc(pg.span)}"></button>`).join('');
+    return { meta: meta(all[at]), html: `<div class="ag-pager${h === 1 ? ' is-fill' : ''}" data-scroll="${esc(o.id)}:weeks" data-pager aria-label="Semaines : faire défiler sur le côté">${all.map((pg) =>
       `<div class="ag-page" data-meta="${esc(meta(pg))}" aria-label="${esc(pg.span)}">${body(pg)}</div>`).join('')}</div>` +
       (h >= 2 ? `<div class="ag-pdots">${dots}</div>` : '') };
   }
@@ -588,7 +546,7 @@ window.HD = window.HD || {};
     const events = agendaEvents(calEvents(list, data.raw).filter((ev) => ev.end > new Date()), m.options);
     c.rememberEvents(m.id, events);
     if (m.options.view === 'jours' || (!events.length && !data.loading && !data.error)) {
-      const r = calDays(events, { id: m.id, w: m.w, h: m.h, days, pages: m.options.view === 'jours' ? pages : 1, loading: data.loading && !events.length && !data.error, error: data.error, allFailed: data.failed >= list.length });
+      const r = calDays(events, { id: m.id, w: m.w, h: m.h, days, pages: m.options.view === 'jours' ? pages : 1, loading: data.loading && !events.length && !data.error, error: data.error, allFailed: data.failed >= list.length, week: c.week(m.id) });
       return calWarn(head(m.title || 'Agenda', esc(r.meta)), data) + r.html;
     }
     const legend = list.length > 1 && m.w > 1
@@ -868,21 +826,6 @@ window.HD = window.HD || {};
       (m.h >= 3 ? `<div class="note-foot"><span>${plural(lines, 'ligne', 'lignes')} · ${plural(text.length, 'caractère', 'caractères')}</span><span>Enregistrement auto</span></div>` : '');
   }
 
-  // ---------- Rooms overview ----------
-  function rooms(m, list, c) {
-    const sums = c.roomSummaries();
-    return head(m.title || 'Pièces') + `<div class="room-cards" data-scroll="${m.id}">
-    ${sums.map((v) => `
-      <button class="card hov room-card" data-act="open-room" data-arg="${esc(v.room.id)}" data-key="${m.id}:${esc(v.room.id)}">
-        <span class="row-between"><span class="room-card-name">${esc(v.room.name)}</span>${v.temp != null ? (() => {
-          const z = tempZone(v.temp, m.options);
-          return `<span class="${z ? 'room-temp' : 'muted'}"${z ? ` style="color: ${z.color}" title="${z.name}"` : ''}>${esc(M.fmtNum(v.temp))}°</span>`;
-        })() : ''}</span>
-        <span class="room-icons" aria-hidden="true">${v.activeIcons.slice(0, 5).map((p) => `<span class="mini-ic">${icon(p, 16)}</span>`).join('')}</span>
-        <span class="muted small">${plural(v.active, 'actif', 'actifs')} sur ${v.total}</span>
-      </button>`).join('')}</div>`;
-  }
-
   // ---------- Automations & scripts ----------
   function automations(m, list, c) {
     const items = list.slice().sort((a, b) => M.shortName(a).localeCompare(M.shortName(b), 'fr')).map((s) => {
@@ -1074,7 +1017,7 @@ window.HD = window.HD || {};
         ${stor}
       </div>`;
     };
-    return head(m.title || 'Serveur Proxmox', nodes.length > 1 ? plural(nodes.length, 'nœud', 'nœuds') : '') +
+    return head(m.title || 'Serveur Proxmox') +
       `<div class="pve-nodes" data-scroll="${m.id}">${nodes.map(one).join('')}</div>`;
   }
 
@@ -1097,8 +1040,8 @@ window.HD = window.HD || {};
       <span class="pve-acts">${acts(g)}</span>
     </li>`;
     const running = guests.filter((g) => g.running).length;
-    return head(m.title || (filter === 'lxc' ? 'Conteneurs' : filter === 'qemu' ? 'Machines virtuelles' : 'VM et conteneurs'), running + ' / ' + guests.length + ' en marche') +
-      `<ul class="pve-guests" data-scroll="${m.id}">${guests.map(row).join('') || '<li class="muted small">Aucune VM ni conteneur.</li>'}</ul>`;
+    return head(m.title || (filter === 'lxc' ? 'Conteneurs' : filter === 'qemu' ? 'Machines virtuelles' : 'VM et conteneurs'), guests.length ? running + '/' + guests.length + ' actifs' : '') +
+      (guests.length ? `<ul class="pve-guests" data-scroll="${m.id}">${guests.map(row).join('')}</ul>` : '<div class="mod-empty"><p class="muted small">Aucune VM ni conteneur.</p></div>');
   }
 
   // "CamOly Vue en direct" -> "CamOly" (the badge already says it is live).
@@ -1132,7 +1075,7 @@ window.HD = window.HD || {};
       pick: (s) => ['sensor', 'binary_sensor', 'input_number', 'counter'].includes(M.domainOf(s.entity_id)), render: sensor },
     energy: { name: 'Énergie', desc: 'Puissance instantanée et consommation.', icon: IC.bolt, w: 2, h: 2,
       pick: (s) => M.isSensorClass(s, 'power') || M.isSensorClass(s, 'energy'), render: energy },
-    weather: { empty: 'Aucune entité météo dans Home Assistant (ajoutez par exemple l\'intégration Météo-France).', name: 'Météo', desc: 'Conditions actuelles ; agrandi, les prévisions de la semaine. Touchez-le pour le détail.', icon: IC.cloud, w: 2, h: 2, single: true, pick: dom('weather'), render: weather },
+    weather: { empty: 'Aucune entité météo dans Home Assistant (ajoutez par exemple l\'intégration Météo-France).', name: 'Météo', desc: 'Conditions actuelles ; agrandi, les prévisions de la semaine. Touchez-le pour le détail.', icon: IC.cloud, w: 2, h: 2, single: true, pick: dom('weather') },
     calendar: { name: 'Calendrier', desc: 'Agenda des prochains jours depuis vos calendriers Home Assistant (Google, iCal, local…).', icon: IC.calendar, w: 2, h: 3,
       empty: 'Aucun calendrier dans Home Assistant pour l\'instant. Connectez Google Agenda : Paramètres › Appareils et services › Ajouter une intégration › « Calendrier distant » (adresse iCal secrète) ou « Google Calendar ».',
       pick: dom('calendar'), render: calendar },
@@ -1149,21 +1092,12 @@ window.HD = window.HD || {};
     camera: { name: 'Caméra', desc: 'L\'image en direct d\'une caméra (Tapo…) ; touchez-la pour le plein écran.', icon: IC.camera, w: 2, h: 2, single: true,
       empty: 'Aucune caméra dans Home Assistant. Ajoutez-la (par exemple TP-Link Smart Home pour une Tapo), elle apparaîtra ici.',
       pick: dom('camera'), render: camera },
-    rooms: { name: 'Pièces', desc: 'Résumé de chaque pièce ; un clic ouvre la pièce.', icon: IC.home, w: 4, h: 2, noEntities: true, render: rooms },
+    rooms: { name: 'Pièces', desc: 'Résumé de chaque pièce ; un clic ouvre la pièce.', icon: IC.home, w: 4, h: 2, noEntities: true },
     updates: { name: 'Mises à jour', desc: 'Home Assistant, système, modules complémentaires, HACS, appareils : versions et installation.', icon: IC.download, w: 2, h: 4, allStates: true,
       empty: 'Aucune entité de mise à jour trouvée dans Home Assistant.', pick: dom('update'), render: updates },
     'pve-node': { name: 'Serveur Proxmox', desc: 'Processeur, mémoire, disque, réseau et durée de fonctionnement du serveur, en direct.', icon: IC.server, w: 2, h: 2, noEntities: true, render: pveNode },
     'pve-guests': { name: 'VM et conteneurs', desc: 'Vos machines virtuelles et conteneurs Proxmox : état, charge, démarrer / éteindre.', icon: IC.box, w: 2, h: 4, noEntities: true, render: pveGuests }
   };
 
-  // Large two-tone weather picture for the home screen (sun in yellow, cloud in white).
-  function wxArt(cond, size) {
-    const s = size || 56;
-    const svg = (body) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${esc(M.WEATHER[cond] || cond)}">${body}</svg>`;
-    if (cond === 'sunny') return svg('<g stroke="#F5C542"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"></path></g>');
-    if (cond === 'partlycloudy') return svg('<g stroke="#F5C542"><circle cx="8" cy="8" r="3"></circle><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"></path></g><path stroke="#FFFFFF" d="M9 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 9 20z"></path>');
-    return svg(`<path stroke="#FFFFFF" d="${wxIcon(cond)}"></path>`);
-  }
-
-  HD.Modules = { types: T, lightState, TONES, ACCENTS, ZONES, tempThresholds, tempZone, tempColorsOn, wxIcon, wxArt, dayLabel, dailyItems, whenLabel, dayTitle, transitDirections, calEvents, calBody, calDays, calPages, calFetchDays, camName, CAL_VIEWS, isTraffic, agendaEvents, departures, LINES, mediaPos, mmss, isSpotify, spotifyTrackId, updateInfo };
+  HD.Modules = { types: T, lightState, TONES, ZONES, tempThresholds, tempZone, tempColorsOn, wxIcon, dayLabel, dailyItems, whenLabel, dayTitle, cleanDesc, transitDirections, calEvents, calBody, calDays, calPages, calFetchDays, camName, CAL_VIEWS, isTraffic, agendaEvents, departures, LINES, mediaPos, mmss, isSpotify, spotifyTrackId, updateInfo };
 })();

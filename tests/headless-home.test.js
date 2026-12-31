@@ -8,7 +8,7 @@ const source = file => read(file).replace(/^import .*;\r?\n/gm, '').replace(/\be
 
 function load(fullscreen = true, desktop = false) {
   const c = { read: (k, d) => d, write: () => true, esc: s => String(s).replace(/</g, '&lt;'), icon: name => `<i data-icon="${name}"></i>`, num: String, uid: () => 'x', modules: {}, bellButton: (cls = 'rail-btn rail-bell') => c.bell ? `<button class="${cls}" data-action="notif-open"></button>` : '', window: desktop ? { metaDesktop: {} } : {},
-    document: { documentElement: {}, fullscreenEnabled: fullscreen }, cockpitSymbol: '<svg></svg>', cockpitWordmark: '', nativeTitle: t => t,
+    document: { documentElement: {}, fullscreenEnabled: fullscreen }, cockpitSymbol: '<svg></svg>', cockpitWordmark: '', nativeTitle: t => t, houseNote: () => '',
     defaultDock: () => [], dockIcon: i => `<i data-icon="${i}"></i>`, lookClass: i => `dock-look${i?.style ? ' ds-' + i.style : ''}`, lookAttr: () => '', ownPage: p => ['projects', 'agents', 'news', 'tv', 'games'].includes(p), usesGrid: p => p !== 'compact', visibleTabs: () => ['overview', 'home', 'news', 'projects'] };
   c.visibleDock = dock => dock;
   vm.createContext(c); vm.runInContext(source('home-display.js') + '\n' + source('shell.js') + '\nglobalThis.isoWeek = isoWeek;', c);

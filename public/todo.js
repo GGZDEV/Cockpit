@@ -70,19 +70,31 @@ const empties = {
   done: ['Aucune tâche terminée', 'Cochez une tâche pour la retrouver ici.'],
 };
 
+// Retards : à droite du titre du module (native-renderers.js) ; le nombre à faire se lit déjà sur le premier filtre.
+export function tasksMeta(list, today = dayKey()) {
+  const late = cleanTasks(list).filter(t => !t.done && t.due && t.due < today).length;
+  return late ? `<span class="inbox-urgent">${late} en retard</span>` : '';
+}
+// Échéance d'une nouvelle tâche : un calendrier au bout du champ. Le champ natif, transparent, le recouvre pour ouvrir
+// le sélecteur de l'appareil ; la date choisie s'écrit à côté (showDue, app.js). data-morph-keep : un rafraîchissement ne l'efface pas.
+const dueField = (id, value, today) => `<span class="task-when${value ? ' is-set' : ''}" id="${id}" title="Échéance" data-morph-keep>${icon('calendar')}<span>${esc(dueLabel(value, today))}</span><input name="due" type="date" aria-label="Échéance (facultative)"${value ? ` value="${value}"` : ''}></span>`;
+export function showDue(root, today = dayKey()) {
+  root.querySelectorAll('.task-when').forEach(el => { const { value } = el.querySelector('input'); el.classList.toggle('is-set', !!value); el.querySelector('span').textContent = dueLabel(value, today); });
+}
+
 export function tasksView(c, today = dayKey()) {
   const all = cleanTasks(c.tasks), wid = esc(c.widget.id);
   const filter = taskFilters.includes(c.widget.options?.filter) ? c.widget.options.filter : 'active';
-  const open = all.filter(t => !t.done), late = open.filter(t => t.due && t.due < today).length;
+  const open = all.filter(t => !t.done);
   const counts = { active: open.length, today: filterTasks(all, 'today', today).length, done: all.length - open.length };
   const list = sortTasks(filterTasks(all, filter, today));
   const tab = (id, label) => `<button type="button" class="chip${filter === id ? ' active' : ''}" data-action="task-filter" data-widget-id="${wid}" data-id="${id}" aria-pressed="${filter === id}">${label}<span class="chip-count">${counts[id]}</span></button>`;
   const row = t => {
     const label = dueLabel(t.due, today), isLate = !t.done && t.due && t.due < today, isToday = !t.done && t.due === today;
-    return `<li class="task-row${t.done ? ' done' : ''}${isLate ? ' late' : ''}${t.important ? ' important' : ''}"><input type="checkbox" data-action="task-check" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="${t.done ? 'Rouvrir' : 'Terminer'} « ${esc(t.title)} »"><span class="task-copy"><span class="task-title">${esc(t.title)}</span>${label ? `<small class="task-due${isLate ? ' is-late' : isToday ? ' is-today' : ''}">${icon('calendar')}${isLate ? 'En retard · ' : ''}${esc(label)}</small>` : ''}</span><button type="button" class="task-btn task-star${t.important ? ' on' : ''}" data-action="task-star" data-id="${esc(t.id)}" aria-pressed="${t.important}" aria-label="${t.important ? 'Retirer la priorité' : 'Marquer comme importante'}" title="Importante">${icon('star')}</button><button type="button" class="task-btn task-del" data-action="task-delete" data-id="${esc(t.id)}" aria-label="Supprimer « ${esc(t.title)} »" title="Supprimer">${icon('trash')}</button></li>`;
+    return `<li class="task-row${t.done ? ' done' : ''}"><input type="checkbox" data-action="task-check" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="${t.done ? 'Rouvrir' : 'Terminer'} « ${esc(t.title)} »"><span class="task-copy"><span class="task-title">${esc(t.title)}</span>${label ? `<small class="task-due${isLate ? ' is-late' : isToday ? ' is-today' : ''}">${isLate ? '<span>En retard · </span>' : ''}${esc(label)}</small>` : ''}</span><button type="button" class="task-btn task-star${t.important ? ' on' : ''}" data-action="task-star" data-id="${esc(t.id)}" aria-pressed="${t.important}" aria-label="${t.important ? 'Retirer la priorité' : 'Marquer comme importante'}" title="Importante">${icon('star')}</button><button type="button" class="task-btn task-del" data-action="task-delete" data-id="${esc(t.id)}" aria-label="Supprimer « ${esc(t.title)} »" title="Supprimer">${icon('trash')}</button></li>`;
   };
   const [emptyTitle, emptyText] = empties[filter];
-  const summary = `<div class="tasks-summary"><strong>${open.length}</strong> à faire${late ? `<span class="tasks-late">${late} en retard</span>` : ''}</div>`;
   const clear = filter === 'done' && counts.done ? `<button type="button" class="text-button todo-clear" data-action="task-clear">${icon('trash')}Effacer les tâches terminées (${counts.done})</button>` : '';
-  return `<div class="tasks-mod">${summary}<div class="tasks-filters filters" role="group" aria-label="Filtrer les tâches">${tab('active', 'À faire')}${tab('today', 'Aujourd’hui')}${tab('done', 'Terminées')}</div>${list.length ? `<ul class="tasks-list">${list.slice(0, c.detail ? TASK_LIMIT : 200).map(row).join('')}</ul>` : `<div class="tasks-empty">${icon('check')}<strong>${emptyTitle}</strong><span>${emptyText}</span></div>`}${clear}<form data-form="task" class="inline-add tasks-add"><input name="title" aria-label="Nouvelle tâche" placeholder="Nouvelle tâche…" maxlength="200" required autocomplete="off"><input name="due" type="date" aria-label="Échéance (facultative)" title="Échéance"${filter === 'today' ? ` value="${today}"` : ''}><button class="button primary" aria-label="Ajouter la tâche">${icon('plus')}</button></form></div>`;
+  const due = filter === 'today' ? today : '';
+  return `<div class="tasks-mod"><div class="tasks-filters filters" role="group" aria-label="Filtrer les tâches">${tab('active', 'À faire')}${tab('today', 'Aujourd’hui')}${tab('done', 'Terminées')}</div>${list.length ? `<ul class="tasks-list">${list.slice(0, c.detail ? TASK_LIMIT : 200).map(row).join('')}</ul>` : `<div class="tasks-empty">${icon('check')}<strong>${emptyTitle}</strong><span>${emptyText}</span></div>`}${clear}<form data-form="task" class="inline-add task-form"><div class="task-field"><input name="title" aria-label="Nouvelle tâche" placeholder="Nouvelle tâche…" maxlength="200" autocomplete="off">${dueField(`due-${wid}${due ? '-j' : ''}`, due, today)}</div><button class="button primary" aria-label="Ajouter la tâche">${icon('plus')}</button></form></div>`;
 }

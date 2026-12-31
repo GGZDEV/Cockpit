@@ -1,4 +1,5 @@
 import { read } from './core.js';
+import { phoneHeight } from './preferences.js';
 
 const cache = new WeakMap();
 export function roomModel(sources) {
@@ -68,7 +69,7 @@ export function importedPageWidgets(sources,key,profile) {
 export function defaultRoomWidgets(sources,room,profile) {
   const model=roomModel(sources), list=room.ids.map(id=>model.states.get(id)).filter(Boolean);
   const has=type=>list.some(HD.Modules.types[type].auto || HD.Modules.types[type].pick) || type === 'scenes' && [...model.index.visible].some(id=>!model.index.areaOf.get(id) && HD.Modules.types.scenes.pick(model.states.get(id))); 
-  const make=(type,width,height)=>({id:stableRoomId(profile+roomLayoutKey(sources,room)+':'+type),type,width,height,size:width>=4?'full':width>=2?'wide':'normal',scope:'room'});
+  const make=(type,width,height)=>({id:stableRoomId(profile+roomLayoutKey(sources,room)+':'+type),type,width,height:profile === 'phone' ? phoneHeight(type,height) : height,size:width>=4?'full':width>=2?'wide':'normal',scope:'room'});
   const climate=has('climate'), temp=has('temperature'), scenes=has('scenes'), center=[];
   if (has('lights')) center.push(make('lights',2,2));
   if (has('devices')) center.push(make('devices',2,2));

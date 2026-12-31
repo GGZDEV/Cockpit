@@ -173,22 +173,26 @@ test('the inbox route answers through the Cockpit server and retries a Seerr req
   assert.equal((await fetch(origin + '/api/inbox', { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
 });
 
-test('the tile shows 3 to 5 rows, an empty state and the full list in the detail panel', async () => {
+test('the tile fills its height, keeps only real actions as buttons, and the detail panel shows everything', async () => {
   const { inboxView, compactRows, ageLabel } = await import('../public/inbox.js');
   const item = (n, severity = 'action') => ({ id: 'x' + n, source: 'projects', sourceLabel: 'Tâches', severity, title: 'Tâche <' + n + '>', detail: 'Cockpit', since: ago(n * 90),
     actions: [{ kind: 'open', label: 'Ouvrir la tâche', target: { type: 'task', id: 't' + n } }, { kind: 'run', label: 'Relancer', url: '/api/projects/projects/p/deploy', confirm: 'Sûr ?' }] });
   const sources = items => ({ demo: true, errors: {}, data: { inbox: { generatedAt: new Date().toISOString(), items, sources: [{ id: 'projects', label: 'Tâches', configured: true, ok: true, count: items.length }, { id: 'cal', label: 'Réservations', configured: false, ok: false, count: 0 }] } } });
   const list = Array.from({ length: 8 }, (_, i) => item(i + 1));
   const compact = inboxView({ widget: { id: 'w1', height: 2 }, sources: sources(list) });
-  assert.equal((compact.match(/class="inbox-row/g) || []).length, 3);
+  assert.equal((compact.match(/class="inbox-row/g) || []).length, 8); // CO-163 : celles qui ne tiennent pas entières sont masquées par le style
+  assert.equal((compact.match(/class="inbox-btn"/g) || []).length, 8); // « Relancer » ; le titre remplace « Ouvrir la tâche »
+  assert.doesNotMatch(compact, /inbox-head|>Ouvrir la tâche</);
+  assert.match(compact, /class="upc-foot">.*Tout voir.*inbox-refresh/);
   assert.match(compact, /data-action="detail" data-id="w1">Tout voir \(8\)/);
   assert.match(compact, /Tâche &lt;1&gt;/);
   assert.match(compact, /data-action="inbox-open" data-kind="task" data-id="t1"/);
   assert.match(compact, /data-action="inbox-run" data-url="\/api\/projects\/projects\/p\/deploy" data-method="POST" data-confirm="Sûr \?"/);
-  assert.equal(compactRows({ height: 1 }), 3); assert.equal(compactRows({ height: 3 }), 4); assert.equal(compactRows({ height: 8 }), 5);
+  assert.equal(compactRows({ height: 1 }), 7); assert.equal(compactRows({ height: 3 }), 21); assert.equal(compactRows({}), 14);
   const detail = inboxView({ widget: { id: 'w1', height: 2 }, detail: true, sources: sources(list) });
   assert.equal((detail.match(/class="inbox-row/g) || []).length, 8);
   assert.doesNotMatch(detail, /Tout voir/);
+  assert.match(detail, />Ouvrir la tâche<\/button>.*>Relancer<\/button>/);
   assert.match(detail, /non configurée sur le serveur/);
   const empty = inboxView({ widget: { id: 'w1' }, sources: sources([]) });
   assert.match(empty, /Rien à traiter/);

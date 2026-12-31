@@ -17,7 +17,8 @@ dialog.module-settings-dialog[open]{display:flex;flex-direction:column;width:min
 .module-settings-dialog .tone>span{display:block;width:28px;height:28px;border-radius:50%}
 .module-settings-dialog .tone.is-on{border-color:var(--ui-text)}
 .module-settings-dialog .tone-default>span{box-shadow:inset 0 0 0 2px rgba(0,0,0,.35)}
-.module-settings-dialog .tone-custom>span{background:var(--glass-chip);color:var(--ui-text);font-size:24px;font-weight:700;text-align:center;line-height:28px}
+.module-settings-dialog .tone-custom>span{display:flex;align-items:center;justify-content:center;background:var(--glass-chip);color:var(--ui-text)}
+.module-settings-dialog .tone-custom .icon{width:16px;height:16px}
 .module-settings-dialog .tone-custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0;border:0}
 .module-settings-dialog .segmented.inline{display:inline-flex;align-items:stretch;align-self:auto;gap:0;margin:0;padding:4px;border:0;border-radius:8px;background:var(--well);max-width:100%;min-width:0}
 .module-settings-dialog .segmented.inline button{display:flex;justify-content:center;align-items:center;flex:1;min-width:44px;min-height:36px;padding:6px 14px;border:0;border-radius:6px;background:transparent;color:var(--ui-text);font:600 13px/1.25 var(--font,Inter,sans-serif);white-space:normal}

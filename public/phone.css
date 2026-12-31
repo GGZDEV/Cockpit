@@ -130,7 +130,6 @@ body[data-profile="phone"] .module-settings-dialog .segmented.inline{display:fle
 body[data-profile="phone"] .module-settings-dialog .segmented.inline button{flex:1 1 0;min-width:36px;padding:6px 0}
 /* Une seule zone qui défile : la fenêtre, pas une liste dans la fenêtre. */
 body[data-profile="phone"] .module-settings-dialog .picker,body[data-profile="phone"] .dock-icon-grid{max-height:none;overflow:visible}
-body[data-profile="phone"] .notif-main{padding-left:0}
 body[data-profile="phone"] .notif-acts{gap:6px}
 body[data-profile="phone"] dialog[open]{max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 body[data-profile="phone"] .bm-shot+.bm-mod{padding-left:16px;padding-right:16px}
@@ -231,7 +230,7 @@ body[data-profile="phone"] .notif-filters::-webkit-scrollbar{display:none}
 body[data-profile="phone"] .notif-chip{flex:none;min-height:34px}
 body[data-profile="phone"] .notif-tools>span:first-child{flex:1 0 100%}
 body[data-profile="phone"] .notif-tools>.notif-grow{display:none}
-body[data-profile="phone"] .notif-tools>.button{flex:1 1 auto;padding:6px 8px;font-size:12.5px;white-space:nowrap}
+body[data-profile="phone"] .notif-tools>.button{flex:1 1 auto;padding:6px 8px;font-size:13px;white-space:nowrap}
 body[data-profile="phone"] .notif-tools>.button[data-action="notif-settings"]{flex:0 0 40px;gap:0;padding:0;font-size:0}
 
 /* Jeux : « Tous les jeux » tient sur une ligne ; la liste de tri se passe de son libellé. */

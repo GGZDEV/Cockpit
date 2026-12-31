@@ -13,7 +13,7 @@ Page « TV » du dock (et onglet TV en profil Bureau), d'après la maquette « A
   d'une heure, un clic sur une chaîne la lance, un clic sur un programme affiche son résumé.
 Couleurs, police et accent du thème Cockpit ; seules les heures sont en JetBrains Mono, pour garder la même largeur d'une
 ligne à l'autre. Sous 1300 px les catégories deviennent un menu ; sur
-téléphone, lecteur puis chaînes, sans grille. `public/tv.js` + `public/tv.css` ; `#tv-root` porte `data-morph-keep`.
+téléphone, lecteur puis chaînes (à côté du lecteur en paysage), sans grille. `public/tv.js` + `public/tv.css` ; `#tv-root` porte `data-morph-keep`.
 L'ancienne adresse `/iptv.html` ouvre cette page.
 
 **Sources** (bouton réglages de la barre latérale) :

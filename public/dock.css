@@ -101,19 +101,19 @@ body.has-assistant-unread .rail-voice-dot,body.has-assistant-unread .voice-fab-d
 .notif-chip b{font-size:11px;padding:0 6px;border-radius:999px;background:var(--danger,#ef4444);color:#fff}
 .notif-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--ui-muted,#999)}
 .notif-tools b{color:var(--text-strong,#fff)}.notif-grow{flex:1}
-.notif-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.notif-list{list-style:none;margin:0 0 0 -8px;padding:0;display:flex;flex-direction:column;gap:2px}
 .notif-row{display:flex;align-items:flex-start;gap:6px;border-radius:6px;min-width:0}
 .notif-row:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
-.notif-main{flex:1;min-width:0;display:grid;grid-template-columns:10px 22px minmax(0,1fr);align-items:start;gap:10px;padding:10px 8px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.notif-dot{width:9px;height:9px;margin-top:5px;border-radius:50%;background:color-mix(in srgb,currentColor 35%,transparent)}
+.notif-main{flex:1;min-width:0;display:grid;grid-template-columns:8px 18px minmax(0,1fr);align-items:start;gap:10px;padding:10px 8px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.notif-dot{width:8px;height:8px;margin-top:6px;border-radius:50%;background:color-mix(in srgb,currentColor 35%,transparent)}
 .sev-critical .notif-dot{background:var(--danger,#ef4444)}.sev-warning .notif-dot{background:var(--warn,#f5a524)}.sev-success .notif-dot{background:var(--ok,#3dd68c)}.sev-info .notif-dot{background:var(--accent,#0a84ff)}
-.notif-src .icon{width:18px;height:18px;opacity:.75}
+.notif-src{display:flex;align-items:center;height:20px}.notif-src .icon{width:18px;height:18px;opacity:.75}
 .notif-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
-.notif-title{font-weight:600;font-size:14px;overflow-wrap:anywhere}
-.notif-copy small{font-size:12.5px;color:var(--ui-muted,#999);overflow-wrap:anywhere}
+.notif-title{font-weight:600;font-size:14px;line-height:20px;overflow-wrap:anywhere}
+.notif-copy small{font-size:13px;line-height:18px;color:var(--ui-muted,#999);overflow-wrap:anywhere}
 .notif-meta{opacity:.8}
 .notif-row.is-read .notif-title{font-weight:500;opacity:.7}.notif-row.is-read .notif-dot{opacity:.35}
-.notif-acts{display:flex;gap:2px;padding-top:6px;flex:none}
+.notif-acts{display:flex;gap:2px;padding-top:5px;flex:none}
 .notif-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:36px 12px;text-align:center;color:var(--ui-muted,#999)}
 .notif-empty strong{color:var(--text-strong,#fff)}
 .notif-checks{display:flex;flex-wrap:wrap;gap:8px 20px;padding:12px 14px}

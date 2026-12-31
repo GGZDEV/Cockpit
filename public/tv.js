@@ -208,7 +208,7 @@ export function createTvUI({ toast = () => {} } = {}) {
     const items = groupItems();
     $('tv-groups').innerHTML = items.map(([g, n]) => `<button type="button" class="tv-cat" data-group="${esc(g)}" aria-current="${g === state.group && !state.query && !state.foot}"><span class="tv-ell">${esc(groupName(g))}</span><span class="tv-badge">${n}</span></button>`).join('');
     $('tv-group').innerHTML = `<option value="${FOOT}">Programme foot</option>` + items.map(([g, n]) => `<option value="${esc(g)}"${g === state.group ? ' selected' : ''}>${esc(groupName(g))} (${n})</option>`).join('');
-    $('tv-group').value = state.group;
+    $('tv-group').value = state.foot ? FOOT : state.group;
   }
   function setGroup(g) {
     if (state.foot) setFoot(false);
@@ -348,8 +348,7 @@ export function createTvUI({ toast = () => {} } = {}) {
     state.foot = on; store.set('foot', on); state.footScrolled = false; state.footJump = '';
     root.querySelector('.tv-chans').classList.toggle('foot', on);
     $('tv-foot-cat').setAttribute('aria-pressed', String(on));
-    if (!on) $('tv-group').value = state.group;
-    renderGroups(); if (on) { $('tv-group').value = FOOT; renderFoot(); }
+    renderGroups(); if (on) renderFoot();
   }
   // Matchs d'un jour ('' = aujourd'hui, ou premier jour à venir) : le serveur les renvoie avec logos, scores et minute de jeu.
   // Aujourd'hui est rafraîchi chaque minute ; les jours suivants sont chargés une fois, au fil du défilement.

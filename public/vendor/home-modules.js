@@ -158,7 +158,7 @@ window.HD = window.HD || {};
     </label>
     ${ls.tones.length && m.h > 1 ? `<div class="row tones">
       ${ls.tones.map((t) => `<button class="tone${ls.tone && ls.tone.id === t.id ? ' is-on' : ''}" aria-label="${t.name}" aria-pressed="${!!(ls.tone && ls.tone.id === t.id)}" data-act="tone" data-arg="${t.id}" data-key="${m.id}:tone:${t.id}"><span style="background: ${t.color}"></span></button>`).join('')}
-      ${ls.color ? `<label class="tone tone-custom${ls.custom ? ' is-on' : ''}" title="Autre couleur"><span${ls.custom ? ` style="background: ${ls.custom}"` : ''}>${ls.custom ? '' : '+'}</span><input type="color" value="${ls.custom || '#ff8fb1'}" data-act="tone-custom" data-key="${m.id}:tone:custom" aria-label="Choisir une autre couleur"></label>` : ''}
+      ${ls.color ? `<label class="tone tone-custom${ls.custom ? ' is-on' : ''}" title="Autre couleur"><span${ls.custom ? ` style="background: ${ls.custom}"` : ''}>${ls.custom ? '' : icon(IC.plus, 16, 2.2)}</span><input type="color" value="${ls.custom || '#ff8fb1'}" data-act="tone-custom" data-key="${m.id}:tone:custom" aria-label="Choisir une autre couleur"></label>` : ''}
     </div>` : ''}`;
   }
 

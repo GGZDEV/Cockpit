@@ -433,8 +433,9 @@ function createGames({ stateDir, now = () => Date.now(), fetch: fetchImpl, meta:
         else if (parts[1] === 'refresh' && parts.length === 2 && m === 'POST') {
           const g = find(id); if (!g) return json(res, 404, { error: 'Jeu introuvable.' });
           if (g.metaMatch !== 'manual' && g.source !== 'steam') { delete g.steamAppId; delete g.matchedAt; delete g.metaMatch; try { const mm = await matchSteam(g.title); g.matchedAt = stamp(); if (mm) { g.steamAppId = mm.appid; g.metaMatch = 'auto'; } } catch {} save(); }
-          const sid = steamIdOf(g); if (sid) await meta.items([sid], { maxAge: 0 }).catch(() => {});
-          return json(res, 200, { game: await details(g) });
+          const sid = steamIdOf(g), before = sid && meta.seenAt?.(sid); if (sid) await meta.items([sid], { maxAge: 0 }).catch(() => {});
+          // CO-163 : `stale`, le magasin n'a pas répondu et la fiche n'a pas bougé (elle s'annonçait « mise à jour »).
+          return json(res, 200, { game: await details(g), ...(sid && meta.seenAt?.(sid) === before ? { stale: true } : {}) });
         }
         else if (parts[1] === 'image' && parts.length === 3) {
           if (m === 'PUT') {

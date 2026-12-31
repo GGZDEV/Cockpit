@@ -77,6 +77,10 @@ test('Réglages de la Règle : validation stricte, CSS produit, enregistrement d
     { selector: 'span.mp-bar:nth-of-type(1)', props: { translate: '0px 10px' } }, { selector: 'section.native-widget > div.x', props: { translate: '0px 1px' } }];
   assert.deepEqual(sanitize(grid), [{ selector: grid[0].selector, props: { 'border-radius': '4px' } }, grid[3]]);
   assert.equal(page.toCss(grid), toCss(grid));
+  // CO-163 : « le 2e champ » de n'importe quelle page n'est pas un réglage ; le bandeau de projet élargi à la main non plus.
+  const loose = [{ selector: 'input:nth-of-type(2)', props: { translate: '-41px -70.5px' } }, { selector: '.a, button', props: { gap: '4px' } }, { selector: 'section.pj-context', props: { translate: '0px -2.6px', width: '1752.6px', gap: '4px' } }];
+  assert.deepEqual(sanitize(loose), [{ selector: 'section.pj-context', props: { gap: '4px' } }]);
+  assert.equal(page.toCss(loose), toCss(loose));
 
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'regle-')); t.after(() => fs.rmSync(state, { recursive: true, force: true }));
   const service = createUiOverrides({ stateDir: state });

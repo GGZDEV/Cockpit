@@ -23,10 +23,10 @@
   // Prise : l'en-tête de la feuille, ou sa bande haute (poignée) quand le toucher vise la feuille elle-même.
   function sheetOf(target, y) {
     if (!document.body || document.body.getAttribute('data-profile') !== 'phone' || !target || !target.closest) return null;
-    var sheet = target.closest('dialog[open]');
+    var sheet = target.closest('dialog[open]') || target.closest('.ast');
     if (!sheet || sheet.classList.contains('settings-dialog') || sheet.classList.contains('pj-lightbox')) return null;
     if (target.closest('button, a, input, select, textarea, label')) return null;
-    var grip = target.closest('.dialog-heading, .tv-dialog-head') || (sheet.getBoundingClientRect && y - sheet.getBoundingClientRect().top < 56);
+    var grip = target.closest('.dialog-heading, .ast-top') || (sheet.getBoundingClientRect && y - sheet.getBoundingClientRect().top < 56);
     return grip ? sheet : null;
   }
   document.addEventListener('touchstart', function (e) {
@@ -43,11 +43,14 @@
     if (!drag) return;
     var sheet = drag.sheet, gone = drag.dy > 90;
     drag = null;
+    // Même question qu'avec Échap si une saisie n'est pas enregistrée (layers.js) : refusée, la feuille reprend sa place.
+    if (gone && sheet.dispatchEvent && !sheet.dispatchEvent(new Event('cancel', { cancelable: true }))) gone = false;
     sheet.style.transition = 'transform .2s ease';
     sheet.style.transform = gone ? 'translateY(100%)' : '';
     setTimeout(function () {
       sheet.style.transition = ''; sheet.style.transform = '';
       if (gone && sheet.open) sheet.close();
+      else if (gone && !sheet.close) sheet.dispatchEvent(new Event('sheet-close')); // assistant (voice/chat.js)
     }, 200);
   }
   document.addEventListener('touchend', release, { passive: true });
@@ -60,8 +63,13 @@
     if (el.isContentEditable) return true;
     return el.matches('textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="image"])') && !el.readOnly && !el.disabled;
   };
-  document.addEventListener('focusin', function (e) { if (typing(e.target) && document.body) document.body.classList.add('kb-open'); });
+  // Dans un cadre (page Agents), c'est l'application autour qui efface son dock ; un cadre retiré en pleine saisie le rend.
+  var outer = document, framed = false;
+  try { framed = window.parent !== window; if (framed) outer = window.parent.document; } catch (e) { /* hors navigateur */ }
+  var keyboard = function (on) { if (outer.body) outer.body.classList[on ? 'add' : 'remove']('kb-open'); };
+  document.addEventListener('focusin', function (e) { if (typing(e.target)) keyboard(true); });
   document.addEventListener('focusout', function () {
-    setTimeout(function () { if (document.body && !typing(document.activeElement)) document.body.classList.remove('kb-open'); }, 60);
+    setTimeout(function () { if (!typing(document.activeElement)) keyboard(false); }, 60);
   });
+  if (framed) window.addEventListener('pagehide', function () { keyboard(false); });
 })();

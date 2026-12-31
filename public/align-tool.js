@@ -10,7 +10,7 @@
 //   - Réglages : la liste de tout ce qui a été changé, à retirer ou à copier en CSS.
 // Ouverture : Paramètres › Apparence › Règle d'alignement, Alt+Maj+R, ou ?regle dans l'adresse. Rien de la Règle n'est audité.
 import { esc } from './core.js';
-import { overrides, saveOverrides, previewOverrides, toCss, savedRemotely, safeSelector, liveProps } from './ui-overrides.js';
+import { overrides, saveOverrides, previewOverrides, toCss, savedRemotely, safeSelector, liveProps, precise } from './ui-overrides.js';
 
 const NUMERIC = [
   ['Décalage', [['translate-x', 'X'], ['translate-y', 'Y']]],
@@ -26,7 +26,7 @@ const CHOICES = [
   ['text-align', 'Texte', ['', 'left', 'center', 'right']]
 ];
 const CHOICE_LABELS = { '': '—', 'flex-start': 'début', center: 'centre', 'flex-end': 'fin', baseline: 'ligne de base', stretch: 'étirer', auto: 'auto', 'space-between': 'entre', 'space-around': 'autour', 'space-evenly': 'égal', left: 'gauche', right: 'droite' };
-const PROFILE_NAMES = { desktop: 'Bureau', tablet: 'Tablette', phone: 'Téléphone', compact: 'Compact' };
+const PROFILE_NAMES = { desktop: 'Grand écran', tablet: 'Grand écran', phone: 'Téléphone', compact: 'Compact' };
 const RULE_COLORS = { edge: '#ff2d55', center: '#ff2d55', gap: '#bf5af2', overflow: '#ff9f0a', clip: '#ff9f0a', overlap: '#ff453a', truncate: '#ffd60a' };
 
 let state = null;
@@ -40,13 +40,12 @@ async function auditEngine() {
   return globalThis.CockpitAlign;
 }
 
-export const alignToolOpen = () => !!state;
 export function toggleAlignTool() { return state ? closeAlignTool() : openAlignTool(); }
 
 export async function openAlignTool() {
   if (state) return;
   const engine = await auditEngine();
-  state = { engine, tab: 'issues', issues: [], selected: null, hover: null, inspect: true, grid: false, outlines: false, marks: true, scopeTheme: true, scopeProfile: true, target: 'one', timers: [], off: [], undo: [], redo: [], drag: null };
+  state = { engine, tab: 'issues', issues: [], selected: null, hover: null, inspect: true, grid: false, outlines: false, marks: true, scopeProfile: true, target: 'one', timers: [], off: [], undo: [], redo: [], drag: null };
   const style = document.createElement('style'); style.setAttribute('data-align-tool', ''); style.setAttribute('data-align-ignore', ''); style.textContent = STYLES;
   const layer = document.createElement('div'); layer.className = 'rg-layer'; layer.setAttribute('data-align-tool', ''); layer.setAttribute('data-align-ignore', ''); layer.setAttribute('aria-hidden', 'true');
   const panel = document.createElement('aside'); panel.className = 'rg'; panel.setAttribute('data-align-tool', ''); panel.setAttribute('data-align-ignore', ''); panel.setAttribute('aria-label', 'Règle d’alignement');
@@ -57,7 +56,7 @@ export async function openAlignTool() {
   bind();
   runAudit();
 }
-export function closeAlignTool() {
+function closeAlignTool() {
   if (!state) return;
   for (const off of state.off) off();
   for (const t of state.timers) clearInterval(t);
@@ -159,7 +158,8 @@ function uniquePath(el) {
     if (e.id && document.querySelectorAll('#' + cssId(e.id)).length === 1) { parts.unshift('#' + cssId(e.id)); break; }
     const same = [...(e.parentElement?.children || [])].filter(c => c.tagName === e.tagName);
     parts.unshift(sig(e) + (same.length > 1 ? `:nth-of-type(${same.indexOf(e) + 1})` : ''));
-    try { if (document.querySelectorAll(parts.join(' > ')).length === 1) break; } catch { /* sélecteur incomplet */ }
+    // Unique ici ne suffit pas : sans classe ni identifiant, le chemin viserait un autre élément sur une autre page.
+    try { const path = parts.join(' > '); if (precise(path) && document.querySelectorAll(path).length === 1) break; } catch { /* sélecteur incomplet */ }
   }
   return parts.join(' > ');
 }
@@ -167,13 +167,13 @@ const count = s => { try { return document.querySelectorAll(s).length; } catch {
 function targets(el) {
   const similar = state.engine.selectorOf(el, document.body).replace(/::texte$/, '');
   const list = [['one', 'Cet élément seulement', uniquePath(el)], ['similar', 'Ses semblables', similar], ['everywhere', 'Partout', sig(el)]];
-  return list.filter(([, , s], n) => safeSelector(s) && count(s) && list.findIndex(x => x[2] === s) === n).map(([id, label, s]) => ({ id, label, selector: s, n: count(s) }));
+  return list.filter(([, , s], n) => safeSelector(s) && precise(s) && count(s) && list.findIndex(x => x[2] === s) === n).map(([id, label, s]) => ({ id, label, selector: s, n: count(s) }));
 }
 function currentScope() {
   const t = targets(state.selected), pick = t.find(x => x.id === state.target) || t[0];
-  return { selector: pick?.selector || '', theme: state.scopeTheme ? document.body.dataset.theme : undefined, profile: state.scopeProfile ? document.body.dataset.profile : undefined };
+  return { selector: pick?.selector || '', theme: document.body.dataset.theme, profile: state.scopeProfile ? document.body.dataset.profile : undefined };
 }
-const sameRule = (r, s) => r.selector === s.selector && (r.theme || undefined) === s.theme && (r.profile || undefined) === s.profile;
+const sameRule = (r, s) => r.selector === s.selector && (!r.theme || r.theme === s.theme) && (r.profile || undefined) === s.profile;
 function ruleProps() { const s = currentScope(); return overrides().find(r => sameRule(r, s))?.props || {}; }
 function translateParts(props) { const [x = '0px', y = '0px'] = String(props.translate || '').split(/\s+/); return { 'translate-x': parseFloat(x) || 0, 'translate-y': parseFloat(y) || 0 }; }
 const GRID_NOTE = 'Place, taille et marges d’un module suivent la grille : utilisez Personnaliser.';
@@ -253,7 +253,7 @@ function elementHTML() {
 function rulesHTML() {
   const list = overrides();
   if (!list.length) return '<p class="rg-empty">Aucun réglage pour l’instant. Sélectionnez un élément pour en créer.</p>';
-  return `<div class="rg-row-head"><span>${list.length} réglage${list.length > 1 ? 's' : ''}</span><span><button class="rg-btn" data-rg="copy-css">Copier le CSS</button> <button class="rg-btn rg-danger" data-rg="clear-all">Tout effacer</button></span></div><ol class="rg-rules">${list.map((r, n) => `<li><div><code>${esc(r.selector)}</code><small>${esc([r.theme ? THEME_NAMES[r.theme] : 'Tous thèmes', r.profile ? PROFILE_NAMES[r.profile] : 'Tous écrans', count(r.selector) + ' élément(s) ici'].join(' · '))}</small><small class="rg-props">${esc(Object.entries(r.props).map(([k, v]) => k + ' ' + v).join(' · '))}</small></div><span><button class="rg-icon" data-rule-edit="${n}" title="Modifier" aria-label="Modifier">✎</button><button class="rg-icon" data-rule-del="${n}" title="Retirer" aria-label="Retirer">×</button></span></li>`).join('')}</ol>`;
+  return `<div class="rg-row-head"><span>${list.length} réglage${list.length > 1 ? 's' : ''}</span><span><button class="rg-btn" data-rg="copy-css">Copier le CSS</button> <button class="rg-btn rg-danger" data-rg="clear-all">Tout effacer</button></span></div><ol class="rg-rules">${list.map((r, n) => `<li><div><code>${esc(r.selector)}</code><small>${esc([r.profile ? PROFILE_NAMES[r.profile] : 'Tous écrans', count(r.selector) + ' élément(s) ici'].join(' · '))}</small><small class="rg-props">${esc(Object.entries(r.props).map(([k, v]) => k + ' ' + v).join(' · '))}</small></div><span><button class="rg-icon" data-rule-edit="${n}" title="Modifier" aria-label="Modifier">✎</button><button class="rg-icon" data-rule-del="${n}" title="Retirer" aria-label="Retirer">×</button></span></li>`).join('')}</ol>`;
 }
 function refreshMeasures() {
   const box = $('.rg-measures'), el = state?.selected;
@@ -459,7 +459,7 @@ function bind() {
     if (b.dataset.ruleEdit != null) {
       const r = overrides()[Number(b.dataset.ruleEdit)]; let el = null; try { el = document.querySelector(r.selector); } catch { /* invalide */ }
       if (!el) { status('Aucun élément de ce réglage sur cette vue.'); return; }
-      state.scopeTheme = !!r.theme; state.scopeProfile = !!r.profile;
+      state.scopeProfile = !!r.profile;
       state.target = targets(el).find(t => t.selector === r.selector)?.id || 'similar';
       el.scrollIntoView({ block: 'center', behavior: 'instant' }); select(el); return;
     }

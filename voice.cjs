@@ -290,7 +290,7 @@ function conversations(stateDir) {
     save(id, body) {
       const messages = (Array.isArray(body.messages) ? body.messages : []).slice(-400).map(m => {
         const out = cleanMessages([m])[0]; if (!out) return null;
-        return { ...out, ...(m.via === 'voice' ? { via: 'voice' } : {}), ...(typeof m.at === 'string' ? { at: m.at.slice(0, 40) } : {}) };
+        return { ...out, ...(m.via === 'voice' ? { via: 'voice' } : {}), ...(m.failed === true ? { failed: true } : {}), ...(typeof m.at === 'string' ? { at: m.at.slice(0, 40) } : {}) };
       }).filter(Boolean);
       const title = String(body.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || (messages.find(m => m.role === 'user')?.content || 'Nouvelle conversation').replace(/\s+/g, ' ').slice(0, 60);
       const record = { id, title, updatedAt: new Date().toISOString(), messages };

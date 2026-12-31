@@ -1,114 +1,6 @@
 'use strict';
 
 /* ════════════════════════════════════════
-   Intégration Electron
-   ════════════════════════════════════════ */
-const isElectron = typeof window.widget !== 'undefined';
-if (isElectron) document.body.classList.add('electron', 'dock-right');
-const isBrowserPanel = !isElectron && new URLSearchParams(location.search).get('surface') === 'brave';
-if (isBrowserPanel) document.body.classList.add('browser-panel');
-
-async function togglePin() {
-  if (!isElectron) return;
-  const isOn = await window.widget.toggleAlwaysOnTop();
-  document.getElementById('btn-pin').classList.toggle('active', isOn);
-}
-async function minimizeWin() { if (isElectron) window.widget.minimize(); }
-async function closeWin() { if (isElectron) window.widget.close(); }
-async function maximizeWin() { if (isElectron) window.widget.toggleMaximize(); }
-async function dockRight() { if (isElectron) window.widget.dockRight(); closeDockMenu(); }
-async function dockLeft() { if (isElectron) window.widget.dockLeft(); closeDockMenu(); }
-async function tabletMode() { if (isElectron) window.widget.setTabletMode(); updateAutoHideLabel(false); closeDockMenu(); }
-
-async function toggleAutoHide() {
-  if (!isElectron) return;
-  const active = await window.widget.toggleAutoHide();
-  updateAutoHideLabel(active);
-  if (active) updateReserveLabel(false); // mutually exclusive with reserved space
-  closeDockMenu();
-}
-function updateAutoHideLabel(active) {
-  const label = document.getElementById('autohide-label');
-  if (label) label.textContent = active ? 'Désactiver auto-masquer' : 'Activer auto-masquer';
-  const btn = document.getElementById('btn-autohide');
-  if (btn) btn.style.color = active ? 'var(--accent)' : '';
-}
-
-async function toggleReserveSpace() {
-  if (!isElectron || !window.widget.toggleReserveSpace) return;
-  const active = await window.widget.toggleReserveSpace();
-  updateReserveLabel(active);
-  if (active) updateAutoHideLabel(false); // mutually exclusive with auto-hide
-  closeDockMenu();
-}
-function updateReserveLabel(active) {
-  const label = document.getElementById('reserve-label');
-  if (label) label.textContent = active ? 'Détacher du bureau' : 'Ancrer au bureau';
-  const btn = document.getElementById('btn-reserve');
-  if (btn) btn.style.color = active ? 'var(--accent)' : '';
-}
-
-if (isElectron) {
-  if (window.widget.onAutoHideState) {
-    window.widget.onAutoHideState((hidden) => {
-      document.body.classList.toggle('panel-hidden', hidden);
-    });
-  }
-  if (window.widget.onReserveState) {
-    window.widget.onReserveState((on) => updateReserveLabel(on));
-  }
-  if (window.widget.onDockSideState) {
-    window.widget.onDockSideState((side) => {
-      document.body.classList.toggle('dock-left', side === 'left');
-      document.body.classList.toggle('dock-right', side !== 'left');
-      const arrow = document.querySelector('.side-peek-arrow');
-      if (arrow) arrow.innerHTML = side === 'left' ? '&#10094;' : '&#10095;';
-    });
-  }
-  if (window.widget.onAccentColorState) window.widget.onAccentColorState(applyAccentColor);
-  if (window.widget.getAccentColor) window.widget.getAccentColor().then(applyAccentColor);
-  window.widget.getAlwaysOnTop().then((on) => {
-    document.getElementById('btn-pin').classList.toggle('active', on);
-  });
-}
-
-// L'accent Windows n'est repris que s'il est vraiment coloré et lisible sur
-// fond sombre. Un accent gris ou très sombre (ex. #3F3F3F) éteindrait toutes
-// les couleurs d'état : on garde alors le vert de Cockpit.
-function isUsableAccent({ r, g, b }) {
-  const max = Math.max(r, g, b) / 255, min = Math.min(r, g, b) / 255;
-  const lightness = (max + min) / 2;
-  const saturation = max === min ? 0 : (max - min) / (1 - Math.abs(2 * lightness - 1));
-  return saturation >= 0.3 && lightness >= 0.35;
-}
-function applyAccentColor(color) {
-  const rgb = hexToRgb(color);
-  if (!rgb || !isUsableAccent(rgb)) {
-    document.documentElement.style.removeProperty('--accent');
-    document.documentElement.style.removeProperty('--accent-rgb');
-    return;
-  }
-  document.documentElement.style.setProperty('--accent', color);
-  document.documentElement.style.setProperty('--accent-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
-}
-
-function hexToRgb(color) {
-  const hex = String(color || '').replace('#', '').trim();
-  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
-  return {
-    r: parseInt(hex.slice(0, 2), 16),
-    g: parseInt(hex.slice(2, 4), 16),
-    b: parseInt(hex.slice(4, 6), 16),
-  };
-}
-
-function toggleDockMenu() { document.getElementById('dock-menu').classList.toggle('open'); }
-function closeDockMenu() { document.getElementById('dock-menu').classList.remove('open'); }
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('#btn-dock') && !e.target.closest('#dock-menu')) closeDockMenu();
-});
-
-/* ════════════════════════════════════════
    Helpers
    ════════════════════════════════════════ */
 function esc(s) {
@@ -913,21 +805,14 @@ function setSpotifyVolume(value) {
   }, 250);
 }
 
-// Ouvre l'app Spotify du PC, sur le morceau en cours quand il y en a un.
-// Le repli vers le lecteur web (Spotify non installé) est géré côté main.
+// Ouvre Spotify, sur le morceau en cours quand il y en a un.
 function openSpotifyApp() {
-  const track = Store.spotifyState?.track;
-  const uri = track?.id ? `spotify:track:${track.id}` : 'spotify:';
-  const webUrl = track?.url || 'https://open.spotify.com';
-  if (isElectron) window.widget.openSpotify(uri, webUrl);
-  else window.open(webUrl, '_blank');
+  window.open(Store.spotifyState?.track?.url || 'https://open.spotify.com', '_blank');
 }
 
 function openSpotifyDashboard(event) {
   event.preventDefault();
-  const url = 'https://developer.spotify.com/dashboard';
-  if (isElectron) window.widget.openExternal(url);
-  else window.open(url, '_blank');
+  window.open('https://developer.spotify.com/dashboard', '_blank');
 }
 
 async function copyRedirectUri() {
@@ -958,8 +843,7 @@ async function connectSpotify(event) {
   btn.disabled = true;
   try {
     const { url } = await api('/api/spotify/authorize', { method: 'POST', json: clientId ? { clientId } : {} });
-    if (isElectron) window.widget.openExternal(url);
-    else window.open(url, '_blank');
+    window.open(url, '_blank');
     showToast('Autorisez Cockpit dans votre navigateur');
     input.value = '';
     // La connexion se termine dans le navigateur : on repasse voir le résultat.
@@ -1090,8 +974,7 @@ async function fetchLyrics(track) {
 }
 
 function openSpotifyTrack(url) {
-  if (isElectron) window.widget.openSpotify('spotify:', url);
-  else window.open(url, '_blank');
+  window.open(url, '_blank');
 }
 
 async function disconnectSpotify() {
@@ -1366,22 +1249,9 @@ function renderAiSettings() {
   statusBox.innerHTML = text ? `${icon(icon_, 'ic-sm')}<span>${esc(text)}</span>` : '';
 }
 
-async function openExternalLink(event, url) {
-  if (event) event.preventDefault();
-  if (!isElectron) { window.open(url, '_blank'); return; }
-
-  // Le processus principal filtre les domaines autorisés et renvoie `false`
-  // s'il refuse. Sans ce retour, un clic sur un hôte non listé ne produisait
-  // rien du tout — on préfère le dire et donner l'adresse à copier.
-  const opened = await window.widget.openExternal(url);
-  if (opened === false) {
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Lien copié — ouverture bloquée pour ce domaine');
-    } catch (e) {
-      showToast(`Ouverture refusée : ${url}`, 'error');
-    }
-  }
+function openExternalLink(event, url) {
+  event?.preventDefault();
+  window.open(url, '_blank');
 }
 
 async function patchAiConfig(patch, toast) {
@@ -1545,9 +1415,7 @@ async function clearAiCache() {
 
 function openAnthropicConsole(event) {
   event.preventDefault();
-  const url = 'https://console.anthropic.com/settings/keys';
-  if (isElectron) window.widget.openExternal(url);
-  else window.open(url, '_blank');
+  window.open('https://console.anthropic.com/settings/keys', '_blank');
 }
 
 /* ════════════════════════════════════════
@@ -1699,10 +1567,6 @@ document.addEventListener('keydown', (e) => {
    ════════════════════════════════════════ */
 window.addEventListener('DOMContentLoaded', async () => {
   Dashboard.init(document.getElementById('dashboard'));
-  if (isBrowserPanel && window.parent !== window) {
-    // The parent only receives a ready signal, never credentials or app data.
-    window.parent.postMessage({ type: 'feedme:ready' }, '*');
-  }
 
   // CO-149 : la page Agents n'affiche rien de la veille ni des collections ; les demander échouait sur le serveur.
   if (['agents', 'ai-usage'].includes(new URLSearchParams(location.search).get('widget'))) return;

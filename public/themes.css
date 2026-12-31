@@ -1,5 +1,11 @@
 /* Skins only: no grid, size, order, spacing or navigation changes here. */
 /* DA 3.0 « Instrument » : noir mat à trame de points, cartes plates, libellés en capitales espacées, chiffres condensés, un seul accent. */
+:root{--select-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+/* CO-163 : une seule flèche pour toutes les listes déroulantes, dans la page comme dans le cadre des agents (celle du navigateur
+   était plus épaisse et collée au bord). --arrow : distance au bord droit, quand le cadre visible n'est pas celui de la liste. */
+select:not([multiple]){appearance:none;-webkit-appearance:none;background-image:var(--select-arrow)!important;background-repeat:no-repeat!important;background-position:right var(--arrow,12px) center!important;background-size:10px 6px!important;padding-right:calc(var(--arrow,12px) + 18px)!important;text-overflow:ellipsis}
+/* De même, une seule croix pour vider une recherche, au trait des autres icônes (celle de Chrome est blanche et épaisse). */
+input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin:0;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='m6 6 12 12M6 18 18 6'/%3E%3C/svg%3E") center/16px no-repeat}
 body[data-theme="instrument"]{
   --bg:#0a0a0b;--field:#0e0e10;--surface-1:#131315;--surface-2:#1a1a1d;--surface-3:#24242a;
   --card:#131315;--card-hover:#17171a;--border:#232327;--border-strong:#2c2c31;--divider:#1f1f23;

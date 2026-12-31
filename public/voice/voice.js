@@ -6,6 +6,7 @@ import { createAudio, micError } from './audio.js';
 import { connectProvider } from './providers.js';
 import { createToolRunner } from './tools.js';
 import { radioControl } from '../radio.js';
+import { openLayer, closeLayer } from '../layers.js';
 import { createTerminal } from './terminal.js';
 import { LABELS, EYE_STATE, PROMPT, TERM_TITLE, TMUX, STRIP, stripValues, corrupt, hhmm } from './hud.js';
 import './eye.js';
@@ -18,7 +19,7 @@ const BARS = 32;
 const TERM_KEY = 'cockpit.voice.term';
 
 // Mode vocal plein écran, ouvert depuis la conversation : il reprend son contexte (history) et rend sa transcription (onClose).
-export function openVoice({ sources, toast = () => {}, history = [], onClose = () => {} }) {
+export function openVoice({ sources, history = [], onClose = () => {} }) {
   if (typeof document === 'undefined' || document.querySelector('.voice-overlay')) return;
   const view = createView();
   view.start();
@@ -48,7 +49,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     const term = createTerminal($('.vx-log'));
     const previousFocus = document.activeElement, opened = performance.now();
 
-    let audio = null, provider = null, tools = null, session = null, state = 'connecting', micOn = false, micAvailable = false;
+    let audio = null, provider = null, tools = null, session = null, state = 'connecting', ready = false, micOn = false, micAvailable = false;
     let awaiting = false, glanced = false, frame = 0, closed = false, lastViz = 0, lastStrip = 0, lastLoud = -1e9;
     let toolMs = null, fps = 30, fpsAt = 0, fpsFrames = 0, glitchUntil = 0;
     const pid = 1000 + Math.floor(Math.random() * 64000), strip = $('.vx-strip'), fields = [...strip.querySelectorAll('.vx-f')];
@@ -151,7 +152,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     }
 
     async function start() {
-      setState('connecting'); awaiting = false;
+      setState('connecting'); awaiting = ready = false;
       // resume() peut rester en attente tant que le navigateur n’a pas vu de geste : on ne l’attend pas.
       try { audio ||= createAudio(); audio.resume().catch(() => {}); } catch { audio = null; }
       if (!audio) { setState('error'); say('Ce navigateur ne permet pas la lecture audio de l’assistant.', 'error'); return; }
@@ -168,8 +169,9 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       tools = createToolRunner({ sources, radio: radioControl, tools: session.tools || [] });
       provider = connectProvider(session, {
         async onReady() {
+          ready = true;
           if (!audio.hasMic()) {
-            try { await audio.startMic(session.inputRate || 16000, pcm => { if (micOn) provider?.sendAudio(pcm); }); micAvailable = micOn = true; }
+            try { await audio.startMic(session.inputRate || 16000, pcm => { if (micOn && ready) provider?.sendAudio(pcm); }); micAvailable = micOn = true; }
             catch (error) { micAvailable = micOn = false; say(micError(error), 'warn'); }
           } else { micOn = micAvailable; audio.setMic(micOn); }
           micBtn.hidden = !micAvailable; syncMic(); setState(idle());
@@ -198,8 +200,8 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
           showPending(); provider.sendToolResults(results);
         },
         onToolCancel() {},
-        onClose(message) { if (closed) return; audio.flush(); setState('ended'); say(message || 'Session terminée.'); offerRetry(); provider = null; },
-        onError(message) { if (closed) return; setState('error'); say(message, 'error'); offerRetry(); },
+        onClose(message) { if (closed) return; ready = false; audio.flush(); setState('ended'); say(message || 'Session terminée.'); offerRetry(); provider = null; },
+        onError(message) { if (closed) return; ready = false; setState('error'); say(message, 'error'); offerRetry(); },
       });
     }
 
@@ -212,9 +214,12 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     $('.vx-input').addEventListener('submit', event => {
       event.preventDefault();
       const text = input.value.trim();
-      if (!text || !provider) return;
+      if (!text) return;
+      // Rien ne partirait : le texte reste dans la saisie.
+      if (!ready) { say(state === 'connecting' ? 'Connexion en cours : renvoyez dans un instant.' : 'Session terminée : touchez « reprendre », puis renvoyez.', 'warn'); return; }
       input.value = ''; term.user(text); glanced = false;
       audio?.flush(); tools?.heard(text); awaiting = true; provider.sendText(text);
+      if (state === 'connecting') setState('thinking'); // le micro attend encore l’autorisation
     });
     confirmBox.addEventListener('click', async event => {
       const act = event.target.closest('[data-voice]')?.dataset.voice; if (!act || !tools) return;
@@ -225,7 +230,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
     $('.vx-term-x').addEventListener('click', () => setTerm(false, true));
     termOpen.addEventListener('click', () => setTerm(true, true));
     function close() {
-      if (closed) return; closed = true;
+      if (closed) return; closed = true; closeLayer('vocal');
       cancelAnimationFrame(frame); provider?.close(); audio?.close();
       document.removeEventListener('keydown', onKey); resize.disconnect();
       const transcript = term.transcript();
@@ -239,7 +244,7 @@ export function openVoice({ sources, toast = () => {}, history = [], onClose = (
       if (event.key === 'Escape') close();
       else if (event.altKey && event.code === 'KeyT') { event.preventDefault(); setTerm(termEl.hidden, true); }
     };
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey); openLayer('vocal', close);
     $('.vx-close').addEventListener('click', close);
     // Trois clics rapprochés sur l’œil : il s’agace, et le terminal le fait savoir.
     const GRUMBLES = ['arrête.', 'ne me touche pas.', 'je te vois.', 'encore une fois et…'];

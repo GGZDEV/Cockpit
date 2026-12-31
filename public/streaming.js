@@ -15,7 +15,6 @@ const svg = d => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" st
 const ICONS = {
   films: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>'),
   live: svg('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/>'),
-  open: svg('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
 };
 
 export function createStreamingUI({ tvUI }) {
@@ -43,7 +42,7 @@ export function createStreamingUI({ tvUI }) {
     else { left = Math.min(Math.max(8, r.left + r.width / 2 - m.width / 2), vw - m.width - 8); top = r.top - m.height - 10 >= 8 ? r.top - m.height - 10 : r.bottom + 10; } // au-dessus (barre du bas) ou dessous
     menu.style.left = left + 'px'; menu.style.top = top + 'px';
     menu.addEventListener('click', e => {
-      const b = e.target.closest('[data-stream]'); if (b) pick(b.dataset.stream); else if (e.target.closest('a')) closeMenu();
+      const b = e.target.closest('[data-stream]'); if (b) pick(b.dataset.stream);
     });
     menu.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
   }
@@ -107,5 +106,5 @@ export function createStreamingUI({ tvUI }) {
     target = String(title || '').slice(0, 120); mode = 'films'; write(mode);
     if (root) show('films');
   }
-  return { enter, leave, search, mode: () => mode, html: () => '<div id="stream-root" class="stream-root" data-morph-keep></div>' };
+  return { enter, leave, search, html: () => '<div id="stream-root" class="stream-root" data-morph-keep></div>' };
 }

@@ -92,14 +92,16 @@ export function homeHeader({ editing, sources, title, nativeTitle, phone = false
     const o = m.options || {}, label = headerTypes[m.type] || m.title || nativeTitle(m.type);
     let body;
     if (m.type === 'h-date') {
-      body = `<h1 class="home-date">${esc(title || formatHeaderDate(now,o.fmt))}</h1>`;
+      // Téléphone étroit : la date abrégée plutôt que coupée (« Jeu. 31 déc. »), à côté des températures et du plein écran.
+      const full = formatHeaderDate(now, o.fmt), tight = phone && !o.fmt && full.length * 8.8 > globalThis.innerWidth - 230;
+      body = `<h1 class="home-date">${esc(title || (tight ? formatHeaderDate(now, 'short') : full))}</h1>`;
     } else if (m.type === 'h-clock') body = `<time class="home-clock" data-home-clock="${o.fmt === 's' ? 's' : ''}">${clockHTML(now, o.fmt === 's')}</time>`;
     else if (m.type === 'h-fullscreen') body = fullscreenSupported() ? `<button class="card hov round-btn" data-action="fullscreen" aria-label="${fullscreenElement() ? 'Quitter le plein écran' : 'Plein écran'}">${icon('expand')}</button>` : chip('expand','Plein écran');
     else if (m.type === 'h-lights') body = chip('bulb', sources.states('light').filter(s => s.state === 'on').length + ' allumées');
     else if (m.type === 'h-temps') {
       const ts = indoorSensors(sources, rooms, o.rooms);
-      const inside = ts.length ? num(ts.reduce((sum,s) => sum + Number(s.state),0)/ts.length,1) + '°' : '—';
-      body = chip('thermo',`<span class="muted">Int.</span> ${inside} <span class="muted">| Ext.</span> ${num(sources.states('weather')[0]?.attributes.temperature)}°`);
+      const outside = sources.states('weather')[0]?.attributes.temperature, inside = ts.length ? num(ts.reduce((sum,s) => sum + Number(s.state),0)/ts.length,1) + '°' : '—';
+      body = chip('thermo',`<span class="muted">Int.</span> ${inside} <span class="muted">| Ext.</span> ${outside == null ? '—' : num(outside) + '°'}`);
     } else if (m.type === 'bookmark' && bookmarkUrl(o.url)) body = `<a class="hchip is-btn" href="${esc(bookmarkUrl(o.url))}" target="_blank" rel="noopener noreferrer">${icon('bookmark')}<span class="hchip-text">${esc(m.title || bookmarkHost(bookmarkUrl(o.url)))}</span></a>`; // CO-155
     else body = `<button class="hchip is-btn" data-action="detail" data-id="${esc(m.id)}">${icon('grid')}<span class="hchip-text">${esc(m.title || nativeTitle(m.type))}</span></button>`;
     const scale = {s:.75,l:1.3,xl:1.7}[o.hSize] || 1, base = m.type === 'h-date' ? 30 : m.type === 'h-clock' ? 40 : 15;

@@ -4,6 +4,7 @@
 // Windows (window.metaDesktop.games, desktop-games.cjs). Dans un navigateur, les jeux web et les liens de lanceurs
 // (steam://…) restent jouables ; un exécutable demande l'application Windows.
 // #games-root porte data-morph-keep : les rafraîchissements de Cockpit ne recréent pas la page.
+import { openLayer, closeLayer, closeOutside, mayLeave } from './layers.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = {
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem('cockpit.games.' + key)); return v ?? fallback; } catch { return fallback; } },
@@ -16,11 +17,9 @@ const ICONS = {
   scan: svg('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>'),
   star: svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>'),
   edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'), trash: svg('<path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/>'),
-  back: svg('<path d="m15 6-6 6 6 6"/>'), filter: svg('<path d="M4 6h16M7 12h10M10 18h4"/>'), chevron: svg('<path d="m6 9 6 6 6-6"/>', 14), x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 12), down: svg('<path d="M8 4v16m0 0-4-4m4 4 4-4M14 6h7M14 11h5M14 16h3"/>', 16), up: svg('<path d="M8 20V4m0 0L4 8m4-4 4 4M14 6h3M14 11h5M14 16h7"/>', 16), clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 16),
+  back: svg('<path d="m15 6-6 6 6 6"/>'), filter: svg('<path d="M4 6h16M7 12h10M10 18h4"/>'), x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 12), down: svg('<path d="M8 4v16m0 0-4-4m4 4 4-4M14 6h7M14 11h5M14 16h3"/>', 16), up: svg('<path d="M8 20V4m0 0L4 8m4-4 4 4M14 6h3M14 11h5M14 16h7"/>', 16), clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 16),
   cal: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>', 16),
   pad: svg('<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4m-2-2h4m6-.5h.01m3 1.5h.01"/>', 16),
-  folder: svg('<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>', 16),
-  grid: svg('<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>', 16),
   gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   refresh: svg('<path d="M20 11a8 8 0 0 0-14.9-3.9M4 5v4h4M4 13a8 8 0 0 0 14.9 3.9M20 19v-4h-4"/>'),
   download: svg('<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>', 20), ext: svg('<path d="M14 4h6v6m0-6-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', 14),
@@ -103,6 +102,10 @@ const initials = t => String(t || '?').split(/\s+/).filter(Boolean).slice(0, 3).
 
 export function createGamesUI({ toast = () => {} } = {}) {
   const desktop = typeof window !== 'undefined' ? window.metaDesktop?.games : null;
+  // Un téléphone ou une tablette ne lance ni Steam ni un exécutable : seuls les jeux web gardent leur bouton.
+  const remote = !desktop && typeof matchMedia === 'function' && matchMedia('(hover:none) and (pointer:coarse)').matches;
+  const startable = g => !remote || g.launch?.type === 'web';
+  const fault = e => /^(Failed to fetch|Load failed|NetworkError\b)/.test(e.message) ? 'Cockpit est injoignable. Vérifiez la connexion, puis réessayez.' : e.message;
   let root = null, games = [], settings = {}, loaded = false, loading = null, running = new Set(), syncing = false, pending = 0, pollTimer = null, scanning = null;
   const full = new Map(); // fiches complètes (captures, bandes-annonces) des jeux ouverts
   const view = { query: '', filter: store.get('filter', 'all'), source: store.get('source', ''), sort: store.get('sort', 'recent'), reverse: !!store.get('reverse', false),
@@ -137,9 +140,9 @@ export function createGamesUI({ toast = () => {} } = {}) {
   }
   // Rafraîchissement discret : on ne redessine que si quelque chose a changé (la vidéo de la fiche continue).
   async function refresh() {
-    const before = JSON.stringify(games);
+    const now = () => JSON.stringify([games, !!pending]), before = now();
     try { await load(); } catch { return; }
-    if (JSON.stringify(games) !== before) paint();
+    if (now() !== before) paint();
   }
   const byId = id => games.find(g => g.id === id);
   const replace = g => { if (g.meta?.screenshots) full.set(g.id, g.meta); const i = games.findIndex(x => x.id === g.id); if (i < 0) games.push(g); else games[i] = g; sendWatch(); };
@@ -194,14 +197,16 @@ export function createGamesUI({ toast = () => {} } = {}) {
 
   // --- Rendu ------------------------------------------------------------------------------------------------------
   // Visuel avec repli : jaquette → bannière horizontale (Steam) → initiales sur dégradé.
+  const broken = new Set(); // CO-163 : adresses déjà en échec, plus redemandées à chaque mise à jour
+  const usable = url => url && !broken.has(url) ? url : '';
   function art(g, kind, cls) {
-    const src = g.images?.[kind] || '', fb = kind === 'cover' ? g.images?.header || '' : kind === 'hero' ? g.images?.header || g.images?.cover || '' : '';
+    const src = usable(g.images?.[kind]), fb = kind === 'cover' ? usable(g.images?.header) : kind === 'hero' ? usable(g.images?.header) || usable(g.images?.cover) : '';
     const hue = [...String(g.title)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-    return `<span class="gm-art ${cls}${src || fb ? '' : ' no-img'}${kind === 'hero' && !g.images?.hero ? ' is-fallback' : ''}" style="--gm-hue:${hue}"><span class="gm-art-fallback" aria-hidden="true"><b>${esc(initials(g.title))}</b><small>${esc(g.title)}</small></span>${src || fb ? `<img src="${esc(src || fb)}"${src && fb ? ` data-fallback="${esc(fb)}"` : ''} alt="" loading="lazy" decoding="async">` : ''}</span>`;
+    return `<span class="gm-art ${cls}${src || fb ? '' : ' no-img'}${!src && fb ? ' is-fallback' : ''}" style="--gm-hue:${hue}"><span class="gm-art-fallback" aria-hidden="true"><b>${esc(initials(g.title))}</b><small>${esc(g.title)}</small></span>${src || fb ? `<img src="${esc(src || fb)}"${src && fb ? ` data-fallback="${esc(fb)}"` : ''} alt="" loading="lazy" decoding="async">` : ''}</span>`;
   }
-  const badge = g => `<span class="gm-badge gm-src-${esc(g.source)}">${esc(SOURCES[g.source] || 'Autre')}</span>`;
   const isRunning = g => running.has(g.id);
   function playButton(g, big = false) {
+    if (!startable(g)) return '';
     const p = playability(g, !!desktop);
     if (isRunning(g)) return `<button type="button" class="gm-play is-running${big ? ' big' : ''}" disabled>${ICONS.pad}<span>En cours</span></button>`;
     if (p.install) return `<button type="button" class="gm-play is-install${big ? ' big' : ''}" data-gm="play" data-id="${esc(g.id)}" title="Installer avec Steam">${ICONS.download}<span>Installer</span></button>`;
@@ -222,7 +227,7 @@ export function createGamesUI({ toast = () => {} } = {}) {
       ${sources.length > 1 ? `<div class="gm-fpanel-sec"><span class="gm-fpanel-h">Source</span><div class="gm-opts">${sources.map(s => choice('source', s, SOURCES[s] || s, view.source === s)).join('')}</div></div>` : ''}
       <div class="gm-fpanel-sec"><span class="gm-fpanel-h">Statut</span><div class="gm-opts">${PANEL_STATUSES.map(k => choice('status', k, STATUS_FILTERS[k], view.status === k)).join('')}</div></div>
       <div class="gm-fpanel-row"><span class="gm-fpanel-h">Ma note min.</span><div class="gm-minstars" role="group" aria-label="${n ? n + ' étoile' + (n > 1 ? 's' : '') + ' au moins' : 'Aucune note minimale'}">${[1, 2, 3, 4, 5].map(i => `<button type="button" class="${i <= n ? 'is-on' : ''}" data-gm="stars" data-id="${i}" aria-label="${i} étoile${i > 1 ? 's' : ''} et plus" aria-pressed="${i === n}">★</button>`).join('')}</div></div>
-      <div class="gm-fpanel-row"><label class="gm-fpanel-h" for="gm-sort-panel">Trier par</label><span class="gm-fpanel-sort"><select id="gm-sort-panel">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${view.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select>${ICONS.chevron}</span></div>
+      <div class="gm-fpanel-row"><label class="gm-fpanel-h" for="gm-sort-panel">Trier par</label><span class="gm-fpanel-sort"><select id="gm-sort-panel">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${view.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></span></div>
       <footer class="gm-fpanel-foot"><button type="button" class="gm-fpanel-reset" data-gm="reset">Réinitialiser</button><button type="button" class="gm-fpanel-go" data-gm="see">Voir ${listCount} jeu${listCount > 1 ? 'x' : ''}</button></footer>
     </div>`;
   }
@@ -230,7 +235,7 @@ export function createGamesUI({ toast = () => {} } = {}) {
   let listCount = 0;
   function sidebar(list) {
     listCount = list.length;
-    const item = g => `<li><button type="button" class="gm-item${view.selected === g.id ? ' is-on' : ''}${g.installed === false ? ' is-missing' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, 'cover', 'gm-thumb')}<span class="gm-item-title">${esc(g.title)}</span>${isRunning(g) ? '<span class="gm-live" title="En cours"></span>' : `<span class="gm-item-meta">${esc(shortTime(g))}</span>`}</button></li>`;
+    const item = g => `<li data-morph-key="${esc(g.id)}"><button type="button" class="gm-item${view.selected === g.id ? ' is-on' : ''}${g.installed === false ? ' is-missing' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, 'cover', 'gm-thumb')}<span class="gm-item-title">${esc(g.title)}</span>${isRunning(g) ? '<span class="gm-live" title="En cours"></span>' : `<span class="gm-item-meta">${esc(shortTime(g))}</span>`}</button></li>`;
     // Sources les plus fournies d'abord (Steam en tête en général).
     const bySource = games.reduce((m, g) => m.set(g.source, (m.get(g.source) || 0) + 1), new Map());
     const sources = [...bySource.keys()].sort((a, b) => bySource.get(b) - bySource.get(a) || (SOURCES[a] || a).localeCompare(SOURCES[b] || b, 'fr'));
@@ -252,8 +257,8 @@ export function createGamesUI({ toast = () => {} } = {}) {
 
   function card(g) {
     const p = playability(g, !!desktop), score = communityScore(g);
-    return `<div class="gm-card${isRunning(g) ? ' is-running' : ''}${g.installed === false ? ' is-missing' : ''}"><button type="button" class="gm-card-open" data-gm="open" data-id="${esc(g.id)}" aria-label="${esc(g.title)}">${art(g, 'cover', 'gm-cover')}</button>
-      ${p.ok && !isRunning(g) ? `<button type="button" class="gm-card-play" data-gm="play" data-id="${esc(g.id)}" aria-label="${p.install ? 'Installer' : 'Jouer à'} ${esc(g.title)}" title="${p.install ? 'Installer' : 'Jouer'}">${p.install ? ICONS.download : ICONS.play}</button>` : ''}
+    return `<div data-morph-key="${esc(g.id)}" class="gm-card${isRunning(g) ? ' is-running' : ''}${g.installed === false ? ' is-missing' : ''}"><button type="button" class="gm-card-open" data-gm="open" data-id="${esc(g.id)}" aria-label="${esc(g.title)}">${art(g, 'cover', 'gm-cover')}</button>
+      ${p.ok && startable(g) && !isRunning(g) ? `<button type="button" class="gm-card-play" data-gm="play" data-id="${esc(g.id)}" aria-label="${p.install ? 'Installer' : 'Jouer à'} ${esc(g.title)}" title="${p.install ? 'Installer' : 'Jouer'}">${p.install ? ICONS.download : ICONS.play}</button>` : ''}
       ${g.favorite ? `<span class="gm-card-fav" aria-label="Favori">${ICONS.star}</span>` : ''}${isRunning(g) ? '<span class="gm-card-live">En cours</span>' : g.installed === false ? `<span class="gm-card-state">${g.uninstalledAt ? 'Désinstallé' : 'Non installé'}</span>` : ''}
       <span class="gm-card-title">${esc(g.title)}</span>
       <span class="gm-card-sub">${g.rating ? `<span class="gm-stars" title="Ma note">${stars(g.rating)}</span>` : g.status ? `<span>${esc(STATUSES[g.status])}</span>` : ''}${score != null ? `<span class="gm-score" title="Note des joueurs">${score} %</span>` : ''}</span></div>`;
@@ -271,7 +276,7 @@ export function createGamesUI({ toast = () => {} } = {}) {
       <div class="gm-empty-actions">${desktop ? `<button type="button" class="gm-btn primary" data-gm="scan">${ICONS.scan} Détecter les jeux de ce PC</button>` : ''}<button type="button" class="gm-btn${desktop ? '' : ' primary'}" data-gm="add">${ICONS.plus} Ajouter un jeu</button></div>
       ${desktop ? '' : '<p class="gm-hint">Dans l’application Windows de Cockpit, les jeux installés sont détectés automatiquement et lancés directement.</p>'}</div>`;
     const recent = filterGames(games, { sort: 'recent' }).filter(g => g.lastPlayed).slice(0, 6);
-    return `<div class="gm-scroll">
+    return `<div class="gm-scroll" data-morph-key="bibliotheque">
       ${recent.length && !narrowed() ? `<section class="gm-shelf" aria-label="Récemment joués"><h2>Récemment joués</h2><div class="gm-recent">${recent.map((g, i) => `<button type="button" class="gm-capsule${i === 0 ? ' first' : ''}" data-gm="open" data-id="${esc(g.id)}">${art(g, i === 0 ? 'hero' : 'cover', 'gm-capsule-art')}<span class="gm-capsule-meta"><b>${esc(g.title)}</b><small>${esc(formatLastPlayed(g.lastPlayed))}</small></span></button>`).join('')}</div></section>` : ''}
       <section aria-label="Tous les jeux"><header class="gm-grid-head"><h2>${view.query ? 'Résultats' : esc([view.filter === 'all' ? '' : FILTERS[view.filter], ...active().map(([, v]) => v)].filter(Boolean).join(' · ') || 'Tous les jeux')} <small>${list.length}</small></h2>
         <label class="gm-sort">Trier par <select id="gm-sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}"${view.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -288,11 +293,11 @@ export function createGamesUI({ toast = () => {} } = {}) {
   }
   function ratingPanel(g, m) {
     const r = Number(g.rating) || 0;
-    const starBtns = [1, 2, 3, 4, 5].map(i => `<button type="button" class="gm-star${r >= i * 2 ? ' on' : r === i * 2 - 1 ? ' half' : ''}" data-gm="rate" data-id="${esc(g.id)}" data-v="${i}" aria-label="${i} étoile${i > 1 ? 's' : ''}" title="${i}/5 — cliquer à gauche pour une demi-étoile">★</button>`).join('');
+    const starBtns = [1, 2, 3, 4, 5].map(i => `<button type="button" class="gm-star${r >= i * 2 ? ' on' : r === i * 2 - 1 ? ' half' : ''}" data-gm="rate" data-id="${esc(g.id)}" data-v="${i}" aria-label="${i} étoile${i > 1 ? 's' : ''}" title="${i}/5 · moitié gauche : demi-étoile">★</button>`).join('');
     const rows = [];
     if (m?.reviews) rows.push(`<div class="gm-rev"><b class="gm-rev-score ${m.reviews.percent >= 80 ? 'good' : m.reviews.percent >= 60 ? 'mid' : 'bad'}">${m.reviews.percent} %</b><span><small>Avis Steam</small>${esc(m.reviews.label ? m.reviews.label[0].toUpperCase() + m.reviews.label.slice(1) : '')} · ${Number(m.reviews.count).toLocaleString('fr-FR')} avis</span></div>`);
     if (m?.metacritic) rows.push(`<div class="gm-rev"><b class="gm-rev-score mc">${m.metacritic.score}</b><span><small>Metacritic</small>${m.metacritic.url ? `<a href="${esc(m.metacritic.url)}" target="_blank" rel="noopener noreferrer">Voir les critiques ${ICONS.ext}</a>` : 'Presse'}</span></div>`);
-    if (m?.backloggd?.rating != null) rows.push(`<div class="gm-rev"><b class="gm-rev-score bl">${String(m.backloggd.rating.toFixed(1)).replace('.', ',')}</b><span><small>Backloggd · sur 5</small>${Number(m.backloggd.count || 0).toLocaleString('fr-FR')} notes · <a href="${esc(m.backloggd.url)}" target="_blank" rel="noopener noreferrer">fiche ${ICONS.ext}</a></span></div>`);
+    if (m?.backloggd?.rating != null) rows.push(`<div class="gm-rev"><b class="gm-rev-score bl">${String(m.backloggd.rating.toFixed(1)).replace('.', ',')}</b><span><small>Backloggd · sur 5</small><span>${Number(m.backloggd.count || 0).toLocaleString('fr-FR')} notes · <a href="${esc(m.backloggd.url)}" target="_blank" rel="noopener noreferrer">fiche ${ICONS.ext}</a></span></span></div>`);
     return `<section class="gm-panel"><h3>Ma note</h3><div class="gm-rate">${starBtns}${r ? `<button type="button" class="gm-link" data-gm="rate" data-id="${esc(g.id)}" data-v="0">effacer</button>` : ''}</div>
       <label class="gm-field gm-status"><span>Statut</span><select data-gm-status="${esc(g.id)}">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}"${(g.status || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       ${rows.length ? `<h3 class="gm-sub-h">Note des joueurs</h3>${rows.join('')}` : ''}</section>`;
@@ -300,14 +305,14 @@ export function createGamesUI({ toast = () => {} } = {}) {
 
   function detail(g) {
     const l = g.launch || {}, m = metaOf(g), sid = m?.appid || '';
-    const micro = m?.trailers?.find(t => t.micro)?.micro;
+    const micro = usable(m?.trailers?.find(t => t.micro)?.micro), logo = usable(g.images?.logo);
     const facts = [['Développeur', (m?.developers || []).join(', ') || g.developer], ['Éditeur', (m?.publishers || []).join(', ')], ['Sortie', m?.released ? new Date(m.released).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + (m.earlyAccess ? ' · accès anticipé' : '') : g.released]].filter(([, v]) => v);
     const tags = [...new Set([...(m?.genres || []), ...(m?.tags || [])])].slice(0, 10);
     const steamPart = Number(g.steamPlaytime) > 0 && Number(g.steamPlaytime) >= (Number(g.playtime) || 0) ? ' (Steam)' : '';
-    return `<div class="gm-scroll gm-detail">
+    return `<div class="gm-scroll gm-detail" data-morph-key="jeu-${esc(g.id)}">
       <section class="gm-hero">${art(g, 'hero', 'gm-hero-art')}${micro ? `<video class="gm-hero-video" src="${esc(micro)}" muted loop playsinline autoplay aria-hidden="true"></video>` : ''}<span class="gm-hero-shade"></span>
         <button type="button" class="gm-back" data-gm="home">${ICONS.back}<span>Bibliothèque</span></button>
-        <div class="gm-hero-title">${g.images?.logo ? `<img class="gm-logo" src="${esc(g.images.logo)}" alt="${esc(g.title)}" data-logo-fallback>` : ''}<h1${g.images?.logo ? ' hidden' : ''}>${esc(g.title)}</h1></div></section>
+        <div class="gm-hero-title">${logo ? `<img class="gm-logo" src="${esc(logo)}" alt="${esc(g.title)}">` : ''}<h1${logo ? ' hidden' : ''}>${esc(g.title)}</h1></div></section>
       <div class="gm-bar">${playButton(g, true)}
         <div class="gm-stat">${ICONS.cal}<span><small>Dernière partie</small><b>${esc(formatLastPlayed(g.lastPlayed))}</b></span></div>
         <div class="gm-stat">${ICONS.clock}<span><small>Temps de jeu${esc(steamPart)}</small><b>${esc(formatPlaytime(g.playtime))}</b></span></div>
@@ -338,7 +343,7 @@ export function createGamesUI({ toast = () => {} } = {}) {
             <dt>Ajouté</dt><dd>${esc(formatLastPlayed(g.addedAt))}</dd></dl>
             ${!desktop && l.type === 'exe' && g.installed !== false ? `<p class="gm-hint">${ICONS.windows} Ouvrez Cockpit dans l’application Windows pour lancer cet exécutable.</p>` : ''}</section>
           <section class="gm-panel"><h3>Fiche</h3><p class="gm-muted">${sid ? `Associée à <a href="https://store.steampowered.com/app/${esc(sid)}/" target="_blank" rel="noopener noreferrer">${esc(m?.name || 'Steam ' + sid)} ${ICONS.ext}</a>${g.metaMatch === 'auto' ? ' (trouvée par le nom)' : ''}.` : m?.backloggd ? 'Pas de fiche Steam ; infos de Backloggd.' : 'Aucune fiche associée.'}</p>
-            <div class="gm-actions"><button type="button" class="gm-btn sm" data-gm="match" data-id="${esc(g.id)}">${ICONS.link} ${sid ? 'Ce n’est pas le bon jeu' : 'Associer une fiche'}</button><button type="button" class="gm-btn sm" data-gm="refresh" data-id="${esc(g.id)}">${ICONS.refresh} Mettre à jour</button></div></section>
+            <div class="gm-actions">${g.source === 'steam' ? '' : `<button type="button" class="gm-btn sm" data-gm="match" data-id="${esc(g.id)}">${ICONS.link} ${sid ? 'Ce n’est pas le bon jeu' : 'Associer une fiche'}</button>`}<button type="button" class="gm-btn sm" data-gm="refresh" data-id="${esc(g.id)}">${ICONS.refresh} Mettre à jour</button></div></section>
         </div>
       </div></div>`;
   }
@@ -346,15 +351,14 @@ export function createGamesUI({ toast = () => {} } = {}) {
   function paint() {
     if (!root) return;
     const list = filterGames(games, view), sel = view.selected && byId(view.selected);
-    if (view.selected && !sel && loaded) { view.selected = ''; store.set('selected', ''); }
-    const focus = document.activeElement?.id, caret = document.activeElement?.selectionStart;
-    const scroll = root.querySelector('.gm-main .gm-scroll')?.scrollTop || 0, sideScroll = root.querySelector('.gm-list')?.scrollTop || 0;
+    if (view.selected && !sel && loaded) { view.selected = ''; store.set('selected', ''); closeLayer('jeu'); }
     root.classList.toggle('has-selection', !!sel);
-    root.innerHTML = loaded ? sidebar(list) + `<main class="gm-main">${sel ? detail(sel) : library(list)}</main>` : '<p class="gm-loading">Chargement de la bibliothèque…</p>';
-    const sc = root.querySelector('.gm-main .gm-scroll'); if (sc && scroll) sc.scrollTop = scroll;
-    const sl = root.querySelector('.gm-list'); if (sl && sideScroll) sl.scrollTop = sideScroll;
-    if (focus) { const el = root.querySelector('#' + focus); if (el) { el.focus({ preventScroll: true }); if (caret != null && el.setSelectionRange) el.setSelectionRange(caret, caret); } }
+    // CO-163 : mise à jour sur place, une bande-annonce, un texte déplié ou une position de lecture ne sont plus perdus.
+    window.HD.morph(root, loaded ? sidebar(list) + `<main class="gm-main">${sel ? detail(sel) : library(list)}</main>` : '<p class="gm-loading">Chargement de la bibliothèque…</p>');
   }
+  // Ce qui défile : la partie droite sur grand écran, toute la page sur téléphone.
+  const scrollers = () => [root?.querySelector('.gm-main .gm-scroll'), document.scrollingElement];
+  let place = [0, 0]; // position dans la bibliothèque, retrouvée au retour d'une fiche
 
   // --- Actions ----------------------------------------------------------------------------------------------------
   async function play(id) {
@@ -389,16 +393,26 @@ export function createGamesUI({ toast = () => {} } = {}) {
   }
   // Fiche complète (captures, bandes-annonces, Metacritic, Backloggd) chargée à l'ouverture.
   async function details(id, path = '/details', method = 'GET') {
-    try { const d = await api('/' + id + path, { method }); replace(d.game); if (view.selected === id) paint(); }
-    catch (e) { if (method !== 'GET') toast(e.message); }
+    try { const d = await api('/' + id + path, { method }); replace(d.game); if (view.selected === id) paint(); return d; }
+    catch (e) { if (method !== 'GET') toast(e.message); return null; }
   }
-  function open(id) { view.selected = id; store.set('selected', id); paint(); root?.querySelector('.gm-main .gm-scroll')?.scrollTo(0, 0); if (!full.has(id)) details(id); }
+  function open(id) {
+    if (!view.selected) place = scrollers().map(el => el?.scrollTop || 0);
+    view.selected = id; store.set('selected', id); openLayer('jeu', home); paint();
+    for (const el of scrollers()) if (el) el.scrollTop = 0;
+    if (!full.has(id)) details(id);
+  }
+  function home() {
+    view.selected = ''; store.set('selected', ''); closeLayer('jeu'); paint();
+    scrollers().forEach((el, i) => { if (el) el.scrollTop = place[i]; });
+  }
 
   // --- Fenêtres ---------------------------------------------------------------------------------------------------
   function dialog(html, cls = '') {
     const d = document.createElement('dialog'); d.className = 'gm-dialog ' + cls; d.innerHTML = html;
-    document.body.appendChild(d); d.addEventListener('close', () => d.remove()); d.showModal();
-    d.addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target === d) d.close(); });
+    document.body.appendChild(d); d.showModal(); openLayer('jeu-fenetre', () => mayLeave(d) ? d.close() : false);
+    d.addEventListener('close', () => { closeLayer('jeu-fenetre'); d.remove(); });
+    d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close(); }); closeOutside(d);
     return d;
   }
   // Recherche dans le magasin Steam (ajout d'un jeu ou association d'une fiche).
@@ -615,7 +629,8 @@ export function createGamesUI({ toast = () => {} } = {}) {
     const b = e.target.closest('[data-gm]'); if (!b || b.disabled) return;
     const id = b.dataset.id, act = b.dataset.gm;
     if (act === 'open') open(id);
-    else if (act === 'home') { view.selected = ''; store.set('selected', ''); paint(); }
+    else if (act === 'home') home();
+    else if (act === 'retry') enter(true);
     else if (act === 'play') play(id);
     else if (act === 'add') addGame();
     else if (act === 'edit') editor(byId(id));
@@ -627,55 +642,58 @@ export function createGamesUI({ toast = () => {} } = {}) {
     else if (act === 'order') { view.reverse = !view.reverse; store.set('reverse', view.reverse); paint(); }
     else if (act === 'reset') { Object.assign(view, { source: '', status: '', rating: '' }); for (const k of ['source', 'status', 'rating']) store.set(k, view[k]); paint(); }
     else if (act === 'panel') { view.panel = !view.panel; paint(); }
-    else if (act === 'see') { view.panel = false; view.selected = ''; store.set('selected', ''); paint(); }
+    else if (act === 'see') { view.panel = false; if (view.selected) home(); else paint(); }
     else if (act === 'clear') { view[id] = ''; store.set(id, ''); paint(); }
     else if (act === 'pick') { const k = b.dataset.kind; view[k] = view[k] === id ? '' : id; store.set(k, view[k]); paint(); }
     else if (act === 'stars') { const v = 'min:' + Number(id) * 2; view.rating = view.rating === v ? '' : v; store.set('rating', view.rating); paint(); }
     else if (act === 'match') matchGame(byId(id));
-    else if (act === 'refresh') { b.disabled = true; full.delete(id); details(id, '/refresh', 'POST').then(() => toast('Fiche mise à jour.')); }
+    else if (act === 'refresh') { b.disabled = true; details(id, '/refresh', 'POST').then(d => { b.disabled = false; if (d) toast(d.stale ? 'Le magasin Steam ne répond pas. La fiche reste inchangée.' : 'Fiche mise à jour.'); }); }
     else if (act === 'shot') lightbox(byId(id), Number(b.dataset.v));
     else if (act === 'rate') {
-      // Clic sur la moitié gauche d'une étoile : demi-étoile.
-      const v = Number(b.dataset.v), r = b.getBoundingClientRect(), half = v && e.clientX < r.left + r.width / 2;
+      // À la souris, la moitié gauche d'une étoile donne une demi-étoile. Au doigt et au clavier, l'étoile est entière ;
+      // un second appui sur la même étoile donne la demie (« effacer » retire la note).
+      const v = Number(b.dataset.v), r = b.getBoundingClientRect(), now = Number(byId(id)?.rating) || 0;
+      const mouse = e.detail > 0 && matchMedia('(hover:hover)').matches, half = v && (mouse ? e.clientX < r.left + r.width / 2 : now === v * 2);
       const next = v ? v * 2 - (half ? 1 : 0) : 0;
-      patch(id, { rating: next === byId(id)?.rating ? 0 : next }).catch(err => toast(err.message));
+      patch(id, { rating: mouse && next === now ? 0 : next }).catch(err => toast(err.message));
     }
   }
   function onInput(e) {
-    if (e.target.id === 'gm-query') { view.query = e.target.value; if (view.selected) { view.selected = ''; store.set('selected', ''); } paint(); }
+    if (e.target.id === 'gm-query') { view.query = e.target.value; if (view.selected) { view.selected = ''; store.set('selected', ''); closeLayer('jeu'); } paint(); }
   }
   function onChange(e) {
     if (e.target.id === 'gm-sort' || e.target.id === 'gm-sort-panel') { view.sort = e.target.value; store.set('sort', view.sort); paint(); }
-    if (e.target.id === 'gm-source') { view.source = e.target.value; store.set('source', view.source); paint(); }
     if (e.target.dataset.gmStatus) patch(e.target.dataset.gmStatus, { status: e.target.value }).catch(err => toast(err.message));
   }
   // Visuel absent (vieux jeu Steam sans jaquette…) : repli sur la bannière, puis sur les initiales.
+  let repaint = 0;
   function onError(e) {
-    const img = e.target; if (img.tagName === 'VIDEO' && img.classList.contains('gm-hero-video')) { img.remove(); return; }
-    if (img.tagName !== 'IMG') return;
-    if (img.hasAttribute('data-logo-fallback')) { img.nextElementSibling?.removeAttribute('hidden'); img.remove(); return; }
-    if (img.dataset.fallback) { const fb = img.dataset.fallback; delete img.dataset.fallback; img.src = fb; img.closest('.gm-art')?.classList.add('is-fallback'); return; }
-    img.closest('.gm-art')?.classList.add('no-img'); img.remove();
+    const media = e.target; if (!media.matches('.gm-hero-video,.gm-art img,.gm-logo,.gm-shots img')) return;
+    if (media.closest('.gm-shots')) { if (media.dataset.fallback) { media.src = media.dataset.fallback; media.removeAttribute('data-fallback'); } return; }
+    broken.add(media.getAttribute('src')); repaint ||= setTimeout(() => { repaint = 0; paint(); }, 60); // plusieurs échecs, un seul rendu
   }
   function onKey(e) {
     if (e.key === 'Escape' && view.panel && !document.querySelector('dialog[open]')) { e.preventDefault(); view.panel = false; paint(); root.querySelector('[data-gm="panel"]')?.focus(); return; }
-    if (e.key === 'Escape' && view.selected && !document.querySelector('dialog[open]') && !e.target.matches('input,textarea,select')) { e.preventDefault(); view.selected = ''; store.set('selected', ''); paint(); }
+    if (e.key === 'Escape' && view.selected && !document.querySelector('dialog[open]') && !e.target.matches('input,textarea,select')) { e.preventDefault(); home(); }
     if (e.key === '/' && !e.target.matches('input,textarea,select') && !document.querySelector('dialog[open]')) { e.preventDefault(); e.stopPropagation(); root.querySelector('#gm-query')?.focus(); }
   }
 
-  function enter() {
+  function enter(again = false) {
     const el = document.getElementById('games-root');
-    if (!el || el === root) return;
+    if (!el || el === root && !again) return;
     root = el;
     if (!el.dataset.gmBound) { el.dataset.gmBound = '1'; el.addEventListener('click', onClick); el.addEventListener('input', onInput); el.addEventListener('change', onChange); el.addEventListener('error', onError, true); }
-    document.addEventListener('keydown', onKey, true);
+    if (!again) document.addEventListener('keydown', onKey, true);
+    if (view.selected) openLayer('jeu', home);
     paint();
-    load().then(() => { paint(); syncSessions(); if (view.selected && !full.has(view.selected)) details(view.selected); }).catch(e => { if (root) root.innerHTML = `<div class="gm-empty"><h2>Bibliothèque indisponible</h2><p>${esc(e.message)}</p></div>`; });
+    // CO-163 : une coupure n'efface plus la bibliothèque déjà affichée.
+    load().then(() => { paint(); syncSessions(); if (view.selected && !full.has(view.selected)) details(view.selected); })
+      .catch(e => { if (!root) return; if (loaded) toast(fault(e)); else window.HD.morph(root, `<div class="gm-empty"><h2>Bibliothèque indisponible</h2><p>${esc(fault(e))}</p><div class="gm-empty-actions"><button type="button" class="gm-btn" data-gm="retry">Réessayer</button></div></div>`); });
   }
   function leave() {
     if (!root) return;
     document.removeEventListener('keydown', onKey, true);
-    clearTimeout(pollTimer);
+    clearTimeout(pollTimer); closeLayer('jeu');
     root = null;
   }
   return { enter, leave, html: () => '<div id="games-root" class="gm-root" data-morph-keep></div>' };

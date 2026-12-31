@@ -11,6 +11,10 @@ lancées après accord. La page Agents reste dédiée aux agents OpenClaw.
 Le bouton micro du champ de saisie ouvre le **mode vocal** dans la même conversation : il reçoit le contexte écrit et,
 au retour, sa transcription s’ajoute au fil (marquée 🎙).
 
+Refermé puis rouvert dans le quart d’heure, l’assistant reprend où il en était : conversation, réponse arrivée
+entre-temps, texte commencé. Une réponse reste dans la conversation où la question a été posée ; interrompue, ce qui est
+déjà écrit est gardé et « Réessayer » relance la question.
+
 ## Mode vocal
 Vue plein écran façon terminal avec un œil ASCII animé (écoute, réflexion, parole). L’assistant répond à voix haute ; parler pendant
 qu’il répond le coupe (détection de voix côté fournisseur, lecture vidée aussitôt).

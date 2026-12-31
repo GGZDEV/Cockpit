@@ -12,7 +12,7 @@ async function api(method, path, body) {
 }
 
 export function mediaSettingsCard() {
-  return `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('play')}</span><div><h4>Médias</h4><p>Seerr (et ses serveurs Sonarr) : prochaines sorties (« À venir ») et demandes en échec (« À traiter »).</p></div></div><button type="button" class="button settings-pill" data-action="media-settings">Configurer Seerr ${icon('chevron')}</button></section>`;
+  return `<section class="settings-card"><div class="settings-service"><span class="settings-service-icon">${icon('play')}</span><div><h4>Médias</h4><p>Prochaines sorties et demandes Seerr.</p></div></div><button type="button" class="button settings-pill" data-action="media-settings">Configurer Seerr ${icon('chevron')}</button></section>`;
 }
 
 const keyState = s => !s.keySet ? 'Aucune clé' : s.keySource === 'Paramètres' ? 'Clé enregistrée ici' : 'Clé lue dans ' + s.keySource;
@@ -33,7 +33,7 @@ export function mediaSettingsForm(services) {
   const seerr = services.seerr, sonarr = services.sonarr, detected = (sonarr.detected || []).length;
   return `<form class="media-settings" novalidate>
 <section class="settings-card" data-media="seerr"><h3>${esc(seerr.label)} <small class="media-state ${seerr.configured ? 'is-ok' : ''}">${seerr.configured ? 'Configuré' : 'À configurer'}</small></h3>
-<p class="settings-help">Seul réglage nécessaire : avec la clé de Seerr, Cockpit lit ses demandes et sa watchlist, et retrouve tous les serveurs Sonarr qui y sont déclarés (HD, 4K…).</p>
+<p class="settings-help">Seul réglage nécessaire : Cockpit y lit vos demandes, votre watchlist et les serveurs Sonarr déclarés.</p>
 <div class="settings-list">${fields('seerr', seerr)}</div>
 <h4 class="media-sub">Sonarr détectés dans Seerr</h4><div data-media-detected>${detectedHTML(sonarr)}</div></section>
 <details class="settings-card media-extra" data-media="sonarr"${sonarr.url && !detected ? ' open' : ''}><summary><h3>Sonarr non relié à Seerr <small class="media-state ${sonarr.configured ? 'is-ok' : 'is-off'}">${sonarr.configured ? 'Ajouté' : 'Facultatif'}</small></h3></summary>
@@ -55,9 +55,9 @@ export function collectMediaSettings(form) {
 }
 
 export async function openMediaSettings({ showModal, modal, toast, onSaved = () => {} }) {
-  let data;
-  try { data = await api('GET', ''); } catch (error) { toast(error.message); return; }
-  showModal('Médias', 'Seerr et ses serveurs Sonarr', mediaSettingsForm(data.services), 'media-settings', true);
+  const opening = showModal('Médias', '', '<p class="settings-help">Lecture des réglages…</p>', 'media-settings', true); let data;
+  try { data = await api('GET', ''); } catch (error) { opening.fill(`<p class="settings-help">${esc(error.message)}</p>`); return; }
+  if (!opening.fill(mediaSettingsForm(data.services))) return;
   const form = modal.querySelector('form.media-settings'), status = form.querySelector('.form-status');
   const save = async () => {
     const saved = await api('PUT', '', collectMediaSettings(form));

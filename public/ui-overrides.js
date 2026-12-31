@@ -12,9 +12,12 @@ export const safeSelector = value => { const s = typeof value === 'string' ? val
 // (« le 9e de la page ») cassait les écarts, et passait à un autre module dès que la disposition changeait.
 export const gridOwned = selector => String(selector || '').split(',').some(s => /\.(native-widget|mods)(?![\w-])/.test(s.trim().split(/[\s>+~]+/).pop()));
 const GRID_PROPS = /^(translate|width|height|min-width|min-height|gap|margin-.+|padding-.+|align-self|justify-self|display)$/;
-// Compensations d'anciens défauts du lecteur, corrigés dans instrument.css : ignorées à cette valeur exacte seulement.
-const RETIRED = ['span.mp-bar:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(2)|0px 5px'];
-export const liveProps = (selector, props) => Object.fromEntries(Object.entries(props).filter(([k, v]) => !(GRID_PROPS.test(k) && gridOwned(selector)) && !(k === 'translate' && RETIRED.includes(selector + '|' + v))));
+// Compensations d'anciens défauts, corrigés depuis dans les feuilles de style : ignorées à cette valeur exacte seulement.
+// CO-163 : le bandeau d'un projet réglé à 1752,6 px de large sur un grand écran débordait à droite sur tous les autres.
+const RETIRED = ['span.mp-bar:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(1)|0px 10px', 'span.mp-times:nth-of-type(2) > span:nth-of-type(2)|0px 5px', 'section.pj-context|0px -2.6px', 'section.pj-context|1752.6px'];
+// CO-163 : sans classe ni identifiant (« input:nth-of-type(2) »), un sélecteur touche n'importe quelle page : le réglage est ignoré.
+export const precise = selector => String(selector || '').split(',').every(s => /[.#]/.test(s));
+export const liveProps = (selector, props) => Object.fromEntries(Object.entries(props).filter(([k, v]) => precise(selector) && !(GRID_PROPS.test(k) && gridOwned(selector)) && !RETIRED.includes(selector + '|' + v)));
 const THEMES = ['instrument', 'feedme', 'home'], PROFILES = ['desktop', 'tablet', 'phone', 'compact'];
 function cleanList(list) {
   return (Array.isArray(list) ? list : []).filter(r => r && safeSelector(r.selector) && r.props && typeof r.props === 'object')
@@ -24,8 +27,7 @@ function cleanList(list) {
 
 let rules = cleanList(read(KEY, []));
 let remote = null; // true : enregistré sur le serveur ; false : seulement sur cet appareil
-const listeners = new Set();
-export const scopeOf = r => `body${r.theme ? `[data-theme="${r.theme}"]` : ''}${r.profile ? `[data-profile="${r.profile}"]` : ''}`;
+const scopeOf = r => `body${r.theme ? `[data-theme="${r.theme}"]` : ''}${r.profile ? `[data-profile="${r.profile}"]` : ''}`;
 const cssValue = v => String(v).replace(/[;{}<>\\]/g, '');
 export function toCss(list = rules) {
   return cleanList(list).map(r => {
@@ -42,8 +44,6 @@ function apply() {
 }
 export const overrides = () => rules.map(r => ({ ...r, props: { ...r.props } }));
 export const savedRemotely = () => remote;
-export const onOverrides = fn => { listeners.add(fn); return () => listeners.delete(fn); };
-const notify = () => { for (const fn of listeners) try { fn(overrides()); } catch { /* écouteur fautif */ } };
 
 export async function loadOverrides(fetchImpl = globalThis.fetch) {
   apply();
@@ -51,7 +51,7 @@ export async function loadOverrides(fetchImpl = globalThis.fetch) {
     const r = await fetchImpl(new URL(ROUTE, location.href), { cache: 'no-store' });
     if (!r.ok) throw new Error(String(r.status));
     const data = await r.json();
-    rules = cleanList(data.rules); remote = true; write(KEY, rules); apply(); notify();
+    rules = cleanList(data.rules); remote = true; write(KEY, rules); apply();
   } catch { remote = false; }
   return overrides();
 }
@@ -59,7 +59,7 @@ export async function loadOverrides(fetchImpl = globalThis.fetch) {
 export function previewOverrides(list) { rules = cleanList(list); apply(); }
 let saving = null, pending = null;
 export function saveOverrides(list, fetchImpl = globalThis.fetch) {
-  rules = cleanList(list); write(KEY, rules); apply(); notify();
+  rules = cleanList(list); write(KEY, rules); apply();
   pending = rules;
   // Un seul envoi à la fois ; le dernier état gagne.
   saving ||= (async () => {

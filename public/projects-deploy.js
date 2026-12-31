@@ -45,7 +45,7 @@ export function projectDeployUI({
   const deployOf = p => ({ url: '', auto: false, branch: 'main', type: '', config: {}, buildCmd: '', testCmd: '', publicDomain: '', publicUpstream: '', ...(p.deployment || {}) });
   const deployActive = p => DEPLOY_ACTIVE.includes(p.deployState?.last?.status);
   const bootstrapBusy = p => ['pending', 'running'].includes(p.bootstrap?.status);
-  const TRIGGER = { auto: 'automatique', manual: 'manuel', rollback: 'retour arrière' };
+  const TRIGGER = { auto: 'Automatique', manual: 'Manuel', rollback: 'Retour arrière' };
   function bootstrapHTML(p) {
     const b = p.bootstrap; if (!b || b.status === 'done') return '';
     if (b.status === 'failed') return `<div class="pj-repo"><span class="pj-ws s-failed">Création interrompue</span><span class="pj-help is-bad">${esc(b.error || '')}</span><button class="button" type="button" data-pj="retry-bootstrap" data-id="${esc(p.id)}">${icon('refresh')} Réessayer</button></div>`;
@@ -56,18 +56,19 @@ export function projectDeployUI({
     return `<span class="pj-ws ${tone}">${label}</span>`;
   }
   // Bloc « Déploiement » d'un projet : lien, mode, dernier déploiement et journal court, boutons. Le jeton n'apparaît nulle part ici.
-  function deployHTML(p) {
+  // Dans la fiche du projet (`form`), le lien et le mode sont déjà dans les champs au-dessus : seul l'état et les boutons restent.
+  function deployHTML(p, form = false) {
     if (!p.context?.repository && !p.deployment) return '';
     const d = deployOf(p), s = p.deployState || {}, last = s.last, info = st.deployInfo[p.id] || {}, service = st.capabilities.deploy || {};
     const link = d.url ? `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">${icon('link')} ${esc(d.url.replace(/^https:\/\//, ''))}</a>` : '<span class="muted">Aucune URL de déploiement</span>';
     const busy = deployActive(p) || bootstrapBusy(p);
     const why = bootstrapBusy(p) ? 'La création du projet est en cours.' : info.missing || (service.configured === false ? service.reason : '') || (busy ? 'Un déploiement est en cours.' : '');
     const ok = last?.status === 'succeeded';
-    const line = last ? `<div class="pj-repo">${deployPill(last)}<span class="pj-help">Dernier déploiement${last.trigger ? ' (' + TRIGGER[last.trigger] + ')' : ''} · ${fmtTime(last.finishedAt || last.startedAt || last.createdAt)}${last.commit ? ' · ' + esc(String(last.commit).slice(0, 7)) : ''}${last.step && busy ? ' · étape : ' + esc(last.step) : ''}</span></div>${last.message && !ok ? `<p class="pj-help">${esc(last.message)}</p>` : ''}${last.log?.length && !ok ? `<details class="pj-more" data-key="deploy-log-${esc(p.id)}"><summary>Journal court (${last.log.length} ligne${last.log.length > 1 ? 's' : ''})</summary><pre class="pj-deploy-log">${esc(last.log.join('\n'))}</pre></details>` : ''}`
+    const line = last ? `<div class="pj-repo">${form ? '<span class="pj-help">Dernier déploiement</span>' : ''}${deployPill(last)}<span class="pj-help">${TRIGGER[last.trigger] && last.trigger !== (d.auto ? 'auto' : 'manual') ? TRIGGER[last.trigger] + ' · ' : ''}${fmtTime(last.finishedAt || last.startedAt || last.createdAt)}${last.commit ? ' · ' + esc(String(last.commit).slice(0, 7)) : ''}${last.step && busy ? ' · étape : ' + esc(last.step) : ''}</span></div>${last.message && !ok ? `<p class="pj-help">${esc(last.message)}</p>` : ''}${last.log?.length && !ok ? `<details class="pj-more" data-key="deploy-log-${esc(p.id)}"><summary>Journal court (${last.log.length} ligne${last.log.length > 1 ? 's' : ''})${icon('down')}</summary><pre class="pj-deploy-log">${esc(last.log.join('\n'))}</pre></details>` : ''}`
       : s.registered?.status === 'ok' ? '<p class="pj-help">Enregistré auprès du service de déploiement. Jamais déployé.</p>' : '';
     const reg = s.registered, problem = reg?.status === 'failed' ? `<div class="pj-repo"><span class="pj-ws s-failed">Non enregistré auprès du service</span><span class="pj-help is-bad">${esc(reg.error || '')}</span><button class="button" type="button" data-pj="deploy-register" data-id="${esc(p.id)}">${icon('refresh')} Réenregistrer</button></div>`
       : reg?.status === 'pending' && d.url ? `<p class="pj-help">${esc(reg.error || '')}</p>` : '';
-    const poll = s.error ? `<p class="pj-help is-warn">Le service de déploiement ne répond pas : dernier état connu affiché. ${esc(s.error)}</p>` : '';
+    const poll = s.error ? `<p class="pj-help is-warn">${esc(s.error)} Dernier état connu affiché.</p>` : '';
     const sub = s.subdomain;
     const pub = !d.publicDomain ? '' : sub?.status === 'awaiting_validation'
       ? `<div class="pj-repo"><button class="button primary" type="button" data-pj="deploy-public" data-id="${esc(p.id)}" data-name="${esc(d.publicDomain)}">Valider la mise en ligne publique de ${esc(d.publicDomain)}</button><span class="pj-help">Le service ne publie rien sur Internet sans votre accord.</span></div>`
@@ -75,7 +76,7 @@ export function projectDeployUI({
       : sub?.status === 'failed' ? `<div class="pj-repo"><span class="pj-ws s-failed">Mise en ligne publique échouée</span><span class="pj-help is-bad">${esc(sub.detail || '')}</span></div>`
       : sub?.status === 'approved' ? `<div class="pj-repo"><span class="pj-ws s-cloning">Mise en ligne publique validée, en cours</span><code>${esc(d.publicDomain)}</code></div>`
       : `<p class="pj-help">Nom public ${esc(d.publicDomain)} : demande de validation pas encore enregistrée.</p>`;
-    return `<div class="pj-deploy" data-pj-deploy="${esc(p.id)}"><div class="pj-repo"><b>Déploiement</b><span class="pj-ws ${d.auto ? 's-ready' : ''}">${d.auto ? 'Automatique' : 'Manuel'}</span>${link}</div>
+    return `<div class="pj-deploy" data-pj-deploy="${esc(p.id)}">${form ? '' : `<div class="pj-repo"><b>Déploiement</b><span class="pj-ws ${d.auto ? 's-ready' : ''}">${d.auto ? 'Automatique' : 'Manuel'}</span>${link}</div>`}
       ${line}${problem}${poll}${pub}
       <div class="pj-repo"><button class="button ${d.auto ? '' : 'primary'}" type="button" data-pj="deploy" data-id="${esc(p.id)}" ${why ? 'disabled' : ''} title="${esc(why || (d.auto ? 'Redéployer maintenant, sans attendre le service' : 'Déployer maintenant'))}">${G.launch} ${d.auto ? 'Redéployer' : 'Déployer'}</button>
         ${s.registered?.status === 'ok' ? `<button class="button" type="button" data-pj="deploy-refresh" data-id="${esc(p.id)}">${icon('refresh')} Actualiser</button>` : ''}${docsButton(p)}
@@ -84,15 +85,13 @@ export function projectDeployUI({
   // Ligne courte pour la vue en cartes des projets.
   function deploySummary(p) {
     const d = deployOf(p), last = p.deployState?.last; if (!d.url && !last) return '';
-    return `<div class="pj-repo">${last ? deployPill(last) : '<span class="pj-ws">Pas déployé</span>'}${d.url ? `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">${icon('link')} ${esc(d.url.replace(/^https:\/\//, ''))}</a>` : ''}</div>`;
+    return `<div class="pj-repo">${last?.status === 'succeeded' ? '<span class="pj-ws s-ready">Déployé</span>' : last ? '<span class="pj-help">Déploiement</span>' + deployPill(last) : '<span class="pj-ws">Pas déployé</span>'}${d.url ? `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">${icon('link')} ${esc(d.url.replace(/^https:\/\//, ''))}</a>` : ''}</div>`;
   }
   function deployFields(p) {
     const d = deployOf(p);
-    return `<details class="pj-more" data-key="deploy-fields" ${d.url || !p.id ? 'open' : ''}><summary>Déploiement <span class="muted">· ${d.url ? esc(d.url.replace(/^https:\/\//, '')) : 'non configuré'}</span></summary><div class="pj-form">
-      <p class="pj-help">Cockpit centralise le déploiement dans Deployer. Vous ne renseignez plus les détails techniques ici.</p>
+    return `<details class="pj-more" data-key="deploy-fields" ${d.url || !p.id ? 'open' : ''}><summary>Déploiement <span class="muted">· ${d.url ? esc(d.url.replace(/^https:\/\//, '')) : 'non configuré'}</span>${icon('down')}</summary><div class="pj-form">
       <label>URL de déploiement<input type="url" name="deployUrl" maxlength="300" value="${esc(d.url)}" placeholder="https://mon-site.ggz.ovh" autocomplete="off"></label>
-      <label class="pj-check"><input type="checkbox" name="deployAuto" ${d.auto ? 'checked' : ''}> Déploiement automatique</label>
-      <p class="pj-help">Sans cette case, utilisez le bouton « Déployer ». Avec elle, Deployer publie chaque nouveau commit de la branche de production.</p>
+      <label class="pj-check"><input type="checkbox" name="deployAuto" ${d.auto ? 'checked' : ''}> Déployer automatiquement chaque commit de la branche de production</label>
       <label>Branche de production<input name="deployBranch" maxlength="100" value="${esc(d.branch || 'main')}"></label>
     </div></details>`;
   }
@@ -135,5 +134,5 @@ export function projectDeployUI({
     }
   }
 
-  return { deployOf, refreshDeploys, deployActive, bootstrapBusy, deployHTML, docsButton, agentLine, repoLink, workspaceHTML, bootstrapHTML, deploySummary, docsDate, showGithubStatus, newRepoFields, deployFields, setProject };
+  return { deployOf, refreshDeploys, deployActive, bootstrapBusy, deployHTML, deployPill, docsButton, agentLine, repoLink, workspaceHTML, bootstrapHTML, deploySummary, showGithubStatus, newRepoFields, deployFields, setProject };
 }

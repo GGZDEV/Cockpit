@@ -4,14 +4,26 @@ html{color-scheme:dark}
 .sp-device-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}.sp-device-error{color:var(--warn);font-size:12px;line-height:1.5;margin:8px 0}
 html[data-theme="feedme"]{background:#141415!important}
 html[data-theme="instrument"]{background:#131315!important}
-body>.feed-header,body>.workspace-tabs,.side-peek,.resize-handle{display:none!important}
+body>.feed-header,body>.workspace-tabs{display:none!important}
 #dashboard{padding:0!important;margin:0!important;display:block;overflow:visible}
-#dashboard[hidden]{display:none!important}
+#dashboard[hidden],body[data-widget="agents"]>#dashboard{display:none!important}
 #dashboard>.widget{margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0!important}
 #dashboard>.widget{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-#dashboard .widget-remove,#dashboard .widget-grip{display:none!important}
+#dashboard .widget-remove,html:not([data-compact]) #dashboard .widget-grip{display:none!important}
 .agent-space{margin:0;padding:0;min-height:560px}
 body[data-theme="home"] .widget-head{background:transparent}
+/* CO-163 : même en-tête que les autres modules (16 px de haut, titre et boutons sur les bords) ; ni filet ni repli dans une tuile.
+   La vue Compact garde l'en-tête de carte, avec la place du bouton de réglages de Cockpit. */
+html:not([data-compact]) .widget:not([data-type="rss"]) .widget-head{height:16px;gap:12px;padding:0;border:0;cursor:default}
+html:not([data-compact]) .widget:not([data-type="rss"]) .widget-tools{margin:-8px -8px -8px auto}
+html:not([data-compact]) .widget:not([data-type="rss"]) .widget-tools .widget-btn{width:32px;height:32px}
+html:not([data-compact]) .widget:not([data-type="rss"]) .widget-body{padding:16px 0 0}
+#dashboard .widget-tools::after{display:none}
+html:not([data-page="1"]) :is(.widget-name,.messenger-top h2){font-size:12px;line-height:16px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--text-dim)}
+html:not([data-page="1"]) .messenger-top{height:16px;padding:0;margin-bottom:2px}
+html:not([data-page="1"]) .messenger-sidebar{gap:0}
+html:not([data-page="1"]) .messenger-connection-state{margin-left:auto;height:32px;margin-block:-8px;padding:0;background:none;font-size:13px}
+html:not([data-page="1"]) :is(.messenger-new,.messenger-search,.messenger-connection-state.online){display:none}
 
 body{display:block!important;overflow-y:auto!important}#dashboard{max-height:none!important;flex:none!important} .widget-body{max-height:none}.modal-overlay.open,.sheet-overlay.open{position:fixed}
 
@@ -39,7 +51,6 @@ body.embedded-dialog-open .sheet-overlay.open>.sheet{position:relative;inset:aut
 @media(max-width:360px){
   .widget[data-type="rss"] .widget-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:10px 12px}
   .widget[data-type="rss"] .widget-name{grid-column:1;grid-row:1}
-  .widget[data-type="rss"] .widget-fold{grid-column:2;grid-row:1}
   .widget[data-type="rss"] .widget-center{grid-column:1/-1;grid-row:2;position:static;transform:none;margin:0;min-width:0}
   .widget[data-type="rss"] .widget-tools:empty{display:none}
   .widget[data-type="rss"] .widget-summary{grid-column:1;grid-row:2}
@@ -52,7 +63,7 @@ body.embedded-dialog-open .sheet-overlay.open>.sheet{position:relative;inset:aut
 @media(hover:none) and (pointer:coarse){.kbd,.messenger-search kbd{display:none}}
 @media(hover:none) and (pointer:coarse){.agent-composer-hint{visibility:hidden}}
 /* Module étroit (téléphone) : « Nouveau » devient un bouton +, le titre et l’état de connexion tiennent sur la ligne. */
-@media(max-width:420px){.messenger-top{gap:8px;padding:4px 8px 12px}.messenger-top h2{font-size:20px}.messenger-top .messenger-new{flex:none;width:40px;height:40px;min-width:40px;padding:0;gap:0;font-size:0}.messenger-search kbd{display:none}.messenger-chat-sub>.agent-model-trigger{min-width:0}.messenger-chat-sub>.agent-model-trigger>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.messenger-chat-sub>.agent-session-trigger{flex:none;max-width:50%}}
+@media(max-width:420px){.messenger-top .messenger-new{flex:none;width:40px;height:40px;min-width:40px;padding:0;gap:0;font-size:0}.messenger-search kbd{display:none}.messenger-chat-sub>.agent-model-trigger{min-width:0}.messenger-chat-sub>.agent-model-trigger>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.messenger-chat-sub>.agent-session-trigger{flex:none;max-width:50%}}
 
 /* CO-120 : sessions d'un agent et consignes d'appairage OpenClaw. */
 .agent-setup-status { white-space:pre-line; }
@@ -66,10 +77,15 @@ body.embedded-dialog-open .sheet-overlay.open>.sheet{position:relative;inset:aut
 .agent-session-menu .agent-model-option small { font-size:11px; color:#8a8a93; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .agent-session-menu .agent-model-option[aria-checked=true] { background:#222226; color:var(--text-strong); }
 .agent-session-menu .agent-model-option>.messenger-count,.agent-session-menu .agent-model-option>.messenger-pulse { flex:none; }
-.agent-session-new { margin-top:4px; border-top:1px solid #26262a !important; border-radius:0 0 9px 9px !important; color:var(--text-strong) !important; }
+.agent-session-new { margin-top:4px; border-top:1px solid #26262a !important; border-radius:0 0 6px 6px !important; color:var(--text-strong) !important; }
 
 /* CO-150 : page Agents. La messagerie remplit le cadre ; seules les listes et les messages défilent. */
 html[data-page="1"],html[data-page="1"]>body{height:100%}
 html[data-page="1"][data-theme]{background:#0a0a0b!important}
 html[data-page="1"]>body{overflow:hidden!important}
 html[data-page="1"] #agent-space:not([hidden]){height:100%;min-height:0;box-sizing:border-box;padding:0}
+html[data-compact] .widget-head{padding:0 12px}
+html[data-compact] :is(.widget-name,.messenger-top h2){font-size:11px}
+html[data-compact] .widget-tools .widget-btn:last-child{margin-right:32px}
+html[data-compact] .widget-grip .ic{width:13px;height:13px}
+html[data-compact] .messenger-top{height:40px;margin:0 0 4px;padding:0 48px 0 12px;border-bottom:1px solid var(--divider)}

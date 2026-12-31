@@ -48,7 +48,7 @@ test('startup guard times out visibly even when no script error was delivered', 
 });
 
 test('application always starts with real empty sources even when a previous browser saved demo mode', () => {
-  const source = fs.readFileSync(require.resolve('../public/data.js'), 'utf8').replace(/^import .*;\r?\n/, '').replace(/export /g, '')+'\nthis.makeSources=()=>new Sources();';
+  const source = fs.readFileSync(require.resolve('../public/data.js'), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/export /g, '')+'\nthis.makeSources=()=>new Sources();';
   const saved=new Map([['mb.demo',true]]),context={EventTarget,read:(k,f)=>saved.has(k)?saved.get(k):f,write:(k,v)=>saved.set(k,v)};
   vm.runInNewContext(source,context); const first=context.makeSources();
   assert.equal(first.demo,false); assert.equal(first.data.states.length,0); assert.equal(saved.get('mb.demo'),false);

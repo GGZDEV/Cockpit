@@ -23,7 +23,7 @@ export function proxmoxSettingsCard(rerender = () => {}) {
   load(rerender);
   const s = state.settings, tag = (on, label) => `<span class="settings-status ${on ? 'is-on' : ''}">${esc(label)}</span>`;
   const ok = s?.status?.ok, label = !s ? (state.error ? 'Indisponible' : 'Chargement…') : s.source === 'none' ? 'Non configuré' : ok ? 'Connecté' : s.status?.noRights ? 'Droits manquants' : s.status?.error ? 'Erreur' : 'Configuré';
-  const head = `<div class="settings-service"><span class="settings-service-icon">${icon('server')}</span><div><h4>Serveur Proxmox</h4><p>Tuile serveur du bureau et alertes de « À traiter » : nœuds, VM, stockage, disques, sauvegardes.</p></div>${tag(!!ok, label)}</div>`;
+  const head = `<div class="settings-service"><span class="settings-service-icon">${icon('server')}</span><div><h4>Serveur Proxmox</h4><p>Nœuds, VM, stockage, disques et sauvegardes.</p></div>${tag(!!ok, label)}</div>`;
   if (!s) return `<section class="settings-card" data-proxmox-card>${head}<p class="settings-help">${esc(state.error || 'Lecture des réglages…')}</p></section>`;
   const env = s.source === 'env' ? '<p class="settings-help">Réglé aujourd’hui par le fichier de configuration du serveur. Enregistrer ici le remplace.</p>' : '';
   const status = s.status?.error ? `<p class="settings-help pvx-set-error">Dernier essai : ${esc(s.status.error)}</p>` : '';
@@ -38,7 +38,7 @@ export function proxmoxSettingsCard(rerender = () => {}) {
     <label class="settings-field">Adresse de Proxmox<input name="url" type="url" required value="${esc(s.url || '')}" placeholder="https://192.168.1.253:8006" spellcheck="false"></label>
     <label class="settings-field">Identifiant du jeton (Token ID)<input name="tokenId" required value="${esc(s.tokenId || '')}" placeholder="root@pam!cockpit" spellcheck="false"></label>
     <label class="settings-field">Secret du jeton<input name="secret" type="password" autocomplete="new-password" placeholder="${s.hasSecret ? 'Enregistré · laisser vide pour le garder' : 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'}" ${s.hasSecret ? '' : 'required'} spellcheck="false"></label>
-    <label class="settings-row"><span><span>Certificat autosigné accepté</span><small>Proxmox utilise le sien par défaut : à laisser activé.</small></span><input class="settings-switch" name="insecure" type="checkbox" role="switch" ${s.insecure !== false ? 'checked' : ''}></label>
+    <label class="settings-row"><span><span>Certificat autosigné accepté</span><small>C’est celui de Proxmox par défaut.</small></span><input class="settings-switch" name="insecure" type="checkbox" role="switch" ${s.insecure !== false ? 'checked' : ''}></label>
     <label class="settings-field">Alerte stockage au-delà de (%)<input name="storageWarn" type="number" min="50" max="99" step="1" value="${esc(s.storageWarn ?? 85)}"></label>
     <label class="settings-field">Sauvegarde trop ancienne après (jours)<input name="backupDays" type="number" min="1" max="90" step="1" value="${esc(s.backupDays ?? 7)}"></label>
     <label class="settings-field">VM et conteneurs sans alerte de sauvegarde (numéros)<input name="ignore" value="${esc((s.ignore || []).join(', '))}" placeholder="ex. 101, 102" spellcheck="false"></label>

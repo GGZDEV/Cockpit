@@ -76,13 +76,6 @@ window.HD = window.HD || {};
     return { rooms, byId, areaOf, deviceOf, visible, reg, devices };
   }
 
-  function addEntity(index, id) {
-    if (index.areaOf.has(id)) return;
-    index.visible.add(id);
-    index.areaOf.set(id, null);
-    index.byId.get('__autres').ids.push(id);
-  }
-
   function roomOf(index, id) {
     const a = index.areaOf.get(id);
     return index.byId.get(a || '__autres');
@@ -228,8 +221,14 @@ window.HD = window.HD || {};
       case 'sensor':
         out.status = fmtNum(s) + (a.unit_of_measurement ? ' ' + a.unit_of_measurement : '');
         break;
+      // CO-163 : la suite n'arrivait qu'en anglais (« partlycloudy », « off ») ou en date brute.
+      case 'weather': out.status = WEATHER[s] || s; break;
+      case 'todo': out.status = s + ' à faire'; break;
+      case 'calendar': out.status = s === 'on' ? 'En cours' : 'Rien en cours'; break;
+      case 'update': out.status = s === 'on' ? 'Disponible' : 'À jour'; break;
+      case 'scene': out.status = relTime(s) || 'Jamais activée'; break;
       default:
-        out.status = s;
+        out.status = { on: 'Activé', off: 'Désactivé', home: 'À la maison', not_home: 'Absent', idle: 'En attente' }[s] || s;
     }
     return out;
   }
@@ -261,7 +260,7 @@ window.HD = window.HD || {};
   }
 
   HD.Model = {
-    buildIndex, addEntity, roomOf, describe, lightCaps, isGridEntity, isTemp, isHumidity, isSensorClass, isAvail,
+    buildIndex, roomOf, describe, lightCaps, isGridEntity, isTemp, isHumidity, isSensorClass, isAvail,
     humidityFor, shortName, baseName, setNames, sceneIcon, relTime, fmtNum, domainOf, normalize, iconFor, HVAC, WEATHER, UNAVAILABLE
   };
 })();

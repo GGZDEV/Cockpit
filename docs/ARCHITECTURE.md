@@ -80,6 +80,8 @@ flowchart LR
 | `shell.js`, `dock.js` | Structure de page par profil, rail/dock éditable |
 | `modules.js`, `native-renderers.js`, `feedme-components.js` | Catalogue des modules et leurs rendus |
 | `data.js`, `ha-actions.js`, `ha-session.js`, `rooms.js`, `proxmox.js` | Sources de données, commandes et pièces Home Assistant |
+| `expected-state.js` | État affiché dès l’envoi d’une commande, remplacé par l’état réel ou annulé si elle échoue |
+| `layers.js` | Ce qui s’ouvre par-dessus une page (fenêtre, article, jeu, conversation) : geste « retour », toucher à côté, saisie en cours |
 | `home-grid.js`, `home-editor.js`, `home-display.js` | Grille tablette, mode édition, en-tête |
 | `preferences.js`, `account-sync.js` | Préférences par profil, synchronisation dans le compte HA (horodatage par jeu de données : la version la plus récente l’emporte en cas de conflit ; une modification en attente après une coupure ou une erreur est renvoyée d’elle-même) |
 | `projects.js`, `projects-*.js`, `task-chat.js`, `todo.js` | Page Projets (conversations, fil d’une tâche, déploiement), conversation d’une tâche, module To-do |

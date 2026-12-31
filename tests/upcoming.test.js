@@ -164,12 +164,12 @@ test('Tuile : lignes datées en compact, vue groupée en détail ou agrandie', a
     links: [{ label: 'Sonarr', target: { type: 'url', url: 'https://sonarr.example/series/s' + n } }, { label: 'Jellyfin', target: { type: 'streaming', query: 'Série ' + n } }], ...extra });
   const items = [item(-3, { late: true }), item(-2, { late: true }), item(0), item(1), item(3), item(9, { kind: 'movie', source: 'seerr', code: '' })];
   assert.deepEqual(compactItems(items, 4).map(i => i.id), ['i-3', 'i0', 'i1', 'i3']);
-  assert.equal(compactRows({ height: 1 }), 3); assert.equal(compactRows({ height: 4 }), 4);
+  assert.equal(compactRows({ height: 1 }), 7); assert.equal(compactRows({ height: 4 }), 28);
   assert.equal(expanded({ size: 'wide', height: 4 }), true); assert.equal(expanded({ width: 2, height: 6 }), false); assert.equal(expanded({ size: 'wide', height: 2 }), false);
 
   const sources = list => ({ demo: true, errors: {}, data: { upcoming: { generatedAt: new Date().toISOString(), items: list, sources: [{ id: 'sonarr', label: 'Sonarr', configured: true, ok: true, count: list.length }, { id: 'seerr', label: 'Seerr', configured: false, ok: false, count: 0 }] } } });
   const compact = upcomingView({ widget: { id: 'w1', size: 'wide', height: 2 }, sources: sources(items) }, now);
-  assert.equal((compact.match(/class="upc-row/g) || []).length, 3);
+  assert.equal((compact.match(/class="upc-row/g) || []).length, 5); // un seul retard, puis toutes les prochaines sorties
   assert.doesNotMatch(compact, /inbox-head|<span>à venir<\/span>/);
   assert.match(compact, /class="upc-foot">.*Tout voir.*2 en retard.*upcoming-refresh/);
   assert.match(compact, /upc-code">Saison 1 épisode 0</);

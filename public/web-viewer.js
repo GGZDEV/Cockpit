@@ -3,12 +3,10 @@
 // acceptent d'être affichés dans un cadre s'y ouvrent (le serveur l'indique : `frame`) ; l'application PC, elle,
 // lève cette interdiction pour la page demandée (desktop.cjs) et passe ainsi aussi les protections anti-robots.
 import { esc, icon } from './core.js';
+import { openLayer, closeLayer } from './layers.js';
 
 let layer = null, lastFocus = null;
 const desktop = () => typeof window !== 'undefined' && typeof window.metaDesktop?.allowFrame === 'function';
-// Le navigateur intégré peut-il afficher cette page ?
-export function webViewable(frame) { return !!frame || desktop(); }
-export const webViewerOpen = () => !!layer;
 
 function host(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } }
 function httpUrl(url) { try { const u = new URL(url); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } }
@@ -32,7 +30,7 @@ export async function openWeb(url, { title = '', source = '' } = {}) {
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
   frame.setAttribute('referrerpolicy', 'no-referrer');
   frame.setAttribute('allow', 'fullscreen; clipboard-write');
-  frame.addEventListener('load', () => layer?.classList.add('loaded'));
+  frame.addEventListener('load', () => { if (frame.getAttribute('src')) layer?.classList.add('loaded'); }); // CO-163 : pas pour le cadre encore vide
   layer.querySelector('.wv-stage').append(frame);
   layer.addEventListener('click', event => {
     const button = event.target.closest('[data-wv]'); if (!button) return;
@@ -41,7 +39,7 @@ export async function openWeb(url, { title = '', source = '' } = {}) {
   });
   document.body.append(layer);
   document.documentElement.classList.add('web-viewer-open');
-  layer.querySelector('.wv-back').focus();
+  layer.querySelector('.wv-back').focus(); openLayer('web', closeWeb);
   try { if (desktop()) await window.metaDesktop.allowFrame(href); } catch { /* ancienne application : le site décidera */ }
   if (layer && frame.isConnected) frame.src = href;
   return true;
@@ -49,7 +47,7 @@ export async function openWeb(url, { title = '', source = '' } = {}) {
 
 export function closeWeb(restore = true) {
   if (!layer) return;
-  layer.remove(); layer = null;
+  layer.remove(); layer = null; closeLayer('web');
   document.documentElement.classList.remove('web-viewer-open');
   if (restore && lastFocus?.isConnected) lastFocus.focus();
 }

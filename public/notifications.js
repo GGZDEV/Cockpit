@@ -25,10 +25,16 @@ export async function refreshUnread() {
   return before !== state.unread;
 }
 
+let asked = 0; // deux filtres touchés de suite : seule la dernière demande compte
 export async function loadNotifications() {
-  const q = new URLSearchParams(Object.entries(state.filters).filter(([, v]) => v));
-  try { state.list = await call(q.size ? '?' + q : ''); state.error = ''; } catch (e) { state.error = e.message; }
-  return state.list;
+  const q = new URLSearchParams(Object.entries(state.filters).filter(([, v]) => v)), no = ++asked;
+  try { const list = await call(q.size ? '?' + q : ''); if (no === asked) { state.list = list; state.error = ''; } } catch (e) { if (no === asked) state.error = e.message; }
+}
+// CO-163 : un geste s'affiche aussitôt ; la liste relue ensuite sur le serveur fait foi.
+function edit(change) {
+  const list = state.list; if (!list) return; asked++;
+  const items = change(list.items), unread = all => all.filter(i => !i.read).length, gone = unread(list.items) - unread(items);
+  state.list = { ...list, items, unread: Math.max(0, list.unread - gone), total: list.total - (list.items.length - items.length) }; state.unread = Math.max(0, unreadNotifications() - gone);
 }
 
 // Bouton de la cloche (rail du bureau, dock du téléphone, en-tête de la veille).
@@ -63,24 +69,24 @@ export function notificationsView(now = Date.now()) {
   const chip = (kind, value, label, count) => `<button type="button" class="notif-chip${f[kind] === value ? ' is-on' : ''}" data-action="notif-filter" data-kind="${kind}" data-id="${esc(value)}" aria-pressed="${f[kind] === value}">${esc(label)}${count ? ` <b>${count}</b>` : ''}</button>`;
   const sources = `<div class="notif-filters" role="group" aria-label="Filtrer par source">${chip('source', '', 'Toutes')}${Object.entries(SOURCE_LABEL).map(([k, l]) => chip('source', k, l, data.counts?.[k])).join('')}</div>`;
   const severities = `<div class="notif-filters" role="group" aria-label="Filtrer par sévérité">${chip('severity', '', 'Toutes sévérités')}${Object.entries(SEVERITY_LABEL).map(([k, l]) => chip('severity', k, l)).join('')}</div>`;
-  const tools = `<div class="notif-tools"><span>${data.unread ? `<b>${data.unread}</b> non lue${data.unread > 1 ? 's' : ''}` : 'Tout est lu'} · ${data.total} dans l’historique (${data.limit} au plus)</span><span class="notif-grow"></span>`
+  const tools = `<div class="notif-tools"><span>${data.unread ? `<b>${data.unread}</b> non lue${data.unread > 1 ? 's' : ''}` : 'Tout est lu'} · ${data.total} dans l’historique</span><span class="notif-grow"></span>`
     + `<button type="button" class="button settings-pill" data-action="notif-read-all" ${data.unread ? '' : 'disabled'}>${icon('check')} Tout marquer comme lu</button>`
     + `<button type="button" class="button settings-pill" data-action="notif-clear-read">Effacer les lues</button>`
     + `<button type="button" class="button settings-pill" data-action="notif-settings">${icon('settings')} Réglages</button></div>`;
-  const items = data.items || [];
+  const items = (data.items || []).filter(i => (!f.source || i.source === f.source) && (!f.severity || i.severity === f.severity));
   const list = items.length ? `<ul class="notif-list">${items.map(i => row(i, now)).join('')}</ul>`
-    : `<div class="notif-empty">${icon('check')}<strong>${f.source || f.severity ? 'Rien pour ce filtre' : 'Aucune notification'}</strong><span>Les changements de tâches, fins d’exécution et déploiements apparaîtront ici.</span></div>`;
+    : `<div class="notif-empty">${icon('check')}<strong>${f.source || f.severity ? 'Rien pour ce filtre' : 'Aucune notification'}</strong>${f.source || f.severity ? '' : '<span>Les changements de tâches, fins d’exécution et déploiements apparaîtront ici.</span>'}</div>`;
   return `<div class="notif-center">${sources}${severities}${tools}${state.error ? `<p class="settings-help">${esc(state.error)}</p>` : ''}${list}</div>`;
 }
 
 export function setFilter(kind, value) { if (kind in state.filters) state.filters[kind] = state.filters[kind] === value ? '' : value; }
-export const markRead = (id, read = true) => call('/item/' + encodeURIComponent(id) + '/read', { method: 'POST', body: { read } });
-export const markAllRead = () => call('/read-all', { method: 'POST', body: { source: state.filters.source || undefined, severity: state.filters.severity || undefined } });
-export const removeNotification = id => call('/item/' + encodeURIComponent(id), { method: 'DELETE' });
-export const clearRead = () => call('?read=1', { method: 'DELETE' });
+export const markRead = (id, read = true) => { edit(items => items.map(i => i.id === id ? { ...i, read } : i)); return call('/item/' + encodeURIComponent(id) + '/read', { method: 'POST', body: { read } }); };
+export const markAllRead = () => { edit(items => items.map(i => ({ ...i, read: true }))); return call('/read-all', { method: 'POST', body: { source: state.filters.source || undefined, severity: state.filters.severity || undefined } }); };
+export const removeNotification = id => { edit(items => items.filter(i => i.id !== id)); return call('/item/' + encodeURIComponent(id), { method: 'DELETE' }); };
+export const clearRead = () => { edit(items => items.filter(i => !i.read)); return call('?read=1', { method: 'DELETE' }); };
 
 // ----- Paramètres › Notifications ------------------------------------------------------------------------------
-const FAMILY_HELP = { tasks: 'Colonnes des tâches et fins d’exécution des agents', deploy: 'Déploiements réussis, échoués ou annulés', proxmox: 'Alertes Proxmox : arrêts, disques, sauvegardes', media: 'Seerr : demandes en échec, téléchargements bloqués', ha: 'Home Assistant : fuite, fumée, portes…', cal: 'Nouvelles réservations Cal.com' };
+const FAMILY_HELP = { tasks: 'Avancement et fins d’exécution', deploy: 'Réussis, échoués ou annulés', proxmox: 'Arrêts, disques, sauvegardes', media: 'Demandes et téléchargements en échec', ha: 'Fuite, fumée, portes…', cal: 'Nouvelles réservations Cal.com' };
 function loadSettings(rerender) {
   if (state.settings || state.loading) return;
   state.loading = true;
@@ -89,14 +95,14 @@ function loadSettings(rerender) {
 export function notificationsSettingsCard(rerender = () => {}) {
   loadSettings(rerender);
   const s = state.settings;
-  const head = `<div class="settings-service"><span class="settings-service-icon">${BELL}</span><div><h4>Notifications</h4><p>Ce qui vient de se passer, raconté par le serveur Cockpit, sans IA.</p></div></div>`;
+  const head = `<div class="settings-service"><span class="settings-service-icon">${BELL}</span><div><h4>Notifications</h4><p>Ce qui vient de se passer.</p></div></div>`;
   if (!s) return `<section class="settings-card" data-notif-card>${head}<p class="settings-help">${esc(state.settingsError || 'Lecture des réglages…')}</p></section>`;
   const sw = (name, on, label, help) => `<label class="settings-row"><span><span>${esc(label)}</span>${help ? `<small>${esc(help)}</small>` : ''}</span><input class="settings-switch" type="checkbox" role="switch" data-notif-setting="${esc(name)}" ${on ? 'checked' : ''}></label>`;
   const families = Object.entries(SOURCE_LABEL).map(([k, l]) => sw('family:' + k, s.families?.[k] !== false, l, FAMILY_HELP[k])).join('');
   const system = Object.entries(SEVERITY_LABEL).map(([k, l]) => `<label class="notif-check"><input type="checkbox" data-notif-setting="system:${k}" ${s.system?.includes(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('');
-  return `<section class="settings-card" data-notif-card>${head}<p class="settings-help">Familles notifiées (une famille coupée n’ajoute plus rien au journal).</p><div class="settings-list">${families}</div>`
-    + `<p class="settings-help">Sévérités qui déclenchent une notification système :</p><div class="notif-checks">${system}</div>`
-    + `<div class="settings-list">${sw('desktop', s.desktop, 'Notifications du bureau Windows', 'Application Windows de Cockpit : une bulle système pour ces sévérités, et pour les messages des agents.')}</div>`
+  // CO-163 : les sévérités ne servent qu’aux bulles de l’application Windows ; les deux réglages vont ensemble, et pas sur téléphone.
+  return `<section class="settings-card" data-notif-card>${head}<p class="settings-help">Une famille coupée n’ajoute plus rien au journal.</p><div class="settings-list">${families}</div>`
+    + `<div class="settings-list notif-windows">${sw('desktop', s.desktop, 'Notifications du bureau Windows', 'Une bulle de l’application Windows pour les messages des agents et ces sévérités :')}<div class="notif-checks" role="group" aria-label="Sévérités affichées sur le bureau Windows">${system}</div></div>`
     + `<div class="form-status" role="status" data-notif-status>${esc(state.message)}</div></section>`;
 }
 export function bindNotificationsSettings({ toast, rerender }) {

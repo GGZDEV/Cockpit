@@ -154,7 +154,7 @@ function statusLine(sum, data) {
 }
 
 // CO-149 : jeton sans droit de lecture. Rien n'est lisible : le dire, au lieu de jauges vides et de « Aucune alerte ».
-const noRights = (data, sum) => `<div class="pvx">${statusLine(sum, data)}<p class="pvx-reason">${esc(data.error || 'Droits de lecture manquants.')}</p><button type="button" class="inbox-all pvx-config" data-action="settings">Régler Proxmox dans les paramètres${icon('arrow')}</button></div>`;
+const noRights = (data, sum) => `<div class="pvx">${statusLine(sum, data)}<p class="pvx-reason">${esc(data.error || 'Droits de lecture manquants.')}</p><button type="button" class="inbox-all pvx-config" data-action="settings" data-id="services">Régler Proxmox dans les paramètres${icon('arrow')}</button></div>`;
 // Module « VM et conteneurs » : l'API Proxmox d'abord (Paramètres › Serveur Proxmox), sinon les entités Home Assistant.
 // Les boutons (démarrer, éteindre…) n'existent que dans Home Assistant : repris par numéro de VM quand il les connaît.
 export function proxmoxGuests(c) {

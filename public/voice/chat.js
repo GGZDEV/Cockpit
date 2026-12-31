@@ -6,17 +6,15 @@ import { richText } from '../task-chat.js';
 import { createToolRunner } from './tools.js';
 import { openVoice } from './voice.js';
 import { radioControl } from '../radio.js';
+import { openLayer, closeLayer } from '../layers.js';
 
 const ICON = {
   chat: '<path d="M4 5h16v11H8l-4 4z"/>', mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   send: '<path d="M5 12h14M13 6l6 6-6 6"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', kanban: '<rect x="4" y="5" width="4" height="14" rx="1"/><rect x="10" y="5" width="4" height="9" rx="1"/><rect x="16" y="5" width="4" height="5" rx="1"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', check: '<path d="M5 12l5 5 9-10"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
-  list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
-  radio: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l10-4"/><circle cx="15" cy="14" r="2.5"/>', cart: '<path d="M3 4h2l2.5 11h11L21 7H6.5"/><circle cx="9" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/>',
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 const TOOL_LABEL = { web_rechercher: a => 'Recherche web : ' + (a.requete || ''), web_lire: a => 'Lecture : ' + (() => { try { return new URL(a.url).hostname; } catch { return a.url || ''; } })(),
@@ -28,8 +26,8 @@ const TOOL_LABEL = { web_rechercher: a => 'Recherche web : ' + (a.requete || '')
   musique_etat: () => 'Spotify', musique_jouer: a => 'Spotify : ' + (a.recherche || 'lecture'), musique_commande: a => 'Spotify : ' + (a.action || ''),
   todo_lire: () => 'To-do', todo_ajouter: a => 'To-do : + ' + (a.titre || ''), todo_terminer: a => 'To-do : ✓ ' + (a.titre || ''),
   confirmer_action: () => 'Confirmation', annuler_action: () => 'Annulation' };
-// CO-83 : suggestions en liste sous la saisie, chacune avec son icône.
-const SUGGESTIONS = [['sun', 'Quel temps fera-t-il demain ?'], ['list', 'Fais le point sur mes projets'], ['globe', 'Comment garder ma config Cockpit d’un PC à l’autre ?'], ['radio', 'Mets France Inter'], ['cart', 'Qu’y a-t-il sur ma liste de courses ?']];
+// CO-83 : suggestions en liste au-dessus de la saisie.
+const SUGGESTIONS = ['Quel temps fera-t-il demain ?', 'Fais le point sur mes projets', 'Comment garder ma config Cockpit d’un PC à l’autre ?', 'Mets France Inter', 'Qu’y a-t-il sur ma liste de courses ?'];
 const greeting = (h = new Date().getHours()) => (h >= 5 && h < 18 ? 'Bonjour' : 'Bonsoir') + ', que puis-je faire pour vous\u00a0?';
 const uid = () => (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '');
 
@@ -58,7 +56,7 @@ export async function streamChat(messages, signal, onDelta, final = false, conte
 }
 // Ce que l’on envoie au modèle : rôles et champs utiles seulement.
 // La découpe ne commence jamais par une réponse d’outil orpheline.
-export const apiMessages = list => { let from = Math.max(0, list.length - 60); while (from > 0 && list[from].role === 'tool') from--; return list.slice(from).map(({ role, content, tool_calls, tool_call_id, name }) => ({ role, content: content || '', ...(tool_calls ? { tool_calls } : {}), ...(tool_call_id ? { tool_call_id, name } : {}) })); };
+export const apiMessages = all => { const list = all.filter(m => !m.failed); let from = Math.max(0, list.length - 60); while (from > 0 && list[from].role === 'tool') from--; return list.slice(from).map(({ role, content, tool_calls, tool_call_id, name }) => ({ role, content: content || '', ...(tool_calls ? { tool_calls } : {}), ...(tool_call_id ? { tool_call_id, name } : {}) })); };
 
 // CO-103 : heure d’une conversation dans l’historique — « 21:04 » aujourd’hui, « hier », sinon « 9 déc. ».
 export function whenLabel(iso, now = new Date()) {
@@ -79,8 +77,15 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
   fab.addEventListener('click', () => { if (view) view.close(); else open(); });
   fab.insertAdjacentHTML('beforeend', '<span class="voice-fab-dot" aria-hidden="true"></span>');
   document.body.append(fab);
-  let view = null, unreadId = '';
-  function open() { if (view) return; view = createView(unreadId); markRead(); }
+  // CO-163 : refermé puis rouvert dans le quart d’heure, l’assistant reprend où il en était (conversation, réponse arrivée
+  // entre-temps, texte commencé). Une réponse non lue d’une autre conversation passe devant.
+  let view = null, last = null, unreadId = '';
+  function open() {
+    if (view) return;
+    const same = last && Date.now() - last.closedAt < 15 * 60e3 && (!unreadId || unreadId === last.id());
+    if (same) { view = last; view.show(); } else view = last = createView(unreadId, last?.draft());
+    markRead();
+  }
   // CO-74 : pastille « non lu » (rail et bouton flottant) seulement quand une réponse de l’assistant est plus récente
   // que la dernière lecture, commune aux appareils ; vérifiée au chargement, au retour sur l’onglet et chaque minute.
   async function checkUnread() {
@@ -96,9 +101,9 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
   checkUnread(); setInterval(checkUnread, 60000);
   document.addEventListener('visibilitychange', checkUnread);
 
-  function createView(resumeId = '') {
+  function createView(resumeId = '', draft = '') {
     const root = document.createElement('section'), scrim = document.createElement('div');
-    root.className = 'ast is-empty'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'false'); root.setAttribute('aria-label', 'Assistant Cockpit');
+    root.className = 'ast is-empty'; root.tabIndex = -1; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'false'); root.setAttribute('aria-label', 'Assistant Cockpit');
     scrim.className = 'ast-scrim'; scrim.setAttribute('aria-hidden', 'true');
     // CO-103 : panneau compact — en-tête (assistant, historique, nouvelle conversation, fermer), fil de discussion,
     // contexte de l’écran et saisie ; l’historique remplace le fil dans le même panneau.
@@ -111,7 +116,6 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
 <div class="voice-confirm ast-confirm" hidden role="alertdialog" aria-label="Confirmation demandée"><p></p><div><button type="button" class="button primary" data-ast="confirm">Confirmer</button><button type="button" class="button" data-ast="cancel">Annuler</button></div></div>
 <div class="ast-foot"><span class="ast-context" hidden>${svg('kanban')}<span></span></span>
 <form class="ast-compose"><textarea name="text" rows="1" maxlength="8000" placeholder="Demandez n’importe quoi…" aria-label="Message à l’assistant"></textarea><button type="button" class="ast-icon ast-mic" aria-label="Passer en mode vocal" title="Mode vocal">${svg('mic')}</button><button class="ast-icon ast-send" aria-label="Envoyer">${svg('send')}</button></form></div>`;
-    document.body.append(scrim, root); document.body.classList.add('ast-open');
     const $ = s => root.querySelector(s), log = $('.ast-log'), input = $('textarea'), sendBtn = $('.ast-send'), list = $('.ast-list'), confirmBox = $('.ast-confirm'), filter = $('.ast-filter'), toBottom = $('.ast-bottom'), histBtn = $('.ast-hist'), history = $('.ast-history'), contextChip = $('.ast-context');
     // Contexte : l’écran derrière le panneau, relu à chaque ouverture, envoi et retour sur le fil.
     let where = '';
@@ -124,16 +128,17 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
       if (r.height > r.width && r.left < innerWidth / 2) root.style.setProperty('--ast-left', Math.round(r.right + 12) + 'px');
       else if (r.width >= r.height && r.top > innerHeight / 2) root.style.setProperty('--ast-bottom', Math.round(innerHeight - r.top + 12) + 'px');
     }
-    place(); addEventListener('resize', place);
-    const previousFocus = document.activeElement;
-    let conv = { id: uid(), title: '', messages: [] }, busy = null, tools = null, toolDefs = null, closed = false;
+    const phone = () => document.body.dataset.profile === 'phone', fingers = globalThis.matchMedia?.('(hover:none) and (pointer:coarse)');
+    // Écran tactile : le clavier ne s’ouvre que si l’on touche le champ, sinon il cache le fil, les suggestions ou l’historique.
+    const focus = field => (fingers?.matches ? root : field).focus({ preventScroll: true });
+    let conv = { id: uid(), title: '', messages: [] }, busy = null, tools = null, toolDefs = null, closed = true, previousFocus = null, readAt = 0;
 
     const runner = async () => {
       if (tools) return tools;
       toolDefs ||= (await api('GET', 'tools')).tools;
       return tools = createToolRunner({ sources, radio: radioControl, tools: toolDefs });
     };
-    const save = () => api('PUT', 'conversations/' + conv.id, { title: conv.title, messages: conv.messages }).then(r => { conv.title = r.title; loadList(); }).catch(() => {});
+    const save = (c = conv) => c.messages.length && !c.gone ? api('PUT', 'conversations/' + c.id, { title: c.title, messages: c.messages }).then(r => { c.title = r.title; loadList(); }).catch(() => {}) : null;
     let all = [], listError = false;
     function drawList() {
       if (listError) { list.innerHTML = '<li class="ast-empty-list">Conversations indisponibles.</li>'; return; }
@@ -151,59 +156,71 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
     function chips(calls) { return calls.map(c => { let a = {}; try { a = JSON.parse(c.function?.arguments || '{}'); } catch {} return `<span class="ast-chip">${esc((TOOL_LABEL[c.function?.name] || (() => c.function?.name))(a))}</span>`; }).join(''); }
     function messageHTML(m, i) {
       if (m.role === 'user') return `<div class="ast-msg ast-user">${m.via === 'voice' ? '<span class="ast-via">🎙</span>' : ''}${esc(m.content).replace(/\n/g, '<br>')}</div>`;
-      if (m.role === 'assistant') return `${m.tool_calls?.length ? `<div class="ast-chips">${chips(m.tool_calls)}</div>` : ''}${m.content ? `<div class="ast-msg ast-bot">${m.via === 'voice' ? '<span class="ast-via">🎙</span>' : ''}${richText(m.content)}</div><div class="ast-actions"><button type="button" class="ast-icon ast-copy" data-i="${i}" aria-label="Copier la réponse" title="Copier">${svg('copy')}</button></div>` : ''}`;
+      if (m.role === 'assistant') return `${m.tool_calls?.length ? `<div class="ast-chips">${chips(m.tool_calls)}</div>` : ''}${m.content ? `<div class="ast-msg ast-bot">${m.via === 'voice' ? '<span class="ast-via">🎙</span>' : ''}${richText(m.content)}</div><div class="ast-actions"><button type="button" class="ast-icon ast-copy" data-i="${i}" aria-label="Copier la réponse" title="Copier">${svg('copy')}</button></div>` : ''}${m.failed && i === conv.messages.length - 1 ? '<button type="button" class="button ast-retry">Réessayer</button>' : ''}`;
       return '';
     }
-    function render() {
+    // Suivre la fin seulement quand on y est : remonter lire pendant une réponse ne ramène plus en bas.
+    const atEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    function render(end = atEnd()) {
       const empty = !conv.messages.length;
       root.classList.toggle('is-empty', empty);
-      log.innerHTML = empty ? `<div class="ast-hello"><h3>${greeting()}</h3><ul class="ast-suggest">${SUGGESTIONS.map(([, t]) => `<li><button type="button" class="ast-suggestion"><span aria-hidden="true">›</span><span>${esc(t)}</span></button></li>`).join('')}</ul></div>` : conv.messages.map(messageHTML).join('');
+      const top = log.scrollTop;
+      log.innerHTML = empty ? `<div class="ast-hello"><h3>${greeting()}</h3><ul class="ast-suggest">${SUGGESTIONS.map(t => `<li><button type="button" class="ast-suggestion"><span aria-hidden="true">›</span><span>${esc(t)}</span></button></li>`).join('')}</ul></div>` : conv.messages.map(messageHTML).join('');
       for (const a of log.querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
-      log.scrollTop = log.scrollHeight; syncBottom();
+      log.scrollTop = end ? log.scrollHeight : top; syncBottom();
     }
     // Bouton « dernier message » quand on est remonté dans la conversation.
     const syncBottom = () => { toBottom.hidden = log.scrollHeight - log.scrollTop - log.clientHeight < 120; };
     log.addEventListener('scroll', syncBottom, { passive: true });
     toBottom.addEventListener('click', () => log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' }));
     function showPending() { const p = tools?.pending(); confirmBox.hidden = !p; if (p) confirmBox.querySelector('p').textContent = 'Confirmer : ' + p.label + ' ?'; }
-    function setBusy(controller) { busy = controller; sendBtn.innerHTML = svg(busy ? 'stop' : 'send'); sendBtn.setAttribute('aria-label', busy ? 'Arrêter la réponse' : 'Envoyer'); root.classList.toggle('is-busy', !!busy); }
+    function setBusy(controller) { busy = controller; sendBtn.innerHTML = svg(busy ? 'stop' : 'send'); sendBtn.setAttribute('aria-label', busy ? 'Arrêter la réponse' : 'Envoyer'); root.classList.toggle('is-busy', !!busy);
+      for (const b of [...confirmBox.querySelectorAll('button'), $('.ast-mic')]) b.disabled = !!busy; // la réponse en cours passe d’abord
+    }
 
     // Un tour : le modèle répond (en flux), demande des outils, on les exécute, et on recommence jusqu’à la réponse.
-    async function turn() {
-      const controller = new AbortController(); setBusy(controller);
-      const t = await runner();
+    // La réponse reste dans la conversation où la question a été posée, même si une autre est affichée entre-temps.
+    async function turn(heard = '') {
+      const c = conv, controller = new AbortController(), { signal } = controller; setBusy(controller);
+      let text = '', frame = 0;
+      const now = () => new Date().toISOString();
       try {
+        const t = await runner(); if (heard) t.heard(heard);
         const STEPS = 8;
         // Fermer l’assistant ne coupe plus la réponse : elle se termine, s’enregistre et allume la pastille « non lu ».
         for (let step = 0; step < STEPS; step++) {
-          const live = document.createElement('div'); live.className = 'ast-msg ast-bot ast-live'; live.innerHTML = '<span class="ast-dots"><i></i><i></i><i></i></span>'; log.append(live); log.scrollTop = log.scrollHeight;
-          let text = '', frame = 0;
-          const out = await streamChat(apiMessages(conv.messages), controller.signal, delta => {
+          const live = document.createElement('div'); live.className = 'ast-msg ast-bot ast-live'; live.innerHTML = '<span class="ast-dots"><i></i><i></i><i></i></span>';
+          const end = atEnd(); if (conv === c) log.append(live); if (end) log.scrollTop = log.scrollHeight;
+          text = '';
+          const out = await streamChat(apiMessages(c.messages), signal, delta => {
             text += delta; cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => { live.innerHTML = richText(text); log.scrollTop = log.scrollHeight; });
+            frame = requestAnimationFrame(() => { const end = atEnd(); live.innerHTML = richText(text); if (end) log.scrollTop = log.scrollHeight; syncBottom(); });
           }, step === STEPS - 1, readContext());
-          cancelAnimationFrame(frame);
-          const msg = { role: 'assistant', content: out.content || text, at: new Date().toISOString(), ...(out.tool_calls?.length ? { tool_calls: out.tool_calls } : {}) };
-          conv.messages.push(msg); if (msg.content) t.assistantSpoke(); render();
-          if (!msg.tool_calls) { t.turnEnded(); showPending(); break; }
-          for (const c of msg.tool_calls) {
-            let args = {}; try { args = JSON.parse(c.function.arguments || '{}'); } catch {}
-            const result = await t.run(c.function.name, args);
-            conv.messages.push({ role: 'tool', tool_call_id: c.id, name: c.function.name, content: JSON.stringify(result).slice(0, 20000) });
+          const msg = { role: 'assistant', content: out.content || text, at: now(), ...(out.tool_calls?.length ? { tool_calls: out.tool_calls } : {}) };
+          text = ''; c.messages.push(msg); if (msg.content) t.assistantSpoke(); if (conv === c) render();
+          if (!msg.tool_calls) { t.turnEnded(); break; }
+          for (const call of msg.tool_calls) {
+            let args = {}; try { args = JSON.parse(call.function.arguments || '{}'); } catch {}
+            const result = signal.aborted ? { erreur: 'Arrêté par l’utilisateur.' } : await t.run(call.function.name, args);
+            c.messages.push({ role: 'tool', tool_call_id: call.id, name: call.function.name, content: JSON.stringify(result).slice(0, 20000) });
           }
-          showPending();
         }
       } catch (error) {
-        log.querySelector('.ast-live')?.remove();
-        if (error.name !== 'AbortError') conv.messages.push({ role: 'assistant', content: '⚠ ' + error.message, at: new Date().toISOString() });
-        render();
-      } finally { setBusy(null); log.querySelector('.ast-live')?.remove(); await save(); if (closed) checkUnread(); }
+        // Arrêtée ou coupée : ce qui est arrivé est gardé.
+        if (text) c.messages.push({ role: 'assistant', content: text, at: now() });
+        if (!signal.aborted) c.messages.push({ role: 'assistant', content: '⚠ ' + (error instanceof TypeError ? 'Cockpit ne répond pas. Vérifiez la connexion.' : error.message), at: now(), failed: true });
+        cancelAnimationFrame(frame); if (conv === c) render();
+      } finally {
+        cancelAnimationFrame(frame);
+        if (conv === c) showPending(); else if (!busy) tools?.cancel(); // rien à confirmer pour une conversation quittée
+        if (busy === controller) setBusy(null);
+        await save(c); if (closed) checkUnread();
+      }
     }
     async function send(text) {
       text = text.trim(); if (!text || busy) return;
-      conv.messages.push({ role: 'user', content: text, at: new Date().toISOString() }); render();
-      (await runner()).heard(text);
-      await turn();
+      conv.messages.push({ role: 'user', content: text, at: new Date().toISOString() }); render(true);
+      await turn(text);
     }
 
     root.querySelector('form').addEventListener('submit', event => {
@@ -211,10 +228,13 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
       if (busy) { busy.abort(); return; }
       const text = input.value; input.value = ''; input.style.height = ''; send(text);
     });
-    input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); root.querySelector('form').requestSubmit(); } });
-    input.addEventListener('input', () => { input.style.height = ''; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; });
+    // Entrée n’arrête jamais une réponse en cours : le texte attend dans la saisie. Clavier à l’écran : Entrée va à la ligne.
+    input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !fingers?.matches) { event.preventDefault(); if (!busy) root.querySelector('form').requestSubmit(); } });
+    const grow = () => { input.style.height = ''; if (input.value) input.style.height = Math.min(input.scrollHeight, 160) + 'px'; };
+    input.addEventListener('input', grow);
     log.addEventListener('click', async event => {
       const s = event.target.closest('.ast-suggestion'); if (s) { send(s.lastElementChild.textContent); return; }
+      if (event.target.closest('.ast-retry') && !busy) { conv.messages.pop(); render(true); await turn(); return; }
       const b = event.target.closest('.ast-copy'); if (!b) return;
       try { await navigator.clipboard.writeText(conv.messages[+b.dataset.i]?.content || ''); b.innerHTML = svg('check'); setTimeout(() => { b.innerHTML = svg('copy'); }, 1500); }
       catch { toast('Copie impossible.'); }
@@ -222,35 +242,52 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
     // Historique : remplace le fil dans le panneau ; le bouton de l’en-tête ou Échap y revient.
     function showHistory(on) {
       root.classList.toggle('is-history', on); history.hidden = !on; histBtn.setAttribute('aria-expanded', String(on));
-      if (on) { filter.value = ''; loadList(); filter.focus(); } else { readContext(); input.focus(); }
+      if (on) { filter.value = ''; loadList(); focus(filter); } else { readContext(); focus(input); }
     }
     histBtn.addEventListener('click', () => showHistory(history.hidden));
     filter.addEventListener('input', drawList);
     confirmBox.addEventListener('click', async event => {
       const act = event.target.closest('[data-ast]')?.dataset.ast; if (!act || !tools || busy) return;
       if (act === 'cancel') { const p = tools.cancel(); showPending(); if (p) await send('Non, annule : ' + p.label + '.'); return; }
-      try { const done = await tools.confirmByTouch(); showPending(); if (done) { conv.messages.push({ role: 'user', content: 'Oui, je confirme à l’écran (« ' + done.label + ' »). Résultat : ' + JSON.stringify(done.result).slice(0, 800), at: new Date().toISOString() }); render(); await turn(); } }
+      try { const done = await tools.confirmByTouch(); showPending(); if (done) { conv.messages.push({ role: 'user', content: 'Oui, je confirme à l’écran (« ' + done.label + ' »). Résultat : ' + JSON.stringify(done.result).slice(0, 800), at: new Date().toISOString() }); render(true); await turn(); } }
       catch (error) { showPending(); toast(error.message); }
     });
     // Mode vocal : même conversation (contexte transmis), transcription ajoutée au retour.
     $('.ast-mic').addEventListener('click', () => {
-      if (busy) return;
-      openVoice({ sources, toast, history: conv.messages, onClose: transcript => {
+      openVoice({ sources, history: conv.messages, onClose: transcript => {
         if (!transcript.length) return;
-        conv.messages.push(...transcript.map(m => ({ ...m, via: 'voice', at: new Date().toISOString() }))); render(); save();
+        conv.messages.push(...transcript.map(m => ({ ...m, via: 'voice', at: new Date().toISOString() }))); render(true); save();
       } });
     });
-    const fresh = () => { if (busy) busy.abort(); conv = { id: uid(), title: '', messages: [] }; tools?.cancel(); showPending(); render(); showHistory(false); };
+    // Changer de conversation arrête la réponse en cours ; ce qui était arrivé reste dans la sienne.
+    function change(next) { if (busy) { busy.abort(); setBusy(null); } conv = next; tools?.cancel(); showPending(); render(true); showHistory(false); }
+    const fresh = () => change({ id: uid(), title: '', messages: [] });
     $('.ast-new').addEventListener('click', fresh); $('.ast-new-icon').addEventListener('click', fresh);
     list.addEventListener('click', async event => {
       const del = event.target.closest('.ast-del'), pick = event.target.closest('.ast-conv');
-      if (del) { if (!confirm('Supprimer cette conversation ?')) return; await api('DELETE', 'conversations/' + del.dataset.id).catch(e => toast(e.message)); if (del.dataset.id === conv.id) fresh(); else loadList(); return; }
-      if (pick && !busy) { try { const c = await api('GET', 'conversations/' + pick.dataset.id); conv = { id: c.id, title: c.title, messages: c.messages || [] }; tools?.cancel(); showPending(); showHistory(false); render(); } catch (e) { toast(e.message); } }
+      if (del) {
+        if (!confirm('Supprimer cette conversation ?')) return;
+        try { await api('DELETE', 'conversations/' + del.dataset.id); } catch (e) { toast(e.message); return; }
+        if (del.dataset.id === conv.id) { conv.gone = true; fresh(); } else loadList(); // une réponse en cours ne la recrée pas
+        return;
+      }
+      if (!pick) return;
+      if (pick.dataset.id === conv.id) { showHistory(false); return; }
+      try { const c = await api('GET', 'conversations/' + pick.dataset.id); change({ id: c.id, title: c.title, messages: c.messages || [] }); } catch (e) { toast(e.message); }
     });
+    function show() {
+      closed = false; previousFocus = document.activeElement;
+      document.body.append(scrim, root); document.body.classList.add('ast-open');
+      place(); addEventListener('resize', place); document.addEventListener('keydown', onKey);
+      if (phone()) openLayer('assistant', close);
+      readContext(); if (readAt) log.scrollTop = readAt; else render(true); syncBottom(); loadList(); focus(input); grow();
+    }
     function close() {
-      if (closed) return; closed = true; markRead();
-      document.removeEventListener('keydown', onKey); removeEventListener('resize', place); root.remove(); scrim.remove(); document.body.classList.remove('ast-open'); view = null;
-      if (root.contains(document.activeElement) || document.activeElement === document.body) previousFocus?.focus?.();
+      if (closed) return; closed = true; self.closedAt = Date.now(); markRead();
+      readAt = atEnd() ? 0 : log.scrollTop; const inside = root.contains(document.activeElement) || document.activeElement === document.body;
+      document.removeEventListener('keydown', onKey); removeEventListener('resize', place); closeLayer('assistant');
+      root.remove(); scrim.remove(); document.body.classList.remove('ast-open'); view = null;
+      if (inside) previousFocus?.focus?.();
     }
     // Panneau non modal : Échap le ferme quand on y travaille (ou que rien d’autre n’a le focus), jamais pendant une boîte de dialogue.
     const onKey = event => {
@@ -259,11 +296,12 @@ export function attachAssistant({ sources, toast = () => {}, context = () => '' 
       if (!history.hidden) { event.preventDefault(); showHistory(false); return; }
       close();
     };
-    document.addEventListener('keydown', onKey);
     $('.ast-close').addEventListener('click', close); scrim.addEventListener('click', close);
-    readContext(); render(); loadList(); input.focus();
+    root.addEventListener('sheet-close', close); // feuille tirée vers le bas (touch-guard.js)
+    const self = { show, close, closedAt: 0, id: () => conv.id, draft: () => input.value };
+    input.value = draft; show();
     // Ouvert depuis la pastille : on reprend la conversation qui a une réponse non lue.
-    if (resumeId) api('GET', 'conversations/' + resumeId).then(c => { if (closed || busy || conv.messages.length) return; conv = { id: c.id, title: c.title, messages: c.messages || [] }; render(); loadList(); }).catch(() => {});
-    return { close };
+    if (resumeId) api('GET', 'conversations/' + resumeId).then(c => { if (closed || busy || conv.messages.length) return; conv = { id: c.id, title: c.title, messages: c.messages || [] }; render(true); loadList(); }).catch(() => {});
+    return self;
   }
 }

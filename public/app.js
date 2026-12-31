@@ -1,4 +1,4 @@
-import { TASKS_KEY, cleanTasks, addTask, updateTask, removeTask, clearDoneTasks, taskFilters } from './todo.js';
+import { TASKS_KEY, cleanTasks, addTask, updateTask, removeTask, clearDoneTasks, showDue, taskFilters } from './todo.js';
 import { esc, icon, uid, read, write, safeUrl } from './core.js';
 import { proxmoxModel, loadProxmox } from './proxmox.js';
 import { agentsPageHTML, feedmeOverlayOpen, feedmePreferences, importFeedmePreferences } from './feedme-components.js';
@@ -19,6 +19,7 @@ import { openMediaSettings } from './media-settings.js';
 import { nativeContent, nativeTitle, nativeEvents, newsPageHTML } from './native-renderers.js';
 import { shell } from './shell.js';
 import { openWeb, closeWeb } from './web-viewer.js';
+import { openLayer, closeLayer, closeOutside, mayLeave } from './layers.js';
 import { windowsAppApi, windowsAppHTML, installedApp, installUpdate, startUpdateBanner } from './windows-app.js';
 import { createProjectsUI } from './projects.js';
 import { createTvUI } from './tv.js';
@@ -35,18 +36,17 @@ import { loadOverrides } from './ui-overrides.js';
 import { sanitizeDock, defaultDock, customPageId, dockPages, offerNewLinks, builtinLinks, moveDockItem, iconLibrary, dockIcon, validIcon, validHref, iconStyles, validColor, lookClass, lookAttr } from './dock.js';
 import { gridCols, gridRows, placeCells, placeModule, halfCells } from './home-grid.js';
 import { headerSettingsHTML, moduleSettingsHTML, colorSettingsHTML, updateSettingControl, commitEntityChoice } from './module-settings.js';
-import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, homeHeader, headerTypes, addHeader, fonts, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen, clockModuleTick } from './home-display.js';
+import { clockHTML, homeDisplay, saveDisplay, importDisplay, spanWidth, color, headerTypes, addHeader, fullscreenSupported, fullscreenElement, enterFullscreen, toggleFullscreen, clockModuleTick } from './home-display.js';
 
 for (const [type, def] of Object.entries(modules)) def.title = nativeTitle(type);
 const $app = document.querySelector('#app'), modal = document.querySelector('#modal');
-const sources = new Sources();
+const sources = new Sources(); sources.haWaiting = read('mb.ha.autologin', true) !== false;
 // CO-102 : Spotify relié à Cockpit (Paramètres › Spotify) ; le widget Spotify l'utilise en priorité sur Home Assistant.
 sources.cockpitSpotify = createCockpitSpotify({ emit: () => sources.emit(), toast: m => toast(m), showModal: (...a) => showModal(...a) });
 const serverMode = globalThis.COCKPIT_SERVER_MODE === true;
-window.MetaBoardFeedMeFetch=(route,options)=>sources.feedmeFetch(String(route).replace(/^\/api\//,''),options); sources.roomPreferences=read('mb.rooms.v1',null);
-const builtinPages = serverMode
-  ? { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], games: ['Jeux', 'Tous vos jeux, d’où qu’ils viennent.', 'x:gamepad'] }
-  : { overview: ['Vue d’ensemble', 'Votre monde, en un coup d’œil.', 'grid'], home: ['Pièces', 'Les bonnes informations. Les bons gestes.', 'home'], news: ['Votre veille', 'De quoi nourrir votre curiosité.', 'rss'], agents: ['Vos agents', 'Un espace pour penser et faire ensemble.', 'chat'], projects: ['Projets', 'Vos projets personnels et les tâches confiées aux agents.', 'kanban'], tv: ['Streaming', 'Films, séries et chaînes en direct.', 'x:tv'], games: ['Jeux', 'Tous vos jeux, d’où qu’ils viennent.', 'x:gamepad'], system: ['Les coulisses', 'Un œil sur les machines qui font tourner le reste.', 'server'] };
+window.MetaBoardFeedMeFetch=(route,options)=>sources.feedmeFetch(String(route).replace(/^\/api\//,''),options); window.MetaBoardLayers={openLayer,closeLayer}; sources.roomPreferences=read('mb.rooms.v1',null);
+// Pages d'origine : [nom, icône]. Le tableau « Système » n'existe que sur l'installation de la maison.
+const builtinPages = { overview: ['Mon bureau', 'home'], home: ['Pièces', 'grid'], news: ['Veille', 'rss'], agents: ['Agents', 'chat'], projects: ['Projets', 'kanban'], tv: ['Streaming', 'x:tv'], games: ['Jeux', 'x:gamepad'], ...(serverMode ? {} : { system: ['Système', 'server'] }) };
 // CO-147 : « Grand écran » (ordinateur et tablette) remplace l'ancienne disposition « Bureau » ; son identifiant reste « tablet ».
 const profiles = { tablet: ['Grand écran', 'monitor'], phone: ['Téléphone', 'phone'], compact: ['Compact', 'panel'] };
 // Accent de l'application, posé sur body.
@@ -61,12 +61,12 @@ let profile = profiles[params.get('surface')] ? params.get('surface') : read('mb
 if (!profiles[profile]) { profile = 'tablet'; write('mb.profile', profile); }
 let selectedRoomId = read('mb.room', read('hd.room',null));
 let dock = sanitizeDock(read('mb.dock.v1', null), Object.keys(builtinPages), serverMode), dockSelected = '', dockQuery = '';
-// CO-119 : pages disponibles = pages d’origine non retirées du dock + pages créées depuis le dock ([nom, sous-titre, icône]).
+// CO-119 : pages disponibles = pages d’origine non retirées du dock + pages créées depuis le dock ([nom, icône]).
 let pages = {};
 function syncPages() {
   const ids = dockPages(dock);
   if (!ids.length) { const first = dock.find(i => i.kind === 'page'); if (first) { delete first.removed; ids.push(first.id); } }
-  pages = Object.fromEntries(ids.map(id => [id, builtinPages[id] || [dock.find(i => i.id === id)?.label || 'Nouvelle page', '', 'grid']]));
+  pages = Object.fromEntries(ids.map(id => [id, builtinPages[id] || [dock.find(i => i.id === id)?.label || 'Nouvelle page', 'grid']]));
   setKnownPages(ids);
 }
 syncPages();
@@ -87,8 +87,21 @@ let reader = null;
 let readArticles = read('mb.read.v1', []), savedArticles = read('mb.saved.v1', []), hiddenSources = read('mb.hidden-sources.v1', []);
 if (!Array.isArray(readArticles)) readArticles=[]; if (!Array.isArray(savedArticles)) savedArticles=[]; if (!Array.isArray(hiddenSources)) hiddenSources=[];
 let favorites = read('mb.favorites.v1', []); if (!Array.isArray(favorites)) favorites = [];
-const chat = { id: null, messages: [], loading: false, sending: false, error: '', controller: null, revision: 0 };
-let pendingRender, dragged, lastFocus, homeEditor, homeCells = new Map();
+// CO-163 : un flux ne garde ses articles qu'un jour ou deux. Ceux mis en favori ou enregistrés sont donc copiés ici,
+// et restent lisibles jusqu'à ce qu'on les retire.
+let keptArticles = read('mb.kept-articles.v1', []), keptFrom = null; if (!Array.isArray(keptArticles)) keptArticles = [];
+function keepArticles(changed = false) {
+  const list = sources.data.articles || []; if (!changed && keptFrom === list) return keptArticles;
+  keptFrom = list;
+  const wanted = new Set([...favorites, ...savedArticles]), known = new Map(keptArticles.map(a => [a.id, a]));
+  for (const a of list) if (wanted.has(a.id)) known.set(a.id, { id: a.id, title: a.title, link: a.link, source: a.source, category: a.category, pubDate: a.pubDate, image: a.image, description: String(a.description || '').slice(0, 600) });
+  const next = [...known.values()].filter(a => wanted.has(a.id)).slice(-300);
+  if (JSON.stringify(next) !== JSON.stringify(keptArticles)) { keptArticles = next; write('mb.kept-articles.v1', keptArticles); }
+  return keptArticles;
+}
+const articleById = id => sources.data.articles?.find(a => a.id === id) || keptArticles.find(a => a.id === id);
+let newsBusy = false;
+let pendingRender, sliding = null, dragged, lastFocus, homeEditor, homeCells = new Map();
 const projectsUI = createProjectsUI({ sources, modal, showModal: (...a) => showModal(...a), toast: m => toast(m), render: () => render(true), isActive: () => page === 'projects' });
 const tvUI = createTvUI({ toast: m => toast(m) }); // CO-72 : page TV
 const streamingUI = createStreamingUI({ tvUI }); // page Streaming : Jellyfin (cadre direct) ou TV, un seul à la fois
@@ -96,7 +109,7 @@ const gamesUI = createGamesUI({ toast: m => toast(m) }); // CO-115 : page Jeux (
 // CO-56 : assistant général, écrit et vocal — CO-103 : en panneau, avec l’écran affiché pour contexte (« Projets › Cockpit »).
 const assistantContext = () => {
   const pick = page === 'projects' ? document.querySelector('.pj-side-proj select') : null, project = pick && pick.value !== 'all' ? pick.selectedOptions[0]?.textContent : '';
-  return [pages[page]?.[0] || pageNames[page], project].filter(Boolean).join(' › ');
+  return [pages[page]?.[0], project].filter(Boolean).join(' › ');
 };
 attachAssistant({ sources, toast: m => toast(m), context: assistantContext });
 
@@ -110,7 +123,7 @@ const syncAccount=accountSync(sources,()=>({layouts,notes,todos,tasks,homeDispla
   write('mb.layouts.native.v1',layouts); write('mb.notes.v1',notes); write('mb.todos.v1',todos); write(TASKS_KEY,tasks);
 },message=>toast(message));
 // CO-134 : l'assistant écrit dans la To-do et les Courses du tableau de bord comme l'interface (enregistrement, synchronisation, rendu).
-sources.lists = { tasks: () => tasks, setTasks: next => saveTasks(next), todos: () => todos, setTodos: next => { todos = next; write('mb.todos.v1', todos); syncAccount(); render(true); } };
+sources.lists = { tasks: () => tasks, setTasks: next => saveTasks(next), todos: () => todos, setTodos: next => saveTodos(next) };
 function cleanLayouts(data) {
   const result = {};
   if (!data || typeof data !== 'object') return result;
@@ -144,7 +157,8 @@ function newsWidget() {
 function showArticle(id) {
   if (page === 'news') $app.querySelector(`.news-page .article-link[data-id="${CSS.escape(id)}"]`)?.closest('.article').scrollIntoView({ block: 'nearest' });
 }
-function closeReader() { const id = reader?.id; reader = null; render(true); if (id) showArticle(id); }
+function closeReader() { const id = reader?.id; reader = null; closeLayer('article'); render(true); if (id) showArticle(id); }
+const readerLayer = () => openLayer('article', () => { closeWeb(false); closeReader(); refreshDetail(); });
 function layoutList() {
   if (page === 'news') return [newsWidget()];
   if (ownPage(page)) return [];
@@ -184,30 +198,41 @@ function layoutList() {
   return layouts[profile][page];
 }
 function findWidget(id) { return current().find(w => w.id === id) || homeDisplay.header.find(w => w.id === id); }
-function refreshDetail() { if (dialogType === 'detail' && modal.open) { const w = current().find(w => w.id === detailId); if (w) detail(w); } }
+// CO-163 : le panneau de détail se met à jour sur place ; défilement, sections ouvertes et focus restent où ils sont.
+function refreshDetail() { if (sliding) return; const w = dialogType === 'detail' && modal.open && current().find(w => w.id === detailId); if (w) HD.morph(modal.querySelector('.detail-content'), widgetHTML(w, true)); }
+function saveTodos(next) { todos = next; write('mb.todos.v1', todos); syncAccount(); render(true); refreshDetail(); }
 function saveTasks(next) { tasks = next; if (!write(TASKS_KEY, tasks)) toast('Le navigateur ne peut pas enregistrer vos tâches.'); syncAccount(); render(true); refreshDetail(); }
 function persist() { syncAccount(); saveDisplay(); if (!write('mb.layouts.native.v1', layouts)) toast('Le navigateur ne peut pas enregistrer la disposition.'); }
 // Le toast passe dans la couche supérieure (popover) : sinon une fenêtre modale ouverte le recouvre de son fond flouté.
-function toast(message) {
+// CO-163 : avec undo, il porte « Annuler » pendant 8 s. Une fenêtre modale rend inerte tout ce qui est hors d'elle :
+// le message s'y loge tant qu'elle est ouverte, et en ressort avant qu'elle change de contenu ou se ferme.
+const toastEl = document.querySelector('#toast');
+let undoLast = null, toastOn = false;
+function placeToast(home) {
+  const el = toastEl; if (el.parentNode === home) return;
+  home.append(el); if (toastOn) try { el.showPopover(); } catch {}
+}
+function toast(message, undo = null) {
   if (/^(Failed to fetch|Load failed|NetworkError\b)/.test(message)) message = 'Cockpit est injoignable. Vérifiez la connexion, puis réessayez.';
-  const el = document.querySelector('#toast'); el.textContent = message;
+  const el = toastEl; undoLast = undo; toastOn = true; placeToast(modal.open ? modal : document.body);
+  el.innerHTML = `<span>${esc(message)}</span>${undo ? '<button type="button" class="toast-undo" data-action="undo">Annuler</button>' : ''}`;
   clearTimeout(toast.timer); clearTimeout(toast.hideTimer);
   if (el.showPopover) { try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch {} }
   requestAnimationFrame(() => el.classList.add('show'));
-  toast.timer = setTimeout(() => {
-    el.classList.remove('show');
-    toast.hideTimer = setTimeout(() => { try { if (el.hidePopover && el.matches(':popover-open')) el.hidePopover(); } catch {} }, 250);
-  }, Math.min(12000, Math.max(4200, message.length * 60)));
+  toast.timer = setTimeout(hideToast, undo ? 8000 : Math.min(12000, Math.max(4200, message.length * 60)));
 }
-function sourceLabel(provider) {
-  if (provider === 'local') return '<span class="source-chip">Local</span>';
-  if (sources.demo) return '<span class="source-chip">Démo</span>';
-  const connected = provider === 'both' ? sources.status.ha === 'connected' || sources.status.feedme === 'connected' : sources.status[provider] === 'connected';
-  return `<span class="source-chip ${connected ? 'connected' : 'disconnected'}"><i></i>${provider === 'ha' ? 'Home Assistant' : provider === 'both' ? 'Calendriers' : 'Cockpit'}${connected ? '' : ' · hors ligne'}</span>`;
+function hideToast() {
+  clearTimeout(toast.timer); undoLast = null; toastOn = false; toastEl.classList.remove('show');
+  toast.hideTimer = setTimeout(() => { try { if (toastEl.hidePopover && toastEl.matches(':popover-open')) toastEl.hidePopover(); } catch {} }, 250);
+}
+// Remet des éléments supprimés à leur place d'avant, sans toucher à ce qui a changé entre-temps.
+function putBack(now, before, gone) {
+  const next = [...now]; for (const item of gone) if (!next.some(x => x.id === item.id)) next.splice(Math.min(before.indexOf(item), next.length), 0, item);
+  return next;
 }
 // Les modules adaptent leur contenu à l'ancienne grille 4 × 4 : sur la grille fine, deux cellules en font une.
 const coarse = widget => widget.half ? { ...widget, width: Math.max(1, Math.floor(spanWidth(widget) / 2)), height: Math.max(1, Math.floor((widget.height || 4) / 2)) } : widget;
-function context(widget, detail = false) { return { widget: profile === 'phone' ? { ...widget, width: 1, size: 'normal' } : coarse(widget), sources, query, todos, tasks, note: String(notes[widget.id] ?? ''), detail, home: usesGrid(profile), room:currentRoom(), favorites, readArticles, savedArticles, hiddenSources, reader: reader?.widgetId === widget.id ? reader : null }; }
+function context(widget, detail = false) { return { widget: profile === 'phone' ? { ...widget, width: 1, size: 'normal' } : coarse(widget), sources, query, todos, tasks, note: String(notes[widget.id] ?? ''), detail, home: usesGrid(profile), room:currentRoom(), favorites, readArticles, savedArticles, hiddenSources, ...(widget.type === 'rss' ? { keptArticles: keepArticles(), newsBusy } : {}), reader: reader?.widgetId === widget.id ? reader : null }; }
 function widgetHTML(widget, detail = false) {
   const m = modules[widget.type], home = usesGrid(profile), title = widget.title || nativeTitle(widget.type);
   let content;
@@ -225,23 +250,26 @@ function widgetHTML(widget, detail = false) {
   const generic = `<button class="widget-btn" data-action="configure" data-id="${esc(widget.id)}" title="Réglages du module" aria-label="Configurer ${esc(title)}">${icon('settings')}</button>`;
   const buttons = widget.type === 'rss' ? generic : widget.type === 'system' ? `${generic}<button class="widget-btn" data-action="disks" data-id="${esc(widget.id)}" aria-label="Afficher ou masquer les disques" aria-pressed="${widget.showDisks !== false}">${icon('folder')}</button>` : widget.type === 'quotas' ? `<button class="widget-btn" data-action="refresh" aria-label="Actualiser les quotas">${icon('refresh')}</button>${generic}` : widget.type === 'spotify' && sources.status.ha === 'connected' ? generic : widget.type === 'spotify' ? `<button class="widget-btn" data-action="spotify-settings" aria-label="Informations Spotify">${icon('note')}</button><button class="widget-btn" data-action="spotify-settings" aria-label="Appareils Spotify">${icon('monitor')}</button><button class="widget-btn" data-action="spotify-settings" aria-label="Historique Spotify">${icon('clock')}</button><button class="widget-btn" data-action="spotify-art" data-id="${esc(widget.id)}" aria-label="Agrandir la pochette">${icon('expand')}</button>${generic}` : generic;
   const header = home ? `<div class="native-home-tools">${buttons}</div>` : `<header class="widget-head"><span class="widget-grip">${icon('grip')}</span><h2 class="widget-name">${esc(title)}</h2><span class="widget-center">${center}</span><span class="widget-tools">${buttons}</span><button class="widget-btn widget-fold" data-action="collapse" data-id="${esc(widget.id)}" aria-label="${widget.collapsed ? 'Déplier' : 'Replier'} ${esc(title)}">${icon('down')}</button></header>`;
-  const embeddedTools = `<div class="embedded-module-tools"><span>${esc(title)}</span>${generic}</div>`;
+  const embeddedTools = `<div class="embedded-module-tools">${generic}</div>`;
   const homeTools = editing ? `<div class="mod-tools"><button class="mod-grip" data-grip aria-label="Déplacer ${esc(title)} (${cell ? 'flèches' : 'flèches gauche / droite'})">${icon('grip')}<span data-size>${width}×${height}</span></button><span class="mod-tools-btns"><button data-action="colors" data-id="${esc(widget.id)}" aria-label="Couleurs du module ${esc(title)}">${icon('sun')}</button><button data-action="configure" data-id="${esc(widget.id)}" aria-label="Paramétrer le module ${esc(title)}">${icon('settings')}</button><button data-action="remove" data-id="${esc(widget.id)}" aria-label="Supprimer le module ${esc(title)}">${icon('close')}</button></span></div>${(profile === 'phone' ? [['s','Hauteur']] : [['e','Largeur'],['s','Hauteur'],['se','Taille']]).map(([dir,label]) => `<button class="rz rz-${dir}" data-rz="${dir}" aria-label="${label} de ${esc(title)} : ${width} × ${height} (flèches)" title="Étirer pour redimensionner"></button>`).join('')}` : '';
   const tools = home ? homeTools : editing ? `<footer class="edit-tools"><button data-action="move-up" data-id="${esc(widget.id)}" aria-label="Déplacer avant">←</button><span>${icon('grip')}</span><button data-action="remove" data-id="${esc(widget.id)}" aria-label="Retirer le module">${icon('close')}</button><button data-action="move-down" data-id="${esc(widget.id)}" aria-label="Déplacer après">→</button></footer>` : '';
   // CO-125 : fond propre à chaque module (image ou couleur), sur le tableau de bord.
-  const wo = widget.options || {}, bgImage = home ? safeUrl(wo.bgImage || '') : '', bgColor = home && /^#[0-9a-f]{6}$/i.test(wo.bgColor || '') ? wo.bgColor : '';
+  const wo = widget.options || {}, bgImage = home ? safeUrl(wo.bgImage || '') : '', bgColor = home && /^#(?!101014)[0-9a-f]{6}$/i.test(wo.bgColor || '') ? wo.bgColor : ''; // #101014 : ancienne valeur par défaut, jamais choisie
   const bgStyle = `${bgImage && bgImage !== '#' ? `background-image:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),url('${esc(bgImage)}');background-size:cover;background-position:center;` : ''}${bgColor ? `background-color:${bgColor};` : ''}`;
   const bgClass = bgImage && bgImage !== '#' ? 'has-bg-image' : bgColor ? 'has-bg-color' : '';
-  return `<section class="widget native-widget ${embedded ? 'embedded-widget' : ''} ${feedmeOverlayOpen(widget.id) ? 'frame-overlay' : ''} type-${widget.type} ${home ? 'mod '+(page === 'home' && ['devices','image'].includes(widget.type) ? 'bare ' : 'card ')+'w' + (cell ? Math.max(1, Math.floor(width / 2)) : width) + ' h' + (cell ? Math.max(1, Math.floor(height / 2)) : height) : ''} ${widget.collapsed && !home && !embedded ? 'collapsed' : ''} ${editing ? 'is-editing' : ''} ${bgClass}" data-widget="${esc(widget.id)}" ${home ? `data-mod="${esc(widget.id)}"` : ''} data-type="${widget.type}" ${home ? `style="grid-column:${cell ? cell.x + 1 + ' / ' : ''}span ${width};grid-row:${cell ? cell.y + 1 + ' / ' : ''}span ${height};--h:${cell ? height / 2 : height};${color(widget.accent) ? '--accent:' + color(widget.accent) + ';' : ''}${bgStyle}"` : ''} ${editing && !home ? 'draggable="true"' : ''} aria-label="${esc(title)}">${home ? '' : embedded ? embeddedTools : widget.type === 'image' ? `<div class="image-tools">${generic}</div>` : header}<div class="widget-content ${home ? 'mod-body' : 'widget-body'}" ${home && editing ? 'inert' : ''}>${content}</div>${tools}</section>`;
+  return `<section class="widget native-widget ${embedded ? 'embedded-widget' : ''} ${feedmeOverlayOpen(widget.id) ? 'frame-overlay' : ''} type-${widget.type} ${home ? 'mod '+(page === 'home' && widget.type === 'image' ? 'bare ' : 'card ')+'w' + (cell ? Math.max(1, Math.floor(width / 2)) : width) + ' h' + (cell ? Math.max(1, Math.floor(height / 2)) : height) : ''} ${widget.collapsed && !home && !embedded ? 'collapsed' : ''} ${editing ? 'is-editing' : ''} ${bgClass}" data-widget="${esc(widget.id)}" ${home ? `data-mod="${esc(widget.id)}"` : ''} data-type="${widget.type}" ${home ? `style="grid-column:${cell ? cell.x + 1 + ' / ' : ''}span ${width};grid-row:${cell ? cell.y + 1 + ' / ' : ''}span ${height};--h:${cell ? height / 2 : height};${color(widget.accent) ? '--accent:' + color(widget.accent) + ';' : ''}${bgStyle}"` : ''} ${editing && !home ? 'draggable="true"' : ''} aria-label="${esc(title)}">${home ? '' : embedded ? embeddedTools : widget.type === 'image' ? `<div class="image-tools">${generic}</div>` : header}<div class="widget-content ${home ? 'mod-body' : 'widget-body'}" ${home && editing ? 'inert' : ''}>${content}</div>${tools}</section>`;
 }
+// CO-163 : hauteur de rangée et repères de page font partie du rendu (shell.js). Ils étaient retirés par chaque rendu puis remis
+// ici : cinq calculs de style et trois mises en page au lieu d'une.
+let gridFit = { row: '', snaps: '' };
 function fitHomeGrid() {
   const grid = $app.querySelector('.mods'); if (!grid) return;
-  if (matchMedia('(max-width:860px),(max-height:620px)').matches) { grid.style.removeProperty('--row'); pageHomeGrid(grid, 0); return; }
+  if (matchMedia('(max-width:860px),(max-height:620px)').matches) { if (grid.style.getPropertyValue('--row')) grid.style.removeProperty('--row'); gridFit.row = ''; pageHomeGrid(grid, 0); return; }
   const cs = getComputedStyle(grid), gap = parseFloat(cs.rowGap) || 16;
   const inner = grid.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
-  const row = Math.max(36,(inner - (gridRows - 1)*gap)/gridRows);
-  grid.style.setProperty('--row', row.toFixed(2) + 'px');
-  pageHomeGrid(grid, gridRows*(row + gap));
+  const size = Math.max(36,(inner - (gridRows - 1)*gap)/gridRows), row = size.toFixed(2) + 'px';
+  if (grid.style.getPropertyValue('--row').trim() !== row) grid.style.setProperty('--row', row);
+  gridFit.row = row; pageHomeGrid(grid, gridRows*(size + gap));
 }
 // Accueil par pages : chaque bloc de huit rangées fines forme une page (ajouter des modules dessous en crée une, les retirer la supprime).
 // Pendant la personnalisation, une page vide de plus attend en bas, pour y poser un module.
@@ -251,8 +279,9 @@ function pageHomeGrid(grid, step) {
   const scroll = grid.scrollTop, mods = [...grid.children].filter(el => !el.classList.contains('page-snap'));
   const top = grid.getBoundingClientRect().top - scroll + (parseFloat(getComputedStyle(grid).paddingTop) || 0);
   const bottom = Math.max(0, ...mods.map(el => el.getBoundingClientRect().bottom - top));
-  grid.querySelectorAll(':scope>.page-snap').forEach(el => el.remove());
-  if (step > 0) grid.insertAdjacentHTML('beforeend', Array.from({ length: Math.max(1, Math.ceil(bottom / step - .01)) + (editing ? 1 : 0) },(_, i) => `<i class="page-snap" aria-hidden="true" style="top:${(i*step).toFixed(2)}px;height:${grid.clientHeight}px"></i>`).join(''));
+  const snaps = step > 0 ? Array.from({ length: Math.max(1, Math.ceil(bottom / step - .01)) + (editing ? 1 : 0) },(_, i) => `<i class="page-snap" aria-hidden="true" style="top:${(i*step).toFixed(2)}px;height:${grid.clientHeight}px"></i>`).join('') : '';
+  if (gridFit.snaps === snaps && grid.querySelectorAll(':scope>.page-snap').length === (snaps.match(/<i /g) || []).length) return;
+  gridFit.snaps = snaps; grid.querySelectorAll(':scope>.page-snap').forEach(el => el.remove()); grid.insertAdjacentHTML('beforeend', snaps);
   grid.scrollTop = scroll;
 }
 // Tablette : chaque module à sa place sur la grille libre, dans l'ordre de lecture (haut gauche → bas droite).
@@ -283,12 +312,14 @@ addEventListener('resize', () => requestAnimationFrame(alignClock));
 // Un module intégré (Excalidraw…) qui prend le focus en se chargeant faisait défiler l’accueil jusqu’à sa page :
 // sans geste de l’utilisateur, un défilement provoqué par une iframe qui s’active est annulé.
 let lastGesture = 0;
-for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) addEventListener(type, () => { lastGesture = Date.now(); }, { capture: true, passive: true });
+for (const type of ['pointerdown', 'wheel', 'touchstart', 'touchmove', 'touchend', 'keydown']) addEventListener(type, () => { lastGesture = Date.now(); }, { capture: true, passive: true });
 document.addEventListener('scroll', event => {
   const el = event.target;
   if (!(el instanceof Element) || !el.classList.contains('dashboard')) return;
   const settling = performance.now() < 10000, iframeFocus = document.activeElement?.tagName === 'IFRAME' && el.contains(document.activeElement);
-  if (Date.now() - lastGesture > 1500 && (settling || iframeFocus)) { el.scrollTop = Number(el.dataset.keptScroll || 0); return; }
+  const recent = Date.now() - lastGesture < 1500;
+  if (!recent && (settling || iframeFocus)) { el.scrollTop = Number(el.dataset.keptScroll || 0); return; }
+  if (recent) lastGesture = Date.now(); // CO-163 : l'élan d'un défilement lancé au doigt va jusqu'au bout
   el.dataset.keptScroll = String(el.scrollTop);
 }, true);
 // CO-58 : une iframe intégrée (Excalidraw…) ne se charge qu'une fois sa tuile visible à plus de moitié, styles posés :
@@ -305,8 +336,20 @@ function wakeFrames() {
   if (!frameWatch) { sleeping.forEach(f => { awakeFrames.add(f.dataset.frame); f.src = f.dataset.src; f.removeAttribute('data-src'); }); return; }
   frameWatch.disconnect(); sleeping.forEach(f => frameWatch.observe(f));
 }
+// CO-163 : un module dont le contenu n'a pas changé n'est plus comparé élément par élément : home-morph.js le laisse tel quel.
+// Dès qu'on y touche (case, curseur, menu…), il est relu en entier au rendu suivant, pour revenir à l'état réel si la commande échoue.
+let drawn = new Map();
+for (const type of ['click', 'input', 'change']) document.addEventListener(type, event => drawn.delete(event.target.closest?.('[data-widget]')?.dataset.widget), true);
+// CO-163 : maison injoignable depuis plus de 5 s (data.js, haLost) : les modules gardent leurs dernières valeurs, et la page le dit.
+function offlineNote() {
+  const refused = sources.status.ha === 'auth_invalid', show = (sources.haLost || refused) && usesGrid(profile) && !ownPage(page);
+  let el = document.getElementById('house-offline'); if (!show) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'house-offline'; el.className = 'house-offline'; el.setAttribute('role', 'status'); document.body.append(el); }
+  HD.morph(el, refused ? '<span>Jeton Home Assistant refusé</span><button type="button" class="button" data-action="settings" data-id="services">Connexions</button>'
+    : `<span>Maison hors ligne${sources.data.states?.length ? ' · valeurs anciennes' : ''}</span><button type="button" class="button" data-action="ha-retry">Réessayer</button>`);
+}
 function render(force = false) {
-  if (homeEditor?.busy()) { pendingRender = true; return; }
+  if (homeEditor?.busy() || sliding && !force) { pendingRender = true; return; }
   if (!force && document.activeElement?.matches('.note-input, [data-form="todo"] input, [data-form="task"] input, .radio-search input')) { pendingRender = true; return; }
   pendingRender = false;
   if (!visibleTabs(profile).includes(page)) { page = visibleTabs(profile)[0]; write('mb.page',page); }
@@ -321,13 +364,19 @@ function render(force = false) {
     link.onerror = () => { delete link.dataset.loading; document.body.dataset.designReady = 'true'; toast('Le style n’a pas pu se charger. Rechargez la page.'); };
     link.href = href;
   } else if (!link.dataset.loading) document.body.dataset.designReady = 'true';
-  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: w => widgetHTML(w), pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : page === 'games' ? gamesUI.html() : page === 'agents' ? agentsPageHTML(sources) : page === 'news' ? newsPageHTML(context(newsWidget())) : '' }));
+  const shown = new Map(), widgetOut = w => {
+    const html = widgetHTML(w), kept = !force && drawn.get(w.id) === html; shown.set(w.id, html);
+    return kept ? `<section data-widget="${esc(w.id)}" data-same></section>` : html;
+  };
+  HD.morph($app,shell({ serverMode, profile, page, pages, profiles, dock, sources, unreadCount: (sources.data.articles || []).filter(a => !read('fm-read',readArticles).includes(a.id) && !hiddenSources.includes(a.source)).length, editing, room:currentRoom(), rooms:roomModel(sources).rooms, list: homeList(), widgetHTML: widgetOut, fit: gridFit, pageHTML: page === 'projects' ? projectsUI.html() : page === 'tv' ? streamingUI.html() : page === 'games' ? gamesUI.html() : page === 'agents' ? agentsPageHTML(sources) : page === 'news' ? newsPageHTML(context(newsWidget())) : '' }));
+  drawn = shown; running.forEach(key => greyOut(key, true)); offlineNote();
   if (page === 'tv') streamingUI.enter(); else streamingUI.leave();
   if (page === 'games') gamesUI.enter(); else gamesUI.leave();
+  if (page === 'projects') projectsUI.drawn();
   fitHomeGrid(); alignClock();
   const grid = $app.querySelector('.dashboard'); if (grid) grid.scrollTop = scroll;
-  wakeFrames(); wakePreviews($app); if (profile === 'phone') revealActiveTab();
-  if (searchFocused) { const input = document.querySelector('#global-search'); if (input) { input.focus(); input.setSelectionRange(caret, caret); } }
+  wakeFrames(); wakePreviews($app); if (profile === 'phone') revealActiveTab(); revealPill();
+  if (searchFocused) { const input = document.querySelector('#global-search'); if (input && input !== document.activeElement) { input.focus(); input.setSelectionRange(caret, caret); } }
 }
 // CO-111 : dock du téléphone en carrousel : l'onglet affiché y reste entièrement visible, hors du dégradé des bords
 // (il pouvait être coupé ou hors de l'écran, Système en fin de dock par exemple). Ailleurs, la position choisie est gardée.
@@ -340,37 +389,64 @@ function revealActiveTab() {
   if (tab.left < box.left + edge) { const to = rail.scrollLeft - (box.left + edge - tab.left); rail.scrollLeft = stops.filter(x => x <= to).at(-1) ?? 0; }
   else if (tab.right > box.right - edge) { const to = rail.scrollLeft + tab.right - box.right + edge; rail.scrollLeft = stops.find(x => x >= to) ?? rail.scrollWidth; }
 }
+// CO-163 : la pièce choisie (ou l'onglet, en vue Compact) revient au milieu de sa barre quand elle en dépasse ; ensuite, la barre reste où on la met.
+function revealPill() {
+  for (const bar of $app.querySelectorAll('.room-tabs,.workspace-tabs')) {
+    const on = bar.querySelector('.is-on,.active'), key = on && on.dataset.id + '/' + bar.childElementCount, before = bar.shownPill;
+    if (!on || before === key || bar.scrollWidth <= bar.clientWidth) continue;
+    const box = bar.getBoundingClientRect(), pill = on.getBoundingClientRect(); bar.shownPill = key;
+    bar.scrollBy({ left: (pill.left + pill.right - box.left - box.right) / 2, behavior: before ? 'smooth' : 'auto' });
+  }
+}
 window.addEventListener('resize', fitHomeGrid);
 ['fullscreenchange','webkitfullscreenchange'].forEach(type => document.addEventListener(type, () => { render(true); requestAnimationFrame(fitHomeGrid); }));
 document.addEventListener('pointerup', event => {
   if (usesGrid(profile) && read('mb.autofs',false) && fullscreenSupported() && !fullscreenElement() && !event.target.closest('[data-action="fullscreen"],[data-action="auto-fullscreen"]')) enterFullscreen();
 }, true);
+// Renvoie de quoi suivre cette fenêtre : live() dit si elle est encore à l'écran, fill() la remplit. Une réponse arrivée après sa
+// fermeture, ou après l'ouverture d'une autre, est oubliée (CO-163 : elle rouvrait la fenêtre toute seule).
+let windowNo = 0;
 function showModal(title, subtitle, html, type, wide = false) {
+  const no = ++windowNo, live = () => modal.open && windowNo === no;
   if (!modal.open) lastFocus = document.activeElement;
+  placeToast(document.body);
   dialogType = type; modal.className = wide ? 'wide-dialog' : '';
-  modal.innerHTML = `<div class="dialog-heading"><div><h2>${esc(title)}</h2><p>${esc(subtitle)}</p></div><button class="icon-button" data-action="close-modal" aria-label="Fermer">${icon('close')}</button></div><div class="dialog-body">${html}</div>`;
+  modal.innerHTML = `<div class="dialog-heading"><div><h2>${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div><button class="icon-button" data-action="close-modal" aria-label="Fermer">${icon('close')}</button></div><div class="dialog-body">${html}</div>`;
   modal.querySelector('.dialog-heading h2').id = 'dialog-title'; modal.setAttribute('aria-labelledby', 'dialog-title');
   if (type === 'settings' && HD.Auth?.servedByHA()) modal.querySelector('[data-form="ha"]')?.insertAdjacentHTML('beforebegin', '<button class="button primary ha-session-button" data-action="connect-ha-session">Utiliser ma session Home Assistant</button>');
-  if (type === 'settings' && !sources.demo && sources.data.todos?.length) modal.querySelector('[data-layout-actions]')?.insertAdjacentHTML('beforeend', '<button class="button" data-action="copy-todos">Copier mes tâches Cockpit</button>');
-  if (type === 'library' && usesGrid(profile)) modal.querySelector('.dialog-body').insertAdjacentHTML('afterbegin', `<section class="header-library"><h3>En-tête</h3><div class="settings-buttons">${Object.entries(headerTypes).map(([id,t]) => `<button class="button" data-action="header-add" data-id="${id}">${icon('plus')} ${esc(t)}</button>`).join('')}</div></section>`);
-  if (!modal.open) modal.showModal();
+  if (type === 'settings' && sources.data.todos?.length) modal.querySelector('[data-layout-actions]')?.insertAdjacentHTML('beforeend', '<button class="button" data-action="copy-todos">Copier mes tâches Cockpit</button>');
+  if (!modal.open) { modal.showModal(); openLayer('modal', () => mayLeave(modal) ? modal.close() : false); }
+  if (toastOn) placeToast(modal);
+  return { live, fill: next => live() && (modal.querySelector('.dialog-body').innerHTML = next, true) };
 }
+const waiting = text => `<p class="settings-help">${esc(text)}</p>`;
 // CO-147 : sources de l'ancienne application PC, sans données en mode serveur ; noms distincts pour les modules homonymes.
 const pcOnly = new Set(['system', 'boards', 'feedme-weather']);
 const libraryNames = { todos: 'Courses (Cockpit)', 'ha-todos': 'Courses (Home Assistant)', 'ha-media': 'Lecteurs Home Assistant' };
 function library() {
-  const categories = ['Tous', ...new Set(Object.values(modules).map(m => m.category))];
-  showModal('Modules', 'Cockpit et Home Assistant', `<div class="library-filters">${categories.map(c => `<button data-action="category" data-id="${c}" class="${libraryCategory === c ? 'active' : ''}">${c}</button>`).join('')}</div><label class="library-search">${icon('search')}<input id="library-search" aria-label="Chercher un module" placeholder="Météo, agents, éclairage…"></label><div class="library-grid">${Object.entries(modules).filter(([id]) => !(serverMode && pcOnly.has(id))).filter(([, m]) => libraryCategory === 'Tous' || m.category === libraryCategory).map(([id, m]) => `<article class="library-item" data-search="${esc((m.title + ' ' + m.description).toLowerCase())}"><span class="library-icon lib-${m.category.toLowerCase().replace('è', 'e')}">${icon(m.glyph)}</span><div><span class="eyebrow">${m.category}</span><h3>${esc(libraryNames[id] || nativeTitle(id))}</h3><p>${esc(m.description)}</p></div><footer><span>${m.provider === 'ha' ? 'Home Assistant' : m.provider === 'local' ? 'Sur cet écran' : m.provider === 'both' ? 'Cockpit + HA' : 'Cockpit'}</span><button class="button" data-action="add" data-id="${id}">${icon('plus')} Ajouter</button></footer></article>`).join('')}</div>`, 'library', true);
+  // CO-163 : les éléments d’en-tête (téléphone seulement) sont une catégorie comme les autres, au lieu d’un bloc au-dessus de la liste.
+  const items = Object.entries(modules).filter(([id]) => !(serverMode && pcOnly.has(id))).map(([id, m]) => ({ id, act: 'add', category: m.category, glyph: m.glyph, title: libraryNames[id] || nativeTitle(id), text: m.description, also: m.title }))
+    .concat(profile === 'phone' ? Object.entries(headerTypes).map(([id, title]) => ({ id, act: 'header-add', category: 'En-tête', glyph: { 'h-date': 'calendar', 'h-clock': 'clock', 'h-temps': 'thermo', 'h-lights': 'bulb', 'h-fullscreen': 'expand' }[id] || 'plus', title, text: 'Affiché en haut de Mon bureau.', also: '' })) : []);
+  const categories = ['Tous', ...new Set(items.map(m => m.category))]; if (!categories.includes(libraryCategory)) libraryCategory = 'Tous';
+  showModal('Ajouter un module', '', `<div class="library-filters" role="group" aria-label="Catégorie">${categories.map(c => `<button type="button" data-action="category" data-id="${c}" class="${libraryCategory === c ? 'active' : ''}" aria-pressed="${libraryCategory === c}">${c}</button>`).join('')}</div><label class="library-search">${icon('search')}<input id="library-search" aria-label="Chercher un module" placeholder="Météo, agents, éclairage…"></label><div class="library-grid">${items.map(m => `<button type="button" class="library-item" data-action="${m.act}" data-id="${m.id}" data-category="${m.category}" data-search="${esc([m.title, m.also, m.text].join(' '))}" aria-label="Ajouter ${esc(m.title)}"><span class="library-icon">${icon(m.glyph)}</span><span class="library-copy"><b>${esc(m.title)}</b><small>${esc(m.text)}</small></span>${icon('plus')}</button>`).join('')}</div><p class="settings-help library-none" hidden>Aucun module ne correspond.</p>`, 'library', true);
+  filterLibrary();
+}
+// CO-163 : la catégorie et la recherche filtrent sur place ; changer l’une n’efface plus l’autre et ne remonte plus la liste.
+function filterLibrary() {
+  const plain = t => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''), q = plain(modal.querySelector('#library-search').value.trim()); let shown = 0;
+  modal.querySelectorAll('.library-item').forEach(item => { item.hidden = !(libraryCategory === 'Tous' || item.dataset.category === libraryCategory) || !plain(item.dataset.search).includes(q); if (!item.hidden) shown++; });
+  modal.querySelectorAll('.library-filters button').forEach(b => { const on = b.dataset.id === libraryCategory; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+  modal.querySelector('.library-none').hidden = !!shown;
 }
 function roomSettings() {
   const model=roomModel(sources), prefs=sources.roomPreferences || {order:sources.originalLayout?.rooms?.order || [],hidden:sources.originalLayout?.rooms?.hidden || {},names:sources.originalLayout?.names || {}};
   const rooms=[...model.index.rooms].sort((a,b)=>(prefs.order.includes(a.id) ? prefs.order.indexOf(a.id) : 1000+model.index.rooms.indexOf(a))-(prefs.order.includes(b.id) ? prefs.order.indexOf(b.id) : 1000+model.index.rooms.indexOf(b)));
-  showModal('Pièces et appareils','Ordre, visibilité et noms dans Cockpit',`<form data-form="rooms" class="connection-form"><div class="room-preferences">${rooms.map(r=>`<div class="room-pref" data-room-pref="${esc(r.id)}"><label><input type="checkbox" name="visibleRoom" value="${esc(r.id)}" ${prefs.hidden[r.id] ? '' : 'checked'}>${esc(r.name)}</label><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="-1" aria-label="Monter ${esc(r.name)}">↑</button><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="1" aria-label="Descendre ${esc(r.name)}">↓</button></div>`).join('')}</div><details><summary>Noms des appareils</summary>${[...model.index.visible].map(id=>{const st=model.states.get(id);return `<label>${esc(st.attributes.friendly_name || id)}<input name="name:${esc(id)}" maxlength="80" value="${esc(prefs.names?.[id] || '')}" placeholder="Nom d’origine"></label>`;}).join('')}</details><button class="button primary">Enregistrer</button></form>`,'rooms',true);
+  showModal('Pièces et appareils','',`<form data-form="rooms" class="connection-form"><div class="room-preferences">${rooms.map(r=>`<div class="room-pref" data-room-pref="${esc(r.id)}"><label><input type="checkbox" name="visibleRoom" value="${esc(r.id)}" ${prefs.hidden[r.id] ? '' : 'checked'}>${esc(r.name)}</label><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="-1" aria-label="Monter ${esc(r.name)}">↑</button><button type="button" class="button" data-action="room-order" data-id="${esc(r.id)}" data-step="1" aria-label="Descendre ${esc(r.name)}">↓</button></div>`).join('')}</div><details class="field-more"><summary>Noms des appareils${icon('down')}</summary>${[...model.index.visible].map(id=>{const st=model.states.get(id);return `<label>${esc(st.attributes.friendly_name || id)}<input name="name:${esc(id)}" maxlength="80" value="${esc(prefs.names?.[id] || '')}" placeholder="Nom d’origine"></label>`;}).join('')}</details><button class="button primary">Enregistrer</button></form>`,'rooms',true);
 }
 // Dock : ordre, icônes, liens et séparateurs du rail ; chaque changement s’applique tout de suite.
-const pageNames = { voice: 'Assistant (chat)', overview: 'Mon bureau', home: 'Pièces', news: 'Veille', agents: 'Agents', projects: 'Projets', tv: 'Streaming', games: 'Jeux', system: 'Système', settings: 'Paramètres' };
-const pageIcon = id => id === 'voice' ? 'x:sparkles' : id === 'settings' ? 'settings' : id === 'overview' ? 'home' : id === 'home' ? 'grid' : pages[id]?.[2];
-const dockName = item => item.kind === 'sep' ? 'Séparateur' : item.label || pageNames[item.id] || 'Lien';
+const dockEntry = id => ({ voice: ['Assistant (chat)', 'x:sparkles'], settings: ['Paramètres', 'settings'] })[id] || pages[id] || builtinPages[id] || [];
+const pageIcon = id => dockEntry(id)[1];
+const dockName = item => item.kind === 'sep' ? 'Séparateur' : item.label || dockEntry(item.id)[0] || 'Lien';
 // CO-74 : l’entrée de l’assistant n’existe dans le dock qu’une fois personnalisée ; elle reste toujours en bas du rail.
 const voiceEntry = () => dock.find(i => i.kind === 'voice') || { kind: 'voice', id: 'voice' };
 function selectedDockItem(create = false) {
@@ -383,7 +459,7 @@ function dockRows() {
   const shown = visibleTabs(profile), rows = dock.filter(item => item.kind !== 'voice' && !item.removed), voice = voiceEntry();
   const rowIcon = item => `<span class="dock-row-icon ${lookClass(item)}"${lookAttr(item)}>${dockIcon(item.icon || pageIcon(item.id))}</span>`;
   return rows.map((item, i) => `<li class="dock-row ${dockSelected === item.id ? 'is-on' : ''}" draggable="true" data-dock-item="${esc(item.id)}"><span class="dock-grip" aria-hidden="true">${icon('grip')}</span><button type="button" class="dock-row-main" data-action="dock-select" data-id="${esc(item.id)}" aria-pressed="${dockSelected === item.id}">${item.kind === 'sep' ? '<span class="dock-row-icon"><span class="dock-row-sep"></span></span>' : rowIcon(item)}<span class="dock-row-name">${esc(dockName(item))}${item.kind === 'page' && !shown.includes(item.id) ? '<small>Masqué sur cet écran</small>' : item.kind === 'link' ? `<small>${esc(item.href || 'Adresse à saisir')}</small>` : ''}</span></button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="-1" aria-label="Monter ${esc(dockName(item))}" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="button" data-action="dock-move" data-id="${esc(item.id)}" data-step="1" aria-label="Descendre ${esc(dockName(item))}" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>${item.kind === 'settings' ? '' : `<button type="button" class="button" data-action="dock-remove" data-id="${esc(item.id)}" aria-label="${item.kind === 'page' ? 'Supprimer la page' : 'Retirer'} ${esc(dockName(item))}" title="${item.kind === 'page' ? 'Supprimer la page' : 'Retirer'}" ${item.kind === 'page' && Object.keys(pages).length <= 1 ? 'disabled' : ''}>${icon('trash')}</button>`}</li>`).join('')
-    + `<li class="dock-row dock-row-fixed ${dockSelected === 'voice' ? 'is-on' : ''}"><span class="dock-grip" aria-hidden="true"></span><button type="button" class="dock-row-main" data-action="dock-select" data-id="voice" aria-pressed="${dockSelected === 'voice'}">${rowIcon(voice)}<span class="dock-row-name">${esc(dockName(voice))}<small>Tuile en bas du rail, au-dessus du panneau de réglages</small></span></button></li>`;
+    + `<li class="dock-row dock-row-fixed ${dockSelected === 'voice' ? 'is-on' : ''}"><span class="dock-grip" aria-hidden="true"></span><button type="button" class="dock-row-main" data-action="dock-select" data-id="voice" aria-pressed="${dockSelected === 'voice'}">${rowIcon(voice)}<span class="dock-row-name">${esc(dockName(voice))}<small>Toujours affiché</small></span></button></li>`;
 }
 // CO-119 : une page d’origine supprimée se rétablit ici, avec ses modules d’avant.
 function removedPages() {
@@ -403,18 +479,20 @@ function dockSettings(selected = dockSelected) {
   const choices = Object.entries(groups).map(([group, list]) => `<section class="dock-icon-group"><h4>${esc(group)}</h4><div>${list.map(e => `<button type="button" class="dock-icon-choice ${current === e.ref ? 'is-on' : ''}" data-action="dock-icon" data-id="${esc(e.ref)}" data-search="${esc(e.search + ' ' + e.ref.toLowerCase())}" aria-label="Icône ${esc(e.ref.replace(/^[xhe]:/, ''))}" title="${esc(e.ref.replace(/^[xhe]:/, ''))}" aria-pressed="${current === e.ref}">${dockIcon(e.ref)}</button>`).join('')}</div></section>`).join('');
   const editor = !item ? '<p class="settings-help">Choisissez une entrée pour changer son nom ou son icône. Glissez les lignes, ou utilisez ↑ ↓, pour changer l’ordre.</p><p class="settings-help">Le groupe de Paramètres (les entrées entre le séparateur qui le précède et le suivant) s’ouvre dans le panneau du bas du rail, avec Personnaliser, Plein écran et Réglages.</p>'
     : item.kind === 'sep' ? '<p class="settings-help">Un séparateur trace un trait entre deux groupes d’entrées du dock.</p>'
-    : `<div class="connection-form dock-fields"><label>Nom<input data-dock-field="label" maxlength="60" value="${esc(item.label || '')}" placeholder="${esc(pageNames[item.id] || 'Lien')}"></label>${item.kind === 'link' ? `<label>Adresse<input data-dock-field="href" inputmode="url" maxlength="500" value="${esc(item.href)}" placeholder="https://… ou /page.html"></label><label class="dock-check"><input type="checkbox" data-dock-field="newTab" ${item.newTab ? 'checked' : ''}> Ouvrir dans un nouvel onglet</label>` : ''}</div><div class="dock-icon-head"><h3>Style</h3></div><div class="dock-styles" role="group" aria-label="Style de l’icône">${iconStyles.map(([id, name]) => `<button type="button" class="dock-style-choice ${(item.style || '') === id ? 'is-on' : ''}" data-action="dock-style" data-id="${id}" aria-pressed="${(item.style || '') === id}"><span class="${lookClass({ ...item, style: id })}"${lookAttr(item)}>${dockIcon(current)}</span>${name}</button>`).join('')}<label class="dock-color" title="Couleur de l’icône"><input type="color" data-dock-field="color" value="${esc(item.color || '#0a84ff')}" aria-label="Couleur de l’icône"><span>${item.color ? 'Couleur' : 'Couleur du thème'}</span></label>${item.color ? '<button type="button" class="button" data-action="dock-color-reset">Sans couleur</button>' : ''}</div><div class="dock-icon-head"><h3>Icône</h3>${item.kind !== 'link' && item.icon ? '<button type="button" class="button" data-action="dock-icon-reset">Icône d’origine</button>' : ''}</div><label class="library-search">${icon('search')}<input id="dock-icon-search" aria-label="Chercher une icône" placeholder="Maison, musique, météo…" value="${esc(dockQuery)}"></label><div class="dock-icon-grid">${choices}</div>`;
-  showModal('Dock', 'Ordre, icônes, liens et séparateurs du rail', `<div class="dock-editor"><div class="dock-side"><ol class="dock-list">${dockRows()}</ol><div class="settings-buttons"><button type="button" class="button" data-action="dock-add-page">${icon('plus')} Page</button><button type="button" class="button" data-action="dock-add-sep">${icon('plus')} Séparateur</button><button type="button" class="button" data-action="dock-add-link">${icon('link')} Lien</button><button type="button" class="button" data-action="dock-reset">${icon('refresh')} Dock d’origine</button></div>${removedPages()}</div><section class="dock-item-editor" aria-label="${item ? esc(dockName(item)) : 'Entrée du dock'}">${item ? `<h3>${esc(dockName(item))}</h3>` : ''}${item?.custom ? `<p class="settings-help">Page créée : ouvrez-la, puis ajoutez-y des modules avec Personnaliser.</p><div class="settings-buttons"><button type="button" class="button" data-action="page" data-id="${esc(item.id)}">${icon('arrow')} Ouvrir la page</button></div>` : ''}${editor}</section></div>`, 'dock', true);
+    : `<div class="connection-form dock-fields"><label>Nom<input data-dock-field="label" maxlength="60" value="${esc(item.label || '')}" placeholder="${esc(dockEntry(item.id)[0] || 'Lien')}"></label>${item.kind === 'link' ? `<label>Adresse<input data-dock-field="href" inputmode="url" maxlength="500" value="${esc(item.href)}" placeholder="https://… ou /page.html"></label><label class="dock-check"><input type="checkbox" data-dock-field="newTab" ${item.newTab ? 'checked' : ''}> Ouvrir dans un nouvel onglet</label>` : ''}</div><div class="dock-icon-head"><h3>Style</h3></div><div class="dock-styles" role="group" aria-label="Style de l’icône">${iconStyles.map(([id, name]) => `<button type="button" class="dock-style-choice ${(item.style || '') === id ? 'is-on' : ''}" data-action="dock-style" data-id="${id}" aria-pressed="${(item.style || '') === id}"><span class="${lookClass({ ...item, style: id })}"${lookAttr(item)}>${dockIcon(current)}</span>${name}</button>`).join('')}<label class="dock-color" title="Couleur de l’icône"><input type="color" data-dock-field="color" value="${esc(item.color || themeAccent())}" aria-label="Couleur de l’icône"><span>${item.color ? 'Couleur' : 'Couleur du thème'}</span></label>${item.color ? '<button type="button" class="button" data-action="dock-color-reset">Sans couleur</button>' : ''}</div><div class="dock-icon-head"><h3>Icône</h3>${item.kind !== 'link' && item.icon ? '<button type="button" class="button" data-action="dock-icon-reset">Icône d’origine</button>' : ''}</div><label class="library-search">${icon('search')}<input id="dock-icon-search" aria-label="Chercher une icône" placeholder="Maison, musique, météo…" value="${esc(dockQuery)}"></label><div class="dock-icon-grid">${choices}</div>`;
+  showModal('Dock', '', `<div class="dock-editor"><div class="dock-side"><ol class="dock-list">${dockRows()}</ol><div class="settings-buttons"><button type="button" class="button" data-action="dock-add-page">${icon('plus')} Page</button><button type="button" class="button" data-action="dock-add-sep">${icon('plus')} Séparateur</button><button type="button" class="button" data-action="dock-add-link">${icon('link')} Lien</button><button type="button" class="button" data-action="dock-reset">${icon('refresh')} Dock d’origine</button></div>${removedPages()}</div><section class="dock-item-editor" aria-label="${item ? esc(dockName(item)) : 'Entrée du dock'}">${item ? `<h3>${esc(dockName(item))}</h3>` : ''}${item?.custom ? `<p class="settings-help">Page créée : ouvrez-la, puis ajoutez-y des modules avec Personnaliser.</p><div class="settings-buttons"><button type="button" class="button" data-action="page" data-id="${esc(item.id)}">${icon('arrow')} Ouvrir la page</button></div>` : ''}${editor}</section></div>`, 'dock', true);
   filterDockIcons();
   if (reopen) { modal.querySelector('.dialog-body').scrollTop = scroll || 0; const grid = modal.querySelector('.dock-icon-grid'); if (grid) grid.scrollTop = gridScroll || 0; }
 }
 // section : ouvre directement la bonne partie (ex. « services » depuis un module à relier) ; sinon la dernière consultée.
 function settings(section) {
+  const before = read('mb.settings.section', 'display'), top = modal.open && dialogType === 'settings' && (!section || section === before) ? modal.querySelector('.dialog-body').scrollTop : 0;
   if (settingsSections[section]) write('mb.settings.section', section);
-  showModal('Paramètres', 'Apparence, connexions et dispositions', settingsHTML({ section: read('mb.settings.section', 'display'), profile, profiles, pages, sources, serverMode, rerender: settingsRerender }), 'settings');
+  showModal('Paramètres', '', settingsHTML({ section: read('mb.settings.section', 'display'), profile, profiles, pages, sources, serverMode, rerender: settingsRerender }), 'settings');
   modal.classList.add('settings-dialog');
   // CO-152 : la section ouverte reste visible dans la ligne d'onglets, qui défile sur téléphone.
   modal.querySelector('.settings-tab.is-on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  if (top) modal.querySelector('.dialog-body').scrollTop = top;
 }
 function detail(widget) {
   detailId = widget.id;
@@ -436,63 +514,33 @@ function headerSettings(item) {
   if (item.type === 'h-fullscreen') return;
   showModuleSettings(headerTypes[item.type] || item.title || nativeTitle(item.type),headerSettingsHTML(item,new Date(),roomModel(sources).rooms),'header');
 }
-function chatView() {
-  const conversations = sources.data.agents?.conversations || [];
-  showModal('Agents', sources.demo ? 'Conversation de démonstration · aucun modèle n’est appelé.' : 'Conversations partagées avec Cockpit · un envoi transmet votre message à l’agent.', `<div class="chat-layout"><aside class="chat-sidebar"><span class="eyebrow">CONVERSATIONS</span>${sources.demo ? `<button class="chat-contact active"><span class="avatar av-0">A</span><span><b>Atlas</b><small>Démonstration</small></span></button>` : conversations.map(c => `<button class="chat-contact ${chat.id === c.id ? 'active' : ''}" data-action="conversation" data-id="${esc(c.id)}" ${chat.sending ? 'disabled' : ''}><span class="avatar av-0">${esc((c.title || 'A')[0])}</span><span><b>${esc(c.title || 'Conversation')}</b><small>${esc(c.preview?.slice(0, 45) || 'Ouvrir les messages')}</small></span></button>`).join('') || '<p class="settings-help">Créez votre première conversation dans Cockpit.</p>'}</aside><div class="chat-main"><div class="chat-messages" aria-live="polite">${chatMessages()}</div><form data-form="chat"><label class="sr-only" for="chat-message">Votre message</label><textarea id="chat-message" name="text" rows="2" maxlength="32000" placeholder="Une question, une idée, un coup de main…" ${chat.loading || chat.sending || (!sources.demo && !chat.id) ? 'disabled' : ''} required></textarea><button class="button primary" ${chat.loading || chat.sending || (!sources.demo && !chat.id) ? 'disabled' : ''} aria-label="Envoyer le message">${icon('arrow')}</button></form><span class="chat-hint">${sources.demo ? 'Un aperçu de l’expérience · réponses simulées' : 'Entrée pour une nouvelle ligne · bouton pour envoyer'}</span></div></div>`, 'chat', true);
-}
-function chatMessages() {
-  return `${chat.loading ? '<p class="subtle">Lecture de la conversation…</p>' : ''}${chat.messages.length ? chat.messages.filter(m => m.content).map(m => `<div class="message ${m.role === 'user' ? 'user' : 'assistant'}"><span>${m.role === 'user' ? 'Vous' : 'Assistant'}</span><p>${esc(m.content)}</p></div>`).join('') : '<div class="chat-welcome">'+icon('chat')+'<h3>De quoi avez-vous envie aujourd’hui ?</h3><p>Ouvrez une conversation pour retrouver votre assistant.</p></div>'}${chat.error ? `<p class="chat-error" role="alert">${esc(chat.error)}</p>` : ''}${chat.sending ? '<p class="subtle">Réponse en cours…</p>' : ''}`;
-}
-function updateChat() { if (dialogType !== 'chat' || !modal.open) return; const el = modal.querySelector('.chat-messages'); el.innerHTML = chatMessages(); el.scrollTop = el.scrollHeight; }
-async function selectConversation(id) {
-  if (chat.sending) return;
-  const revision = ++chat.revision; chat.id = id; chat.loading = true; chat.messages = []; chat.error = ''; chatView();
-  try { const result = await sources.api('agents/conversations/' + encodeURIComponent(id)); if (revision === chat.revision) chat.messages = result.messages || []; }
-  catch (e) { if (revision === chat.revision) chat.error = e.message; }
-  finally { if (revision === chat.revision) { chat.loading = false; if (dialogType === 'chat' && modal.open) chatView(); } }
-}
-async function sendMessage(text) {
-  if (chat.sending || chat.loading) return;
-  chat.error = ''; chat.sending = true; chat.messages.push({ role: 'user', content: text });
-  const answer = { role: 'assistant', content: '' }; chat.messages.push(answer); chatView();
-  try {
-      chat.controller = new AbortController();
-      const response = await fetch('/api/feedme/agents/conversations/' + encodeURIComponent(chat.id) + '/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: chat.controller.signal });
-      if (!response.ok) throw new Error((await response.json()).error || 'Envoi impossible.');
-      const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '', ended = false;
-      const consume = block => {
-        const lines = block.split('\n'); const type = lines.find(l => l.startsWith('event:'))?.slice(6).trim();
-        const raw = lines.filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('\n'); if (!raw) return;
-        const payload = JSON.parse(raw);
-        if (type === 'delta') answer.content += payload.text || '';
-        if (type === 'replace') answer.content = payload.text || '';
-        if (type === 'error') throw new Error(payload.error || payload.message || 'Réponse interrompue.');
-        if (type === 'done') { ended = true; if (payload.status && payload.status !== 'complete') throw new Error('La réponse a été interrompue.'); }
-        updateChat();
-      };
-      for (;;) {
-        const { value, done } = await reader.read();
-        buffer += decoder.decode(value, { stream: !done });
-        buffer = buffer.replace(/\r\n/g, '\n');
-        let split; while ((split = buffer.indexOf('\n\n')) !== -1) { consume(buffer.slice(0, split)); buffer = buffer.slice(split + 2); }
-        if (done) break;
-      }
-      if (buffer.trim()) consume(buffer);
-      if (!ended) throw new Error('Connexion interrompue avant la fin de la réponse.');
-  } catch (e) { chat.error = e.name === 'AbortError' ? 'Réception interrompue.' : e.message; }
-  finally { chat.sending = false; chat.controller = null; if (dialogType === 'chat' && modal.open) { chatView(); updateChat(); } else toast(chat.error || 'La réponse de votre agent est arrivée.'); }
+// Ajoute ou retire un flux, puis relit les articles.
+async function saveFeeds(method, body) {
+  sources.data.feeds = await sources.api('feeds', { method, body: JSON.stringify(body) }); delete sources.errors.feeds;
+  settingsRerender(); sources.data.articles = await sources.api('articles'); sources.emit(true); settingsRerender();
 }
 function exportLayout() {
   const blob = new Blob([JSON.stringify({ version: 1, theme: selectedTheme, tabs: tabPreferences, dock, homeDisplay, feedmePreferences:feedmePreferences(), layouts, notes, todos, tasks }, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'metaboard-mon-espace.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'cockpit-mon-espace.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-function goPage(id) { editing = false; page = id; query = ''; write('mb.page', page); render(true); persist(); if (id === 'projects') projectsUI.enter(); else projectsUI.leave(); }
+// CO-163 : chaque page retrouve sa position de lecture (la suivante s'ouvrait là où la précédente était défilée).
+const places = new Map(), scrollers = () => [document.scrollingElement, ...['.dashboard', '.articles-grid', '.rss-reader'].map(s => $app.querySelector(s))];
+function toTop(behavior = 'auto') { for (const el of scrollers()) el?.scrollTo({ top: 0, behavior }); }
+function goPage(id) {
+  places.set(page, scrollers().map(el => el?.scrollTop || 0));
+  editing = false; page = id; query = ''; write('mb.page', page); if (reader) id === 'news' ? readerLayer() : closeLayer('article'); render(true); persist();
+  if (id === 'projects') projectsUI.enter(); else projectsUI.leave();
+  const saved = places.get(id) || []; scrollers().forEach((el, i) => { if (el) el.scrollTop = saved[i] || 0; });
+}
+// CO-163 : le panneau s'ouvre avec ce qui est déjà connu, puis se met à jour sur place : défilement et filtres ne bougent plus.
+const drawNotifications = () => { if (modal.open && dialogType === 'notifications') HD.morph(modal.querySelector('.dialog-body'), notificationsView()); };
 async function openNotifications() {
-  await loadNotifications();
-  const body = modal.open && dialogType === 'notifications' ? modal.querySelector('.dialog-body') : null, top = body?.scrollTop;
-  showModal('Notifications', 'Ce qui vient de se passer · sans IA', notificationsView(), 'notifications', true);
-  const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top;
+  if (!modal.open || dialogType !== 'notifications') showModal('Notifications', '', notificationsView(), 'notifications', true);
+  await relistNotifications();
 }
+const relistNotifications = async () => { drawNotifications(); await loadNotifications(); drawNotifications(); render(); };
+// Geste sur une notification : l'écran change aussitôt (notifications.js), puis la liste du serveur fait foi.
+async function changeNotifications(change) { try { const sent = change(); drawNotifications(); render(); await sent; } finally { await relistNotifications(); } }
 // CO-126 : destination d'une ligne « À traiter » (tâche, projet et son journal de déploiement, pièce, tuile serveur, Streaming, adresse).
 async function inboxOpen({ kind, id, url, query: title }) {
   const external = () => { const href = safeUrl(url || ''); if (href && href !== '#') window.open(href, '_blank', 'noopener,noreferrer'); else toast('Aucun lien disponible pour cet élément.'); };
@@ -505,7 +553,7 @@ async function inboxOpen({ kind, id, url, query: title }) {
   if (kind === 'room') {
     const room = roomModel(sources).rooms.find(r => (r.ids || []).includes(id));
     if (!room || !pages.home) return external();
-    leaveModal(); selectedRoomId = room.id; write('mb.room', room.id); goPage('home'); return;
+    leaveModal(); return openRoom(room.id);
   }
   if (kind === 'widget') {
     const tile = current().find(w => w.type === id) || current().find(w => w.type === 'guests');
@@ -518,50 +566,69 @@ async function inboxOpen({ kind, id, url, query: title }) {
   }
   external();
 }
+function openRoom(id) {
+  if (!roomModel(sources).rooms.some(r => r.id === id)) return;
+  if (!pages.home) return toast('La page Pièces n’est pas dans votre dock.');
+  selectedRoomId = id; write('mb.room', id); if (page === 'home') { render(true); toTop(); } else goPage('home');
+}
+// CO-163 : un second appui pendant l'envoi ne relance rien. Le bouton ne suffit pas à le garantir : chaque rendu le réactive.
+const running = new Set(), onlyOnce = /^(inbox-run|(inbox|proxmox|upcoming)-refresh|windows-app-update|scene|run-script)$/;
+const runKey = b => [b.dataset.action, b.dataset.id, b.dataset.url].join('|');
+const greyOut = (key, on) => { for (const b of document.querySelectorAll('[data-action]')) if (runKey(b) === key) b.disabled = on; };
 async function action(button) {
-  const id = button.dataset.id, widget = findWidget(id), act = button.dataset.action;
+  const act = button.dataset.action, key = runKey(button);
+  if (!onlyOnce.test(act)) return perform(button, act);
+  if (running.has(key)) return;
+  running.add(key); greyOut(key, true); try { await perform(button, act); } finally { running.delete(key); greyOut(key, false); }
+}
+async function perform(button, act) {
+  const id = button.dataset.id, widget = findWidget(id);
   switch (act) {
-    case 'room': { if (!roomModel(sources).rooms.some(r=>r.id===id)) return; selectedRoomId=id; write('mb.room',id); page='home'; write('mb.page',page); render(true); break; }
-    case 'page': if (!pages[id]) return; if (dialogType === 'dock' && modal.open) modal.close(); goPage(id); break;
+    case 'undo': { const back = undoLast; hideToast(); await back?.(); break; }
+    case 'room': openRoom(id); break;
+    case 'page': if (!pages[id]) return; if (dialogType === 'dock' && modal.open) modal.close();
+      // Toucher l'onglet de la page affichée remonte en haut, ou ferme l'article ouvert.
+      if (id !== page || editing || id === 'projects') goPage(id); else if (id === 'news' && reader) { closeWeb(false); closeReader(); } else toTop('smooth');
+      break;
     // CO-126 : module « À traiter » — lien profond vers l'endroit exact, action en un clic, actualisation.
-    case 'inbox-refresh': button.disabled = true; try { await loadInbox(sources, true); } finally { button.disabled = false; } break;
-    case 'proxmox-refresh': button.disabled = true; try { await loadProxmox(sources, true); } finally { button.disabled = false; } break; // CO-128
-    case 'upcoming-refresh': button.disabled = true; try { await loadUpcoming(sources, true); } finally { button.disabled = false; } break; // CO-127
+    case 'inbox-refresh': await loadInbox(sources, true); break;
+    case 'proxmox-refresh': await loadProxmox(sources, true); break; // CO-128
+    case 'upcoming-refresh': await loadUpcoming(sources, true); break; // CO-127
     case 'inbox-open': await inboxOpen(button.dataset); break;
     // CO-135 : centre de notifications (cloche) — liste filtrable, lu / non lu, suppression, lien vers l'élément.
     case 'notif-open': railMenu(false); await openNotifications(); break;
-    case 'notif-filter': setFilter(button.dataset.kind, id); await openNotifications(); break;
-    case 'notif-read': await markRead(id, button.dataset.read === '1'); await openNotifications(); render(); break;
-    case 'notif-read-all': button.disabled = true; await markAllRead(); await openNotifications(); render(); break;
-    case 'notif-delete': await removeNotification(id); await openNotifications(); render(); break;
-    case 'notif-clear-read': if (!confirm('Effacer de l’historique les notifications déjà lues ?')) return; await clearRead(); await openNotifications(); render(); break;
+    case 'notif-filter': setFilter(button.dataset.kind, id); await relistNotifications(); break;
+    case 'notif-read': await changeNotifications(() => markRead(id, button.dataset.read === '1')); break;
+    case 'notif-read-all': await changeNotifications(markAllRead); break;
+    case 'notif-delete': await changeNotifications(() => removeNotification(id)); break;
+    case 'notif-clear-read': if (confirm('Effacer de l’historique les notifications déjà lues ?')) await changeNotifications(clearRead); break;
     case 'notif-settings': settings('app'); requestAnimationFrame(() => modal.querySelector('[data-notif-card]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); break;
     case 'notif-go': {
       const { kind, target, url, query: q } = button.dataset;
+      if (!kind) { await changeNotifications(() => markRead(id, true)); break; }
       markRead(id, true).then(() => render()).catch(() => {});
-      if (kind) await inboxOpen({ kind, id: target, url, query: q }); else await openNotifications();
-      break;
+      await inboxOpen({ kind, id: target, url, query: q }); break;
     }
     case 'inbox-run': {
       const { url, method, confirm: question, label } = button.dataset;
       if (!/^\/api\//.test(url || '') || (question && !confirm(question))) return;
-      button.disabled = true;
-      try {
-        const r = await fetch(url, { method: method === 'PUT' ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || 'Action impossible.');
-        toast(j.message || (j.warnings?.length ? 'Lancé. Attention : ' + j.warnings[0] : `Action lancée : ${label || ''}`.trim()));
-      } finally { button.disabled = false; }
+      const r = await fetch(url, { method: method === 'PUT' ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Action impossible.');
+      toast(j.message || (j.warnings?.length ? 'Lancé. Attention : ' + j.warnings[0] : `Action lancée : ${label || ''}`.trim()));
       await loadInbox(sources, true); break;
     }
-    case 'profile': profile = id; write('mb.profile', profile); query = ''; render(true); persist(); toast(`Disposition ${profiles[profile][0].toLowerCase()} · enregistrée séparément`); break;
     case 'room-temp': write('mb.rooms.outdoor', id !== 'off'); render(true); persist(); break;
-    case 'edit': if (dialogType === 'settings' && modal.open) modal.close(); editing = !editing; render(true); break;
+    case 'edit':
+      if (dialogType === 'settings' && modal.open) modal.close();
+      // Projets, Veille, Streaming… n'ont pas de module : on personnalise la première page qui en a.
+      if (!editing && ownPage(page)) { const next = visibleTabs(profile).find(p => !ownPage(p)); if (!next) return toast('Aucune page à modules sur cet écran : ajoutez-en une dans Paramètres › Modifier le dock.'); goPage(next); }
+      editing = !editing; render(true); break;
     case 'library': library(); break;
-    case 'category': libraryCategory = id; library(); break;
+    case 'category': libraryCategory = id; filterLibrary(); break;
     case 'settings': settings(id); break;
     case 'settings-section': settings(id); modal.querySelector('.settings-tab.is-on')?.focus({ preventScroll: true }); modal.querySelector('.settings-tab.is-on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); break;
-    case 'windows-app': { railMenu(false); const [status, app] = await Promise.all([windowsAppApi(), installedApp()]); showModal('Application Windows', 'Télécharger Cockpit pour Windows, ou mettre à jour l’application installée', windowsAppHTML(status, app), 'windows-app'); break; }
-    case 'windows-app-update': button.disabled = true; try { await installUpdate(toast); } finally { button.disabled = false; } break;
+    case 'windows-app': { railMenu(false); const w = showModal('Application Windows', '', waiting('Lecture de l’état…'), 'windows-app'); await Promise.all([windowsAppApi(), installedApp()]).then(([status, app]) => w.fill(windowsAppHTML(status, app)), e => w.fill(waiting(e.message))); break; }
+    case 'windows-app-update': await installUpdate(toast); break;
     case 'dock-edit': dockQuery = ''; dockSettings(id || ''); break;
     case 'dock-select': dockSettings(dockSelected === id ? '' : id); break;
     case 'dock-move': { const i = dock.findIndex(x => x.id === id); if (i < 0) return; dock = moveDockItem(dock, id, i + Number(button.dataset.step)); saveDock(); dockSettings(); break; }
@@ -576,8 +643,11 @@ async function action(button) {
           for (const p of Object.values(layouts)) delete p[id];
           persist();
         } else item.removed = true;
-        toast(`Page « ${dockName(item)} » supprimée.`);
-      } else dock = dock.filter(x => x.id !== id);
+        toast(`Page « ${dockName(item)} » supprimée.`, item.custom ? null : () => { const page = dock.find(x => x.id === id); if (!page?.removed) return; delete page.removed; saveDock(); if (modal.open && dialogType === 'dock') dockSettings(); });
+      } else {
+        const before = dock; dock = dock.filter(x => x.id !== id);
+        toast(item.kind === 'sep' ? 'Séparateur retiré.' : `« ${dockName(item)} » retiré du dock.`, () => { dock = putBack(dock, before, [item]); saveDock(); if (modal.open && dialogType === 'dock') dockSettings(); });
+      }
       saveDock(); dockSettings(); break;
     }
     case 'dock-restore-page': { const item = dock.find(x => x.id === id && x.kind === 'page' && x.removed); if (!item) return; delete item.removed; showTabEverywhere(id); saveDock(); dockSettings(id); break; }
@@ -606,25 +676,34 @@ async function action(button) {
     case 'room-order': { const row=button.closest('[data-room-pref]'),before=Number(button.dataset.step)<0 ? row.previousElementSibling : row.nextElementSibling; if (before) row.parentElement.insertBefore(Number(button.dataset.step)<0 ? row : before, Number(button.dataset.step)<0 ? before : row); break; }
     case 'auto-fullscreen': write('mb.autofs',!read('mb.autofs',false)); settings(); break;
     case 'colors': if (widget) moduleColors(widget); break;
-    case 'reset-colors': if (widget) { delete widget.accent; persist(); modal.close(); render(true); } break;
     case 'header-add': addHeader(id); render(true); toast('Élément ajouté à l’en-tête.'); break;
     case 'header-config': if (widget) headerSettings(widget); break;
-    case 'header-remove': if (dialogType === 'header' && modal.open) modal.close(); homeDisplay.header = homeDisplay.header.filter(w => w.id !== id); persist(); render(true); break;
+    case 'header-remove': {
+      if (dialogType === 'header' && modal.open) modal.close();
+      const before = homeDisplay.header, gone = before.filter(w => w.id === id); if (!gone.length) return;
+      homeDisplay.header = before.filter(w => w.id !== id); persist(); render(true);
+      toast('Retiré de l’en-tête.', () => { homeDisplay.header = putBack(homeDisplay.header, before, gone); persist(); render(true); }); break;
+    }
     case 'header-to-page': if (widget && !headerTypes[widget.type]) { homeDisplay.header = homeDisplay.header.filter(w => w.id !== id); delete widget.zone; current().push(widget); persist(); modal.close(); render(true); } break;
     case 'accent': if (instrumentAccents.some(([c]) => c === id)) { write('mb.accent', id); render(true); settings(); } break;
     case 'align-tool': modal.close(); openRegle(); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'rail-menu': railMenu(button.getAttribute('aria-expanded') !== 'true'); break;
     case 'voice': document.querySelector('.voice-fab')?.click(); break;
-    case 'close-modal': modal.close(); break;
+    case 'close-modal': if (mayLeave(modal)) modal.close(); break;
     case 'detail': if (widget) detail(widget); break;
     case 'configure': if (widget) configure(widget); break;
     case 'add': if (!Object.prototype.hasOwnProperty.call(modules, id)) return; if (current().length >= 40) return toast('Cette vue contient déjà 40 modules.'); current().push(newWidget(id)); persist(); render(true); button.innerHTML = icon('check') + ' Ajouté'; toast(`${modules[id].title} ajouté à votre vue ${profiles[profile][0].toLowerCase()}.`); break;
-    case 'remove': if (dialogType === 'module-config' && modal.open) modal.close(); layouts[profile][layoutKey()] = current().filter(w => w.id !== id); persist(); render(true); break;
+    // CO-163 : « Annuler » remet le même module, avec sa note et ses réglages, là où il était.
+    case 'remove': {
+      if (dialogType === 'module-config' && modal.open) modal.close();
+      const p = profile, key = layoutKey(), before = current(), gone = before.filter(w => w.id === id); if (!gone.length) return;
+      layouts[p][key] = before.filter(w => w.id !== id); persist(); render(true);
+      toast(`« ${gone[0].title || nativeTitle(gone[0].type)} » retiré.`, () => { layouts[p][key] = putBack(layouts[p]?.[key] || [], before, gone); persist(); render(true); }); break;
+    }
     case 'collapse': if (widget) { widget.collapsed = !widget.collapsed; persist(); render(true); } break;
-    case 'height': if (widget) { widget.height = (widget.height || 2) % maxHeight(profile) + 1; persist(); render(true); } break;
-    case 'rss-category': case 'rss-sort': { const w = current().find(w => w.id === button.dataset.widgetId); if (w) { if (act === 'rss-category') w.category = id; else w.sort = id; persist(); render(true); if (modal.open && dialogType === 'detail') detail(w); } break; }
-    case 'favorite': favorites = favorites.includes(id) ? favorites.filter(k => k !== id) : [...favorites, id]; write('mb.favorites.v1', favorites); render(true); if (modal.open && dialogType === 'detail') { const w = current().find(w => w.id === detailId); if (w) detail(w); } break;
+    case 'rss-category': case 'rss-sort': { const w = current().find(w => w.id === button.dataset.widgetId); if (w) { if (act === 'rss-category') w.category = id; else w.sort = id; persist(); render(true); refreshDetail(); if (page === 'news') toTop(); } break; }
+    case 'favorite': favorites = favorites.includes(id) ? favorites.filter(k => k !== id) : [...favorites, id]; write('mb.favorites.v1', favorites); keepArticles(true); render(true); refreshDetail(); break;
     case 'room-lights': { const room = roomModel(sources).rooms.find(r=>r.id === id); if (!room) return; const lights = sources.states('light').filter(s => room.ids ? room.ids.includes(s.entity_id) : s.attributes.friendly_name === room.name); if (!lights.length) return toast('Aucune lumière dans cette pièce.'); await sources.action('light', room.lights ? 'turn_off' : 'turn_on', lights.map(s => s.entity_id)); break; }
     case 'disks': if (widget) { widget.showDisks = widget.showDisks === false; persist(); render(true); } break;
     case 'spotify-art': if (widget) { widget.bigArt = !widget.bigArt; persist(); render(true); } break;
@@ -635,15 +714,30 @@ async function action(button) {
     }
     case 'rss-options': if (widget) showModal('Présentation des articles',page === 'news' ? 'Réglages de cette page' : 'Réglages propres à ce module',`<form data-form="rss-options" data-id="${esc(widget.id)}" class="connection-form"><label><input type="checkbox" name="descriptions" ${widget.descriptions !== false ? 'checked' : ''}> Afficher les descriptions</label><button class="button primary">Enregistrer</button></form><p class="settings-help">${hiddenSources.length} source(s) masquée(s) dans ce navigateur.</p><button class="button" data-action="restore-sources">Réafficher toutes les sources</button>`,'rss-options'); break;
     case 'restore-sources': hiddenSources=[]; write('mb.hidden-sources.v1',hiddenSources); modal.close(); render(true); break;
-    case 'rss-saved': if (widget) { widget.category = widget.category === '__saved' ? '' : '__saved'; persist(); render(true); if (modal.open && dialogType === 'detail') detail(widget); } break;
-    case 'save-article': savedArticles = savedArticles.includes(id) ? savedArticles.filter(k=>k!==id) : [...savedArticles,id]; write('mb.saved.v1',savedArticles); render(true); toast(page === 'news' ? 'Articles enregistrés accessibles par le filtre « Enregistrés ».' : 'Articles enregistrés accessibles par le bouton de grille près de la recherche.'); break;
-    case 'hide-source': { const a = sources.data.articles?.find(a=>a.id===id); if (a) { hiddenSources=[...new Set([...hiddenSources,a.source])]; write('mb.hidden-sources.v1',hiddenSources); render(true); toast('Source masquée. Vous pouvez la réafficher dans la présentation des articles.'); } break; }
-    case 'copy-article': { const a = sources.data.articles?.find(a=>a.id===id); if (!a?.link) return toast('Cet article de démonstration n’a pas de lien.'); const url=safeUrl(a.link); if (url === '#') return; if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url); else { const input=document.createElement('textarea'); input.value=url; document.body.appendChild(input); input.select(); document.execCommand('copy'); input.remove(); } toast('Lien copié.'); break; }
+    case 'rss-saved': if (widget) { widget.category = widget.category === '__saved' ? '' : '__saved'; persist(); render(true); refreshDetail(); } break;
+    case 'save-article': { const had = savedArticles.includes(id); savedArticles = had ? savedArticles.filter(k=>k!==id) : [...savedArticles,id]; write('mb.saved.v1',savedArticles); keepArticles(true); render(true); toast(had ? 'Article retiré des enregistrés.' : 'Article enregistré.'); break; }
+    case 'hide-source': { const a = articleById(id); if (a) { hiddenSources=[...new Set([...hiddenSources,a.source])]; write('mb.hidden-sources.v1',hiddenSources); render(true); toast('Source masquée. Vous pouvez la réafficher dans la présentation des articles.'); } break; }
+    case 'copy-article': { const a = articleById(id); if (!a?.link) return toast('Cet article n’a pas de lien.'); const url=safeUrl(a.link); if (url === '#') return; if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url); else { const input=document.createElement('textarea'); input.value=url; document.body.appendChild(input); input.select(); document.execCommand('copy'); input.remove(); } toast('Lien copié.'); break; }
     case 'open-music': { const url = safeUrl(sources.data.spotify?.track?.url || 'https://open.spotify.com/'); window.open(url, '_blank', 'noopener,noreferrer'); break; }
-    case 'resize': if (widget) { widget.size = { normal: 'wide', wide: 'full', full: 'normal' }[widget.size]; persist(); render(true); } break;
     case 'move-up': case 'move-down': { const list = current(), index = list.findIndex(w => w.id === id), target = index + (act === 'move-up' ? -1 : 1); if (index >= 0 && target >= 0 && target < list.length) { [list[index], list[target]] = [list[target], list[index]]; persist(); render(true); document.querySelector(`[data-widget="${CSS.escape(id)}"] button[data-action="${act}"]`)?.focus(); } break; }
-    case 'feed-remove': try { sources.data.feeds = await sources.api('feeds',{method:'DELETE',body:JSON.stringify({url:id})}); sources.data.articles = await sources.api('articles'); sources.emit(); settings(); toast('Flux retiré.'); } catch (e) { toast(e.message); } break;
-    case 'refresh': await sources.refresh(); if (sources.demo) toast('Les données de démonstration sont déjà disponibles.'); break;
+    case 'feed-remove': {
+      const feed = (sources.data.feeds || []).find(f => f.url === id);
+      await saveFeeds('DELETE', { url: id });
+      toast(`« ${feed?.title || 'Flux'} » retiré de votre veille.`, () => saveFeeds('POST', { url: id, category: feed?.category || '' })); break;
+    }
+    case 'refresh': await sources.refresh(); break;
+    // CO-163 : relit vraiment les flux (le serveur garde sinon sa dernière lecture 15 minutes) et dit ce qui a changé.
+    case 'news-refresh': {
+      if (newsBusy) return;
+      const known = new Set((sources.data.articles || []).map(a => a.id)); newsBusy = true; render(true);
+      try {
+        await sources.api('articles/refresh', { method: 'POST', body: '{}' });
+        [sources.data.articles, sources.data.feeds] = await Promise.all([sources.api('articles'), sources.api('feeds')]);
+        const fresh = sources.data.articles.filter(a => !known.has(a.id)).length, down = (sources.data.feeds || []).filter(f => f.error);
+        toast([fresh ? `${fresh} ${fresh > 1 ? 'nouveaux articles' : 'nouvel article'}` : 'Votre veille est à jour', down.length ? `${down.length > 1 ? down.length + ' flux ne répondent pas' : (down[0].title || 'un flux') + ' ne répond pas'}` : ''].filter(Boolean).join(' · ') + '.');
+      } finally { newsBusy = false; sources.emit(); }
+      break;
+    }
     case 'connect-ha-session': {
       write('mb.ha.autologin', true);
       const provider = await HD.Auth.init(true);
@@ -653,21 +747,25 @@ async function action(button) {
     }
     case 'media-settings': await openMediaSettings({ showModal, modal, toast, onSaved: () => { loadUpcoming(sources, true); loadInbox(sources, true); } }); break; // CO-127
     case 'voice-settings': await openVoiceSettings({ showModal, modal, toast }); break;
-    case 'disconnect-ha': write('mb.ha.autologin', false); write('mb.ha.token', null); haSession('DELETE'); sources.disconnectHA(); sources.data.states = []; sources.data.rooms = []; sources.data.haCalendar = []; sources.emit(); settings(); break;
+    case 'disconnect-ha':
+      if (!confirm('Déconnecter la maison ? Le jeton enregistré sera effacé pour tous vos appareils.')) return;
+      write('mb.ha.autologin', false); write('mb.ha.token', null); clearTimeout(haTimer); haSession('DELETE'); sources.disconnectHA(); sources.data.states = []; sources.data.rooms = []; sources.data.haCalendar = []; sources.emit(); settings(); break;
+    case 'ha-retry': if (sources.ha) sources.ha.retryNow(); else await restoreHomeAssistant(); break;
     case 'toggle-light': await sources.action('light', 'toggle', id); break;
     case 'toggle-device': { const domain = id.split('.')[0]; if (!['switch', 'input_boolean', 'fan', 'automation'].includes(domain)) return; await sources.action(domain, 'toggle', id); break; }
-    case 'run-script': if (id.startsWith('script.')) { await sources.action('script', 'turn_on', id); toast(sources.demo ? 'Script simulé.' : 'Script demandé à Home Assistant.'); } break;
-    case 'scene': await sources.action('scene', 'turn_on', id); toast(sources.demo ? 'Ambiance simulée.' : 'Scène demandée à Home Assistant.'); break;
-    case 'temp': { const s = sources.states('climate').find(s => s.entity_id === id), t = Number(s?.attributes.temperature); if (!Number.isFinite(t)) throw new Error('Consigne indisponible.'); await sources.action('climate', 'set_temperature', id, { temperature: t + Number(button.dataset.step) }); break; }
-    case 'chat': if (chat.messages.length && chat.id) chatView(); else if (sources.data.agents?.conversations?.[0]) await selectConversation(sources.data.agents.conversations[0].id); else chatView(); break;
-    case 'conversation': await selectConversation(id); break;
+    case 'run-script': if (id.startsWith('script.')) { await sources.action('script', 'turn_on', id); toast('Script demandé à Home Assistant.'); } break;
+    case 'scene': await sources.action('scene', 'turn_on', id); toast('Scène demandée à Home Assistant.'); break;
+    case 'temp': { const s = sources.states('climate').find(s => s.entity_id === id), t = Number(s?.attributes.temperature); if (!Number.isFinite(t)) throw new Error('Consigne indisponible.'); await sources.action('climate', 'set_temperature', id, { temperature: Number((t + Number(button.dataset.step)).toFixed(2)) }); break; }
     case 'article': {
-      const a = sources.data.articles?.find(a => a.id === id); if (!a) return;
+      const a = articleById(id); if (!a) return;
+      const listed = sources.data.articles?.some(x => x.id === id);
       const widgetId = button.closest('[data-widget]')?.dataset.widget || current().find(w => w.type === 'rss')?.id;
       if (!readArticles.includes(id)) { readArticles.push(id); write('mb.read.v1',readArticles.slice(-5000)); }
-      const opened = reader = { widgetId, id, article: a, status: a.link && !a.demo ? 'loading' : 'ready', data: null };
+      const opened = reader = { widgetId, id, article: a, status: a.link && listed ? 'loading' : 'ready', data: null, ...(listed ? {} : { error: 'Cet article n’est plus dans son flux.' }) };
+      readerLayer();
       render(true); refreshDetail(); showArticle(id);
-      document.querySelector(`[data-widget="${CSS.escape(widgetId || '')}"] .rss-reader`)?.scrollTo(0, 0);
+      const pane = document.querySelector(`[data-widget="${CSS.escape(widgetId || '')}"] .rss-reader`);
+      pane?.scrollTo(0, 0); pane?.focus({ preventScroll: true }); // les touches de défilement agissent sur l'article
       if (opened.status === 'loading') {
         try { opened.data = await sources.api('articles/' + encodeURIComponent(id) + '/content'); opened.status = 'ready'; }
         catch (e) { opened.status = 'error'; opened.error = e.message; }
@@ -683,10 +781,13 @@ async function action(button) {
     case 'export': exportLayout(); break;
     case 'task-filter': { const w = findWidget(button.dataset.widgetId); if (w && taskFilters.includes(id)) { w.options = { ...(w.options || {}), filter: id }; persist(); render(true); refreshDetail(); } break; }
     case 'task-star': { const t = tasks.find(t => t.id === id); if (t) saveTasks(updateTask(tasks, id, { important: !t.important })); break; }
-    case 'task-delete': { const t = tasks.find(t => t.id === id); if (!t) return; saveTasks(removeTask(tasks, id)); toast(`« ${t.title.slice(0, 60)} » supprimée.`); break; }
-    case 'task-clear': { const n = tasks.filter(t => t.done).length; if (n && confirm(`Effacer ${n} tâche${n > 1 ? 's' : ''} terminée${n > 1 ? 's' : ''} ?`)) saveTasks(clearDoneTasks(tasks)); break; }
-    case 'todo-clear': todos = todos.filter(t => !t.done); write('mb.todos.v1', todos); syncAccount(); render(true); if (dialogType === 'detail' && modal.open) { const w = current().find(w => w.id === detailId); if (w) detail(w); } break;
-    case 'ha-todo-clear': { if (!sources.states('todo').some(s => s.entity_id === id)) return; await sources.action('todo', 'remove_completed_items', id); const slot = sources.todoCache?.[id]; if (slot) { slot.items = await sources.ha.listTodo(id); sources.emit(); } break; }
+    case 'task-delete': case 'task-clear': {
+      const before = tasks, gone = act === 'task-clear' ? tasks.filter(t => t.done) : tasks.filter(t => t.id === id); if (!gone.length) return;
+      saveTasks(act === 'task-clear' ? clearDoneTasks(tasks) : removeTask(tasks, id));
+      toast(act === 'task-clear' ? `${gone.length} tâche${gone.length > 1 ? 's' : ''} terminée${gone.length > 1 ? 's' : ''} effacée${gone.length > 1 ? 's' : ''}.` : `« ${gone[0].title.slice(0, 60)} » supprimée.`, () => saveTasks(putBack(tasks, before, gone))); break;
+    }
+    case 'todo-clear': { const before = todos, gone = todos.filter(t => t.done); saveTodos(todos.filter(t => !t.done)); toast(`${gone.length} article${gone.length > 1 ? 's' : ''} retiré${gone.length > 1 ? 's' : ''}.`, () => saveTodos(putBack(todos, before, gone))); break; }
+    case 'ha-todo-clear': if (sources.states('todo').some(s => s.entity_id === id)) await haTodoChange(id, items => items.filter(it => it.status !== 'completed'), 'remove_completed_items'); break;
     case 'copy-todos': {
       const incoming = sources.data.todos;
       if (!Array.isArray(incoming)) return toast('Les tâches Cockpit ne sont pas disponibles.');
@@ -720,7 +821,7 @@ function railMenu(open) {
 document.addEventListener('click', event => { if (!event.target.closest('.rail-menu-btn') && !document.getElementById('rail-menu')?.hidden) railMenu(false); });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && document.getElementById('rail-menu')?.hidden === false) { railMenu(false); document.querySelector('.rail-menu-btn')?.focus(); return; }
-  if (event.ctrlKey || event.metaKey || event.altKey || modal.open || event.target.matches('input,textarea,select,[contenteditable],[contenteditable] *')) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open], .voice-overlay') || event.target.matches('input,textarea,select,[contenteditable],[contenteditable] *')) return;
   const act = { e: 'edit', f: 'fullscreen', ',': 'settings' }[event.key.toLowerCase()];
   if (act === 'fullscreen' && document.querySelector('.tv-panel')) return; // la TV garde F pour son lecteur
   const el = act && document.querySelector(`.rail-menu [data-action="${act}"],.rail [data-action="${act}"]`);
@@ -735,11 +836,12 @@ document.addEventListener('click', event => {
 document.addEventListener('input', event => {
   const el = event.target;
   if (el.matches('[name=entities]')) { const automatic=el.closest('form')?.querySelector('[name=automatic]'); if (automatic) automatic.checked=false; }
+  if (el.name === 'due') showDue(el.closest('form'));
   if (el.dataset.settingColor && el.closest('.visual-settings-form')) updateSettingControl(el.closest('form'),el.dataset.settingColor,el.value);
   if (el.id === 'global-search') { query = el.value; render(true); }
-  if (el.id === 'detail-search') { query = el.value; const widget = current().find(w => w.id === detailId); if (widget) { modal.querySelector('.detail-content').innerHTML = widgetHTML(widget, true); const input = modal.querySelector('#detail-search'); input?.focus(); input?.setSelectionRange(query.length, query.length); } }
+  if (el.id === 'detail-search') { query = el.value; refreshDetail(); }
   if (el.id === 'dock-icon-search') { dockQuery = el.value; filterDockIcons(); }
-  if (el.id === 'library-search') { const q = el.value.toLowerCase(); modal.querySelectorAll('.library-item').forEach(item => item.hidden = !item.dataset.search.includes(q)); }
+  if (el.id === 'library-search') filterLibrary();
   if (el.dataset.note) { syncAccount(); const footer=el.parentElement.querySelector('.note-foot span'); if (footer) footer.textContent=el.value.split('\n').filter(l=>l.trim()).length+' ligne(s) · '+el.value.length+' caractère(s)'; notes[el.dataset.note] = el.value; if (!write('mb.notes.v1', notes)) toast('La note ne peut pas être enregistrée.'); }
 });
 // CO-149 : une image de caméra qui échoue passe à l'image fixe, puis à « Image indisponible » (jamais d'image cassée marquée « En direct »).
@@ -750,6 +852,11 @@ document.addEventListener('error', event => {
   if (!img.classList.contains('cam-full')) return;
   const still = live ? sources.cameraUrl(sources.states('camera').find(s => s.entity_id === id), false) : '';
   if (still) img.src = still; else img.outerHTML = '<p>Image indisponible.</p>';
+}, true);
+// CO-163 : image introuvable (adresse changée, fichier supprimé) : un message à sa place, jamais l'icône d'image cassée.
+document.addEventListener('error', event => {
+  const img = event.target; if (!img.matches?.('img[data-decor]')) return;
+  const note = document.createElement('p'); note.className = 'image-missing'; note.textContent = 'Image introuvable'; img.replaceWith(note);
 }, true);
 // CO-155 : site sans favicon.ico lisible : l'initiale du marque-page prend la place de l'icône.
 document.addEventListener('error', event => {
@@ -781,16 +888,17 @@ document.addEventListener('change', async event => {
     if (field === 'href') { if (!validHref(value)) { toast('Adresse invalide : commencez par https://, http:// ou /.'); return; } item.href = value; }
     else if (field === 'newTab') item.newTab = el.checked;
     else if (value) item.label = value.slice(0, 60); else if (item.kind === 'link') item.label = 'Lien'; else if (item.custom) item.label = 'Nouvelle page'; else delete item.label;
-    saveDock(); modal.querySelector('.dock-list').innerHTML = dockRows(); return;
+    saveDock(); HD.morph(modal.querySelector('.dock-list'), dockRows()); return;
   }
   if (el.matches('[name=entities]')) { const automatic=el.closest('form')?.querySelector('[name=automatic]'); if (automatic) automatic.checked=false; }
   if (el.dataset.settingColor && el.closest('.visual-settings-form')) updateSettingControl(el.closest('form'),el.dataset.settingColor,el.value);
-  if (el.matches('[data-spotify-volume]')) { const volume=Math.max(0,Math.min(100,Number(el.value))); try { if (sources.demo) { sources.data.spotify.device.volume=volume; } else await sources.api('spotify/volume',{method:'POST',body:JSON.stringify({volume})}); } catch(e) { toast(e.message); } }
-  if (el.dataset.haTodo) { try { await sources.action('todo','update_item',el.dataset.haTodo,{item:el.dataset.item,status:el.checked ? 'completed' : 'needs_action'}); const slot=sources.todoCache?.[el.dataset.haTodo]; if (slot) { slot.items=await sources.ha.listTodo(el.dataset.haTodo); sources.emit(); } } catch(e) { el.checked=!el.checked; toast(e.message); } }
+  if (el.matches('[data-spotify-volume]')) { const volume=Math.max(0,Math.min(100,Number(el.value))); try { await sources.api('spotify/volume',{method:'POST',body:JSON.stringify({volume})}); } catch(e) { toast(e.message); } }
+  // CO-163 : la case reste cochée et l'article s'ajoute aussitôt ; Home Assistant relit ensuite sa liste (et annule en cas d'échec).
+  if (el.dataset.haTodo) { const id = el.dataset.haTodo, uid = el.dataset.item, done = el.checked; await haTodoChange(id, items => items.map(it => String(it.uid) === uid ? { ...it, status: done ? 'completed' : 'needs_action' } : it), 'update_item', { item: uid, status: done ? 'completed' : 'needs_action' }).catch(e => toast(e.message)); }
   if (el.dataset.tabScreen) { syncAccount(); const screen = el.dataset.tabScreen, id = el.dataset.tabPage; const ids = el.checked ? [...visibleTabs(screen),id] : visibleTabs(screen).filter(p => p !== id); if (!setTabs(screen,ids)) toast('Gardez au moins un onglet visible.'); render(true); settings(); }
   if (el.matches('[data-layout-profile]') && profiles[el.value]) { profile = el.value; write('mb.profile', profile); render(true); persist(); }
   if (el.dataset.action === 'task-check' && tasks.some(t => t.id === el.dataset.id)) saveTasks(updateTask(tasks, el.dataset.id, { done: el.checked }));
-  if (el.dataset.action === 'todo-check') { const t = todos.find(t => t.id === el.dataset.id); if (t) { t.done = el.checked; write('mb.todos.v1', todos); syncAccount(); render(true); if (dialogType === 'detail' && modal.open) { const w = current().find(w => w.id === detailId); if (w) detail(w); } } }
+  if (el.dataset.action === 'todo-check') saveTodos(todos.map(t => t.id === el.dataset.id ? { ...t, done: el.checked } : t));
   if (el.id === 'import-layout' && el.files?.[0]) {
     try {
       if (el.files[0].size > 2000000) throw new Error('Le fichier est trop volumineux.');
@@ -812,16 +920,15 @@ document.addEventListener('submit', async event => {
   const form = event.target.closest('[data-form]'); if (!form) return; event.preventDefault(); const fd = new FormData(form);
   try {
     if (form.dataset.form === 'legacy-page') { const target=String(fd.get('target')),original=String(fd.get('original')); if (!pages[target] || target==='home') throw Error('Vue invalide.'); const widgets=importedPageWidgets(sources,original,profile); if (!widgets) throw Error('Page introuvable.'); if (!confirm('Remplacer cette vue Cockpit par la page originale choisie ?')) return; layouts[profile] ||= {}; layouts[profile][target]=widgets; for (const w of widgets) if (w.importedNote != null) {notes[w.id]=w.importedNote;delete w.importedNote;} write('mb.notes.v1',notes);page=target;write('mb.page',page);persist();modal.close();render(true); }
-    if (form.dataset.form === 'ha-todo') { await sources.action('todo','add_item',form.dataset.entity,{item:String(fd.get('title')).trim()}); form.reset(); const state=sources.states('todo').find(s=>s.entity_id===form.dataset.entity); if (state && sources.todoCache?.[state.entity_id]) { const items=await sources.ha.listTodo(state.entity_id); sources.todoCache[state.entity_id].items=items; sources.emit(); } }
+    if (form.dataset.form === 'ha-todo') { const title = String(fd.get('title')).trim(); if (!title) return; form.reset(); try { await haTodoChange(form.dataset.entity, items => [...items, { uid: '', summary: title, status: 'needs_action' }], 'add_item', { item: title }); } catch (e) { const field = document.querySelector(`[data-form="ha-todo"][data-entity="${CSS.escape(form.dataset.entity)}"] [name=title]`); if (field && !field.value) field.value = title; throw e; } }
     if (form.dataset.form === 'rooms') { const order=[...form.querySelectorAll('[data-room-pref]')].map(e=>e.dataset.roomPref),visible=fd.getAll('visibleRoom'),hidden=Object.fromEntries(order.map(id=>[id,!visible.includes(id)])),names=Object.fromEntries([...fd].filter(([k,v])=>k.startsWith('name:') && String(v).trim()).map(([k,v])=>[k.slice(5),String(v).trim().slice(0,80)])); sources.roomPreferences={order,hidden,names}; write('mb.rooms.v1',sources.roomPreferences); syncAccount(); modal.close(); sources.emit(); }
-    if (form.dataset.form === 'task') { const next = addTask(tasks, { title: fd.get('title'), due: fd.get('due') }, uid()); if (next === tasks) return toast(String(fd.get('title')).trim() ? 'Limite de 1000 tâches atteinte.' : 'Écrivez d’abord la tâche.'); saveTasks(next); form.querySelector('[name=title]')?.focus(); }
-    if (form.dataset.form === 'todo') { const title = String(fd.get('title')).trim(); if (!title) return; todos.push({ id: uid(), title: title.slice(0, 200), done: false }); write('mb.todos.v1', todos); syncAccount(); form.reset(); render(true); if (modal.open && dialogType === 'detail') { const w = current().find(w => w.id === detailId); if (w) detail(w); } }
+    if (form.dataset.form === 'task') { const next = addTask(tasks, { title: fd.get('title'), due: fd.get('due') }, uid()); if (next === tasks) return toast(String(fd.get('title')).trim() ? 'Limite de 1000 tâches atteinte.' : 'Écrivez d’abord la tâche.'); form.reset(); showDue(form); saveTasks(next); form.querySelector('[name=title]')?.focus(); }
+    if (form.dataset.form === 'todo') { const title = String(fd.get('title')).trim(); if (!title) return; form.reset(); saveTodos([...todos, { id: uid(), title: title.slice(0, 200), done: false }]); }
     if (form.dataset.form === 'configure') { const w = findWidget(form.dataset.id); if (!w) return; const site = w.type === 'bookmark' ? bookmarkUrl(fd.get('url')) : ''; if (w.type === 'bookmark' && String(fd.get('url') || '').trim() && !site) { form.querySelector('[name=url]').focus(); return toast('Adresse invalide : indiquez un site web, par exemple https://exemple.fr.'); } if (w.type === 'system') w.metrics = fd.getAll('metric').filter(k=>['cpu','ram','gpu','vram'].includes(k)); if (fd.has('accent')) w.accent = color(fd.get('accent')); if (fd.has('title')) w.title = String(fd.get('title')).trim().slice(0,80); if (fd.has('width')) { w.width = Math.max(1,Math.min(gridCols,Number(fd.get('width')) || 1)); w.size = w.width >= 8 ? 'full' : w.width >= 4 ? 'wide' : 'normal'; } if (fd.has('size')) w.size = String(fd.get('size')); commitEntityChoice(w,fd); w.options ||= {}; for (const k of ['group','view','mode','fit','direction','device','kind','url','caption','bgImage']) if (fd.has(k)) w.options[k]=String(fd.get(k)).trim().slice(0, k === 'caption' ? 120 : 500); if (fd.has('bgColor')) w.options.bgColor = /^#[0-9a-f]{6}$/i.test(String(fd.get('bgColor'))) ? String(fd.get('bgColor')) : ''; if (w.type === 'bookmark') w.options.url = site; const okImg = v => /^https?:\/\//i.test(String(v)) || String(v).startsWith('/api/module-image/'); if (w.type === 'image' && fd.has('url') && fd.get('url') && !okImg(fd.get('url'))) w.options.url = ''; if (fd.has('bgImage') && fd.get('bgImage') && !okImg(fd.get('bgImage'))) w.options.bgImage = ''; for (const k of ['tLo','tHi','tHot','days']) if (fd.has(k) && Number.isFinite(Number(fd.get(k)))) w.options[k]=Number(fd.get(k)); if (form.querySelector('[name=tempColors]')) w.options.tempColors=fd.has('tempColors'); if (form.querySelector('[name=traffic]')) w.options.traffic=fd.has('traffic'); if (fd.has('roomPicker')) w.options.rooms=fd.getAll('rooms'); if (fd.has('scope')) w.scope=fd.get('scope') === 'all' ? 'all' : 'room'; if (fd.has('height')) w.height = Math.max(1,Math.min(maxHeight(profile),Math.round(Number(fd.get('height'))) || 2)); if (profile === 'tablet' && current().includes(w)) placeModule(current(), w.id); persist(); modal.close(); render(true); }
     if (form.dataset.form === 'rss-options') { const w=findWidget(form.dataset.id); if (w) { w.descriptions=fd.has('descriptions'); persist(); modal.close(); render(true); } }
     if (form.dataset.form === 'colors') { const w = findWidget(form.dataset.id); if (w) { w.accent = color(fd.get('accent')); persist(); modal.close(); render(true); } }
     if (form.dataset.form === 'header') { const w = homeDisplay.header.find(m => m.id === form.dataset.id); if (w) { w.zone = String(fd.get('zone')); w.options = {...w.options,...Object.fromEntries(['fmt','hSize','hFont','hColor'].map(k => [k,String(fd.get(k) || '')]))}; if (fd.has('roomPicker')) w.options.rooms = fd.getAll('rooms').map(String); importDisplay(homeDisplay); modal.close(); render(true); } }
-    if (form.dataset.form === 'feed-add') { const button = form.querySelector('button'); button.disabled = true; try { sources.data.feeds = await sources.api('feeds',{method:'POST',body:JSON.stringify({url:String(fd.get('url')).trim(),category:String(fd.get('category')).trim()})}); sources.data.articles = await sources.api('articles'); delete sources.errors.feeds; sources.emit(); settings(); toast('Flux ajouté.'); } finally { if (button.isConnected) button.disabled = false; } }
-    if (form.dataset.form === 'chat') { const text = String(fd.get('text')).trim(); if (text) await sendMessage(text); }
+    if (form.dataset.form === 'feed-add') { const button = form.querySelector('button'); button.disabled = true; try { await saveFeeds('POST', { url: String(fd.get('url')).trim(), category: String(fd.get('category')).trim() }); toast('Flux ajouté.'); } finally { if (button.isConnected) button.disabled = false; } }
     if (form.dataset.form === 'ha') {
       const button = form.querySelector('button[type="submit"],button:not([type])'), status = form.querySelector('.form-status'); button.disabled = true; status.textContent = 'Connexion à votre maison…';
       const token = String(fd.get('token')).trim() || read('mb.ha.token', ''); try { await sources.connectHA(String(fd.get('url')), token); write('mb.ha.token', fd.get('remember') ? token : null); write('mb.ha.autologin', true); if (fd.get('remember')) haSession('PUT', { url: read('mb.ha.url', String(fd.get('url'))), token }); if (form.isConnected) { form.elements.token.value = ''; status.textContent = 'Connexion établie. Les appareils se chargent…'; } toast('Home Assistant est connecté.'); }
@@ -835,18 +942,31 @@ $app.addEventListener('dragover', event => { if (!dragged) return; event.prevent
 $app.addEventListener('drop', event => { event.preventDefault(); const target = event.target.closest('[data-widget]')?.dataset.widget, list = current(), from = list.findIndex(w => w.id === dragged), to = list.findIndex(w => w.id === target); if (from >= 0 && to >= 0) { const [w] = list.splice(from, 1); list.splice(to, 0, w); persist(); } dragged = null; render(true); });
 $app.addEventListener('dragend', () => { dragged = null; document.querySelectorAll('.dragging,.drop-target').forEach(el => el.classList.remove('dragging', 'drop-target')); });
 document.addEventListener('focusout', () => { if (pendingRender) setTimeout(() => { if (pendingRender) render(); }, 0); });
-document.addEventListener('keydown', event => { if ((event.key === '/' || (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey))) && !modal.open && !event.target.matches('input,textarea,select')) { event.preventDefault(); document.querySelector('#global-search')?.focus(); } else if (event.key === 'Escape' && reader && !modal.open && !event.target.matches('input,textarea,select')) closeReader(); });
-modal.addEventListener('click', event => { if (event.target === modal) { const r = modal.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) modal.close(); } });
+document.addEventListener('keydown', event => { if ((event.key === '/' || (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey))) && !modal.open && !event.target.matches('input,textarea,select')) { event.preventDefault(); document.querySelector('#global-search')?.focus(); } else if (event.key === 'Escape' && reader && $app.querySelector('.rss-reader') && !modal.open && !event.target.matches('input,textarea,select')) closeReader(); });
+closeOutside(modal);
 // Dock : glisser une ligne de la liste sur une autre la place à cet endroit.
 let dockDragged = null;
 modal.addEventListener('dragstart', event => { const row = event.target.closest?.('[data-dock-item]'); if (!row) return; dockDragged = row.dataset.dockItem; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', dockDragged); row.classList.add('dragging'); });
 modal.addEventListener('dragover', event => { const row = dockDragged && event.target.closest('[data-dock-item]'); if (!row) return; event.preventDefault(); modal.querySelectorAll('.dock-row.drop-target').forEach(r => r.classList.remove('drop-target')); row.classList.add('drop-target'); });
 modal.addEventListener('drop', event => { if (!dockDragged) return; event.preventDefault(); const target = event.target.closest('[data-dock-item]')?.dataset.dockItem, to = dock.findIndex(x => x.id === target); if (to >= 0 && target !== dockDragged) { dock = moveDockItem(dock, dockDragged, to); saveDock(); } dockDragged = null; dockSettings(); });
 modal.addEventListener('dragend', () => { dockDragged = null; modal.querySelectorAll('.dock-row.dragging,.dock-row.drop-target').forEach(r => r.classList.remove('dragging', 'drop-target')); });
-modal.addEventListener('close', () => { dialogType = ''; lastFocus?.isConnected && lastFocus.focus(); });
-sources.addEventListener('change', () => { render(); if (modal.open && dialogType === 'detail' && !modal.contains(document.activeElement.closest?.('input,textarea,select'))) { const w = current().find(w => w.id === detailId); if (w) modal.querySelector('.detail-content').innerHTML = widgetHTML(w, true); } });
+modal.addEventListener('close', () => { dialogType = ''; closeLayer('modal'); placeToast(document.body); lastFocus?.isConnected && lastFocus.focus(); });
+// CO-163 : une maison bavarde envoie des dizaines d'états par seconde. La page se redessine au plus cinq fois par seconde,
+// aussitôt après un geste (event.now), et jamais tant qu'elle n'est pas à l'écran.
+let drawTimer = 0, drawnAt = 0, drawLate = false;
+function draw() { clearTimeout(drawTimer); drawTimer = 0; drawLate = document.hidden; if (drawLate) return; drawnAt = performance.now(); render(); refreshDetail(); }
+sources.addEventListener('change', event => { if (event.now) draw(); else drawTimer ||= setTimeout(draw, Math.max(0, drawnAt + 200 - performance.now())); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && drawLate) draw(); });
+// CO-163 : luminosité et volume suivent le doigt. La commande part au relâchement, et la page attend ce moment pour se redessiner.
+document.addEventListener('pointerdown', event => { if (event.target.matches?.('input[type=range]')) sliding = event.target; }, true);
+for (const type of ['pointerup', 'pointercancel', 'change']) document.addEventListener(type, () => { if (!sliding) return; sliding = null; if (pendingRender) setTimeout(() => { if (pendingRender) render(); }, 0); }, true);
+document.addEventListener('input', event => {
+  const el = event.target; if (el.matches?.('.thin-range')) el.style.setProperty('--v', el.value + '%');
+  if (el.dataset?.act !== 'bri') return;
+  const box = el.closest('[data-widget],.detail-content'); box.querySelector('[data-bri-fill]').style.width = el.value + '%'; box.querySelector('[data-bri-num]').textContent = el.value + ' %';
+});
 homeEditor = attachHomeEditor({ root: $app, isEditing: () => editing, isHome: () => usesGrid(profile), maxHeight: () => maxHeight(profile), cells: () => profile === 'tablet' ? { placeCells, placeModule, halfCells } : null, getWidgets: current, getHeaderItems: () => homeDisplay.header, persist, render, toast });
-render(); window.MB_BOOT?.ready(); if (!sources.demo) sources.refresh(); if (page === 'projects') projectsUI.enter();
+render(); window.MB_BOOT?.ready(); sources.refresh(); if (page === 'projects') projectsUI.enter();
 if (window.parent !== window && params.get('surface') === 'compact') window.parent.postMessage({ type: 'metaboard:ready' }, '*');
 // Connexion Home Assistant mémorisée par le serveur Cockpit (partagée par tous les appareils) ; sans serveur (export statique), rien.
 async function haSession(method, body) {
@@ -860,37 +980,42 @@ if (isPhoneScreen() && profile !== 'phone' && !params.get('surface') && !read('m
 // Essai d'un jeton sans toucher à la connexion en cours (jeton d'un autre appareil).
 async function probeHA(url, token) { const conn = new HD.HAConnection(new URL(url).origin, token); try { await conn.connect(); } finally { conn.close(); } }
 // Jeton de cet appareil, sinon celui du serveur ; HA injoignable : on garde le jeton et on réessaie au retour sur la page.
-let haRetry = false;
+let haRetry = false, haTimer = 0;
 function restoreHomeAssistant() {
-  haRetry = false;
+  haRetry = false; clearTimeout(haTimer); sources.haWaiting = true;
   return restoreHA({
     local: read('mb.ha.token', null) ? { url: read('mb.ha.url', sources.suggestedHA || ''), token: read('mb.ha.token', '') } : null,
     loadServer: () => haSession('GET'), connect: (url, token) => sources.connectHA(url, token), probe: probeHA,
     saveLocal: saved => { write('mb.ha.url', new URL(saved.url).origin); write('mb.ha.token', saved.token); },
     dropLocal: () => write('mb.ha.token', null), saveServer: saved => haSession('PUT', saved)
   }).then(result => {
-    if (result.reason === 'network') { haRetry = true; toast(result.error.message); }
-    else if (result.reason === 'refused') toast('Jeton Home Assistant refusé : reconnectez la maison dans les réglages.');
-  }).catch(e => toast(e.message));
+    if (result.reason === 'network') { haRetry = sources.haLost = true; haTimer = setTimeout(() => { if (haRetry && !sources.ha && !document.hidden) restoreHomeAssistant(); }, 20000); }
+    else if (result.reason === 'refused') { sources.haLost = false; toast('Jeton Home Assistant refusé : reconnectez la maison dans les réglages.'); }
+  }).catch(e => toast(e.message)).finally(() => { sources.haWaiting = false; sources.emit(); });
 }
-if (HD.Auth?.servedByHA() && read('mb.ha.autologin', true)) HD.Auth.init(true).then(provider => provider && sources.connectHA(provider.hassUrl, provider)).catch(e => toast(e.message));
-else if (!sources.demo && read('mb.ha.autologin', true)) restoreHomeAssistant();
+if (HD.Auth?.servedByHA() && read('mb.ha.autologin', true)) HD.Auth.init(true).then(provider => provider && sources.connectHA(provider.hassUrl, provider)).catch(e => toast(e.message)).finally(() => { sources.haWaiting = false; sources.emit(); });
+else if (read('mb.ha.autologin', true)) restoreHomeAssistant();
 // CO-135 : le compteur de la cloche suit le même rythme (et le panneau ouvert se met à jour).
-const syncNotifications = async () => { if (sources.demo) return; if (await refreshUnread()) { render(); if (modal.open && dialogType === 'notifications') openNotifications().catch(() => {}); } };
+const syncNotifications = async () => { if (await refreshUnread()) { render(); if (modal.open && dialogType === 'notifications') relistNotifications(); } };
 setInterval(() => { if (!document.hidden) { sources.refresh(); syncNotifications(); } }, 60000);
 syncNotifications();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNotifications(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !sources.demo) { if (haRetry && !sources.ha) restoreHomeAssistant(); sources.ha?.retryNow(); sources.refresh(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (haRetry && !sources.ha) restoreHomeAssistant(); sources.ha?.retryNow(); sources.refresh(); } });
 
 $app.addEventListener('dblclick', event => { const head = event.target.closest('.widget-head'); if (head && !event.target.closest('button')) { const w = current().find(w => w.id === head.closest('[data-widget]').dataset.widget); if (w) { w.collapsed = !w.collapsed; persist(); render(true); } } });
 const advancedHA=haActions({sources,showModal,toast,opened:widget=>{detailId=widget.id;}});
-bindSpotifySettings(sources.cockpitSpotify, { toast: m => toast(m), rerender: () => { if (modal.open && dialogType === 'settings') settings(); } });
+bindSpotifySettings(sources.cockpitSpotify, { toast: m => toast(m), rerender: settingsRerender });
 // CO-128 : Paramètres › Serveur Proxmox ; un enregistrement relit aussitôt la tuile serveur.
-function settingsRerender() { if (modal.open && dialogType === 'settings') { const body = modal.querySelector('.dialog-body'), top = body?.scrollTop; settings(); const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top; } }
+function settingsRerender() { if (modal.open && dialogType === 'settings') settings(); }
 bindNotificationsSettings({ toast: m => toast(m), rerender: settingsRerender }); // CO-135 : Paramètres › Notifications
 bindProxmoxSettings({ toast: m => toast(m), rerender: settingsRerender, refreshTile: () => { delete sources.data.proxmox; loadProxmox(sources, true); } });
-bindAgentsSettings(sources, { toast: m => toast(m), rerender: () => { if (modal.open && dialogType === 'settings') { const body = modal.querySelector('.dialog-body'), top = body?.scrollTop; settings(); const next = modal.querySelector('.dialog-body'); if (next && top) next.scrollTop = top; } }, openAgents: () => { if (modal.open) modal.close(); editing = false; page = 'agents'; query = ''; write('mb.page', page); render(true); persist(); projectsUI.leave(); } });
+bindAgentsSettings(sources, { toast: m => toast(m), rerender: settingsRerender, openAgents: () => { if (modal.open) modal.close(); goPage('agents'); } });
 spotifyReturn(sources.cockpitSpotify, m => toast(m));
+async function haTodoChange(id, change, service, data) {
+  const slot = sources.todoCache?.[id], before = slot?.items; if (slot) { slot.items = change(before || []); sources.emit(true); }
+  try { await sources.action('todo', service, id, data); const items = slot && await sources.ha?.listTodo(id); if (items) slot.items = items; }
+  catch (e) { if (slot) slot.items = before; throw e; } finally { sources.emit(true); }
+}
 async function originalControl(element) {
   if (editing) return;
   const widget = findWidget(element.closest('[data-widget]')?.dataset.widget || detailId);
@@ -904,8 +1029,8 @@ async function originalControl(element) {
   const selected = domain => pool.filter(s=>s.entity_id.startsWith(domain+'.'));
   if (await advancedHA(element,widget,pool)) return;
   if (act === 'temp') {
-    const state = selected('climate')[0], value = Number(state?.attributes.temperature);
-    if (state && Number.isFinite(value)) await sources.action('climate', 'set_temperature', state.entity_id, { temperature: value + Number(arg) });
+    const state = selected('climate')[0], a = state?.attributes || {}, value = Number(a.temperature), next = Math.max(a.min_temp ?? 7, Math.min(a.max_temp ?? 35, Number((value + Number(arg)).toFixed(2))));
+    if (state && Number.isFinite(value) && next !== value) await sources.action('climate', 'set_temperature', state.entity_id, { temperature: next });
   } else if (act === 'mode') {
     const state = selected('climate')[0]; if (state) await sources.action('climate', 'set_hvac_mode', state.entity_id, { hvac_mode: arg });
   } else if (act === 'lights-toggle' || act === 'bri' || act === 'tone' || act === 'tone-custom') {
@@ -921,10 +1046,14 @@ async function originalControl(element) {
     const state=pool.find(s=>s.entity_id===arg); if (!state) return;
     const command=HD.Model.describe(state,currentRoom()?.name).action;
     if (command) await sources.action(command[0],command[1],arg);
-  } else if (act === 'mod-config') configure(widget);
+  } else if (act === 'open-room') openRoom(arg);
+  else if (act === 'mod-config') configure(widget);
   else if (act === 'event-open') {
     const index = Number(arg?.split('|').pop()), key=arg?.split('|')[0], ev=(sources.moduleEvents?.[key] || nativeEvents(context(widget, true)))[index];
-    if (ev) showModal(ev.title, ev.start.toLocaleString('fr-FR'), `<p class="article-description">${esc(ev.description || ev.location || ev.calName || '')}</p>`, 'event');
+    if (ev) {
+      const { dayTitle, whenLabel, cleanDesc } = HD.Modules, day = dayTitle(ev.start), when = whenLabel(ev), text = cleanDesc(ev.description);
+      showModal(ev.title, when === 'Journée' ? day : day + ' · ' + when.charAt(0).toLowerCase() + when.slice(1), `<div class="event-detail">${ev.location ? `<p>${icon('home')}<span>${esc(ev.location)}</span></p>` : ''}<p>${icon('calendar')}<span>${esc(ev.calName || 'Calendrier')}</span></p>${text ? `<div class="article-description">${esc(text)}</div>` : ''}</div>`, 'event');
+    }
   } else if (act === 'weather-open') detail(widget);
   else if (act === 'media-like') await toggleSpotifyLike(arg);
   else if (act === 'media-cmd' || act === 'media-vol' || act === 'media-source' || act === 'media-seek' || act === 'media-mute') {
@@ -955,6 +1084,17 @@ async function toggleSpotifyLike(id) {
   try { await sources.api('spotify/saved', { method: 'POST', body: JSON.stringify({ id, saved: next }) }); toast(next ? 'Ajouté à vos titres likés' : 'Retiré de vos titres likés'); }
   catch (e) { saved[id] = !next; sources.emit(); toast('Favori Spotify indisponible : ' + e.message + ' (reliez Spotify dans les réglages de Cockpit).'); }
 }
+// CO-163 : agenda, vue Jours. Le titre et les points suivent la semaine affichée ; toucher un point y va.
+function showWeek(pager, at) {
+  const box = pager.closest('[data-widget],.detail-content'), id = box?.dataset.widget || detailId, weeks = sources.weeks ||= {}; if (!box || (weeks[id] || 0) === at) return;
+  weeks[id] = at; const meta = box.querySelector('.mod-head>.muted'); if (meta) meta.textContent = pager.children[at].dataset.meta;
+  box.querySelectorAll('[data-pg]').forEach(b => b.classList.toggle('is-on', Number(b.dataset.pg) === at));
+}
+document.addEventListener('scroll', event => { const el = event.target; if (el.nodeType === 1 && el.hasAttribute('data-pager') && el.clientWidth) showWeek(el, Math.max(0, Math.min(el.children.length - 1, Math.round(el.scrollLeft / el.children[0].getBoundingClientRect().width)))); }, true);
+document.addEventListener('click', event => {
+  const dot = event.target.closest('[data-pg]'), pager = dot?.closest('.mod-body,.detail-content')?.querySelector('[data-pager]'); if (!pager) return;
+  pager.scrollTo({ left: pager.children[Number(dot.dataset.pg)].offsetLeft - pager.children[0].offsetLeft, behavior: 'smooth' });
+});
 // Position des lecteurs : avance chaque seconde entre deux états HA, et suit le doigt pendant un glisser.
 function mediaTick(root = document) {
   const now = Date.now();

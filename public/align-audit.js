@@ -183,6 +183,8 @@
       if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || Number(cs.opacity) < 0.05) return;
       // Texte réservé aux lecteurs d'écran (.sr-only : rogné à rien) : invisible, donc hors audit.
       if ((cs.clip && cs.clip !== 'auto') || /inset\(50%|circle\(0/.test(cs.clipPath)) return;
+      // Contenu d'un bloc replié (<details> fermé) : le navigateur garde sa mise en page sans le montrer.
+      if (el.checkVisibility?.() === false && cs.display !== 'contents') return;
       if (tag === 'dialog' && !el.open) return;
       const r = el.getBoundingClientRect();
       const floating = cs.position === 'fixed' || cs.position === 'absolute';

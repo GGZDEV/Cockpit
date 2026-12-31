@@ -4,6 +4,7 @@
   document.body.dataset.theme=['home','instrument'].includes(p.get('theme')) ? p.get('theme') : 'feedme';
   const fullPage=p.get('page') === '1'; if (fullPage) document.documentElement.dataset.page='1'; // CO-150 : page Agents, le cadre a la taille de l'écran
   document.documentElement.dataset.theme=document.body.dataset.theme;
+  if (p.get('compact') === '1') document.documentElement.dataset.compact='1'; // CO-163 : vue Compact, le cadre porte l'en-tête de la carte
   window.addEventListener('storage',event=>{ try { if (event.key==='fm-read') {readArticleIds=new Set(JSON.parse(event.newValue || '[]'));Bus.emit('read');} if (event.key==='fm-favorites') {favoriteIds=new Set(JSON.parse(event.newValue || '[]'));Bus.emit('favorites');} if (event.key==='fm-hidden-sources') {hiddenSources=new Set(JSON.parse(event.newValue || '[]'));Bus.emit('sources:hidden');} } catch {} });
   window.addEventListener('DOMContentLoaded',()=>{
     if (p.get('widget') === 'agents') { const script=document.createElement('script'); script.src='agents.js'+(window.MB_ASSET_VERSION ? '?v='+window.MB_ASSET_VERSION : ''); script.onload=()=>document.querySelector('[data-workspace="agents"]')?.click(); document.body.append(script); }

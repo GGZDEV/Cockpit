@@ -25,7 +25,7 @@ test('the radio link opens OpenRadio and a saved Radio Garden entry is migrated'
   assert.equal(api.builtinLinks.radio.href, '/openradio.html');
   const saved = [{ kind: 'link', id: 'radio', label: 'Radio Garden', href: 'https://radio.garden/', icon: 'e:📻', newTab: true }, { kind: 'link', id: 'mine', label: 'Garden', href: 'https://radio.garden/', newTab: true }];
   const out = plain(api.sanitizeDock(saved, pages, true));
-  assert.deepEqual(out.find(i => i.id === 'radio'), { kind: 'link', id: 'radio', label: 'OpenRadio', href: '/openradio.html', icon: 'e:📻', newTab: false });
+  assert.deepEqual(out.find(i => i.id === 'radio'), { kind: 'link', id: 'radio', label: 'OpenRadio', href: '/openradio.html', icon: 'x:radio', newTab: false });
   assert.equal(out.find(i => i.id === 'mine').href, 'https://radio.garden/');
 });
 

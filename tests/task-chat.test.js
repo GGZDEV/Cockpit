@@ -81,7 +81,7 @@ test('a task can be closed unless it is already done or an agent is working on i
 
 test('agent replies get light formatting and stay escaped', () => {
   const html = richText('Il reste :\n\n- **GitHub** : `main` à jour\n- voir https://github.com/GGZDEV/Cockpit.\n\n2. Partager\n3. Ajouter\n\n```\nnpm test\n```');
-  assert.match(html, /<ul><li><strong>GitHub<\/strong> : <code>main<\/code> à jour<\/li>/);
+  assert.match(html, /<ul><li><strong>GitHub<\/strong>\u00a0: <code>main<\/code> à jour<\/li>/, 'espace insécable devant « : »');
   assert.match(html, /<a href="https:\/\/github.com\/GGZDEV\/Cockpit" target="_blank" rel="noopener noreferrer">https:\/\/github.com\/GGZDEV\/Cockpit<\/a>\./, 'final punctuation is not part of the link');
   assert.match(html, /<ol start="2"><li>Partager<\/li><li>Ajouter<\/li><\/ol>/);
   assert.match(html, /<pre><code>npm test<\/code><\/pre>/);

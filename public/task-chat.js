@@ -32,7 +32,7 @@ export function chatItems(task) {
     if (run.kind === 'execute') items.push({ role: 'user', type: 'execute', at: run.createdAt, text: run.note || 'Plan accepté : exécute-le.', run });
     else if (['reprise', 'answer'].includes(run.kind) && run.note) items.push({ role: 'user', type: run.kind, at: run.createdAt, text: run.note, run });
     else if (run.kind === 'retry') items.push(run.note ? { role: 'user', type: 'retry', at: run.createdAt, text: run.note, run } : { role: 'system', type: 'retry', at: run.createdAt, text: 'Relance envoyée à ' + agentName(run) });
-    else if (run.aux) items.push({ role: 'system', type: 'launch', at: run.createdAt, text: ({ review: 'Review demandée : relecteur neuf, Sonnet', verify: 'Verify demandé : skill verify du dépôt, Sonnet', split: 'Découpage demandé : Sonnet, lecture seule' })[run.aux] || 'Session auxiliaire' });
+    else if (run.aux) items.push({ role: 'system', type: 'launch', at: run.createdAt, text: ({ review: 'Relecture du code demandée', verify: 'Vérification demandée', split: 'Découpage demandé' })[run.aux] || 'Session auxiliaire' });
     else items.push({ role: 'system', type: 'launch', at: run.createdAt, text: 'Confiée à ' + agentName(run) });
     if (files.length) {
       if (items[start].role === 'user') items[start].attachments = files;
@@ -134,7 +134,8 @@ function inline(raw) {
     // Seule une adresse http(s) devient un lien.
     .replace(/\[([^\]\n]{1,300})\]\((https?:\/\/[^\s()<>]+)\)/g, (_, label, url) => link(url, emphasis(esc(label))))
     .replace(/https?:\/\/[^\s<>()"'`\]\u0000]*[^\s<>()"'`\].,;:!?*\u0000]/g, url => link(url, esc(url)));
-  text = emphasis(esc(text));
+  // Espaces insécables du français : un guillemet, « : » ou « ? » ne se retrouve plus seul en début ou en fin de ligne.
+  text = emphasis(esc(text)).replace(/« /g, '«\u00a0').replace(/ (?=[»:;!?%€])/g, '\u00a0');
   for (let i = 0; i < 3 && text.includes('\u0000'); i++) text = text.replace(/\u0000(\d+)\u0000/g, (_, n) => kept[n]);
   return text;
 }

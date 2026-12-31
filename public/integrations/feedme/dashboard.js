@@ -53,7 +53,7 @@ const Dashboard = (() => {
   }
 
   function loadLayout() {
-    if (registry.has(embedType)) { let stored; try { stored=JSON.parse(localStorage.getItem(LAYOUT_KEY)||'null'); } catch {} return [{id:embedParams.get('id') || 'embedded',type:embedType,settings:stored?.find(w=>w.type===embedType)?.settings || {},collapsed:!!stored?.find(w=>w.type===embedType)?.collapsed}]; }
+    if (registry.has(embedType)) { let stored; try { stored=JSON.parse(localStorage.getItem(LAYOUT_KEY)||'null'); } catch {} return [{id:embedParams.get('id') || 'embedded',type:embedType,settings:stored?.find(w=>w.type===embedType)?.settings || {},collapsed:false}]; }
     if (['agents','settings'].includes(embedType)) return [];
     try {
       const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
@@ -101,7 +101,6 @@ const Dashboard = (() => {
         <span class="widget-center"></span>
         <span class="widget-summary"></span>
         <span class="widget-tools"></span>
-        <button class="widget-btn widget-fold" title="Replier / déplier">${icon('i-chevron', 'ic-sm')}</button>
         <button class="widget-btn widget-remove" title="Retirer ce widget">${icon('i-x', 'ic-sm')}</button>
       </header>
       <div class="widget-body"></div>
@@ -142,14 +141,8 @@ const Dashboard = (() => {
     const instance = { entry, def, ctx, root, disposers, timers };
     instances.set(entry.id, instance);
 
-    root.querySelector('.widget-fold').addEventListener('click', () => toggleCollapse(entry.id));
     root.querySelector('.widget-remove').addEventListener('click', (e) => {
       confirmClick(e.currentTarget, 'dashboardRemoveWidget', entry.id);
-    });
-    // Double-clic sur l'en-tête : repli rapide, comme une fenêtre.
-    root.querySelector('.widget-head').addEventListener('dblclick', (e) => {
-      if (e.target.closest('button') || e.target.closest('.widget-tools')) return;
-      toggleCollapse(entry.id);
     });
 
     attachDrag(root, entry.id);

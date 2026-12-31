@@ -55,8 +55,9 @@ export function compactItems(items, rows) {
   const late = items.filter(i => i.late), next = items.filter(i => !i.late);
   return [...late.slice(0, next.length ? 1 : rows), ...next].slice(0, rows);
 }
-// Lignes visibles sur la tuile selon sa hauteur (3 à 4) ; tuile agrandie (≥ 4 × 4) : vue complète groupée.
-export const compactRows = widget => Math.min(4, Math.max(3, (Number(widget?.height) || 2) + 1));
+// Lignes rendues sur la tuile selon sa hauteur ; celles qui n'y tiennent pas entières ne s'affichent pas (styles.css,
+// « lignes entières »). Tuile agrandie (≥ 4 × 4) : vue complète groupée.
+export const compactRows = widget => Math.max(1, Number(widget?.height) || 2) * 7;
 const span = w => Number(w?.width) || (w?.size === 'full' ? 8 : w?.size === 'wide' ? 4 : 2);
 export const expanded = widget => span(widget) >= 4 && (Number(widget?.height) || 0) >= 4;
 
@@ -71,7 +72,7 @@ function row(item, now, full) {
   const copy = `<span class="upc-line">${title}${item.late ? '<span class="upc-late">en retard</span>' : ''}</span>${sub ? `<small>${esc(sub)}</small>` : ''}`;
   return `<li class="upc-row${item.late ? ' is-late' : ''}"><span class="upc-date">${esc(dateLabel(item))}</span>`
     + `<span class="upc-kind k-${esc(item.kind)}" title="${esc(KIND[item.kind] || '')}">${icon(item.kind === 'movie' ? 'film' : 'monitor')}<span>${esc(KIND[item.kind] || '')}</span></span>`
-    + (main ? link(main, 'upc-copy', copy) : `<span class="upc-copy">${copy}</span>`)
+    + (main ? link(main, 'upc-main', copy) : `<span class="upc-main">${copy}</span>`)
     + `<span class="upc-links">${links.map(l => link(l, 'upc-btn')).join('')}</span></li>`;
 }
 
@@ -97,5 +98,5 @@ export function upcomingView(c, now = Date.now()) {
   }
   const shown = compactItems(items, compactRows(c.widget));
   return `<div class="upc-mod"><ul class="upc-list">${shown.map(i => row(i, now, false)).join('')}</ul>`
-    + foot(`<button type="button" class="inbox-all" data-action="detail" data-id="${wid}">${items.length > shown.length ? `Tout voir (${items.length})` : 'Tout voir'}${icon('arrow')}</button>`) + '</div>';
+    + foot(`<button type="button" class="inbox-all" data-action="detail" data-id="${wid}">Tout voir (${items.length})${icon('arrow')}</button>`) + '</div>';
 }

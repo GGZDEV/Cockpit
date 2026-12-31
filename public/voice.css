@@ -175,10 +175,10 @@ body.voice-open{overflow:hidden}
 .ast-compose{display:flex;align-items:flex-end;gap:8px;padding:6px 6px 6px 14px;border:1px solid color-mix(in srgb,var(--ast-green) 25%,var(--border,#1f1f21));border-radius:8px;background:var(--field,#0e0e0e)}
 .ast-compose:focus-within{border-color:color-mix(in srgb,var(--ast-green) 60%,var(--border,#1f1f21))}
 .ast-compose textarea{flex:1;min-width:0;max-height:160px;resize:none;border:0;outline:0;background:none;color:var(--text,#ededed);font:inherit;font-size:15px;line-height:1.4;padding:9px 0;align-self:center}
-.ast-send{width:40px;height:40px;border-radius:8px;background:var(--ast-green);color:var(--primary-ink,#06140d)}
+.ast-send{background:var(--ast-green);color:var(--primary-ink,#06140d)}
 .ast-send:hover{background:var(--ast-green);color:var(--primary-ink,#06140d);filter:brightness(1.08)}
 .ast-mic:hover{color:var(--ast-green)}
-.ast-compose .ast-icon{margin-bottom:0}
+.ast-compose .ast-icon{width:40px;height:40px}
 
 /* Historique dans le panneau */
 .ast-history{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;padding:16px}

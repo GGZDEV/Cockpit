@@ -130,6 +130,7 @@ test('Deux lignes de gros chiffres à interligne serré ne « se chevauchent » 
   assert.deepEqual(analyze([hh, mm]).filter(i => i.rule === 'overlap'), []);
   const a = item('.a::texte', rect(0, 0, 100, 20), { kind: 'text', container: 4 }), b = item('.b::texte', rect(50, 2, 100, 20), { kind: 'text', container: 4 });
   assert.equal(analyze([a, b]).filter(i => i.rule === 'overlap').length, 1, 'deux textes sur la même ligne qui se marchent dessus');
+  assert.deepEqual(analyze([{ ...a, wraps: true }, b]).filter(i => i.rule === 'overlap'), [], 'texte en gras à cheval sur deux lignes d’un même paragraphe');
 });
 
 test('Deux cadres centrés de largeurs voisines (barre d’onglets 18→1422, modules 20→1420) : défaut, même centrés', () => {

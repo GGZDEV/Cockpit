@@ -114,9 +114,10 @@
 .messenger-icon-btn { width:44px; height:44px; flex:none; border:0; border-radius:6px; background:transparent; color:#c8c8ce; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:background .15s,color .15s; }
 .messenger-icon-btn .ic { width:20px; height:20px; stroke-width:2; }
 .messenger-icon-btn:hover { background:#1a1a1e; color:var(--text-strong); }
-.messenger-chat-title { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
-.messenger-chat-title h3 { font-size:16px; font-weight:700; line-height:1.2; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.messenger-chat-title { flex:1; min-width:0; display:flex; flex-direction:column; }
+.messenger-chat-title h3 { font-size:16px; font-weight:700; line-height:20px; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .messenger-chat-sub { display:flex; align-items:center; gap:4px; min-width:0; font-size:12px; color:#a1a1a8; white-space:nowrap; }
+.messenger-chat-sub > :not(:empty) { margin-top:2px; }
 .agent-model-trigger { display:inline-flex; align-items:center; gap:4px; margin-left:-6px; padding:2px 6px; border:0; border-radius:6px; background:transparent; color:inherit; font-family:var(--mono); font-size:12px; cursor:pointer; }
 .agent-model-trigger:hover,.agent-model-trigger[aria-expanded=true] { background:#1e1e22; color:var(--text-strong); }
 .agent-model-trigger[aria-expanded=true] .ic { transform:rotate(180deg); }

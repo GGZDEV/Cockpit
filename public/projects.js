@@ -208,7 +208,7 @@ export function createProjectsUI({ sources, modal, showModal, toast, render, isA
     const choose = st.project === 'all' || !projects.some(p => p.id === st.project);
     return `<form class="pj-quick" data-pj-form="quick" data-status="${colId}">
       <label class="sr-only" for="pj-quick-title">Titre de la nouvelle tâche</label>
-      <input id="pj-quick-title" name="title" maxlength="200" placeholder="Titre de la tâche…" required autocomplete="off">
+      <input id="pj-quick-title" name="title" maxlength="200" placeholder="Titre de la tâche…" autocomplete="off">
       ${choose ? `<select name="projectId" aria-label="Projet">${projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>` : `<input type="hidden" name="projectId" value="${esc(st.project)}">`}
       <div class="pj-quick-actions"><button class="button primary" type="submit">Ajouter</button><button class="button" type="button" data-pj="quick-cancel">Annuler</button></div>
     </form>`;
@@ -807,6 +807,7 @@ Son agent principal recevra le contexte du projet (objectif, consignes, dépôt)
     event.preventDefault();
     const fd = new FormData(form), kind = form.dataset.pjForm, submit = form.querySelector('[type=submit]');
     const status = form.querySelector('.form-status');
+    if (kind === 'quick' && !String(fd.get('title')).trim()) return form.elements.title.focus();
     if (sending.has(form)) return; sending.add(form); // un double clic ne crée ni deux tâches, ni deux exécutions
     if (submit) submit.disabled = true;
     try {

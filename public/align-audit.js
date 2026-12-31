@@ -94,6 +94,8 @@
           const best = Object.entries(d).sort((x, y) => x[1] - y[1])[0];
           if (best[1] > (best[0] === 'cy' ? 1 : o.eps) && best[1] <= o.near) add(best[0] === 'cy' ? 'center' : 'edge', a, b, { edge: best[0], delta: round(best[1]), axis: 'y' });
         } else if (hOver > o.eps && vOver > o.eps && a.container === b.container && a.container != null && !a.floating && !b.floating
+          // Texte en ligne (gras, lien) à cheval sur deux lignes : son rectangle englobe aussi ses voisins de paragraphe.
+          && !a.wraps && !b.wraps
           // Deux lignes de texte serrées (gros chiffres, interligne < 1) se recouvrent par leurs jambages, pas par leurs glyphes.
           && !(a.kind === 'text' && b.kind === 'text' && vOver < 0.5 * Math.min(A.height, B.height))) {
           // Frères dans le flux qui se recouvrent.
@@ -222,7 +224,7 @@
           if (ownClip) { L = Math.max(L, r.left); T = Math.max(T, r.top); R = Math.min(R, r.right); B = Math.min(B, r.bottom); }
           if (R - L > 0.5 && B - T > 0.5) {
             const textId = 'text:' + idOf(el);
-            items.push({ id: textId, el, sel: selectorOf(el, rootEl.parentElement) + '::texte', kind: 'text', rect: toRect({ left: L, top: T, right: R, bottom: B }), lines, font: parseFloat(cs.fontSize) || 0,
+            items.push({ id: textId, el, sel: selectorOf(el, rootEl.parentElement) + '::texte', kind: 'text', rect: toRect({ left: L, top: T, right: R, bottom: B }), lines, wraps: lines > 1 && cs.display === 'inline', font: parseFloat(cs.fontSize) || 0,
               direct: false, ...base, ancestors: new Set([...ancestors, idOf(el)]), ...(selfItem && selfItem.kind === 'box' ? { frame: selfItem.id, scope: selfItem.id, clipFrame: /hidden|clip/.test(cs.overflowX + ' ' + cs.overflowY) } : {}) });
           }
           // Texte coupé net : débordement caché sans points de suspension.

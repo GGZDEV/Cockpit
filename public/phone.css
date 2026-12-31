@@ -162,9 +162,9 @@ body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.button{flex:none}
 /* Nouvelle tâche : « Nouvelle tâche · Brouillon » entier ; le statut du projet reste dans la liste (☰). */
 body[data-profile="phone"] .pj-chat-head .pj-crumbs .pj-status{display:none}
 /* Titre de la tâche sur toute la largeur restante, son statut en petit dessous. */
-body[data-profile="phone"] .pj-chat-head .pj-chat-title>div{flex-direction:column;align-items:flex-start;gap:3px}
+body[data-profile="phone"] .pj-chat-head .pj-chat-title>div{flex-direction:column;align-items:flex-start;gap:2px}
 body[data-profile="phone"] .pj-chat-head .pj-chat-title h1{flex:none;width:100%;font-size:16px;line-height:1.25}
-body[data-profile="phone"] .pj-chat-head .pj-chat-title .pj-pill{font-size:11px;line-height:1.3;padding:1px 8px}
+body[data-profile="phone"] .pj-chat-head .pj-chat-title .pj-pill{box-sizing:border-box;height:18px;padding:0 8px;font-size:11px;line-height:16px}
 body[data-profile="phone"] .pj-chat-head>.pj-panel-actions>.button{margin-left:0}
 /* Dock en carrousel : un dégradé aux bords qui débordent (au lieu d'une icône coupée net) dit qu'il reste des onglets
    de ce côté ; il s'éteint quand on arrive au bout (animation liée au défilement ; sans elle, rien ne change). */
